@@ -4,6 +4,8 @@ import { execFile } from 'node:child_process';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { routes, serviceOrigin, webOrigin } from '@twist/core';
+import zh from '../../../packages/i18n/src/zh.json';
+import en from '../../../packages/i18n/src/en.json';
 
 const origin = !app.isPackaged && process.argv.includes('--dev') ? webOrigin : serviceOrigin;
 let opening = false;
@@ -17,7 +19,15 @@ async function startPackagedService() {
   delete env.NODE_OPTIONS;
   delete env.NODE_PATH;
   env.PATH = [bin, env.PATH, '/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/bin'].filter(Boolean).join(':');
-  await promisify(execFile)(join(bin, 'node'), [cli, 'start'], { cwd: runtime, env, timeout: 20000 });
+  const { stdout } = await promisify(execFile)(join(bin, 'node'), [cli, 'start'], { cwd: runtime, env, timeout: 20000 });
+  if (stdout.trim() === 'update-pending') {
+    const languages = new Map([['zh', zh], ['en', en]]);
+    const labels = languages.get(new Intl.Locale(app.getLocale()).language);
+    const t = (key: 'local' | 'restart' | 'busy') => labels?.[key] ?? key;
+    await dialog.showMessageBox({
+      type: 'info', message: t('local') + ' · ' + t('restart'), detail: t('busy'),
+    });
+  }
 }
 
 async function openWorkbench() {

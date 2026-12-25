@@ -141,6 +141,7 @@ export function createTerminals(changed: () => void) {
   }
   return {
     list: () => [...sessions.values()].map(s => s.info),
+    busy: () => sessions.size > 0 || starting.size > 0,
     get,
     async start(project: number | null, path: string, verify: () => Promise<void>) {
       await verify();

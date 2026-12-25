@@ -184,7 +184,11 @@ Open **Twist Dev** to start the packaged service. Open [the workspace](http://12
 
 The packaged service stores its workspace under `~/Library/Application Support/Twist Dev/workspace`. Source builds keep their own workspace in `local/`. Both use the same port, so stop one before starting the other. Installing an update leaves the packaged workspace in place.
 
-Closing the app leaves the service, managed projects and terminal sessions running. To check or stop the packaged service, run these commands from the folder containing `Twist Dev.app`. Stopping the service ends its managed processes and terminal sessions.
+After the last client disconnects, the packaged background service checks for work every five seconds and releases port 4311 when idle. Project processes, installations, terminal sessions, and ongoing operations keep it alive. If no client connects after launch, the initial grace period is 20 seconds. Manually started source services keep their existing lifecycle.
+
+Opening a different build replaces an idle packaged service, even when both builds have the same version number. If the service is busy, the app alerts you and keeps the existing workspace available. Finish the work, close all clients and reopen the new app after the service exits. For older builds without idle detection, stop the old service manually once.
+
+To check or stop the packaged service, run these commands from the folder containing `Twist Dev.app`. Stopping the service ends its managed processes and terminal sessions.
 
 ```sh
 runtime="$PWD/Twist Dev.app/Contents/Resources/runtime"

@@ -331,6 +331,7 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
   refresh();
   return {
     snapshot: () => snapshot,
+    busy: () => runner.busy() || writing.size > 0 || previews.read().some(task => task.state !== 'failed'),
     previews,
     subscribeLog: runner.logs.subscribe,
     async access<T>(id: number, write: boolean, task: (checkout: Checkout) => Promise<T>) {

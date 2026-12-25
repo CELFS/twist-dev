@@ -11,7 +11,7 @@ import { projectRoutes } from './project-routes.ts';
 
 const panelSize = { type: 'integer', minimum: 1, maximum: Number.MAX_SAFE_INTEGER };
 
-export async function createService(database: string, dev: boolean) {
+export async function createService(database: string, dev: boolean, clientsChanged?: (count: number) => void) {
   const app = Fastify({ ajv: { customOptions: { removeAdditional: false, coerceTypes: false } } });
   const origins = new Set([serviceOrigin]);
   if (dev) origins.add(webOrigin);
@@ -29,6 +29,17 @@ export async function createService(database: string, dev: boolean) {
   }
 
   let shuttingDown = false;
+  let requests = 0;
+  // A client can leave while its last save, Git operation or process launch is still pending.
+  app.addHook('onRoute', route => {
+    if (route.method !== 'POST' && route.method !== 'PATCH') return;
+    const handle = route.handler;
+    route.handler = async function (request, reply) {
+      requests++;
+      try { return await handle.call(this, request, reply); }
+      finally { requests--; }
+    };
+  });
   const heartbeat = setInterval(() => {
     for (const socket of connections.keys()) {
       if (socket.readyState !== socket.OPEN) continue;
@@ -80,7 +91,7 @@ export async function createService(database: string, dev: boolean) {
       }
       if (!needsSnapshot) return;
     }
-    const consoleState = readConsole();
+    const consoleState = sessions.snapshot();
     if (!connections.size) return;
     const counts = { web: 0, desktop: 0 };
     for (const client of connections.values()) counts[client]++;
@@ -112,7 +123,7 @@ export async function createService(database: string, dev: boolean) {
     openStorage();
     return projects!;
   };
-  const readConsole = consoleRoutes(app, openStorage, registry, broadcast);
+  const sessions = consoleRoutes(app, openStorage, registry, broadcast);
   projectRoutes(app, registry, openStorage, broadcast);
   workspaceRoutes(app, registry, id => {
     const event = JSON.stringify({ invalidate: id });
@@ -128,12 +139,16 @@ export async function createService(database: string, dev: boolean) {
     },
   }, (socket, request) => {
     connections.set(socket, request.query.client);
+    clientsChanged?.(connections.size);
     if (request.query.samples === '1') incremental.add(socket);
     if (connections.size === 1) projects?.refresh();
     socket.on('pong', () => pendingPongs.delete(socket));
     socket.on('close', () => {
       pendingPongs.delete(socket);
-      if (connections.delete(socket)) broadcast();
+      if (connections.delete(socket)) {
+        clientsChanged?.(connections.size);
+        broadcast();
+      }
     });
     broadcast();
   });
@@ -168,5 +183,8 @@ export async function createService(database: string, dev: boolean) {
     broadcast();
     return reply.code(204).send();
   });
-  return { app, openStorage };
+  function busy() {
+    return shuttingDown || connections.size > 0 || requests > 0 || sessions.busy() || !!projects?.busy();
+  }
+  return { app, openStorage, busy };
 }

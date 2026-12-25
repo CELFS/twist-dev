@@ -1,7 +1,8 @@
 // Build a local macOS app and ZIP for the current architecture.
 // Run from the workspace root with: pnpm package:mac
 import { execFileSync } from 'node:child_process';
-import { access, copyFile, cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { access, copyFile, cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { build as bundle } from 'esbuild';
@@ -49,10 +50,13 @@ async function prepare(app, runtime) {
   }));
   const bin = join(runtime, 'bin');
   await mkdir(bin, { recursive: true });
-  await copyFile(process.execPath, join(bin, 'node'));
+  const node = join(bin, 'node');
+  await copyFile(process.execPath, node);
+  // Keep exported symbols for native modules. Only strip the staged executable.
+  execFileSync('/usr/bin/strip', ['-x', node]);
+  execFileSync('/usr/bin/codesign', ['--force', '--sign', '-', node]);
   await copyFile(resolve(dirname(process.execPath), '../LICENSE'), join(runtime, 'LICENSE.node'));
   await cp(join(root, 'apps/web/dist'), join(runtime, 'apps/web/dist'), { recursive: true });
-  await writeFile(join(runtime, 'package.json'), '{"type":"module"}\n');
 
   const outdir = join(runtime, 'apps/server/dist');
   const parser = join(server, 'node_modules/jsonc-parser');
@@ -76,6 +80,14 @@ async function prepare(app, runtime) {
   }
   await access(join(outdir, native, 'spawn-helper'), constants.X_OK);
   await copyFile(join(pty, 'LICENSE'), join(runtime, 'LICENSE.node-pty'));
+
+  // Local rebuilds can share a version number while serving different user interfaces.
+  const hash = createHash('sha256').update(JSON.stringify([version, process.version, arch]));
+  const files = await readdir(join(runtime, 'apps'), { recursive: true, withFileTypes: true });
+  for (const file of files.filter(entry => entry.isFile()).map(entry => join(entry.parentPath, entry.name)).sort()) {
+    hash.update(file.slice(runtime.length)).update(await readFile(file));
+  }
+  await writeFile(join(runtime, 'package.json'), JSON.stringify({ type: 'module', build: hash.digest('hex') }));
 }
 
 await mkdir(output, { recursive: true });

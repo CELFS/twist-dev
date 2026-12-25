@@ -145,6 +145,7 @@ export function processes(changed: () => void) {
   return {
     status, start, stop, logs,
     active: (id: number) => jobs.has(id),
+    busy: () => jobs.size > 0,
     async close() {
       closing = true;
       await Promise.all([...jobs.keys()].map(stop));

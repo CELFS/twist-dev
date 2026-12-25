@@ -2,7 +2,7 @@
 import { fork } from 'node:child_process';
 import { setTimeout as wait } from 'node:timers/promises';
 import { serviceOrigin, webOrigin } from '@twist/core';
-import { control } from './control.ts';
+import { buildId, control } from './control.ts';
 
 async function start() {
   const child = fork(new URL('./main.js', import.meta.url), ['--background'], {
@@ -21,7 +21,7 @@ async function start() {
 
   // A concurrent launch can win the port just before its control socket is ready.
   for (let i = 0; i < 20; i++) {
-    const mode = await control('status');
+    const mode = await control(buildId ? 'activate' : 'status');
     if (mode !== 'stopped') return mode;
     if (result !== 'EADDRINUSE') break;
     await wait(50);
@@ -33,10 +33,14 @@ async function run(command: string | undefined) {
   if (command !== 'start' && command !== 'stop' && command !== 'status') {
     throw new Error('Expected start, status or stop.');
   }
-  let mode = await control(command === 'stop' ? 'stop' : 'status');
+  let mode = await control(command === 'stop' ? 'stop' : command === 'start' && buildId ? 'activate' : 'status');
   if (command === 'start' && mode === 'stopped') mode = await start();
   if (command === 'start' && mode === 'development') {
     throw new Error('Development mode is active. Use pnpm dev:desktop to connect to it.');
+  }
+  if (mode === 'busy' || mode === 'legacy') {
+    console.log('update-pending');
+    return;
   }
   const address = mode === 'development' ? webOrigin : serviceOrigin;
   console.log(mode === 'stopped' ? 'Twist Dev stopped' : `Twist Dev (${mode})  ${address}`);

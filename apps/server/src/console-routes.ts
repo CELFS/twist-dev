@@ -189,5 +189,5 @@ export function consoleRoutes(app: FastifyInstance, storage: () => ReturnType<ty
     for (const socket of streams.keys()) socket.terminate();
     await terminals.close();
   });
-  return snapshot;
+  return { snapshot, busy: () => choosing || streams.size > 0 || terminals.busy() };
 }
