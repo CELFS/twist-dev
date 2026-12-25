@@ -59,7 +59,7 @@ Projects with a `dev` script of exactly `next dev` receive an available port sta
 
 For a custom service, select a package manager, script, and listening port in project settings. The service runs the selected script without extra arguments. Check the script, hooks, and network binding before starting it. Changes to package scripts require another review in settings.
 
-Use the row actions to start, restart, stop, or open a service. Memory shows the listening process's resident size in MiB. External listeners with a verified directory can be opened but cannot be stopped from the workbench. Closing a window keeps managed services running. Stopping the local service ends its managed process groups.
+Choose **Start** on a project row to run its service or **Open in browser** to start it if needed and open the selected preview page. Choose **Stop** to end a managed service. Memory shows the listening process's resident size in MiB. External listeners with a verified directory can be opened but cannot be stopped from the workbench. Closing a window keeps managed services running. Stopping the local service ends its managed process groups.
 
 ### Reviewing multiple projects
 

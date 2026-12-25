@@ -123,18 +123,19 @@ function ProjectRow({ project: p, selected, select, disabled, send, edit, termin
         {p.managed ? <>
           {p.state === 'running' && <IconButton label={t('restart')} disabled={disabled || !canStart}
             onClick={() => send({ action: 'restart', ...row })}><RotateCw size={15} /></IconButton>}
-          <IconButton label={t('stop')} disabled={disabled || p.state === 'stopping'}
-            onClick={() => send({ action: 'stop', id: p.id })}><Square size={14} /></IconButton>
+          <button className="action" disabled={disabled || p.state === 'stopping'}
+            onClick={() => send({ action: 'stop', id: p.id })}><Square size={13} />{t('stop')}</button>
         </> : <>
-          {p.port && p.state !== 'external' && <IconButton label={t('start')} disabled={!canStart || p.state === 'occupied'}
-            onClick={() => send({ action: 'start', ...row })}><Play size={15} /></IconButton>}
           <IconButton label={t('projectSettings')} disabled={unavailable}
             onClick={() => edit({ kind: 'save', project: p })}><Settings2 size={16} /></IconButton>
           {!p.parent && <IconButton label={t('remove')} disabled={disabled}
             onClick={() => edit({ kind: 'remove', project: p })}><Trash2 size={15} /></IconButton>}
         </>}
-        {p.port && <IconButton label={t('openSite')} disabled={disabled || review.busy || !review.ready(p)}
-          onClick={() => review.open(p)}><ExternalLink size={15} /></IconButton>}
+        {p.port && !p.managed && p.state !== 'external' &&
+          <button className="action primary" disabled={!canStart || p.state === 'occupied'}
+            onClick={() => send({ action: 'start', ...row })}><Play size={14} />{t('start')}</button>}
+        {p.port && <button className={p.url ? 'action primary' : 'action'} disabled={disabled || review.busy || !review.ready(p)}
+          onClick={() => review.open(p)}><ExternalLink size={14} />{t('openSite')}</button>}
       </div>
       {!p.managed && p.state !== 'external' && (p.needsInstall || p.canCopyEnv) &&
         <div className="setup">

@@ -64,6 +64,7 @@
 .service-line:is([data-state="running"], [data-state="external"]) { color: var(--accent); }
 .service-line:is([data-state="failed"], [data-state="occupied"], [data-state="missing"]) { color: light-dark(#964900, #ffc174); }
 .row-tools { gap: 0; justify-content: flex-end; flex-wrap: wrap; }
+.row-tools .action { padding: 5px 8px; margin-left: 6px; white-space: nowrap; gap: 4px; }
 .setup { grid-column: 2 / -1; flex-wrap: wrap; gap: 12px; }
 .project-details { padding: 16px; overflow-wrap: anywhere; font-size: 13px; }
 .project-details h2 { font-weight: 600; }
@@ -84,8 +85,12 @@
 .candidates { max-height: 42dvh; overflow: auto; margin: 16px 0; }
 .candidates label { display: flex; align-items: center; gap: 10px; }
 .candidates input { accent-color: var(--accent); }
-@container (max-width: 510px) {
-  .project-row { grid-template-columns: 16px minmax(0, 1fr) auto; gap: 4px 6px; }
+@container (max-width: 690px) {
+  .project-row { grid-template-columns: 16px minmax(0, 1fr) minmax(0, 1fr); gap: 6px; }
+  .row-tools { grid-column: 2 / -1; row-gap: 6px; }
+}
+@container (max-width: 440px) {
   .project-meta { grid-column: 2 / -1; }
-  .row-tools { grid-row: 1; grid-column: 3; }
+  .project-info { grid-column: 2 / -1; }
+  .row-tools { grid-column: 1 / -1; }
 }
