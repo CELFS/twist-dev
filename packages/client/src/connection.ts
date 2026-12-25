@@ -1,5 +1,8 @@
 import { routes } from '@twist/core';
-import type { ClientKind, WorkspaceSnapshot } from '@twist/types';
+import type { ClientKind, ServiceSample, WorkspaceSnapshot } from '@twist/types';
+
+type EventFrame = (Omit<WorkspaceSnapshot, 'review'> & { review?: WorkspaceSnapshot['review'] })
+  | { invalidate: number } | { samples: ServiceSample[] };
 
 const changes = new EventTarget();
 
@@ -16,6 +19,7 @@ export function subscribeWorkspace(
   const url = new URL(routes.events, location.origin);
   url.protocol = 'ws:';
   url.searchParams.set('client', client);
+  url.searchParams.set('samples', '1');
   let socket: WebSocket | undefined;
   let retry: number | undefined;
   let firstSnapshot: number | undefined;
@@ -34,7 +38,7 @@ export function subscribeWorkspace(
     if (suspended || socket) return;
     window.clearTimeout(retry);
     const current = socket = new WebSocket(url);
-    let review: WorkspaceSnapshot['review'] | undefined;
+    let last: WorkspaceSnapshot | undefined;
     function reconnect() {
       if (current !== socket) return;
       release();
@@ -47,13 +51,29 @@ export function subscribeWorkspace(
       if (current !== socket) return;
       window.clearTimeout(firstSnapshot);
       delay = 500;
-      const message = JSON.parse(event.data) as Omit<WorkspaceSnapshot, 'review'> & { review?: WorkspaceSnapshot['review'] } | { invalidate: number };
-      if ('invalidate' in message) changes.dispatchEvent(new Event(String(message.invalidate)));
-      else {
-        review = message.review ?? review;
-        if (review) receive({ ...message, review });
-        else reconnect();
+      const message = JSON.parse(event.data) as EventFrame;
+      if ('invalidate' in message) {
+        changes.dispatchEvent(new Event(String(message.invalidate)));
+        return;
       }
+      if ('samples' in message) {
+        if (!last) return reconnect();
+        const changes = new Map(message.samples.map(sample => [sample.id, sample]));
+        const projects = last.projects.map(project => {
+          const sample = changes.get(project.id);
+          if (!sample) return project;
+          changes.delete(project.id);
+          // JSON omits undefined fields when a listener goes away.
+          return { ...project, pid: undefined, memory: undefined, url: undefined, task: undefined, ...sample };
+        });
+        if (changes.size) return reconnect();
+        last = { ...last, projects };
+      } else {
+        const review = message.review ?? last?.review;
+        if (!review) return reconnect();
+        last = { ...message, review };
+      }
+      receive(last);
     };
     current.onclose = reconnect;
   }

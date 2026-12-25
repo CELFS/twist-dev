@@ -1,12 +1,13 @@
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
 import { ExternalLink, Play, Settings2, Square } from 'lucide-react';
 import { useProjectAction } from '@twist/client';
 import { emptyReview, previewPath, reviewTargets } from '@twist/core';
 import { useLocale } from '@twist/i18n';
 import type { Project, WorkspaceSnapshot } from '@twist/types';
 import { IconButton, SelectMenu } from '@twist/ui';
-import { ReviewDialog } from './review-dialog';
 import './review.css';
+
+const ReviewDialog = lazy(() => import('./review-dialog').then(module => ({ default: module.ReviewDialog })));
 
 export function useReview(state: WorkspaceSnapshot | undefined, show: () => void) {
   const { t } = useLocale();
@@ -67,7 +68,9 @@ export function useReview(state: WorkspaceSnapshot | undefined, show: () => void
     tasks, show, busy, ready, selected, roots,
     open: (project: Project) => run('preview', [project]),
     toggle,
-    dialog: editing && <ReviewDialog settings={settings} projects={projects} connected={!!state} close={() => edit(false)} />,
+    dialog: editing && <Suspense fallback={<p role="status">{t('loading')}</p>}>
+      <ReviewDialog settings={settings} projects={projects} connected={!!state} close={() => edit(false)} />
+    </Suspense>,
     panel: <div className="review-panel">
       <div className="flex items-center justify-between gap-2">
         <strong>{t('reviewSelection', { count: selected.length, total: roots.length })}</strong>

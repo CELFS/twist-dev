@@ -158,6 +158,28 @@ Stop the background service before switching to development mode or replacing a 
 
 `pnpm build` checks TypeScript and builds the web app, local service, and Electron main process. Run `pnpm typecheck` for a type check alone.
 
+## Package for macOS
+
+Run the following from the workspace root on a Mac using the official Node.js distribution with its license file. The build uses the current Node.js executable and CPU architecture.
+
+```sh
+pnpm package:mac
+```
+
+The `dist` directory contains an application bundle and a ZIP. The local build uses an ad hoc signature and has no Apple notarization. Quit the desktop app and stop its background service before replacing the bundle.
+
+Open **Twist Dev** to start the packaged service. Open [the workspace](http://127.0.0.1:4311) in a browser to join it. The app includes its own Node.js runtime, web assets and terminal helper. Git and project package managers must be available on the host.
+
+The packaged service stores its workspace under `~/Library/Application Support/Twist Dev/workspace`. Source builds keep their own workspace in `local/`. Both use the same port, so stop one before starting the other. Installing an update leaves the packaged workspace in place.
+
+Closing the app leaves the service, managed projects and terminal sessions running. To check or stop the packaged service, run these commands from the folder containing `Twist Dev.app`. Stopping the service ends its managed processes and terminal sessions.
+
+```sh
+runtime="$PWD/Twist Dev.app/Contents/Resources/runtime"
+"$runtime/bin/node" "$runtime/apps/server/dist/cli.js" status
+"$runtime/bin/node" "$runtime/apps/server/dist/cli.js" stop
+```
+
 ## Workspace layout
 
 | Path | Role |

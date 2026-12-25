@@ -25,7 +25,15 @@ async function start() {
   }
 
   try {
-    if (!dev) await app.register(serveStatic, { root: assets });
+    if (!dev) await app.register(serveStatic, {
+      root: assets,
+      preCompressed: true,
+      setHeaders(reply, path) {
+        // Only content-addressed assets survive an upgrade. Always revalidate the entry page.
+        reply.header('Cache-Control', /\/assets\/[^/]+-[\w-]{8}\.(?:js|css|ttf)(?:\.br|\.gz)?$/.test(path)
+          ? 'public, max-age=31536000, immutable' : 'no-cache');
+      },
+    });
     await app.listen({ host: loopback, port: servicePort });
     // Only the process that owns the listening port initializes the database.
     openStorage();

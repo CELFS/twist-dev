@@ -1,11 +1,19 @@
 import { once } from 'node:events';
+import { mkdirSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { chmod, lstat, unlink } from 'node:fs/promises';
 import { createServer, request } from 'node:http';
 import { join, relative, resolve } from 'node:path';
 
 export const root = resolve(import.meta.dirname, '../../..');
-export const storage = join(root, 'local');
+declare const TWIST_PACKAGED: boolean;
+const packaged = typeof TWIST_PACKAGED !== 'undefined' && TWIST_PACKAGED;
+export const storage = packaged ? join(homedir(), 'Library', 'Application Support', 'Twist Dev', 'workspace') : join(root, 'local');
 // A checkout's absolute path can exceed the macOS Unix socket path limit.
+if (packaged) {
+  mkdirSync(storage, { recursive: true, mode: 0o700 });
+  process.chdir(storage);
+}
 const socketPath = relative(process.cwd(), join(storage, 'twist-dev.sock'));
 export type RunMode = 'development' | 'foreground' | 'background';
 

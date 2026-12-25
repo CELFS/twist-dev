@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { lazy, Suspense, useRef, useState } from 'react';
 import {
   Check, ChevronDown, ClipboardCheck, Copy, ExternalLink, Folder, FolderOpen, GitBranch,
   GripVertical, Layers3, Logs, Terminal, Play, Plus, RotateCw, Settings2, Square, Trash2,
@@ -7,9 +7,11 @@ import { useProjectAction } from '@twist/client';
 import { useLocale } from '@twist/i18n';
 import type { Project, ProjectAction, Selection } from '@twist/types';
 import { IconButton, SelectMenu } from '@twist/ui';
-import { ProjectDialog, type DialogState } from './project-dialog';
+import type { DialogState } from './project-dialog';
 import type { Review } from './review-panel';
 import './projects.css';
+
+const ProjectDialog = lazy(() => import('./project-dialog').then(module => ({ default: module.ProjectDialog })));
 
 interface OutputActions {
   review: Review;
@@ -232,8 +234,10 @@ export function ProjectList({ projects, selected, select, connected, terminal, l
           );
         })}
       </div>}
-      {dialog && <ProjectDialog dialog={dialog} projects={projects} send={send} busy={disabled} error={error}
-        close={() => { if (!mutation.isPending) edit(); }} />}
+      {dialog && <Suspense fallback={<p role="status">{t('loading')}</p>}>
+        <ProjectDialog dialog={dialog} projects={projects} send={send} busy={disabled} error={error}
+          close={() => { if (!mutation.isPending) edit(); }} />
+      </Suspense>}
     </section>
   );
 }

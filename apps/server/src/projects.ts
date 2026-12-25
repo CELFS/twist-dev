@@ -2,7 +2,7 @@ import type { Checkout } from './git/changes.mjs';
 import { watch, type FSWatcher } from 'node:fs';
 import { basename, join } from 'node:path';
 import { servicePort, webPort } from '@twist/core';
-import type { Candidate, Project, ProjectAction, ReviewAction } from '@twist/types';
+import type { Candidate, Project, ProjectAction, ReviewAction, ServiceSample } from '@twist/types';
 import { createPreviews } from './previews.ts';
 import { choose, digest, identity, importer, manifest, ProjectError, registered, run } from './directories.ts';
 import { availablePort, listening, processes } from './processes.ts';
@@ -11,7 +11,7 @@ import { copyEnvironment, environmentSource, verifyInstall } from './setup.ts';
 
 type Tree = Awaited<ReturnType<typeof registered>>[number];
 
-export function createProjects(store: ProjectStore, broadcast: () => void, pick = choose, observed = () => true) {
+export function createProjects(store: ProjectStore, broadcast: (samples?: ServiceSample[]) => void, pick = choose, observed = () => true) {
   const picker = importer(pick);
   const runner = processes(schedule);
   const watches = new Map<string, FSWatcher>();
@@ -69,6 +69,7 @@ export function createProjects(store: ProjectStore, broadcast: () => void, pick 
   async function sample() {
     const entries = new Map(store.entries().map(e => [e.id, e]));
     const next = [...snapshot];
+    const changes: ServiceSample[] = [];
     for (let i = 0; i < next.length && !closing; i += 3) {
       await Promise.all(next.slice(i, i + 3).map(async (project, n) => {
         const entry = entries.get(project.id);
@@ -78,11 +79,18 @@ export function createProjects(store: ProjectStore, broadcast: () => void, pick 
           return;
         }
         const status = await runner.status(entry);
-        next[i + n] = { ...project, pid: undefined, memory: undefined, url: undefined, task: undefined,
-          ...status, managed: runner.active(entry.id) };
+        const managed = runner.active(entry.id);
+        if (managed === project.managed && status.state === project.state && status.pid === project.pid &&
+          status.memory === project.memory && status.url === project.url && status.task === project.task) return;
+        const update = { id: entry.id, managed, pid: undefined, memory: undefined, url: undefined, task: undefined, ...status };
+        changes.push(update);
+        next[i + n] = { ...project, ...update };
       }));
     }
-    publish(next);
+    if (changes.length && !closing) {
+      snapshot = next;
+      broadcast(changes);
+    }
   }
 
   function syncWatches(paths: Set<string>) {

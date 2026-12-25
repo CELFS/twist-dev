@@ -21,3 +21,5 @@
 - Stream service and installation logs with search, local clearing, and follow controls.
 - Select projects by group or checklist, preview pages in a chosen language, and start or stop services in batches.
 - Import, edit and export review settings, link sites to existing projects, and sync saved settings across windows.
+- Build a macOS app and ZIP with a bundled Node.js service, local web assets and terminal helper. Keep workspace data outside the app across upgrades.
+- Load diffs and dialogs on demand, serve compressed assets and send only changed service readings to connected clients that support incremental updates.

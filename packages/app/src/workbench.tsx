@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useEffectEvent, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useState } from 'react';
 import { create } from 'zustand';
 import {
   Activity, ClipboardCheck, Files, GitBranch, Info,
@@ -14,10 +14,10 @@ import { ServicePanel } from './service-panel';
 import { ProjectDetails, ProjectList } from './project-list';
 import { useReview } from './review-panel';
 import { GitPanel, resolveDiff, useGit, type DiffSelection } from './git-panel';
-import { DiffView } from './diff-view';
 import { FilePanel, FileView } from './file-panel';
 import './source.css';
 
+const DiffView = lazy(() => import('./diff-view').then(module => ({ default: module.DiffView })));
 type Source = DiffSelection | { kind: 'file'; path: string };
 const icons = { left: PanelLeft, right: PanelRight, bottom: PanelBottom };
 const useView = create<{
@@ -186,8 +186,9 @@ export function Workbench({ state, layout, client, settings, status, save }: Wor
           <main className="custom-scrollbar">
             {source?.kind === 'file' && selected && <FileView key={JSON.stringify([selected, source.path])}
               id={selected} path={source.path} connected={!!current && current.state !== 'missing'} paused={!!pending} report={report} {...viewer} />}
-            {diff && selected && <DiffView key={JSON.stringify([selected, diff.file.path])}
-              id={selected} {...diff} {...viewer} />}
+            {diff && selected && <Suspense fallback={empty(t('loading'))}>
+              <DiffView key={JSON.stringify([selected, diff.file.path])} id={selected} {...diff} {...viewer} />
+            </Suspense>}
             {pending && <Modal title={t('discardDraft')} description={t('discardHint')} closeLabel={t('close')}
               onDismiss={() => setPending(undefined)}>
               <button disabled={saving} className="action" onClick={pending.run}>{t('discardDraft')}</button>

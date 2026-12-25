@@ -1,11 +1,29 @@
+import { readFile, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
+import { promisify } from 'node:util';
+import { brotliCompress, constants, gzip } from 'node:zlib';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { loopback, serviceOrigin, webPort } from '@twist/core';
 
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), {
+    name: 'compress-workspace-assets',
+    apply: 'build',
+    async writeBundle(options, bundle) {
+      const dir = options.dir;
+      if (!dir) return;
+      await Promise.all(Object.keys(bundle).map(async file => {
+        if (!/\.(js|css)$/.test(file)) return;
+        const path = resolve(dir, file);
+        const source = await readFile(path);
+        const br = await promisify(brotliCompress)(source, { params: { [constants.BROTLI_PARAM_QUALITY]: 5 } });
+        await writeFile(path + '.br', br);
+        await writeFile(path + '.gz', await promisify(gzip)(source));
+      }));
+    },
+  }],
   server: {
     host: loopback,
     port: webPort,

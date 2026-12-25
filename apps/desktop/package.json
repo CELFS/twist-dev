@@ -7,13 +7,13 @@
   "scripts": {
     "build": "esbuild src/main.ts --platform=node --bundle --external:electron --outfile=dist/main.cjs",
     "dev": "pnpm build && electron . --dev",
-    "start": "electron ."
-  },
-  "dependencies": {
-    "@twist/core": "workspace:*"
+    "start": "electron .",
+    "package:mac": "node scripts/package-mac.mjs"
   },
   "devDependencies": {
+    "@twist/core": "workspace:*",
     "electron": "45.8.2",
+    "electron-builder": "26.18.0",
     "esbuild": "catalog:"
   }
 }

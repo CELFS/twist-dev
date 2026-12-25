@@ -4,7 +4,7 @@ import Fastify from 'fastify';
 import websocket from '@fastify/websocket';
 import type { WebSocket } from 'ws';
 import { clients, languages, routes, serviceOrigin, servicePort, themes, webOrigin } from '@twist/core';
-import type { ClientKind, PreferenceChange, WorkspaceSnapshot } from '@twist/types';
+import type { ClientKind, PreferenceChange, ServiceSample, WorkspaceSnapshot } from '@twist/types';
 import { openPreferences } from './preferences.ts';
 import { createProjects } from './projects.ts';
 import { projectRoutes } from './project-routes.ts';
@@ -18,6 +18,7 @@ export async function createService(database: string, dev: boolean) {
   const hosts = new Set([...origins].map(origin => new URL(origin).host));
   const connections = new Map<WebSocket, ClientKind>();
   const sentReviews = new WeakMap<WebSocket, number>();
+  const incremental = new WeakSet<WebSocket>();
   const pendingPongs = new Set<WebSocket>();
   let preferences: ReturnType<typeof openPreferences> | undefined;
   let projects: ReturnType<typeof createProjects> | undefined;
@@ -67,8 +68,18 @@ export async function createService(database: string, dev: boolean) {
     reply.header('Content-Security-Policy', "default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' ws://127.0.0.1:" + servicePort + "; frame-ancestors 'none'; base-uri 'none'; object-src 'none'");
   });
 
-  function broadcast() {
+  function broadcast(samples?: ServiceSample[]) {
     if (shuttingDown) return;
+    if (samples) {
+      const message = JSON.stringify({ samples });
+      let needsSnapshot = false;
+      for (const socket of connections.keys()) {
+        if (socket.readyState !== socket.OPEN) continue;
+        if (incremental.has(socket)) socket.send(message);
+        else needsSnapshot = true;
+      }
+      if (!needsSnapshot) return;
+    }
     const consoleState = readConsole();
     if (!connections.size) return;
     const counts = { web: 0, desktop: 0 };
@@ -86,7 +97,7 @@ export async function createService(database: string, dev: boolean) {
     let full: string | undefined;
     let update: string | undefined;
     for (const socket of connections.keys()) {
-      if (socket.readyState !== socket.OPEN) continue;
+      if (socket.readyState !== socket.OPEN || (samples && incremental.has(socket))) continue;
       if (sentReviews.get(socket) !== snapshot.review.revision) {
         socket.send(full ??= JSON.stringify(snapshot));
         sentReviews.set(socket, snapshot.review.revision);
@@ -108,7 +119,7 @@ export async function createService(database: string, dev: boolean) {
     for (const socket of connections.keys()) if (socket.readyState === socket.OPEN) socket.send(event);
   });
   app.get(routes.health, async () => ({ service: 'twist-dev' }));
-  app.get<{ Querystring: { client: ClientKind } }>(routes.events, {
+  app.get<{ Querystring: { client: ClientKind; samples?: string } }>(routes.events, {
     websocket: true,
     preValidation: async (request, reply) => {
       if (!request.headers.origin || !clients.includes(request.query.client)) {
@@ -117,6 +128,7 @@ export async function createService(database: string, dev: boolean) {
     },
   }, (socket, request) => {
     connections.set(socket, request.query.client);
+    if (request.query.samples === '1') incremental.add(socket);
     if (connections.size === 1) projects?.refresh();
     socket.on('pong', () => pendingPongs.delete(socket));
     socket.on('close', () => {

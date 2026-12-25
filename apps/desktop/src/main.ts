@@ -1,9 +1,24 @@
 // Run pnpm dev:desktop after pnpm dev, or pnpm start:desktop after pnpm build.
-import { app, BrowserWindow, session } from 'electron';
+import { app, BrowserWindow, dialog, session } from 'electron';
+import { execFile } from 'node:child_process';
+import { join } from 'node:path';
+import { promisify } from 'node:util';
 import { routes, serviceOrigin, webOrigin } from '@twist/core';
 
-const origin = process.argv.includes('--dev') ? webOrigin : serviceOrigin;
+const origin = !app.isPackaged && process.argv.includes('--dev') ? webOrigin : serviceOrigin;
 let opening = false;
+
+async function startPackagedService() {
+  const runtime = join(process.resourcesPath, 'runtime');
+  const bin = join(runtime, 'bin');
+  const cli = join(runtime, 'apps', 'server', 'dist', 'cli.js');
+  // Finder launches do not inherit a shell's search path.
+  const env = { ...process.env };
+  delete env.NODE_OPTIONS;
+  delete env.NODE_PATH;
+  env.PATH = [bin, env.PATH, '/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/bin'].filter(Boolean).join(':');
+  await promisify(execFile)(join(bin, 'node'), [cli, 'start'], { cwd: runtime, env, timeout: 20000 });
+}
 
 async function openWorkbench() {
   const current = BrowserWindow.getAllWindows()[0];
@@ -15,6 +30,7 @@ async function openWorkbench() {
   if (opening) return;
   opening = true;
   try {
+    if (app.isPackaged) await startPackagedService();
     const health = await fetch(origin + routes.health, { redirect: 'error', signal: AbortSignal.timeout(5000) });
     if (!health.ok || (await health.json()).service !== 'twist-dev') {
       throw new Error(`Unexpected local service at ${origin}`);
@@ -35,6 +51,7 @@ async function openWorkbench() {
     window.show();
   } catch (error) {
     console.error(`Unable to open Twist Dev at ${origin}`, error);
+    if (app.isPackaged) dialog.showErrorBox('Twist Dev', error instanceof Error ? error.message : String(error));
     app.exit(1);
   } finally {
     opening = false;

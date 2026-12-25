@@ -57,6 +57,7 @@ export interface Project {
   task?: 'installed' | 'installFailed';
 }
 
+export type ServiceSample = Pick<Project, 'id' | 'state' | 'managed' | 'pid' | 'memory' | 'url' | 'task'>;
 export interface Candidate { path: string; name: string; duplicate: boolean }
 interface Named { id: string; name: string }
 export interface ReviewConfig {
