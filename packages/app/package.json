@@ -10,6 +10,8 @@
     "@twist/client": "workspace:*",
     "@twist/i18n": "workspace:*",
     "@tanstack/react-query": "catalog:",
+    "@xterm/addon-fit": "0.11.0",
+    "@xterm/xterm": "6.0.0",
     "react": "catalog:",
     "lucide-react": "catalog:",
     "monaco-editor": "0.58.0",

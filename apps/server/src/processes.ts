@@ -5,6 +5,7 @@ import { setTimeout as wait } from 'node:timers/promises';
 import { servicePort, webPort } from '@twist/core';
 import type { Project } from '@twist/types';
 import { plainFile, ProjectError, run } from './directories.ts';
+import { processLogs } from './logs.ts';
 import type { Entry } from './project-store.ts';
 
 export function listening(port: number) {
@@ -67,6 +68,7 @@ interface Job {
 type Status = Pick<Project, 'state' | 'pid' | 'memory' | 'url' | 'task'>;
 
 export function processes(changed: () => void) {
+  const logs = processLogs();
   const jobs = new Map<number, Job>();
   const failed = new Set<number>();
   const tasks = new Map<number, Project['task']>();
@@ -97,7 +99,8 @@ export function processes(changed: () => void) {
     const [tool, args]: [string, string[]] = install ? ['pnpm', ['install', '--frozen-lockfile']] :
       script ? [manager, ['run', script]] :
         [process.execPath, [join(path, 'node_modules/next/dist/bin/next'), 'dev', '--hostname', 'localhost', '--port', String(port)]];
-    const child = spawn(tool, args, { cwd: path, stdio: 'ignore', detached: true });
+    const child = spawn(tool, args, { cwd: path, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
+    logs.capture(id, child);
     let resolve!: () => void;
     const promise = new Promise<void>(done => { resolve = done; });
     const job = { child, install, stopping: false, done: promise };
@@ -140,11 +143,12 @@ export function processes(changed: () => void) {
   }
 
   return {
-    status, start, stop,
+    status, start, stop, logs,
     active: (id: number) => jobs.has(id),
     async close() {
       closing = true;
       await Promise.all([...jobs.keys()].map(stop));
+      logs.retain(new Set());
     },
   };
 }

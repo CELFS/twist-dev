@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react';
 import {
   Check, ChevronDown, Copy, ExternalLink, Folder, FolderOpen, GitBranch,
-  GripVertical, Layers3, Play, Plus, RotateCw, Settings2, Square, Trash2,
+  GripVertical, Layers3, Logs, Terminal, Play, Plus, RotateCw, Settings2, Square, Trash2,
 } from 'lucide-react';
 import { useProjectAction } from '@twist/client';
 import { useLocale } from '@twist/i18n';
@@ -10,7 +10,12 @@ import { IconButton, SelectMenu } from '@twist/ui';
 import { ProjectDialog, type DialogState } from './project-dialog';
 import './projects.css';
 
-interface RowProps {
+interface OutputActions {
+  terminal: (project?: Project) => void;
+  logs: (project: Project) => void;
+}
+
+interface RowProps extends OutputActions {
   project: Project;
   selected: boolean;
   select: (tab?: 'files' | 'git') => void;
@@ -67,7 +72,7 @@ function DirectoryButton({ project, disabled, send }: Pick<RowProps, 'project' |
   );
 }
 
-function ProjectRow({ project: p, selected, select, disabled, send, edit, children, onDrag }: RowProps) {
+function ProjectRow({ project: p, selected, select, disabled, send, edit, terminal, logs, children, onDrag }: RowProps) {
   const { t } = useLocale();
   const unavailable = disabled || p.state === 'missing';
   const canStart = p.port && !p.changed && !p.needsInstall && !unavailable;
@@ -101,6 +106,9 @@ function ProjectRow({ project: p, selected, select, disabled, send, edit, childr
         {p.task && <span role="status">{t(p.task)}</span>}
       </div>
       <div className="row-tools">
+        <IconButton label={t('logs')} disabled={disabled} onClick={() => logs(p)}><Logs size={15} /></IconButton>
+        <IconButton label={t('projectTerminal')} disabled={unavailable}
+          onClick={() => terminal(p)}><Terminal size={15} /></IconButton>
         {p.managed ? <>
           {p.state === 'running' && <IconButton label={t('restart')} disabled={disabled || !canStart}
             onClick={() => send({ action: 'restart', ...row })}><RotateCw size={15} /></IconButton>}
@@ -127,7 +135,7 @@ function ProjectRow({ project: p, selected, select, disabled, send, edit, childr
   );
 }
 
-export function ProjectList({ projects, selected, select, connected }: {
+export function ProjectList({ projects, selected, select, connected, terminal, logs }: OutputActions & {
   projects: Project[]; selected?: number; select: (id: number, tab?: 'files' | 'git') => void; connected: boolean;
 }) {
   const { t } = useLocale();
@@ -157,7 +165,7 @@ export function ProjectList({ projects, selected, select, connected }: {
     const rect = event.currentTarget.getBoundingClientRect();
     return event.clientY > rect.top + rect.height / 2;
   }
-  const common = { send, disabled, edit };
+  const common = { send, disabled, edit, terminal, logs };
   return (
     <section className="project-list mb-5">
       <div className="project-heading">
@@ -167,6 +175,9 @@ export function ProjectList({ projects, selected, select, connected }: {
         </h1>
         {groups.length > 0 && <SelectMenu label={t('group')} value={group} onChange={setFilter}
           options={[{ label: t('allGroups'), value: '' }, ...groups.map(value => ({ label: value, value }))]} />}
+        <button className="action" disabled={disabled} onClick={() => terminal()}>
+          <Terminal size={15} />{t('standaloneTerminal')}
+        </button>
         <button className="action primary" disabled={disabled} onClick={() => edit({ kind: 'add' })}>
           <Plus size={15} />{t('addProject')}
         </button>

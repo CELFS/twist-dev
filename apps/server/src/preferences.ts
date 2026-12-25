@@ -31,7 +31,19 @@ export function openPreferences(filename: string) {
     }
     if (version === 0 || version === 1 || version === 2) {
       migrateProjects(db);
-    } else if (version !== 3) {
+    }
+    if (version === 0 || version === 1 || version === 2 || version === 3) {
+      db.exec(`
+        BEGIN IMMEDIATE;
+        CREATE TABLE terminal_directory (
+          id INTEGER PRIMARY KEY CHECK (id = 1),
+          path TEXT NOT NULL,
+          identity TEXT NOT NULL
+        ) STRICT;
+        PRAGMA user_version = 4;
+        COMMIT;
+      `);
+    } else if (version !== 4) {
       throw new Error('This database requires a newer version of Twist Dev.');
     }
     return { ...preferenceStore(db), projects: projectStore(db) };
@@ -43,11 +55,21 @@ export function openPreferences(filename: string) {
 
 function preferenceStore(db: DatabaseSync) {
   const read = db.prepare('SELECT theme, language, layout FROM preferences WHERE id = 1');
+  const directory = db.prepare('SELECT path, identity FROM terminal_directory WHERE id = 1');
+  const setDirectory = db.prepare('INSERT OR REPLACE INTO terminal_directory VALUES (1, ?, ?)');
+  const resetDirectory = db.prepare('DELETE FROM terminal_directory');
   const theme = db.prepare('UPDATE preferences SET theme = ? WHERE id = 1');
   const language = db.prepare('UPDATE preferences SET language = ? WHERE id = 1');
   // Merge just the fields changed in this window, preserving concurrent panel edits.
   const layout = db.prepare('UPDATE preferences SET layout = json_patch(layout, ?) WHERE id = 1');
   return {
+    terminalDirectory() {
+      return directory.get() as { path: string; identity: string } | undefined;
+    },
+    setTerminalDirectory(folder?: { path: string; identity: string }) {
+      if (folder) setDirectory.run(folder.path, folder.identity);
+      else resetDirectory.run();
+    },
     read(): Preferences {
       const row = read.get() as { theme: Preferences['theme']; language: Preferences['language']; layout: string };
       return { ...row, layout: { ...defaultLayout, ...JSON.parse(row.layout) } };

@@ -1,0 +1,79 @@
+import { useEffect, useRef, useState } from 'react';
+import { Terminal } from '@xterm/xterm';
+import { FitAddon } from '@xterm/addon-fit';
+import { connectStream, type StreamWrite } from '@twist/client';
+import { useLocale } from '@twist/i18n';
+import '@xterm/xterm/css/xterm.css';
+
+export default function TerminalView({ session }: { session: string }) {
+  const { t } = useLocale();
+  const container = useRef<HTMLDivElement>(null);
+  const [status, setStatus] = useState('connecting');
+  useEffect(() => {
+    const host = container.current!;
+    const fit = new FitAddon();
+    const terminal = new Terminal({
+      cursorBlink: true, fontFamily: 'ui-monospace, monospace', fontSize: 13, scrollback: 2000,
+      allowProposedApi: false, allowTransparency: false,
+      theme: { background: '#0d1015', foreground: '#e8edf4', cursor: '#6de3c3', selectionBackground: '#395571' },
+    });
+    terminal.loadAddon(fit);
+    terminal.open(host);
+    if (document.activeElement === document.body || document.activeElement?.closest('.session-tabs')) terminal.focus();
+    let send: StreamWrite | undefined;
+    let last = '';
+    let ready = false;
+    let disposed = false;
+    function measure() {
+      if (!send || !host.clientHeight || !host.clientWidth) return;
+      const size = fit.proposeDimensions();
+      if (!size || !Number.isFinite(size.cols) || !Number.isFinite(size.rows)) return;
+      const cols = Math.min(size.cols, 600), rows = Math.min(size.rows, 300);
+      const signature = cols + ',' + rows;
+      if (signature === last) return;
+      last = signature;
+      send(['resize', cols, rows]);
+    }
+    const observer = new ResizeObserver(measure);
+    observer.observe(host);
+    const stop = connectStream({ kind: 'terminal', session }, (frame, transmit) => {
+      if (frame.type === 'screen') {
+        ready = false;
+        terminal.reset();
+        terminal.resize(frame.cols, frame.rows);
+        send = transmit;
+        last = '';
+        terminal.write(frame.text, () => {
+          if (disposed || send !== transmit) return;
+          ready = true;
+          measure();
+        });
+      } else if (frame.type === 'resize') terminal.resize(frame.cols, frame.rows);
+      else if (frame.type === 'output') terminal.write(frame.text, () => transmit(['ack', frame.text.length]));
+    }, value => {
+      if (value !== 'connected') { ready = false; send = undefined; }
+      setStatus(value);
+    });
+    const input = terminal.onData(data => {
+      if (!ready || !send || !host.contains(document.activeElement)) return;
+      // Keep even escaped paste frames below the WebSocket message limit.
+      for (let from = 0; from < data.length;) {
+        let end = Math.min(data.length, from + 8192);
+        if (end < data.length && /[\uD800-\uDBFF]/.test(data[end - 1]!)) end--;
+        send(['input', data.slice(from, end)]);
+        from = end;
+      }
+    });
+    return () => {
+      disposed = true;
+      stop();
+      observer.disconnect();
+      input.dispose();
+      terminal.dispose();
+    };
+  }, [session]);
+  return <div className="shell-body">
+    <div ref={container} className="shell-screen" />
+    {status !== 'connected' && <span role="status" className="shell-status">{t(status)}</span>}
+  </div>;
+}

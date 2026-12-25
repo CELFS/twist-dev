@@ -16,3 +16,6 @@
 - Inspect live Git changes, stage or unstage files and groups, commit staged changes, and work with remotes from each checkout.
 - Review large diffs with paged loading, virtual scrolling, and optional line wrapping.
 - Browse and edit text files, compare external changes with unsaved drafts, and save manually or enable auto save.
+- Start standalone, project, and worktree terminals in separate tabs and set a default folder for new standalone sessions.
+- Share a live shell between windows and restore its screen after reconnecting while the local service stays running.
+- Stream service and installation logs with search, local clearing, and follow controls.

@@ -13,6 +13,8 @@ export interface Preferences {
 
 export interface WorkspaceSnapshot {
   projects: Project[];
+  terminals: TerminalSession[];
+  terminalDirectory: { path: string; version: string };
   preferences: Preferences;
   clients: Record<ClientKind, number>;
   runtime: {
@@ -107,3 +109,24 @@ export type FileRequest =
   | { action: 'list'; path: string }
   | { action: 'read'; path: string; version: string }
   | { action: 'save'; path: string; version: string; text: string };
+
+export interface TerminalSession {
+  id: string;
+  number: number;
+  project: number | null;
+  path: string;
+  clients: number;
+}
+
+export type StreamTarget = { kind: 'terminal'; session: string } | { kind: 'logs'; project: number };
+export type ConsoleAction =
+  | { action: 'start'; project: number | null; version: string }
+  | { action: 'end'; session: string }
+  | { action: 'choose' | 'home' }
+  | ({ action: 'attach' } & StreamTarget);
+
+export type ConsoleFrame =
+  | { type: 'screen'; text: string; cols: number; rows: number }
+  | { type: 'resize'; cols: number; rows: number }
+  | { type: 'output'; text: string }
+  | { type: 'logs'; text: string; offset: number; reset: boolean; source: string };

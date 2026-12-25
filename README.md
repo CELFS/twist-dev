@@ -52,8 +52,18 @@ For automatic Next.js worktrees, review the target and branch before confirming 
 - **Copy .env.local** creates a missing file from the main checkout. Both paths must be ignored and untracked. Only copy into a trusted worktree, since its code can read the file.
 - **Install dependencies** runs `pnpm install --frozen-lockfile` when Next.js is missing and the worktree specifies an exact pnpm version and a single pnpm lockfile. This may run lifecycle scripts. Installation status appears in **Tasks**.
 
+### Terminals and logs
+
+Choose **Standalone terminal** or the terminal button on a project or worktree. Check the starting directory before launching a shell. Standalone sessions start in your home folder unless you choose a different default in terminal settings. A changed default applies to new sessions only.
+
+- Select a terminal tab to join its live session from the browser or desktop. Both windows can type into the same shell. The shared screen fits the smaller viewport. Use **+** to create another session and choose its starting directory.
+- Switching tabs, hiding the panel, or disconnecting a window leaves the shell running. Reconnecting restores the screen and up to 2,000 lines of scrollback. **End session** stops the shell for all connected windows. Stopping the local service ends all sessions.
+- The terminal runs interactive zsh as the local user with a minimal environment and without user startup files. Only connect trusted clients.
+- Open **Logs** to watch standard output and errors from managed services and dependency installations. Search filters lines. Scroll up to pause automatic scrolling, then use **Follow output** to resume. **Clear this view** affects only the current window. Recent output remains available until the next run, project removal, or service shutdown.
+
 ## Requirements
 
+- macOS for the system folder picker and interactive terminals
 - Node.js 24.22.1 or a newer 24.x release
 - pnpm 10.34.7
 
@@ -67,6 +77,8 @@ Install the dependencies and start the local service and Vite together.
 pnpm install
 pnpm dev
 ```
+
+If installation scripts were disabled, run `pnpm --filter @twist/server run postinstall` to prepare the macOS terminal helper before starting the service.
 
 Open [the web app](http://127.0.0.1:4312) in your browser. To use the desktop app alongside it, keep the first terminal open and run the following command in a second terminal.
 
@@ -127,6 +139,8 @@ Stop the background service before switching to development mode or replacing a 
 
 The service listens on `127.0.0.1:4311`. During development, Vite forwards API requests and WebSocket connections from port `4312`. The command line uses a private Unix socket at `local/twist-dev.sock` to check status and stop the service.
 
-Language, theme, layout, project paths, groups, display order, and service settings are stored in `local/twist.sqlite`. A new workspace starts in English with the dark theme. Git ignores the `local/` directory.
+Language, theme, layout, project paths, groups, display order, service settings, and the default terminal directory are stored in `local/twist.sqlite`. A new workspace starts in English with the dark theme. Git ignores the `local/` directory.
+
+Terminal screens and logs stay in service memory. Connected windows receive the session list. Only attached clients receive terminal output or logs.
 
 See the [changelog](CHANGELOG.md) for updates.

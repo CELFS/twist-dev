@@ -9,6 +9,7 @@ import { useLocale } from '@twist/i18n';
 import type { ClientKind, Layout, Panel, WorkspaceSnapshot } from '@twist/types';
 import { IconButton, Modal, Pane, ResizeHandle, SelectMenu, ToggleMenu } from '@twist/ui';
 import { fitLayout, panelKeys, shortcutPanel, shortcuts, visibility } from './layout';
+import { useConsole } from './console-panel';
 import { ServicePanel } from './service-panel';
 import { ProjectDetails, ProjectList } from './project-list';
 import { GitPanel, resolveDiff, useGit, type DiffSelection } from './git-panel';
@@ -42,6 +43,9 @@ export function Workbench({ state, layout, client, settings, status, save }: Wor
   const projects = state?.projects ?? [];
   const [selected, setSelected] = useState<number>();
   const current = projects.find(p => p.id === selected);
+  const output = useConsole(state, current, () => {
+    if (!layout.bottomOpen) save({ bottomOpen: true });
+  });
   const tasks = projects.filter(p => p.state === 'installing' || p.task);
 
   const [tab, setTab] = useState('files');
@@ -137,6 +141,7 @@ export function Workbench({ state, layout, client, settings, status, save }: Wor
   const empty = (message: string) => <p className="empty">{message}</p>;
   return (
     <div className="workbench" data-stacked={sizes.stacked}>
+      {output.modal}
       <header className="topbar flex items-center gap-2 border-b px-3">
         <Layers3 size={21} className="accent" aria-hidden />
         <strong className="whitespace-nowrap text-sm">Twist Dev</strong>
@@ -181,15 +186,16 @@ export function Workbench({ state, layout, client, settings, status, save }: Wor
               <button disabled={saving} className="action" onClick={pending.run}>{t('discardDraft')}</button>
             </Modal>}
             <div className="overview" hidden={source?.kind === 'file' || !!diff}>
-              <ProjectList projects={projects} selected={selected} select={select} connected={!disabled} />
+              <ProjectList projects={projects} selected={selected} select={select} connected={!disabled}
+                terminal={output.openTerminal} logs={output.openLogs} />
               <ServicePanel state={state} client={client} />
             </div>
           </main>
           <section id="bottom" hidden={!layout.bottomOpen} aria-label={t('bottom')} style={{ height: sizes.bottom.value }}>
             {handle('bottom')}
-            <Pane label={t('bottom')} tabs={[
-              { id: 'terminal', label: t('terminal'), icon: Terminal, content: empty(t('noTerminal')) },
-              { id: 'logs', label: t('logs'), icon: Logs, content: empty(t('noLogs')) },
+            <Pane label={t('bottom')} value={output.panel} onChange={output.setPanel} tabs={[
+              { id: 'terminal', label: t('terminal'), icon: Terminal, content: layout.bottomOpen && output.terminal },
+              { id: 'logs', label: t('logs'), icon: Logs, content: layout.bottomOpen && output.logs },
               { id: 'tasks', label: t('tasks'), icon: Activity, content: tasks.length ?
                 <ul className="empty">{tasks.map(p => <li key={p.id}>{p.name} · {t(p.task ?? p.state)}</li>)}</ul> :
                 empty(t('noTasks')) },

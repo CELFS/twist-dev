@@ -51,6 +51,7 @@ export function useWorkspace(client: ClientKind) {
   return { state, connection, update };
 }
 
+export { consoleAction, connectStream, type StreamWrite } from './console.ts';
 export { watchProject } from './connection.ts';
 
 export async function workspaceRequest<T>(route: typeof routes.git | typeof routes.files, id: number,

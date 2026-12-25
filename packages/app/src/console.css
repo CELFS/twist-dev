@@ -1,0 +1,55 @@
+.console-panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  font-size: 12px;
+}
+.console-tools, .session-tabs, .session-tabs button, .log-tools label {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 5px;
+}
+.console-tools {
+  flex-shrink: 0;
+  padding: 3px 9px;
+  border-bottom: 1px solid var(--line);
+}
+.console-tools .icon-button { flex-shrink: 0; width: 26px; height: 26px; }
+.session-tabs { flex: 1; overflow-x: auto; }
+.session-tabs button {
+  flex-shrink: 0;
+  max-width: 220px;
+  cursor: pointer;
+  padding: 4px 9px;
+  border-radius: 5px;
+  white-space: nowrap;
+  color: var(--muted);
+}
+.session-tabs button:hover { background: var(--hover); color: var(--ink); }
+.session-tabs button[aria-pressed="true"] { background: var(--selected); color: var(--accent); }
+.shell-body, .log-output { flex: 1; min-height: 0; position: relative; }
+.shell-body { background: #0d1015; padding: 5px 4px 3px 10px; overflow: hidden; }
+.shell-screen, .shell-screen .xterm { height: 100%; }
+.shell-screen .xterm-viewport { scrollbar-width: thin; }
+.shell-status { position: absolute; top: 4px; right: 20px; color: #a1aec0; background: #0d1015; }
+.log-tools .select-menu { max-width: 46%; padding: 3px 7px; font-size: 12px; }
+.log-tools label {
+  margin-left: auto;
+  color: var(--muted);
+  padding: 3px 7px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--surface);
+}
+.log-tools label:focus-within { outline: 1px solid var(--accent); }
+.log-tools input { min-width: 0; width: 145px; color: var(--ink); outline: none; }
+.log-output {
+  overflow: auto;
+  line-height: 1.6;
+  background: var(--surface);
+  padding: 7px 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

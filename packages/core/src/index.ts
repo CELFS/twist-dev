@@ -16,6 +16,8 @@ export const defaultLayout: Layout = {
 };
 
 export const routes = {
+  console: '/api/console',
+  stream: '/api/stream',
   events: '/api/events',
   preferences: '/api/preferences',
   health: '/api/health',

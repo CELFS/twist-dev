@@ -1,0 +1,174 @@
+import { randomBytes } from 'node:crypto';
+import { homedir } from 'node:os';
+import { setTimeout as wait } from 'node:timers/promises';
+import pty, { type IPty } from 'node-pty';
+import headless from '@xterm/headless';
+import serializer from '@xterm/addon-serialize';
+import type { ConsoleFrame, TerminalSession } from '@twist/types';
+import { identity, ProjectError, run } from './directories.ts';
+
+type Send = (frame: ConsoleFrame) => void;
+type Size = { cols: number; rows: number };
+
+async function stopShell(shell: IPty, exited: () => boolean) {
+  if (exited()) return;
+  shell.resume();
+  // Interactive shells can put foreground jobs in a separate process group.
+  const tty = (shell as IPty & { ptsName?: string }).ptsName?.match(/^\/dev\/(ttys\d+)$/)?.[1];
+  if (tty) {
+    const result = await run('/bin/ps', ['-t', tty, '-o', 'pid='], { timeout: 1000 }).catch(() => null);
+    const ids = result?.stdout.trim().split(/\s+/).map(Number) ?? [];
+    if (!exited() && ids.includes(shell.pid)) {
+      for (const pid of ids) {
+        if (pid <= 1 || pid === shell.pid || pid === process.pid) continue;
+        try { process.kill(pid, 'SIGHUP'); } catch {}
+      }
+    }
+  }
+  if (exited()) return;
+  shell.kill('SIGHUP');
+  await wait(300);
+  if (!exited()) shell.kill('SIGKILL');
+}
+
+function createSession(info: TerminalSession, changed: () => void, remove: () => void) {
+  const size = { cols: 100, rows: 24 };
+  const screen = new headless.Terminal({ ...size, scrollback: 2000, allowProposedApi: true });
+  const snapshot = new serializer.SerializeAddon();
+  screen.loadAddon(snapshot);
+  const viewers = new Map<Send, Size | undefined>();
+  const shell = pty.spawn('/bin/zsh', ['-f', '-i'], {
+    ...size, cwd: info.path, name: 'xterm-256color',
+    env: { HOME: homedir(), PATH: process.env.PATH, LANG: 'en_US.UTF-8', SHELL: '/bin/zsh' },
+  });
+  let exited = false;
+  let ending: Promise<void> | undefined;
+  let buffered = 0;
+  let paused = false;
+  function emit(frame: ConsoleFrame) {
+    for (const send of viewers.keys()) send(frame);
+  }
+  function resize() {
+    if (exited || ending) return;
+    const sizes = [...viewers.values()].filter((s): s is Size => !!s);
+    if (!sizes.length) return;
+    // One PTY has one viewport. Both clients must be able to see its last line.
+    const cols = Math.min(...sizes.map(s => s.cols));
+    const rows = Math.min(...sizes.map(s => s.rows));
+    if (cols === screen.cols && rows === screen.rows) return;
+    try {
+      shell.resize(cols, rows);
+      screen.resize(cols, rows);
+      emit({ type: 'resize', cols, rows });
+    } catch { /* The child may have exited before its exit event arrived. */ }
+  }
+  shell.onData(text => {
+    if (exited || ending) return;
+    buffered += text.length;
+    if (buffered > 256 * 1024 && !paused) { shell.pause(); paused = true; }
+    screen.write(text, () => {
+      if (exited || ending) return;
+      buffered -= text.length;
+      emit({ type: 'output', text });
+      if (paused && buffered < 64 * 1024) { shell.resume(); paused = false; }
+    });
+  });
+  shell.onExit(() => {
+    exited = true;
+    viewers.clear();
+    screen.dispose();
+    remove();
+  });
+
+  return {
+    info,
+    async verify() {
+      // The native spawn helper may still be changing directories when spawn returns.
+      for (const delay of [0, 30, 80, 160]) {
+        await wait(delay);
+        if (exited) break;
+        const result = await run('/usr/sbin/lsof', ['-nP', '-a', '-p', String(shell.pid), '-d', 'cwd', '-Fn'],
+          { timeout: 1000 }).catch(() => null);
+        if (!exited && result?.stdout.split('\n').includes('n' + info.path)) return;
+      }
+      throw new ProjectError('unavailable');
+    },
+    attach(send: Send) {
+      if (ending || exited) throw new ProjectError('outdated');
+      // Serialize at a parser boundary so pending bytes are neither lost nor replayed twice.
+      let detached = false;
+      screen.write('', () => {
+        if (exited || ending || detached) return;
+        viewers.set(send, undefined);
+        send({ type: 'screen', text: snapshot.serialize(), cols: screen.cols, rows: screen.rows });
+        info.clients = viewers.size;
+        changed();
+      });
+      return {
+        input(text: string) {
+          if (viewers.has(send) && !ending && !exited) shell.write(text);
+        },
+        fit(cols: number, rows: number) {
+          if (!viewers.has(send)) return;
+          viewers.set(send, { cols, rows });
+          resize();
+        },
+        detach() {
+          detached = true;
+          if (!viewers.delete(send)) return;
+          info.clients = viewers.size;
+          resize();
+          changed();
+        },
+      };
+    },
+    end() {
+      ending ??= stopShell(shell, () => exited);
+      return ending;
+    },
+  };
+}
+
+export function createTerminals(changed: () => void) {
+  const sessions = new Map<string, ReturnType<typeof createSession>>();
+  const starting = new Set<ReturnType<typeof createSession>>();
+  let next = 0;
+  let closing = false;
+  function get(id: string) {
+    const session = sessions.get(id);
+    if (!session || closing) throw new ProjectError('outdated');
+    return session;
+  }
+  return {
+    list: () => [...sessions.values()].map(s => s.info),
+    get,
+    async start(project: number | null, path: string, verify: () => Promise<void>) {
+      await verify();
+      const key = await identity(path);
+      if (closing) throw new ProjectError('busy');
+      const id = randomBytes(24).toString('hex');
+      const session = createSession({ id, number: ++next, project, path, clients: 0 }, changed, () => {
+        if (sessions.delete(id)) changed();
+        starting.delete(session);
+      });
+      starting.add(session);
+      try {
+        await session.verify();
+        await verify();
+        if (key !== await identity(path) || closing || !starting.has(session)) throw new ProjectError('outdated');
+        sessions.set(id, session);
+        changed();
+        return { session: id };
+      } catch (error) {
+        await session.end();
+        throw error;
+      } finally {
+        starting.delete(session);
+      }
+    },
+    async close() {
+      closing = true;
+      await Promise.all([...sessions.values(), ...starting].map(session => session.end()));
+    },
+  };
+}

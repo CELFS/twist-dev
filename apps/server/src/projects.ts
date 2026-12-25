@@ -56,6 +56,7 @@ export function createProjects(store: ProjectStore, broadcast: () => void, pick 
 
   function publish(next: Project[]) {
     if (!closing && JSON.stringify(next) !== JSON.stringify(snapshot)) {
+      runner.logs.retain(new Set(next.map(p => p.id)));
       snapshot = next;
       broadcast();
     }
@@ -292,6 +293,7 @@ export function createProjects(store: ProjectStore, broadcast: () => void, pick 
   refresh();
   return {
     snapshot: () => snapshot,
+    subscribeLog: runner.logs.subscribe,
     async access<T>(id: number, write: boolean, task: (checkout: Checkout) => Promise<T>) {
       const entry = store.entries().find(e => e.id === id);
       const project = snapshot.find(p => p.id === id);

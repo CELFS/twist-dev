@@ -1,3 +1,4 @@
+import { consoleRoutes } from './console-routes.ts';
 import { workspaceRoutes } from './workspace-routes.ts';
 import Fastify from 'fastify';
 import websocket from '@fastify/websocket';
@@ -25,6 +26,7 @@ export async function createService(database: string, dev: boolean) {
     return preferences;
   }
 
+  let shuttingDown = false;
   const heartbeat = setInterval(() => {
     for (const socket of connections.keys()) {
       if (socket.readyState !== socket.OPEN) continue;
@@ -37,6 +39,7 @@ export async function createService(database: string, dev: boolean) {
     }
   }, 15000).unref();
   app.addHook('preClose', async () => {
+    shuttingDown = true;
     clearInterval(heartbeat);
     // Give the normal close handshake a chance, even if a peer stopped responding.
     if (connections.size) {
@@ -64,10 +67,13 @@ export async function createService(database: string, dev: boolean) {
   });
 
   function broadcast() {
+    if (shuttingDown) return;
+    const consoleState = readConsole();
     if (!connections.size) return;
     const counts = { web: 0, desktop: 0 };
     for (const client of connections.values()) counts[client]++;
     const snapshot: WorkspaceSnapshot = {
+      ...consoleState,
       preferences: openStorage().read(),
       projects: projects!.snapshot(),
       clients: counts,
@@ -79,11 +85,12 @@ export async function createService(database: string, dev: boolean) {
     }
   }
 
-  await app.register(websocket);
+  await app.register(websocket, { options: { maxPayload: 65536, perMessageDeflate: false } });
   const registry = () => {
     openStorage();
     return projects!;
   };
+  const readConsole = consoleRoutes(app, openStorage, registry, broadcast);
   projectRoutes(app, registry);
   workspaceRoutes(app, registry, id => {
     const event = JSON.stringify({ invalidate: id });

@@ -1,0 +1,193 @@
+import { randomBytes } from 'node:crypto';
+import { homedir } from 'node:os';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { WebSocket } from 'ws';
+import { routes } from '@twist/core';
+import type { ConsoleAction, ConsoleFrame, StreamTarget } from '@twist/types';
+import { choose, digest, identity, ProjectError } from './directories.ts';
+import type { openPreferences } from './preferences.ts';
+import type { createProjects } from './projects.ts';
+import { createTerminals } from './terminals.ts';
+
+const project = { type: 'integer', minimum: 1, maximum: Number.MAX_SAFE_INTEGER };
+const session = { type: 'string', pattern: '^[0-9a-f]{48}$' };
+function command(action: string[], fields: Record<string, unknown>) {
+  return {
+    type: 'object', additionalProperties: false, required: ['action', ...Object.keys(fields)],
+    properties: { action: { enum: action }, ...fields },
+  };
+}
+
+function sameOrigin(request: FastifyRequest) {
+  const { host, origin } = request.headers;
+  const names = request.raw.rawHeaders.filter((_, i) => i % 2 === 0).map(name => name.toLowerCase());
+  return origin === 'http://' + host && names.filter(n => n === 'origin').length === 1 &&
+    names.filter(n => n === 'host').length === 1;
+}
+
+export function consoleRoutes(app: FastifyInstance, storage: () => ReturnType<typeof openPreferences>,
+  projects: () => ReturnType<typeof createProjects>, changed: () => void) {
+  const terminals = createTerminals(changed);
+  const grants = new Map<string, { target: StreamTarget; origin: string; expires: number }>();
+  const streams = new Map<WebSocket, StreamTarget | undefined>();
+  const pending = new Set<WebSocket>();
+  let choosing = false;
+  let closed = false;
+
+  function directory() {
+    const folder = storage().terminalDirectory() ?? { path: homedir(), identity: '' };
+    return { ...folder, version: digest(folder) };
+  }
+  function snapshot() {
+    const { path, version } = directory();
+    const list = terminals.list();
+    for (const [socket, target] of streams) {
+      if (target && !(target.kind === 'terminal' ? list.some(t => t.id === target.session)
+        : projects().snapshot().some(p => p.id === target.project))) socket.close(1000);
+    }
+    return { terminals: list, terminalDirectory: { path, version } };
+  }
+
+  async function execute(data: ConsoleAction, request: FastifyRequest) {
+    if (closed) throw new ProjectError('busy');
+    switch (data.action) {
+      case 'choose':
+      case 'home': {
+        if (choosing) throw new ProjectError('pickerFailed');
+        choosing = true;
+        try {
+          const selected = data.action === 'home' ? { path: homedir() } : (await choose('folder'))[0];
+          if (!selected) return {};
+          const key = await identity(selected.path);
+          if (closed || request.raw.aborted) throw new ProjectError('outdated');
+          storage().setTerminalDirectory(data.action === 'home' ? undefined : { path: selected.path, identity: key });
+          changed();
+          return {};
+        } finally { choosing = false; }
+      }
+      case 'start': {
+        if (data.project === null) {
+          const folder = directory();
+          return terminals.start(null, folder.path, async () => {
+            if (directory().version !== data.version) throw new ProjectError('outdated');
+            if (folder.identity && await identity(folder.path).catch(() => '') !== folder.identity) {
+              throw new ProjectError('unavailable');
+            }
+          });
+        }
+        return projects().access(data.project, false, checkout => terminals.start(data.project, checkout.path, async () => {
+          if (!projects().snapshot().some(p => p.id === checkout.id && p.version === data.version)) throw new ProjectError('outdated');
+          await checkout.verify();
+        }));
+      }
+      case 'end':
+        await terminals.get(data.session).end();
+        return {};
+      case 'attach': {
+        if (data.kind === 'terminal') terminals.get(data.session);
+        else if (!projects().snapshot().some(p => p.id === data.project)) throw new ProjectError('outdated');
+        const ticket = randomBytes(32).toString('hex');
+        grants.set(ticket, { target: data, origin: request.headers.origin!, expires: Date.now() + 15000 });
+        return { ticket };
+      }
+    }
+  }
+
+  app.post<{ Body: ConsoleAction }>(routes.console, {
+    bodyLimit: 1024,
+    onRequest: async (request, reply) => {
+      if (!sameOrigin(request) || request.headers['x-twist-dev'] !== '1') return reply.code(403).send();
+    },
+    schema: { body: { oneOf: [
+      command(['choose', 'home'], {}),
+      command(['start'], { project: { anyOf: [project, { type: 'null' }] }, version: { type: 'string', pattern: '^[0-9a-f]{64}$' } }),
+      command(['end'], { session }),
+      command(['attach'], { kind: { const: 'terminal' }, session }),
+      command(['attach'], { kind: { const: 'logs' }, project }),
+    ] } },
+  }, async (request, reply) => {
+    try { return await execute(request.body, request); }
+    catch (error) {
+      return reply.code(409).send({ error: error instanceof ProjectError ? error.message : 'consoleFailed' });
+    }
+  });
+
+  app.get(routes.stream, {
+    websocket: true,
+    preValidation: async (request, reply) => {
+      if (!sameOrigin(request) || closed) return reply.code(403).send();
+    },
+  }, (socket, request) => {
+    streams.set(socket, undefined);
+    const deadline = setTimeout(() => socket.terminate(), 10000);
+    let terminal: ReturnType<ReturnType<typeof terminals.get>['attach']> | undefined;
+    let unsubscribe: (() => void) | undefined;
+    let outstanding = 0;
+    function send(frame: ConsoleFrame) {
+      if (socket.readyState !== socket.OPEN) return;
+      if (frame.type === 'output') outstanding += frame.text.length;
+      // A stalled tab can reconnect from the current screen without blocking another client.
+      if (socket.bufferedAmount > 2 * 1024 * 1024 || outstanding > 2 * 1024 * 1024) {
+        socket.terminate();
+        return;
+      }
+      socket.send(JSON.stringify(frame));
+    }
+    socket.on('pong', () => pending.delete(socket));
+    socket.on('error', () => socket.terminate());
+    socket.on('close', () => {
+      clearTimeout(deadline);
+      pending.delete(socket);
+      streams.delete(socket);
+      terminal?.detach();
+      unsubscribe?.();
+    });
+    socket.on('message', (raw, binary) => {
+      if (binary || closed || socket.readyState !== socket.OPEN) return socket.close(1008);
+      try {
+        const frame = JSON.parse(raw.toString());
+        if (!streams.get(socket)) {
+          if (typeof frame !== 'string') return socket.close(1008);
+          const grant = grants.get(frame);
+          grants.delete(frame);
+          if (!grant || grant.expires <= Date.now() || grant.origin !== request.headers.origin) return socket.close(1008);
+          clearTimeout(deadline);
+          const { target } = grant;
+          streams.set(socket, target);
+          if (target.kind === 'terminal') terminal = terminals.get(target.session).attach(send);
+          else {
+            if (!projects().snapshot().some(p => p.id === target.project)) return socket.close(1008);
+            unsubscribe = projects().subscribeLog(target.project, send);
+          }
+          return;
+        }
+        if (!terminal || !Array.isArray(frame)) return socket.close(1008);
+        const [type, a, b] = frame;
+        if (type === 'input' && frame.length === 2 && typeof a === 'string') terminal.input(a);
+        else if (type === 'resize' && frame.length === 3 && Number.isInteger(a) && a >= 2 && a <= 600 &&
+          Number.isInteger(b) && b >= 1 && b <= 300) terminal.fit(a, b);
+        else if (type === 'ack' && frame.length === 2 && Number.isInteger(a) && a > 0 && a <= outstanding) outstanding -= a;
+        else socket.close(1008);
+      } catch { socket.close(1008); }
+    });
+  });
+
+  const heartbeat = setInterval(() => {
+    for (const [key, grant] of grants) if (grant.expires <= Date.now()) grants.delete(key);
+    for (const socket of streams.keys()) {
+      if (pending.has(socket)) socket.terminate();
+      else if (socket.readyState === socket.OPEN) {
+        pending.add(socket);
+        socket.ping();
+      }
+    }
+  }, 10000).unref();
+  app.addHook('preClose', async () => {
+    closed = true;
+    clearInterval(heartbeat);
+    grants.clear();
+    for (const socket of streams.keys()) socket.terminate();
+    await terminals.close();
+  });
+  return snapshot;
+}
