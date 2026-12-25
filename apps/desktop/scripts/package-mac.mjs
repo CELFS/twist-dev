@@ -20,6 +20,25 @@ if (version !== metadata.version || metadata.devDependencies.electron !== (await
   throw new Error('Check the desktop, workspace and installed Electron versions.');
 }
 
+async function buildIcon(stage) {
+  const source = await readFile(join(root, 'apps/web/public/twist-dev.svg'), 'utf8');
+  const svg = join(stage, 'icon.svg');
+  const set = join(stage, 'icon.iconset');
+  const icon = join(stage, 'icon.icns');
+  // Leave space around the tile in the Dock without shrinking the browser favicon.
+  await writeFile(svg, source.replace('viewBox="0 0 64 64"', 'viewBox="-8 -8 80 80"'));
+  await mkdir(set);
+  for (const size of [16, 32, 128, 256, 512]) {
+    for (const scale of [1, 2]) {
+      const pixels = String(size * scale);
+      const name = 'icon_' + size + 'x' + size + (scale === 2 ? '@2x' : '') + '.png';
+      execFileSync('/usr/bin/sips', ['-s', 'format', 'png', '-z', pixels, pixels, svg, '--out', join(set, name)]);
+    }
+  }
+  execFileSync('/usr/bin/iconutil', ['-c', 'icns', set, '-o', icon]);
+  return icon;
+}
+
 async function prepare(app, runtime) {
   // Stage only runtime files. The shell has no workspace dependencies after bundling.
   await mkdir(app);
@@ -80,7 +99,10 @@ try {
       files: ['package.json', 'main.cjs'],
       extraResources: [{ from: runtime, to: 'runtime' }],
       npmRebuild: false,
-      mac: { category: 'public.app-category.developer-tools', identity: '-', hardenedRuntime: false, notarize: false },
+      mac: {
+        icon: await buildIcon(stage),
+        category: 'public.app-category.developer-tools', identity: '-', hardenedRuntime: false, notarize: false,
+      },
     },
   });
   const product = join(output, arch === 'x64' ? 'mac' : 'mac-' + arch, productName + '.app');

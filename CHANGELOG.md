@@ -23,3 +23,4 @@
 - Import, edit and export review settings, link sites to existing projects, and sync saved settings across windows.
 - Build a macOS app and ZIP with a bundled Node.js service, local web assets and terminal helper. Keep workspace data outside the app across upgrades.
 - Load diffs and dialogs on demand, serve compressed assets and send only changed service readings to connected clients that support incremental updates.
+- Use the same Twist Dev icon in the workbench, browser tab and macOS app.

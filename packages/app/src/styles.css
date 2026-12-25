@@ -67,7 +67,6 @@ body {
   padding: 28px 12px;
   min-height: clamp(140px, 22vh, 260px);
 }
-.project-empty svg { color: var(--accent); }
 .workbench[data-stacked="true"] .work-area { flex-direction: column; overflow-y: auto; }
 .workbench[data-stacked="true"] .center { flex: none; }
 .workbench[data-stacked="true"] aside {

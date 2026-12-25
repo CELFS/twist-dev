@@ -1,10 +1,22 @@
-# Twist Dev
+<p align="center">
+  <img src="apps/web/public/twist-dev.svg" width="128" alt="Twist Dev icon">
+</p>
 
-Twist Dev is a local development workspace for the browser and desktop. Both clients use the same React interface and connect to one local service.
+<h1 align="center">Twist Dev</h1>
 
-The workspace shows the host, operating system, CPU architecture, Node.js version, and number of connected browser and desktop clients. Language, theme, panel sizes, and panel visibility sync across connected windows.
+<p align="center">Twist Dev is a local development workspace for the browser and desktop. Both clients use the same React interface and connect to one local service.</p>
+
+## Open the workspace on macOS
+
+1. Open **Twist Dev.app**. If you have the ZIP, extract it first. The app starts the local service automatically.
+2. To use the same workspace in a browser, open [127.0.0.1:4311](http://127.0.0.1:4311) while the service is running.
+3. Choose **Add project** and select a trusted folder or workspace file. Projects stay stopped until you start or preview them.
+
+Closing the desktop window leaves your services and terminals running. See [Package for macOS](#package-for-macos) for build and shutdown commands.
 
 ## Workbench
+
+The workspace shows the host, operating system, CPU architecture, Node.js version, and number of connected browser and desktop clients. Language, theme, panel sizes, and panel visibility sync across connected windows.
 
 Use the gear button to change the language or theme. Use the three panel buttons to show or hide the sidebars and bottom panel. Drag a divider to resize a panel, or focus it and use the arrow keys. Hold Shift for larger steps. Choose **Layout → Reset layout** to restore the default sizes and visibility.
 

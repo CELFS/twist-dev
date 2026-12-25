@@ -1,7 +1,7 @@
 import { lazy, Suspense, useRef, useState } from 'react';
 import {
   Check, ChevronDown, ClipboardCheck, Copy, ExternalLink, Folder, FolderOpen, GitBranch,
-  GripVertical, Layers3, Logs, Terminal, Play, Plus, RotateCw, Settings2, Square, Trash2,
+  GripVertical, Logs, Terminal, Play, Plus, RotateCw, Settings2, Square, Trash2,
 } from 'lucide-react';
 import { useProjectAction } from '@twist/client';
 import { useLocale } from '@twist/i18n';
@@ -198,7 +198,7 @@ export function ProjectList({ projects, selected, select, connected, terminal, l
       </div>
       {!dialog && error && <p className="error mb-3 text-sm" role="alert">{error}</p>}
       {!roots.length ? <div className="project-empty rounded-lg border">
-        <Layers3 size={30} strokeWidth={1.4} aria-hidden />
+        <img src="/twist-dev.svg" width="30" height="30" alt="" />
         <p>{connected ? t('noProjects') : t('connecting')}</p>
       </div> : <div className="project-rows" onDragEnd={clearDrag}>
         {roots.map(p => {

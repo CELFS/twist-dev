@@ -2,7 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useState } from
 import { create } from 'zustand';
 import {
   Activity, ClipboardCheck, Files, GitBranch, Info,
-  Layers3, LayoutGrid, Logs, PanelBottom, PanelLeft, PanelRight, Terminal,
+  LayoutGrid, Logs, PanelBottom, PanelLeft, PanelRight, Terminal,
 } from 'lucide-react';
 import { defaultLayout } from '@twist/core';
 import { useLocale } from '@twist/i18n';
@@ -150,7 +150,7 @@ export function Workbench({ state, layout, client, settings, status, save }: Wor
       {output.modal}
       {review.dialog}
       <header className="topbar flex items-center gap-2 border-b px-3">
-        <Layers3 size={21} className="accent" aria-hidden />
+        <img src="/twist-dev.svg" width="24" height="24" alt="" className="shrink-0" />
         <strong className="whitespace-nowrap text-sm">Twist Dev</strong>
         <span className="muted ml-2 hidden border-l pl-4 text-xs sm:block">{t('workspace')}</span>
         <div role="group" aria-label={t('layout')} className="ml-auto flex items-center gap-1">
