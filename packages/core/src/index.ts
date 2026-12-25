@@ -19,4 +19,5 @@ export const routes = {
   events: '/api/events',
   preferences: '/api/preferences',
   health: '/api/health',
+  projects: '/api/projects',
 } as const;

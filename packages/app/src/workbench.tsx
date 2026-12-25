@@ -1,7 +1,7 @@
-import { useEffect, useEffectEvent } from 'react';
+import { useEffect, useEffectEvent, useState } from 'react';
 import { create } from 'zustand';
 import {
-  Activity, ClipboardCheck, Files, FolderOpen, GitBranch, Info,
+  Activity, ClipboardCheck, Files, GitBranch, Info,
   Layers3, LayoutGrid, Logs, PanelBottom, PanelLeft, PanelRight, Terminal,
 } from 'lucide-react';
 import { defaultLayout } from '@twist/core';
@@ -10,6 +10,7 @@ import type { ClientKind, Layout, Panel, WorkspaceSnapshot } from '@twist/types'
 import { IconButton, Pane, ResizeHandle, ToggleMenu } from '@twist/ui';
 import { fitLayout, panelKeys, shortcutPanel, shortcuts, visibility } from './layout';
 import { ServicePanel } from './service-panel';
+import { ProjectDetails, ProjectList } from './project-list';
 
 const icons = { left: PanelLeft, right: PanelRight, bottom: PanelBottom };
 const useView = create<{
@@ -33,6 +34,10 @@ export function Workbench({ state, layout, client, settings, status, save }: Wor
   const sizes = fitLayout({ ...layout, ...preview }, width, height);
   const mac = navigator.platform.startsWith('Mac');
   const disabled = !state;
+  const projects = state?.projects ?? [];
+  const [selected, setSelected] = useState<number>();
+  const current = projects.find(p => p.id === selected);
+  const tasks = projects.filter(p => p.state === 'installing' || p.task);
 
   function toggle(panel: Panel) {
     const field = visibility(panel);
@@ -115,13 +120,7 @@ export function Workbench({ state, layout, client, settings, status, save }: Wor
         <div className="center">
           <main className="custom-scrollbar">
             <div className="overview">
-              <h1 className="mb-4 flex items-center gap-2 text-base font-semibold">
-                <FolderOpen className="accent" size={19} aria-hidden />{t('projects')}
-              </h1>
-              <div className="project-empty mb-5 rounded-lg border">
-                <Layers3 size={30} strokeWidth={1.4} aria-hidden />
-                <p>{t('noProjects')}</p>
-              </div>
+              <ProjectList projects={projects} selected={selected} select={setSelected} connected={!disabled} />
               <ServicePanel state={state} client={client} />
             </div>
           </main>
@@ -130,14 +129,16 @@ export function Workbench({ state, layout, client, settings, status, save }: Wor
             <Pane label={t('bottom')} tabs={[
               { id: 'terminal', label: t('terminal'), icon: Terminal, content: empty(t('noTerminal')) },
               { id: 'logs', label: t('logs'), icon: Logs, content: empty(t('noLogs')) },
-              { id: 'tasks', label: t('tasks'), icon: Activity, content: empty(t('noTasks')) },
+              { id: 'tasks', label: t('tasks'), icon: Activity, content: tasks.length ?
+                <ul className="empty">{tasks.map(p => <li key={p.id}>{p.name} · {t(p.task ?? p.state)}</li>)}</ul> :
+                empty(t('noTasks')) },
             ]} />
           </section>
         </div>
         <aside id="right" hidden={!layout.rightOpen} style={{ width: sizes.right.value }} aria-label={t('right')}>
           {handle('right')}
           <Pane label={t('right')} tabs={[
-            { id: 'details', label: t('details'), icon: Info, content: empty(t('noDetails')) },
+            { id: 'details', label: t('details'), icon: Info, content: <ProjectDetails project={current} /> },
             { id: 'review', label: t('review'), icon: ClipboardCheck, content: empty(t('noReview')) },
           ]} />
         </aside>

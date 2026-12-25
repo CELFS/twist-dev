@@ -1,0 +1,213 @@
+import { useRef, useState } from 'react';
+import {
+  Check, ChevronDown, Copy, ExternalLink, Folder, FolderOpen, GitBranch,
+  GripVertical, Layers3, Play, Plus, RotateCw, Settings2, Square, Trash2,
+} from 'lucide-react';
+import { useProjectAction } from '@twist/client';
+import { useLocale } from '@twist/i18n';
+import type { Project, ProjectAction, Selection } from '@twist/types';
+import { IconButton, SelectMenu } from '@twist/ui';
+import { ProjectDialog, type DialogState } from './project-dialog';
+import './projects.css';
+
+interface RowProps {
+  project: Project;
+  selected: boolean;
+  select: () => void;
+  disabled: boolean;
+  send: (action: ProjectAction) => void;
+  edit: (dialog: DialogState) => void;
+  children?: React.ReactNode;
+  onDrag?: (event: React.DragEvent) => void;
+}
+
+export function ProjectDetails({ project }: { project?: Project }) {
+  const { t } = useLocale();
+  if (!project) return <p className="empty">{t('noDetails')}</p>;
+  const details = [
+    [t('directory'), project.path], [t('branch'), [project.branch, project.commit].filter(Boolean).join(' · ')],
+    [t('service'), t(project.state)], [t('port'), project.port],
+    [t('startScript'), project.script ? project.manager + ' run ' + project.script : project.automatic && project.port ? 'next dev' : null],
+    [t('memory'), project.memory !== undefined ? project.memory + ' MiB' : null],
+  ];
+  return (
+    <div className="project-details">
+      <h2>{project.name}</h2>
+      {details.map(([label, value]) => value ? <div key={label}><span>{label}</span>{value}</div> : null)}
+    </div>
+  );
+}
+
+function DirectoryButton({ project, disabled, send }: Pick<RowProps, 'project' | 'disabled' | 'send'>) {
+  const { t } = useLocale();
+  const [feedback, setFeedback] = useState<'ok' | 'error'>();
+  const request = useRef(0);
+  const dir = project.path.split('/').at(-1) || project.path;
+  async function copy() {
+    const seq = ++request.current;
+    try {
+      await navigator.clipboard.writeText(dir);
+      if (seq === request.current) setFeedback('ok');
+    } catch {
+      if (seq === request.current) setFeedback('error');
+    }
+    window.setTimeout(() => { if (seq === request.current) setFeedback(undefined); }, 1500);
+  }
+  return (
+    <div className="directory">
+      <button disabled={disabled || project.state === 'missing'} title={project.path}
+        onClick={() => send({ action: 'reveal', id: project.id })}>
+        <Folder size={13} aria-hidden /><span className="truncate">{dir}</span>
+      </button>
+      <IconButton label={t('copyName')} onClick={copy}>
+        {feedback === 'ok' ? <Check size={13} /> : <Copy size={13} />}
+      </IconButton>
+      {feedback === 'error' && <span role="alert" className="error">{t('copyFailed')}</span>}
+    </div>
+  );
+}
+
+function ProjectRow({ project: p, selected, select, disabled, send, edit, children, onDrag }: RowProps) {
+  const { t } = useLocale();
+  const unavailable = disabled || p.state === 'missing';
+  const canStart = p.port && !p.changed && !p.needsInstall && !unavailable;
+  const row = { id: p.id, version: p.version };
+  return (
+    <div className="project-row" data-selected={selected} data-tree={!!p.parent}>
+      {onDrag && <span className="grip" draggable={!disabled} title={t('moveProject')} onDragStart={onDrag}>
+        <GripVertical size={16} />
+      </span>}
+      <div className="project-info">
+        <button className="project-name truncate" title={p.name} onClick={select} aria-pressed={selected}>{p.name}</button>
+        <DirectoryButton project={p} disabled={disabled} send={send} />
+        <div className="flex flex-wrap gap-1">
+          {p.group && <span className="group-tag">{p.group}</span>}
+          {children}
+        </div>
+      </div>
+      <div className="project-meta">
+        {(p.branch || p.commit) && <div title={p.branch || p.commit}>
+          <GitBranch size={13} aria-hidden /><span className="truncate">{p.branch || p.commit}</span>
+        </div>}
+        <div className="service-line" data-state={p.state}>
+          {t(p.state)}
+          {p.port && <span title={p.url}>:{p.url ? new URL(p.url).port || p.port : p.port}</span>}
+          {p.memory !== undefined && <span title={'PID ' + p.pid}>{p.memory} MiB</span>}
+        </div>
+        {p.changed && p.state !== 'missing' && <span className="error">{t('changedScript')}</span>}
+        {p.task && <span role="status">{t(p.task)}</span>}
+      </div>
+      <div className="row-tools">
+        {p.managed ? <>
+          {p.state === 'running' && <IconButton label={t('restart')} disabled={disabled || !canStart}
+            onClick={() => send({ action: 'restart', ...row })}><RotateCw size={15} /></IconButton>}
+          <IconButton label={t('stop')} disabled={disabled || p.state === 'stopping'}
+            onClick={() => send({ action: 'stop', id: p.id })}><Square size={14} /></IconButton>
+        </> : <>
+          {p.port && p.state !== 'external' && <IconButton label={t('start')} disabled={!canStart || p.state === 'occupied'}
+            onClick={() => send({ action: 'start', ...row })}><Play size={15} /></IconButton>}
+          <IconButton label={t('projectSettings')} disabled={unavailable}
+            onClick={() => edit({ kind: 'save', project: p })}><Settings2 size={16} /></IconButton>
+          {!p.parent && <IconButton label={t('remove')} disabled={disabled}
+            onClick={() => edit({ kind: 'remove', project: p })}><Trash2 size={15} /></IconButton>}
+        </>}
+        {p.url && <IconButton label={t('openSite')} disabled={disabled}
+          onClick={() => send({ action: 'open', id: p.id })}><ExternalLink size={15} /></IconButton>}
+      </div>
+      {!p.managed && p.state !== 'external' && (p.needsInstall || p.canCopyEnv) &&
+        <div className="setup">
+          {p.needsInstall && <span>{t('needsInstall')}</span>}
+          {p.installVersion && <button disabled={unavailable} onClick={() => edit({ kind: 'install', project: p })}>{t('install')}</button>}
+          {p.canCopyEnv && <button disabled={unavailable} onClick={() => edit({ kind: 'syncEnv', project: p })}>{t('syncEnv')}</button>}
+        </div>}
+    </div>
+  );
+}
+
+export function ProjectList({ projects, selected, select, connected }: {
+  projects: Project[]; selected?: number; select: (id: number) => void; connected: boolean;
+}) {
+  const { t } = useLocale();
+  const mutation = useProjectAction();
+  const [dialog, setDialog] = useState<DialogState>();
+  const [expanded, setExpanded] = useState<number[]>([]);
+  const [filter, setFilter] = useState('');
+  const dragging = useRef<number | null>(null);
+  const [drop, setDrop] = useState<{ id: number; after: boolean }>();
+  const groups = [...new Set(projects.map(p => p.group).filter(Boolean))];
+  const group = groups.includes(filter) ? filter : '';
+  const roots = projects.filter(p => !p.parent && (!group || p.group === group));
+  const disabled = !connected || mutation.isPending;
+  const error = mutation.error ? t(mutation.error.message) : '';
+  function send(action: ProjectAction, success?: (result: Selection | null) => void) {
+    if (!disabled) mutation.mutate(action, { onSuccess: success });
+  }
+  function edit(next?: DialogState) {
+    mutation.reset();
+    setDialog(next);
+  }
+  function clearDrag() {
+    setDrop(undefined);
+    dragging.current = null;
+  }
+  function after(event: React.DragEvent) {
+    const rect = event.currentTarget.getBoundingClientRect();
+    return event.clientY > rect.top + rect.height / 2;
+  }
+  const common = { send, disabled, edit };
+  return (
+    <section className="project-list mb-5">
+      <div className="project-heading">
+        <h1 className="flex items-center gap-2 text-base font-semibold">
+          <FolderOpen className="accent" size={19} aria-hidden />{t('projects')}
+          <span className="muted text-xs">{roots.length}</span>
+        </h1>
+        {groups.length > 0 && <SelectMenu label={t('group')} value={group} onChange={setFilter}
+          options={[{ label: t('allGroups'), value: '' }, ...groups.map(value => ({ label: value, value }))]} />}
+        <button className="action primary" disabled={disabled} onClick={() => edit({ kind: 'add' })}>
+          <Plus size={15} />{t('addProject')}
+        </button>
+      </div>
+      {!dialog && error && <p className="error mb-3 text-sm" role="alert">{error}</p>}
+      {!roots.length ? <div className="project-empty rounded-lg border">
+        <Layers3 size={30} strokeWidth={1.4} aria-hidden />
+        <p>{connected ? t('noProjects') : t('connecting')}</p>
+      </div> : <div className="project-rows" onDragEnd={clearDrag}>
+        {roots.map(p => {
+          const trees = projects.filter(child => child.parent === p.id);
+          const open = expanded.includes(p.id);
+          return (
+            <div key={p.id} className="project-block" data-drop={drop?.id === p.id ? drop.after ? 'after' : 'before' : undefined}
+              onDragOver={e => {
+                if (!dragging.current || disabled) return;
+                e.preventDefault();
+                setDrop(dragging.current === p.id ? undefined : { id: p.id, after: after(e) });
+              }}
+              onDrop={e => {
+                if (!dragging.current) return;
+                e.preventDefault();
+                if (dragging.current !== p.id) send({ action: 'move', id: dragging.current, target: p.id, after: after(e) });
+                clearDrag();
+              }}>
+              <ProjectRow project={p} selected={selected === p.id} select={() => select(p.id)} {...common}
+                onDrag={e => {
+                  dragging.current = p.id;
+                  e.dataTransfer.effectAllowed = 'move';
+                  e.dataTransfer.setData('application/x-twist-project', String(p.id));
+                }}>
+                {trees.length > 0 && <button className="trees" aria-expanded={open}
+                  onClick={() => setExpanded(open ? expanded.filter(id => id !== p.id) : [...expanded, p.id])}>
+                  <ChevronDown size={12} />{t('worktrees')} {trees.length}
+                </button>}
+              </ProjectRow>
+              {open && trees.map(child => <ProjectRow key={child.id} project={child} selected={selected === child.id}
+                select={() => select(child.id)} {...common} />)}
+            </div>
+          );
+        })}
+      </div>}
+      {dialog && <ProjectDialog dialog={dialog} projects={projects} send={send} busy={disabled} error={error}
+        close={() => { if (!mutation.isPending) edit(); }} />}
+    </section>
+  );
+}

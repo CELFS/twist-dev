@@ -1,6 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { defaultLayout } from '@twist/core';
 import type { Preferences, PreferenceChange } from '@twist/types';
+import { migrateProjects, projectStore } from './project-store.ts';
 
 export function openPreferences(filename: string) {
   const db = new DatabaseSync(filename, { timeout: 3000 });
@@ -27,10 +28,13 @@ export function openPreferences(filename: string) {
         PRAGMA user_version = 2;
         COMMIT;
       `);
-    } else if (version !== 2) {
+    }
+    if (version === 0 || version === 1 || version === 2) {
+      migrateProjects(db);
+    } else if (version !== 3) {
       throw new Error('This database requires a newer version of Twist Dev.');
     }
-    return preferenceStore(db);
+    return { ...preferenceStore(db), projects: projectStore(db) };
   } catch (error) {
     db.close();
     throw error;

@@ -1,0 +1,312 @@
+import { watch, type FSWatcher } from 'node:fs';
+import { basename, join } from 'node:path';
+import { servicePort, webPort } from '@twist/core';
+import type { Candidate, Project, ProjectAction } from '@twist/types';
+import { choose, digest, identity, importer, manifest, ProjectError, registered, run } from './directories.ts';
+import { availablePort, listening, processes } from './processes.ts';
+import type { Entry, ProjectStore } from './project-store.ts';
+import { copyEnvironment, environmentSource, verifyInstall } from './setup.ts';
+
+type Tree = Awaited<ReturnType<typeof registered>>[number];
+
+export function createProjects(store: ProjectStore, broadcast: () => void, pick = choose, observed = () => true) {
+  const picker = importer(pick);
+  const runner = processes(schedule);
+  const watches = new Map<string, FSWatcher>();
+  const sources = new Map<number, string>();
+  let snapshot: Project[] = [];
+  let closing = false;
+  let timer: NodeJS.Timeout | undefined;
+  let queue = Promise.resolve();
+  let scanning = false;
+  let rescan = false;
+  let sampling = false;
+
+  function serial<T>(action: () => Promise<T>) {
+    const job = queue.then(async () => {
+      if (closing) throw new ProjectError('busy');
+      return action();
+    });
+    queue = job.then(() => {}, () => {});
+    return job;
+  }
+
+  function schedule() {
+    if (timer || closing) return;
+    timer = setTimeout(() => {
+      timer = undefined;
+      refresh();
+    }, 120);
+  }
+  function refresh() {
+    if (closing) return;
+    if (scanning) {
+      rescan = true;
+      return;
+    }
+    scanning = true;
+    void serial(scan).catch(() => {}).finally(() => {
+      scanning = false;
+      if (rescan) schedule();
+      rescan = false;
+    });
+  }
+
+  function publish(next: Project[]) {
+    if (!closing && JSON.stringify(next) !== JSON.stringify(snapshot)) {
+      snapshot = next;
+      broadcast();
+    }
+  }
+
+  // Sampling ports and resident memory does not require another Git or package scan.
+  async function sample() {
+    const entries = new Map(store.entries().map(e => [e.id, e]));
+    const next = [...snapshot];
+    for (let i = 0; i < next.length && !closing; i += 3) {
+      await Promise.all(next.slice(i, i + 3).map(async (project, n) => {
+        const entry = entries.get(project.id);
+        if (!entry || !entry.port || project.state === 'missing') return;
+        if (await identity(entry.path).catch(() => '') !== entry.identity.split('/')[0]) {
+          schedule();
+          return;
+        }
+        const status = await runner.status(entry);
+        next[i + n] = { ...project, pid: undefined, memory: undefined, url: undefined, task: undefined,
+          ...status, managed: runner.active(entry.id) };
+      }));
+    }
+    publish(next);
+  }
+
+  function syncWatches(paths: Set<string>) {
+    for (const [path, watcher] of watches) {
+      if (!paths.has(path)) {
+        watcher.close();
+        watches.delete(path);
+      }
+    }
+    for (const path of paths) {
+      if (watches.has(path)) continue;
+      try {
+        const watcher = watch(path, { persistent: false }, (_event, name) => {
+          if (!name || ['.git', 'HEAD', 'worktrees', 'refs', 'index', 'package.json', 'node_modules', '.env.local', 'pnpm-lock.yaml'].includes(name)) schedule();
+        });
+        watcher.on('error', () => { watcher.close(); watches.delete(path); });
+        watches.set(path, watcher);
+      } catch {
+        // The periodic scan also covers directories without file notifications.
+      }
+    }
+  }
+
+  async function prepare(folder: Candidate, taken: Set<number>, parent: number | null = null, tree?: Tree) {
+    const { name, path } = folder;
+    const key = await identity(path);
+    const info = await manifest(path);
+    return {
+      path, name, parent, identity: tree ? key + '/' + tree.key : key,
+      port: info.automatic ? await availablePort(parent !== null, taken) : null,
+      manager: info.manager, script: '', signature: info.signature,
+    };
+  }
+
+  async function scan() {
+    const entries = store.entries();
+    const roots = entries.filter(e => !e.parent);
+    const paths = new Set(roots.map(e => e.path));
+    const data = new Map<string, Tree>();
+    const valid = new Set<number>();
+    const watchPaths = new Set<string>();
+    const taken = new Set(entries.map(e => e.port ?? 0));
+    for (const root of roots) {
+      if (closing) return;
+      if (await identity(root.path).catch(() => '') !== root.identity) continue;
+      valid.add(root.id);
+      watchPaths.add(root.path);
+      const unverified = new Set<string>();
+      const trees = await registered(root.path, unverified).catch(() => null);
+      if (!trees) continue;
+      const own = trees.find(t => t.path === root.path);
+      if (!own) continue;
+      data.set(root.path, own);
+      watchPaths.add(own.common);
+      watchPaths.add(own.gitDir);
+      const children = entries.filter(e => e.parent === root.id);
+      for (const child of children) {
+        const current = trees.find(t => t.path === child.path);
+        const key = current && await identity(child.path).catch(() => null);
+        // A transient read error must not destroy a registered tree's port or settings.
+        if (unverified.has(child.path) || (current && (!key || child.identity === key + '/' + current.key))) continue;
+        if (!runner.active(child.id)) store.remove(child.id);
+      }
+      for (const tree of trees) {
+        if (paths.has(tree.path)) continue;
+        paths.add(tree.path);
+        const current = store.entries().find(e => e.path === tree.path);
+        if (current && current.parent !== root.id) continue;
+        const key = await identity(tree.path).catch(() => null);
+        if (!key || (current && current.identity !== key + '/' + tree.key)) continue;
+        if (!current) {
+          const folder = { name: basename(tree.path), path: tree.path, duplicate: false };
+          store.add([await prepare(folder, taken, root.id, tree)]);
+        }
+        data.set(tree.path, tree);
+        watchPaths.add(tree.path);
+        watchPaths.add(tree.gitDir);
+      }
+    }
+    const rows = store.entries();
+    const next: Project[] = [];
+    sources.clear();
+    for (const entry of rows) {
+      if (closing) return;
+      const { id, name, path, parent, port, manager, script, category: group } = entry;
+      const repo = data.get(path);
+      const owner = rows.find(e => e.id === parent);
+      const live = owner ? valid.has(owner.id) && !!repo : valid.has(id);
+      const info = live ? await manifest(path) : null;
+      const automatic = !!info?.automatic && !script;
+      const changed = !!port && (script ? info?.signature !== entry.signature || !info?.names.includes(script) : !automatic);
+      const source = owner && automatic && data.get(owner.path)?.gitDir === join(owner.path, '.git')
+        ? await environmentSource(owner.path, path).catch(() => '') : '';
+      if (source) sources.set(id, source);
+      const status = live ? await runner.status(entry) : { state: 'missing' as const };
+      const version = digest([entry.identity, name, group, port, manager, script, info?.signature,
+        info?.installVersion, repo?.branch, repo?.key, source]);
+      next.push({
+        id, name, path, parent, port, manager, script, group, version, automatic: !!info?.automatic, changed,
+        scripts: info?.names ?? [], branch: repo?.branch ?? '', commit: repo?.commit ?? '',
+        needsInstall: !!info?.needsInstall && automatic, installVersion: parent && automatic ? info?.installVersion ?? '' : '',
+        canCopyEnv: !!source, pid: undefined, memory: undefined, url: undefined, task: undefined,
+        ...status, managed: runner.active(id),
+      });
+    }
+    if (closing) return;
+    syncWatches(watchPaths);
+    publish(next);
+  }
+
+  async function verify(entry: Entry, project: Project) {
+    const key = await identity(entry.path);
+    if (entry.parent) {
+      const root = store.entries().find(e => e.id === entry.parent);
+      if (!root || await identity(root.path) !== root.identity) throw new ProjectError('outdated');
+      const tree = (await registered(root.path)).find(t => t.path === entry.path);
+      if (!tree || tree.branch !== project.branch || entry.identity !== key + '/' + tree.key) throw new ProjectError('outdated');
+    } else if (key !== entry.identity) throw new ProjectError('outdated');
+    if (closing) throw new ProjectError('busy');
+  }
+
+  async function apply(action: Exclude<ProjectAction, { action: 'choose' }>) {
+    const entries = store.entries();
+    if (action.action === 'import') {
+      const folders = picker.take(action.token, action.indexes);
+      const taken = new Set(entries.map(e => e.port ?? 0));
+      const additions = [];
+      const seen = new Set(entries.map(e => e.identity.split('/')[0]));
+      for (const folder of folders) {
+        const record = await prepare(folder, taken);
+        if (seen.has(record.identity) || entries.some(e => e.path === record.path)) throw new ProjectError('duplicate');
+        seen.add(record.identity);
+        additions.push(record);
+      }
+      store.add(additions);
+      return;
+    }
+    const id = action.id;
+    const entry = entries.find(e => e.id === id);
+    const project = snapshot.find(p => p.id === id);
+    if (!entry || !project || ('version' in action && project.version !== action.version)) throw new ProjectError('outdated');
+    if (action.action === 'stop') return runner.stop(id);
+    if (action.action === 'move') {
+      const ids = entries.filter(e => !e.parent && e.id !== id).map(e => e.id);
+      const target = ids.indexOf(action.target);
+      if (entry.parent || target < 0) throw new ProjectError('outdated');
+      ids.splice(target + Number(action.after), 0, id);
+      return store.reorder(ids);
+    }
+    if (action.action === 'remove') {
+      if (entry.parent || entries.some(e => (e.id === id || e.parent === id) && runner.active(e.id))) throw new ProjectError('busy');
+      return store.remove(id);
+    }
+    if (project.state === 'missing') throw new ProjectError('unavailable');
+    await verify(entry, project);
+    if (action.action === 'reveal') {
+      await run('/usr/bin/open', [entry.path]);
+      return;
+    }
+    if (action.action === 'open') {
+      const { url } = await runner.status(entry);
+      if (!url || url !== project.url) throw new ProjectError('outdated');
+      await run('/usr/bin/open', [url]);
+      return;
+    }
+    if (action.action === 'restart') {
+      if (project.state === 'installing' || project.changed || project.needsInstall) throw new ProjectError('outdated');
+      await runner.stop(id);
+    }
+    if (runner.active(id)) throw new ProjectError('busy');
+    const info = await manifest(entry.path);
+    if (action.action === 'save') {
+      const { port, manager, script } = action;
+      if (!action.name.trim() || (port && (script ? !info.names.includes(script) : !info.automatic))) throw new ProjectError('invalidSettings');
+      if (port && (port === servicePort || port === webPort || entries.some(e => e.port === port && e.id !== id) ||
+        (port !== entry.port && await listening(port)))) throw new ProjectError('portBusy');
+      store.save({ ...entry, name: action.name.trim(), category: entry.parent ? '' : action.group.trim(),
+        port, manager, script: port ? script : '', signature: info.signature });
+      return;
+    }
+    if (project.state === 'external') throw new ProjectError('busy');
+    if (action.action === 'syncEnv') {
+      const owner = entries.find(e => e.id === entry.parent);
+      if (!owner || !project.canCopyEnv) throw new ProjectError('outdated');
+      return copyEnvironment(owner.path, entry.path, sources.get(id) ?? '', () => verify(entry, project));
+    }
+    if (action.action === 'install') {
+      if (!project.installVersion || info.installVersion !== project.installVersion) throw new ProjectError('outdated');
+      await verifyInstall(entry.path, project.installVersion);
+      await verify(entry, project);
+      if ((await manifest(entry.path)).installVersion !== project.installVersion) throw new ProjectError('outdated');
+      runner.start(entry, true);
+      return;
+    }
+    if (action.action !== 'start' && action.action !== 'restart') throw new ProjectError('outdated');
+    if (!entry.port || project.changed || project.needsInstall || (entry.script ?
+      info.signature !== entry.signature || !info.names.includes(entry.script) : !info.automatic)) throw new ProjectError('invalidSettings');
+    if ((await runner.status(entry)).state === 'external' || await listening(entry.port)) throw new ProjectError('portBusy');
+    await verify(entry, project);
+    if ((await manifest(entry.path)).signature !== info.signature) throw new ProjectError('outdated');
+    runner.start(entry, false);
+  }
+
+  const interval = setInterval(() => { if (observed() && snapshot.length) refresh(); }, 12000).unref();
+  const probe = setInterval(() => {
+    if (!observed() || sampling || scanning || !snapshot.some(p => p.port)) return;
+    sampling = true;
+    void serial(sample).catch(() => {}).finally(() => { sampling = false; });
+  }, 2000).unref();
+  refresh();
+  return {
+    snapshot: () => snapshot,
+    refresh,
+    async execute(action: ProjectAction) {
+      if (action.action === 'choose') return picker.select(action.source, new Set(snapshot.map(p => p.path)));
+      await serial(async () => {
+        if (action.action !== 'stop' && action.action !== 'move') await scan();
+        try { await apply(action); }
+        finally { await scan(); }
+      });
+      return null;
+    },
+    async close() {
+      closing = true;
+      clearInterval(interval);
+      clearInterval(probe);
+      clearTimeout(timer);
+      await runner.close();
+      await queue;
+      for (const watcher of watches.values()) watcher.close();
+    },
+  };
+}

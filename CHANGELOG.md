@@ -10,3 +10,6 @@
 - Preserve existing language and theme preferences during the first SQLite schema upgrade.
 - Resize and toggle the sidebars and bottom panel with the mouse or keyboard. Layout changes sync across windows and persist after restart.
 - Open language and theme settings from the toolbar and restore the default panel layout from the layout menu.
+- Import local projects from folders or workspace files, organize them into groups, and reorder them without changing their ports.
+- Discover sibling Git worktrees and manage each service independently. View listener status and memory across connected windows.
+- Review and confirm worktree environment setup and dependency installation.

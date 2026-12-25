@@ -40,7 +40,26 @@
   padding: 20px;
 }
 .dialog .preference { border-color: var(--line); }
-.popup { min-width: 218px; padding: 4px; }
+.popup {
+  min-width: 218px;
+  max-width: min(400px, 94vw);
+  max-height: var(--radix-dropdown-menu-content-available-height);
+  overflow: auto;
+  padding: 4px;
+}
+.select-menu {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  max-width: 100%;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  border-radius: 6px;
+  padding: 6px 9px;
+  font-size: 13px;
+  cursor: pointer;
+}
 .popup [role="separator"] { border-color: var(--line); }
 .menu-item, .tip {
   display: flex;

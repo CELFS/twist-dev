@@ -4,6 +4,8 @@ import type { WebSocket } from 'ws';
 import { clients, languages, routes, serviceOrigin, servicePort, themes, webOrigin } from '@twist/core';
 import type { ClientKind, PreferenceChange, WorkspaceSnapshot } from '@twist/types';
 import { openPreferences } from './preferences.ts';
+import { createProjects } from './projects.ts';
+import { projectRoutes } from './project-routes.ts';
 
 const panelSize = { type: 'integer', minimum: 1, maximum: Number.MAX_SAFE_INTEGER };
 
@@ -15,8 +17,11 @@ export async function createService(database: string, dev: boolean) {
   const connections = new Map<WebSocket, ClientKind>();
   const pendingPongs = new Set<WebSocket>();
   let preferences: ReturnType<typeof openPreferences> | undefined;
+  let projects: ReturnType<typeof createProjects> | undefined;
   function openStorage() {
-    return preferences ??= openPreferences(database);
+    preferences ??= openPreferences(database);
+    projects ??= createProjects(preferences.projects, broadcast, undefined, () => connections.size > 0);
+    return preferences;
   }
 
   const heartbeat = setInterval(() => {
@@ -43,6 +48,7 @@ export async function createService(database: string, dev: boolean) {
     // WebSocket close events can arrive after Fastify has stopped listening.
     connections.clear();
     pendingPongs.clear();
+    await projects?.close();
     preferences?.close();
   });
   app.addHook('onRequest', async (request, reply) => {
@@ -62,6 +68,7 @@ export async function createService(database: string, dev: boolean) {
     for (const client of connections.values()) counts[client]++;
     const snapshot: WorkspaceSnapshot = {
       preferences: openStorage().read(),
+      projects: projects!.snapshot(),
       clients: counts,
       runtime: { platform: process.platform, arch: process.arch, node: process.version, port: servicePort },
     };
@@ -72,6 +79,10 @@ export async function createService(database: string, dev: boolean) {
   }
 
   await app.register(websocket);
+  projectRoutes(app, () => {
+    openStorage();
+    return projects!;
+  });
   app.get(routes.health, async () => ({ service: 'twist-dev' }));
   app.get<{ Querystring: { client: ClientKind } }>(routes.events, {
     websocket: true,
@@ -82,6 +93,7 @@ export async function createService(database: string, dev: boolean) {
     },
   }, (socket, request) => {
     connections.set(socket, request.query.client);
+    if (connections.size === 1) projects?.refresh();
     socket.on('pong', () => pendingPongs.delete(socket));
     socket.on('close', () => {
       pendingPongs.delete(socket);

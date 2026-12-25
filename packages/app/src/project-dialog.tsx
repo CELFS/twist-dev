@@ -1,0 +1,121 @@
+import { useState } from 'react';
+import { FileCode, FolderPlus } from 'lucide-react';
+import { useLocale } from '@twist/i18n';
+import type { Manager, Project, ProjectAction, Selection } from '@twist/types';
+import { Choice, Modal, SelectMenu } from '@twist/ui';
+
+export type DialogState = { kind: 'add' } | { kind: 'save'; project: Project } | {
+  kind: 'remove' | 'install' | 'syncEnv';
+  project: Project;
+};
+
+interface Props {
+  dialog: DialogState;
+  projects: Project[];
+  busy: boolean;
+  error: string;
+  close: () => void;
+  send: (action: ProjectAction, success: (result: Selection | null) => void) => void;
+}
+
+function AddProjects({ busy, send, close }: Props) {
+  const { t } = useLocale();
+  const [selection, setSelection] = useState<Selection>();
+  const [checked, setChecked] = useState<number[]>([]);
+  function choose(source: 'folder' | 'workspace') {
+    send({ action: 'choose', source }, result => {
+      if (!result?.folders.length) return;
+      setSelection(result);
+      setChecked(source === 'folder' && !result.folders[0]?.duplicate ? [0] : []);
+    });
+  }
+  return (
+    <>
+      <div className="flex flex-wrap gap-2">
+        <button className="action" disabled={busy} onClick={() => choose('folder')}><FolderPlus size={15} />{t('pickFolder')}</button>
+        <button className="action" disabled={busy} onClick={() => choose('workspace')}><FileCode size={15} />{t('pickWorkspace')}</button>
+      </div>
+      {selection && <>
+        <div className="candidates custom-scrollbar">
+          {selection.folders.map((item, i) => (
+            <label key={i}>
+              <input type="checkbox" disabled={busy || item.duplicate} checked={checked.includes(i)}
+                onChange={e => setChecked(e.target.checked ? [...checked, i] : checked.filter(n => n !== i))} />
+              <span>{item.name} {item.duplicate && t('duplicate')}<small>{item.path}</small></span>
+            </label>
+          ))}
+        </div>
+        <button className="action primary" disabled={busy || !checked.length}
+          onClick={() => send({ action: 'import', indexes: checked, token: selection.token }, close)}>
+          {t('importProjects')} ({checked.length})
+        </button>
+      </>}
+    </>
+  );
+}
+
+function ProjectSettings({ project, busy, send, close }: Props & { project: Project }) {
+  const { t } = useLocale();
+  const [name, setName] = useState(project.name);
+  const [group, setGroup] = useState(project.group);
+  const [port, setPort] = useState(String(project.port ?? ''));
+  const [manager, setManager] = useState<Manager>(project.manager);
+  const [script, setScript] = useState(project.port ? project.script || '@auto' : '');
+  const options = [{ value: '', label: t('off') }];
+  if (project.automatic) options.push({ value: '@auto', label: t('automatic') });
+  options.push(...project.scripts.map(value => ({ value, label: value })));
+  const valid = options.some(o => o.value === script) && (!script || /^\d+$/.test(port) && +port > 0 && +port <= 65535);
+  return (
+    <form className="project-form" onSubmit={e => {
+      e.preventDefault();
+      if (!valid || busy || !name.trim()) return;
+      send({ action: 'save', id: project.id, version: project.version, name, group,
+        port: script ? Number(port) : null, manager, script: script === '@auto' ? '' : script }, close);
+    }}>
+      <label>{t('projectName')}<input required value={name} onChange={e => setName(e.target.value)} /></label>
+      {!project.parent && <label>{t('group')}<input value={group} onChange={e => setGroup(e.target.value)} /></label>}
+      {options.length > 1 || project.port ? <>
+        <div>{t('startScript')}<SelectMenu label={t('startScript')} value={script} options={options} onChange={setScript} /></div>
+        {script && <>
+          <label>{t('port')}<input inputMode="numeric" value={port} onChange={e => setPort(e.target.value)} /></label>
+          {script !== '@auto' && <>
+            <Choice label={t('manager')} disabled={busy} value={manager} onChange={setManager}
+              choices={(['npm', 'pnpm', 'yarn'] as const).map(value => ({ value, label: value }))} />
+            <p className="muted">{t('scriptHint')}</p>
+          </>}
+        </>}
+      </> : null}
+      {project.changed && <p className="error">{t('changedScript')}</p>}
+      <button type="submit" className="action primary" disabled={busy || !name.trim() || !valid}>{t('save')}</button>
+    </form>
+  );
+}
+
+export function ProjectDialog(props: Props) {
+  const { t } = useLocale();
+  const { dialog, projects, busy, close, error, send } = props;
+  const project = dialog.kind === 'add' ? null : dialog.project;
+  const parent = projects.find(p => p.id === project?.parent);
+  const labels = { add: 'addProject', save: 'projectSettings', syncEnv: 'syncEnv', install: 'install', remove: 'remove' };
+  const title = t(labels[dialog.kind]);
+  return (
+    <Modal title={title} description={project?.path ?? t('trustedOnly')} closeLabel={t('close')} onDismiss={close}>
+      {dialog.kind === 'add' ? <AddProjects {...props} /> :
+        dialog.kind === 'save' ? <ProjectSettings {...props} project={dialog.project} /> :
+        <div className="confirm-action">
+          <p>{dialog.project.name} · {dialog.project.branch || dialog.project.commit}</p>
+          {dialog.kind === 'syncEnv' && <p>{t('copyFrom', { path: parent?.path })}</p>}
+          {dialog.kind === 'install' && <>
+            <code>pnpm install --frozen-lockfile</code>
+            <p>{t('installHint', { version: dialog.project.installVersion })}</p>
+          </>}
+          {dialog.kind === 'remove' && <p>{t('removeHint')}</p>}
+          <button className="action primary" disabled={busy}
+            onClick={() => send({ action: dialog.kind, id: dialog.project.id, version: dialog.project.version }, close)}>
+            {title}
+          </button>
+        </div>}
+      {error && <p className="error mt-3 text-sm" role="alert">{error}</p>}
+    </Modal>
+  );
+}

@@ -1,0 +1,91 @@
+.project-list { container-type: inline-size; }
+.project-heading, .action, .directory, .directory button, .row-tools, .trees, .setup, .project-meta > div {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.project-heading { flex-wrap: wrap; margin-bottom: 14px; }
+.project-heading h1 { margin-right: auto; }
+.project-heading .select-menu { max-width: 46%; }
+.action {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 7px 10px;
+  background: var(--hover);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 500;
+}
+.action.primary { color: var(--accent); background: var(--selected); }
+.action:enabled:hover { outline: 1px solid var(--accent); }
+:is(.action, .project-list button):enabled { cursor: pointer; }
+:is(.action, .project-list button):disabled { opacity: .55; }
+.project-rows {
+  border: 1px solid var(--line);
+  background: var(--panel);
+  border-radius: 9px;
+  overflow: hidden;
+}
+.project-block { position: relative; }
+.project-block[data-drop]::after {
+  position: absolute;
+  inset-inline: 0;
+  height: 2px;
+  content: "";
+  background: var(--accent);
+}
+.project-block[data-drop="before"]::after { top: 0; }
+.project-block[data-drop="after"]::after { bottom: 0; }
+.project-block + .project-block, .project-row[data-tree="true"] { border-top: 1px solid var(--line); }
+.project-row {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 16px minmax(0, 1fr) minmax(0, 1.15fr) auto;
+  gap: 6px 10px;
+  padding: 12px 10px;
+  font-size: 13px;
+}
+.project-row[data-tree="true"] { padding-left: 28px; background: var(--surface); }
+.project-row[data-selected="true"] { background: color-mix(in srgb, var(--accent) 8%, var(--panel)); }
+.grip { color: var(--muted); cursor: grab; user-select: none; }
+.grip:active { cursor: grabbing; }
+.project-info { grid-column: 2; }
+.project-info, .directory button, .project-meta { min-width: 0; }
+.project-name { display: block; font-weight: 600; max-width: 100%; }
+.project-meta, .directory, .trees, .group-tag, .setup { color: var(--muted); font-size: 12px; }
+.directory { gap: 2px; }
+.directory svg, .project-meta svg { flex-shrink: 0; }
+.directory .icon-button { width: 22px; height: 22px; flex-shrink: 0; }
+.project-name:hover, .directory button:hover, .trees:hover, .setup button { color: var(--accent); }
+.trees, .group-tag { border-radius: 4px; padding: 1px 5px; background: var(--hover); overflow-wrap: anywhere; }
+.trees[aria-expanded="false"] svg { transform: rotate(-90deg); }
+.project-meta > div:first-child, .service-line span { font-family: ui-monospace, monospace; }
+.service-line { flex-wrap: wrap; }
+.service-line:is([data-state="running"], [data-state="external"]) { color: var(--accent); }
+.service-line:is([data-state="failed"], [data-state="occupied"], [data-state="missing"]) { color: light-dark(#964900, #ffc174); }
+.row-tools { gap: 0; justify-content: flex-end; flex-wrap: wrap; }
+.setup { grid-column: 2 / -1; flex-wrap: wrap; gap: 12px; }
+.project-details { padding: 16px; overflow-wrap: anywhere; font-size: 13px; }
+.project-details h2 { font-weight: 600; }
+.project-details span, .candidates small { display: block; color: var(--muted); font-size: 12px; }
+.project-details span { margin-top: 14px; margin-bottom: 3px; }
+.project-form, .confirm-action, .candidates { display: grid; gap: 12px; font-size: 13px; }
+.project-form > :is(label, div:not(.choice)) { display: grid; gap: 5px; }
+.project-form .action, .confirm-action .action { justify-self: end; }
+.project-form input {
+  width: 100%;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  border-radius: 6px;
+  padding: 7px 9px;
+}
+.project-form input:focus-visible { outline: 1px solid var(--accent); }
+.dialog { overflow-wrap: anywhere; }
+.candidates { max-height: 42dvh; overflow: auto; margin: 16px 0; }
+.candidates label { display: flex; align-items: center; gap: 10px; }
+.candidates input { accent-color: var(--accent); }
+@container (max-width: 510px) {
+  .project-row { grid-template-columns: 16px minmax(0, 1fr) auto; gap: 4px 6px; }
+  .project-meta { grid-column: 2 / -1; }
+  .row-tools { grid-row: 1; grid-column: 3; }
+}

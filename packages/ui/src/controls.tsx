@@ -2,7 +2,7 @@ import type { ComponentProps, ReactElement, ReactNode } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import * as Menu from '@radix-ui/react-dropdown-menu';
 import * as Tooltip from '@radix-ui/react-tooltip';
-import { Check, X } from 'lucide-react';
+import { Check, ChevronDown, X } from 'lucide-react';
 
 export const TooltipProvider = Tooltip.Provider;
 
@@ -24,16 +24,17 @@ export function IconButton({ label, hint, children, ...props }: ComponentProps<'
   );
 }
 
-export function Modal({ trigger, title, description, closeLabel, children }: {
-  trigger: ReactElement;
+export function Modal({ trigger, title, description, closeLabel, children, onDismiss }: {
+  trigger?: ReactElement;
+  onDismiss?: () => void;
   title: string;
   description: string;
   closeLabel: string;
   children: ReactNode;
 }) {
   return (
-    <Dialog.Root>
-      <Dialog.Trigger asChild>{trigger}</Dialog.Trigger>
+    <Dialog.Root open={onDismiss ? true : undefined} onOpenChange={open => { if (!open) onDismiss?.(); }}>
+      {trigger && <Dialog.Trigger asChild>{trigger}</Dialog.Trigger>}
       <Dialog.Portal>
         <Dialog.Overlay className="dialog-overlay" />
         <Dialog.Content className="dialog panel custom-scrollbar">
@@ -48,6 +49,35 @@ export function Modal({ trigger, title, description, closeLabel, children }: {
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
+  );
+}
+
+export function SelectMenu({ label, options, value, onChange, disabled }: {
+  label: string;
+  options: { value: string; label: string }[];
+  value: string;
+  onChange: (value: string) => void;
+  disabled?: boolean;
+}) {
+  return (
+    <Menu.Root>
+      <Menu.Trigger className="select-menu" disabled={disabled} aria-label={label}>
+        <span className="truncate">{options.find(o => o.value === value)?.label ?? value}</span>
+        <ChevronDown size={14} aria-hidden />
+      </Menu.Trigger>
+      <Menu.Portal>
+        <Menu.Content className="popup panel custom-scrollbar" align="start" sideOffset={5} collisionPadding={8}>
+          <Menu.RadioGroup value={value} onValueChange={onChange}>
+            {options.map(option => (
+              <Menu.RadioItem key={option.value} value={option.value} className="menu-item">
+                <span className="w-4"><Menu.ItemIndicator><Check size={14} aria-hidden /></Menu.ItemIndicator></span>
+                <span className="truncate">{option.label}</span>
+              </Menu.RadioItem>
+            ))}
+          </Menu.RadioGroup>
+        </Menu.Content>
+      </Menu.Portal>
+    </Menu.Root>
   );
 }
 

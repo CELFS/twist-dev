@@ -14,7 +14,31 @@ Use the gear button to change the language or theme. Use the three panel buttons
 | Bottom panel | ⌘J | Ctrl+J |
 | Right sidebar | ⌘⌥B | Ctrl+Alt+B |
 
-Narrow windows stack the panels without overwriting saved widths. Project, file, Git, review, and terminal views currently show empty states.
+Narrow windows stack the panels without overwriting saved widths.
+
+## Projects and worktrees
+
+On macOS, choose **Add project** and select a local folder or a `.code-workspace` file. Review the paths and select the folders you trust. The importer reads local folder entries only. Adding a project leaves its services stopped.
+
+- Select a project name to see its details. Use the folder button to reveal its directory in Finder or the copy button to copy the directory name.
+- Use project settings to change the display name and group. Drag the handle to reorder a project and its worktrees together. The order and port assignments are stored independently.
+- Expand **Worktrees** to see other registered worktrees in sibling directories. Each has its own service settings. Switching branches preserves its assigned port.
+- Removing a project clears its registration and associated worktree settings. Stop managed processes first. Files and Git registrations stay on disk.
+
+### Running services
+
+Projects with a `dev` script of exactly `next dev` receive an available port starting at 3101 for projects and 3200 for worktrees. The launcher uses the locally installed Next.js binary and passes the port and localhost binding explicitly. An occupied port stays assigned until you change it.
+
+For a custom service, select a package manager, script, and listening port in project settings. The service runs the selected script without extra arguments. Check the script, hooks, and network binding before starting it. Changes to package scripts require another review in settings.
+
+Use the row actions to start, restart, stop, or open a service. Memory shows the listening process's resident size in MiB. External listeners with a verified directory can be opened but cannot be stopped from the workbench. Closing a window keeps managed services running. Stopping the local service ends its managed process groups.
+
+### Preparing a worktree
+
+For automatic Next.js worktrees, review the target and branch before confirming either action.
+
+- **Copy .env.local** creates a missing file from the main checkout. Both paths must be ignored and untracked. Only copy into a trusted worktree, since its code can read the file.
+- **Install dependencies** runs `pnpm install --frozen-lockfile` when Next.js is missing and the worktree specifies an exact pnpm version and a single pnpm lockfile. This may run lifecycle scripts. Installation status appears in **Tasks**.
 
 ## Requirements
 
@@ -91,6 +115,6 @@ Stop the background service before switching to development mode or replacing a 
 
 The service listens on `127.0.0.1:4311`. During development, Vite forwards API requests and WebSocket connections from port `4312`. The command line uses a private Unix socket at `local/twist-dev.sock` to check status and stop the service.
 
-Language, theme, and layout preferences are stored in `local/twist.sqlite`. A new workspace starts in English with the dark theme. Git ignores the `local/` directory.
+Language, theme, layout, project paths, groups, display order, and service settings are stored in `local/twist.sqlite`. A new workspace starts in English with the dark theme. Git ignores the `local/` directory.
 
 See the [changelog](CHANGELOG.md) for updates.

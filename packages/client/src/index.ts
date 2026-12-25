@@ -1,8 +1,27 @@
 import { useEffect, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { routes } from '@twist/core';
-import type { ClientKind, PreferenceChange, WorkspaceSnapshot } from '@twist/types';
+import type { ClientKind, PreferenceChange, ProjectAction, Selection, WorkspaceSnapshot } from '@twist/types';
 import { subscribeWorkspace } from './connection.ts';
+
+export function useProjectAction() {
+  return useMutation({
+    mutationFn: async (action: ProjectAction): Promise<Selection | null> => {
+      const result = await fetch(routes.projects, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Twist-Dev': '1' },
+        body: JSON.stringify(action),
+        redirect: 'error',
+        signal: AbortSignal.timeout(action.action === 'choose' ? 125000 : 30000),
+      }).catch(() => { throw new Error('projectFailed'); });
+      if (result.status === 409) throw new Error((await result.json()).error);
+      if (!result.ok) throw new Error('projectFailed');
+      return result.status === 204 ? null : result.json();
+    },
+    retry: false,
+    networkMode: 'always',
+  });
+}
 
 export function useWorkspace(client: ClientKind) {
   const [state, setState] = useState<WorkspaceSnapshot>();
