@@ -1,0 +1,12 @@
+{
+  "name": "@twist/i18n",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "dependencies": {
+    "@twist/types": "workspace:*",
+    "i18next": "27.2.17",
+    "react-i18next": "18.0.5",
+    "react": "catalog:"
+  }
+}

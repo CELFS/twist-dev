@@ -1,0 +1,12 @@
+{
+  "name": "@twist/client",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "dependencies": {
+    "@twist/types": "workspace:*",
+    "@twist/core": "workspace:*",
+    "@tanstack/react-query": "catalog:",
+    "react": "catalog:"
+  }
+}

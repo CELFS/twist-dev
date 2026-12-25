@@ -1,0 +1,16 @@
+{
+  "name": "@twist/app",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.tsx",
+  "dependencies": {
+    "@twist/types": "workspace:*",
+    "@twist/ui": "workspace:*",
+    "@twist/core": "workspace:*",
+    "@twist/client": "workspace:*",
+    "@twist/i18n": "workspace:*",
+    "@tanstack/react-query": "catalog:",
+    "react": "catalog:",
+    "lucide-react": "catalog:"
+  }
+}

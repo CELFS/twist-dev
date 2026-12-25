@@ -1,0 +1,22 @@
+{
+  "name": "@twist/web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build"
+  },
+  "dependencies": {
+    "@twist/app": "workspace:*",
+    "@twist/core": "workspace:*",
+    "@twist/platform": "workspace:*",
+    "react": "catalog:",
+    "react-dom": "catalog:"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "4.3.5",
+    "@vitejs/plugin-react": "6.4.0",
+    "tailwindcss": "catalog:",
+    "vite": "catalog:"
+  }
+}

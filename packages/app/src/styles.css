@@ -1,0 +1,33 @@
+:root {
+  color-scheme: dark;
+  --surface: light-dark(#f5f7fa, #0d1015);
+  --panel: light-dark(#fff, #151920);
+  --line: light-dark(#dce2e9, #2b333e);
+  --ink: light-dark(#171e29, #e8edf4);
+  --muted: light-dark(#536074, #a1aec0);
+  --accent: light-dark(#006853, #6de3c3);
+  --selected: light-dark(#d8f6ee, #173b34);
+}
+
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="system"] { color-scheme: light dark; }
+
+body {
+  background: var(--surface);
+  color: var(--ink);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+#root * { border-color: var(--line); }
+.topbar, .panel { background: var(--panel); }
+.accent { color: var(--accent); }
+.muted, .preference > span svg { color: var(--muted); }
+.indicator { width: 7px; height: 7px; border-radius: 50%; background: #dc992c; }
+.indicator[data-connected="true"] { background: var(--accent); }
+.client, .choice { background: var(--surface); }
+.choice button { cursor: pointer; color: var(--muted); }
+.choice button:hover:not(:disabled) { color: var(--ink); }
+.choice button[aria-pressed="true"] { color: var(--accent); background: var(--selected); }
+.choice button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.choice button:disabled { cursor: default; opacity: .6; }

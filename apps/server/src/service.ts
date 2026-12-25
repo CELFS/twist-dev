@@ -1,0 +1,83 @@
+import Fastify from 'fastify';
+import websocket from '@fastify/websocket';
+import type { WebSocket } from 'ws';
+import { clients, languages, routes, serviceOrigin, servicePort, themes, webOrigin } from '@twist/core';
+import type { ClientKind, PreferenceChange, WorkspaceSnapshot } from '@twist/types';
+import { openPreferences } from './preferences.ts';
+
+export async function createService(database: string, dev: boolean) {
+  const app = Fastify({ ajv: { customOptions: { removeAdditional: false, coerceTypes: false } } });
+  const origins = new Set([serviceOrigin]);
+  if (dev) origins.add(webOrigin);
+  const hosts = new Set([...origins].map(origin => new URL(origin).host));
+  const connections = new Map<WebSocket, ClientKind>();
+  const preferences = openPreferences(database);
+
+  app.addHook('onClose', async () => {
+    // WebSocket close events can arrive after Fastify has stopped listening.
+    connections.clear();
+    preferences.close();
+  });
+  app.addHook('onRequest', async (request, reply) => {
+    const { host, origin } = request.headers;
+    if (!host || !hosts.has(host) || (origin && !origins.has(origin))) {
+      return reply.code(403).send();
+    }
+    if (request.url.startsWith('/api/')) reply.header('Cache-Control', 'no-store');
+    reply.header('X-Content-Type-Options', 'nosniff');
+    reply.header('X-Frame-Options', 'DENY');
+    reply.header('Content-Security-Policy', "default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' ws://127.0.0.1:" + servicePort + "; frame-ancestors 'none'; base-uri 'none'; object-src 'none'");
+  });
+
+  function broadcast() {
+    if (!connections.size) return;
+    const counts = { web: 0, desktop: 0 };
+    for (const client of connections.values()) counts[client]++;
+    const snapshot: WorkspaceSnapshot = {
+      preferences: preferences.read(),
+      clients: counts,
+      runtime: { platform: process.platform, arch: process.arch, node: process.version, port: servicePort },
+    };
+    const message = JSON.stringify(snapshot);
+    for (const socket of connections.keys()) {
+      if (socket.readyState === socket.OPEN) socket.send(message);
+    }
+  }
+
+  await app.register(websocket);
+  app.get(routes.health, async () => ({ service: 'twist-dev' }));
+  app.get<{ Querystring: { client: ClientKind } }>(routes.events, {
+    websocket: true,
+    preValidation: async (request, reply) => {
+      if (!request.headers.origin || !clients.includes(request.query.client)) {
+        return reply.code(403).send();
+      }
+    },
+  }, (socket, request) => {
+    connections.set(socket, request.query.client);
+    socket.on('close', () => {
+      if (connections.delete(socket)) broadcast();
+    });
+    broadcast();
+  });
+
+  app.patch<{ Body: PreferenceChange }>(routes.preferences, {
+    schema: {
+      body: {
+        type: 'object',
+        minProperties: 1,
+        maxProperties: 1,
+        additionalProperties: false,
+        properties: { language: { enum: languages }, theme: { enum: themes } },
+      },
+    },
+  }, async (request, reply) => {
+    if (!request.headers.origin || request.headers['x-twist-dev'] !== '1') {
+      return reply.code(403).send();
+    }
+    preferences.update(request.body);
+    broadcast();
+    return reply.code(204).send();
+  });
+  return app;
+}

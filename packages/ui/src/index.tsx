@@ -1,0 +1,30 @@
+import type { LucideIcon } from 'lucide-react';
+
+interface Option<T extends string> {
+  value: T;
+  label: string;
+  icon?: LucideIcon;
+}
+
+interface ChoiceProps<T extends string> {
+  label: string;
+  choices: Option<T>[];
+  value: T;
+  disabled: boolean;
+  onChange: (value: T) => void;
+}
+
+export function Choice<T extends string>({ label, choices, value, disabled, onChange }: ChoiceProps<T>) {
+  return (
+    <div role="group" aria-label={label} className="choice inline-flex items-stretch gap-1 rounded-lg p-1">
+      {choices.map(({ value: key, label: text, icon: Icon }) => (
+        <button key={key} type="button" aria-pressed={key === value} disabled={disabled}
+          onClick={() => { if (key !== value) onChange(key); }}
+          className="inline-flex items-center justify-center gap-2 rounded-md px-3 py-2 text-sm font-medium">
+          {Icon && <Icon size={15} aria-hidden />}
+          {text}
+        </button>
+      ))}
+    </div>
+  );
+}
