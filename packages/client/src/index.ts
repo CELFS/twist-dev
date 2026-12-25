@@ -50,3 +50,19 @@ export function useWorkspace(client: ClientKind) {
 
   return { state, connection, update };
 }
+
+export { watchProject } from './connection.ts';
+
+export async function workspaceRequest<T>(route: typeof routes.git | typeof routes.files, id: number,
+  payload: Record<string, string>, signal?: AbortSignal): Promise<T> {
+  const fallback = route === routes.git ? 'gitFailed' : 'fileFailed';
+  const response = await fetch(route, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Twist-Dev': '1' },
+    body: JSON.stringify({ ...payload, id: String(id) }),
+    redirect: 'error', signal,
+  }).catch(() => { throw new Error(fallback); });
+  if (response.status === 409) throw new Error((await response.json()).error);
+  if (!response.ok) throw new Error(fallback);
+  return response.json();
+}

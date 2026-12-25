@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useState } from 'react';
 import { create } from 'zustand';
 import {
   Activity, ClipboardCheck, Files, GitBranch, Info,
@@ -7,11 +7,16 @@ import {
 import { defaultLayout } from '@twist/core';
 import { useLocale } from '@twist/i18n';
 import type { ClientKind, Layout, Panel, WorkspaceSnapshot } from '@twist/types';
-import { IconButton, Pane, ResizeHandle, ToggleMenu } from '@twist/ui';
+import { IconButton, Modal, Pane, ResizeHandle, SelectMenu, ToggleMenu } from '@twist/ui';
 import { fitLayout, panelKeys, shortcutPanel, shortcuts, visibility } from './layout';
 import { ServicePanel } from './service-panel';
 import { ProjectDetails, ProjectList } from './project-list';
+import { GitPanel, resolveDiff, useGit, type DiffSelection } from './git-panel';
+import { DiffView } from './diff-view';
+import { FilePanel, FileView } from './file-panel';
+import './source.css';
 
+type Source = DiffSelection | { kind: 'file'; path: string };
 const icons = { left: PanelLeft, right: PanelRight, bottom: PanelBottom };
 const useView = create<{
   width: number;
@@ -38,6 +43,49 @@ export function Workbench({ state, layout, client, settings, status, save }: Wor
   const [selected, setSelected] = useState<number>();
   const current = projects.find(p => p.id === selected);
   const tasks = projects.filter(p => p.state === 'installing' || p.task);
+
+  const [tab, setTab] = useState('files');
+  const [source, setSource] = useState<Source>();
+  const [wrapped, setWrapped] = useState(false);
+  const [pending, setPending] = useState<{ run: () => void }>();
+  const [{ dirty, saving }, setDraft] = useState({ dirty: false, saving: false });
+  const report = useCallback((dirty: boolean, saving: boolean) => setDraft({ dirty, saving }), []);
+  const git = useGit(current?.branch || current?.commit ? current : undefined, (layout.leftOpen && tab === 'git') || source?.kind === 'diff');
+  const diff = source?.kind === 'diff' && git.status ? resolveDiff(git.status, source) : undefined;
+  useEffect(() => {
+    if (source?.kind !== 'diff' || !state) return;
+    if (!current || current.state === 'missing' || (!current.branch && !current.commit) || (git.status && !diff)) setSource(undefined);
+    else if (diff && diff.side !== source.side) setSource({ ...source, side: diff.side });
+  }, [current, state, source, git.status, diff?.side]);
+  useEffect(() => {
+    if (!dirty && !saving) return;
+    function prompt(event: BeforeUnloadEvent) { event.preventDefault(); event.returnValue = true; }
+    window.addEventListener('beforeunload', prompt);
+    return () => window.removeEventListener('beforeunload', prompt);
+  }, [dirty, saving]);
+
+  function navigate(next?: Source, id = selected) {
+    if (saving || (id === selected && next?.kind === 'file' && source?.kind === 'file' && source.path === next.path)) return;
+    function run() {
+      report(false, false);
+      setSelected(id);
+      setSource(next);
+      setPending(undefined);
+    }
+    if (dirty) setPending({ run });
+    else run();
+  }
+  function select(id: number, panel?: string) {
+    if (id !== selected) navigate(undefined, id);
+    if (panel) setTab(panel);
+    if (!layout.leftOpen) save({ leftOpen: true });
+  }
+  const viewer = { close: () => navigate(), wrapped, toggle: () => setWrapped(v => !v) };
+  const picker = projects.length > 0 && <div className="source-picker">
+    <SelectMenu label={t('projects')} options={projects.map(p => ({
+      value: String(p.id), label: [p.name, p.branch || p.commit].filter(Boolean).join(' · '),
+    }))} value={current ? String(current.id) : t('projects')} onChange={id => select(Number(id))} disabled={saving} />
+  </div>;
 
   function toggle(panel: Panel) {
     const field = visibility(panel);
@@ -111,16 +159,29 @@ export function Workbench({ state, layout, client, settings, status, save }: Wor
       </header>
       <div className="work-area custom-scrollbar">
         <aside id="left" hidden={!layout.leftOpen} style={{ width: sizes.left.value }} aria-label={t('left')}>
-          <Pane label={t('left')} tabs={[
-            { id: 'files', label: t('files'), icon: Files, content: empty(t('noFiles')) },
-            { id: 'git', label: t('git'), icon: GitBranch, content: empty(t('noRepository')) },
+          <Pane label={t('left')} value={tab} onChange={setTab} tabs={[
+            { id: 'files', label: t('files'), icon: Files, content: <>{picker}
+              {layout.leftOpen && current ? <FilePanel key={current.id} id={current.id}
+                selected={source?.kind === 'file' ? source.path : undefined}
+                open={path => navigate({ kind: 'file', path })} /> : empty(t('noFiles'))}</> },
+            { id: 'git', label: t('git'), icon: GitBranch, content: <>{picker}
+              {current && (current.branch || current.commit) ? <GitPanel key={current.id} git={git}
+                selected={source?.kind === 'diff' ? source : undefined} open={next => navigate(next)} /> : empty(t('noRepository'))}</> },
           ]} />
           {handle('left')}
         </aside>
         <div className="center">
           <main className="custom-scrollbar">
-            <div className="overview">
-              <ProjectList projects={projects} selected={selected} select={setSelected} connected={!disabled} />
+            {source?.kind === 'file' && selected && <FileView key={JSON.stringify([selected, source.path])}
+              id={selected} path={source.path} connected={!!current && current.state !== 'missing'} paused={!!pending} report={report} {...viewer} />}
+            {diff && selected && <DiffView key={JSON.stringify([selected, diff.file.path])}
+              id={selected} {...diff} {...viewer} />}
+            {pending && <Modal title={t('discardDraft')} description={t('discardHint')} closeLabel={t('close')}
+              onDismiss={() => setPending(undefined)}>
+              <button disabled={saving} className="action" onClick={pending.run}>{t('discardDraft')}</button>
+            </Modal>}
+            <div className="overview" hidden={source?.kind === 'file' || !!diff}>
+              <ProjectList projects={projects} selected={selected} select={select} connected={!disabled} />
               <ServicePanel state={state} client={client} />
             </div>
           </main>

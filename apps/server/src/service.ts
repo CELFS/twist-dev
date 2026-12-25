@@ -1,3 +1,4 @@
+import { workspaceRoutes } from './workspace-routes.ts';
 import Fastify from 'fastify';
 import websocket from '@fastify/websocket';
 import type { WebSocket } from 'ws';
@@ -79,9 +80,14 @@ export async function createService(database: string, dev: boolean) {
   }
 
   await app.register(websocket);
-  projectRoutes(app, () => {
+  const registry = () => {
     openStorage();
     return projects!;
+  };
+  projectRoutes(app, registry);
+  workspaceRoutes(app, registry, id => {
+    const event = JSON.stringify({ invalidate: id });
+    for (const socket of connections.keys()) if (socket.readyState === socket.OPEN) socket.send(event);
   });
   app.get(routes.health, async () => ({ service: 'twist-dev' }));
   app.get<{ Querystring: { client: ClientKind } }>(routes.events, {

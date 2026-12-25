@@ -1,6 +1,13 @@
 import { routes } from '@twist/core';
 import type { ClientKind, WorkspaceSnapshot } from '@twist/types';
 
+const changes = new EventTarget();
+
+export function watchProject(id: number, refresh: () => void) {
+  changes.addEventListener(String(id), refresh);
+  return () => changes.removeEventListener(String(id), refresh);
+}
+
 export function subscribeWorkspace(
   client: ClientKind,
   receive: (snapshot: WorkspaceSnapshot) => void,
@@ -39,7 +46,9 @@ export function subscribeWorkspace(
       if (current !== socket) return;
       window.clearTimeout(firstSnapshot);
       delay = 500;
-      receive(JSON.parse(event.data) as WorkspaceSnapshot);
+      const message = JSON.parse(event.data) as WorkspaceSnapshot | { invalidate: number };
+      if ('invalidate' in message) changes.dispatchEvent(new Event(String(message.invalidate)));
+      else receive(message);
     };
     current.onclose = reconnect;
   }

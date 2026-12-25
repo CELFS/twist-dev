@@ -25,6 +25,18 @@ On macOS, choose **Add project** and select a local folder or a `.code-workspace
 - Expand **Worktrees** to see other registered worktrees in sibling directories. Each has its own service settings. Switching branches preserves its assigned port.
 - Removing a project clears its registration and associated worktree settings. Stop managed processes first. Files and Git registrations stay on disk.
 
+### Git and files
+
+Select the branch in a project row to open **Git**. The sidebar lists staged, unstaged, and conflicting files for that checkout. Use the project menu to switch checkouts.
+
+- Use **+** to stage the current file and **−** to unstage it while keeping the working copy. A partially staged file appears in both groups. The buttons beside the group counts apply to all eligible entries in that group.
+- Select a file to view its diff. Toggle wrapping in the toolbar. The service streams the patch and returns pages of 128 display rows. The viewer renders the visible rows with a small margin.
+- Commit applies to the staged snapshot. Commit drafts stay in the current window, separately for each checkout and branch. Fetch, pull, push, and branch publication require explicit actions. Pull requires a clean checkout and a fast-forward.
+- Select the project name to browse **Files**. Text files open in preview mode. Choose **Edit** to change a file, then **Save** or press ⌘S or Ctrl+S. Auto save is optional. If another editor changes the file, compare the disk version with your draft before saving or discarding it.
+- The editor and its workers load locally. File bodies and drafts are not stored in the workspace database. The file browser skips symbolic links and protected paths. A root `.env.local` is accessible only when Git ignores it and it is untracked.
+
+File system notifications trigger version checks in connected windows. Visible panels also recheck on focus and periodically. Closing the preview returns to the project list.
+
 ### Running services
 
 Projects with a `dev` script of exactly `next dev` receive an available port starting at 3101 for projects and 3200 for worktrees. The launcher uses the locally installed Next.js binary and passes the port and localhost binding explicitly. An occupied port stays assigned until you change it.

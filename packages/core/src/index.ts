@@ -20,4 +20,6 @@ export const routes = {
   preferences: '/api/preferences',
   health: '/api/health',
   projects: '/api/projects',
+  git: '/api/git',
+  files: '/api/files',
 } as const;

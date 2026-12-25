@@ -1,0 +1,527 @@
+import { execFile } from 'node:child_process';
+import { createHash, hash } from 'node:crypto';
+import { access, constants, copyFile, lstat, open, rename, unlink } from 'node:fs/promises';
+import { join } from 'node:path';
+import { promisify } from 'node:util';
+import { remoteActions, remoteState, runRemote, TargetError } from './remote.mjs';
+import { repository, noLinks } from '../directories.ts';
+import { cachedPage, diffPages, streamDiff } from './diff.mjs';
+
+const run = promisify(execFile);
+let previews = 0;
+const digest = (...parts) => hash('sha256', JSON.stringify(parts));
+const writing = new Set();
+const stale = 'staleGit';
+const restricted = 'protectedFile';
+
+export class ChangeError extends Error {}
+function check(ok, message = stale) {
+  if (!ok) throw new ChangeError(message);
+}
+
+function gitCommand(args, index) {
+  // 不继承外部终端的仓库、工作树和索引覆盖项。
+  const env = { ...process.env };
+  for (const key of Object.keys(env)) if (key.startsWith('GIT_')) delete env[key];
+  env.GIT_TERMINAL_PROMPT = '0';
+  env.GIT_NO_LAZY_FETCH = '1';
+  env.GIT_ASKPASS = '/usr/bin/false';
+  env.GCM_INTERACTIVE = 'never';
+  env.GIT_SSH_COMMAND = 'ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o UpdateHostKeys=no -o ConnectTimeout=8';
+  if (index) env.GIT_INDEX_FILE = index;
+  // check-ignore 不支持 literal pathspec，调用方仅传固定的 .env.local。
+  const literal = args[0] === 'check-ignore' ? [] : ['--literal-pathspecs'];
+  return { env, argv:[
+    '--no-optional-locks', ...literal, '-c', 'core.fsmonitor=false', ...args,
+  ] };
+}
+
+export async function git(cwd, args, index, { message, input = message, timeout = 5000, signal } = {}) {
+  const { env, argv } = gitCommand(args, index);
+  const command = run('git', argv, { cwd, env, timeout, signal, maxBuffer:2 * 1024 * 1024, encoding:'buffer' });
+  if (input !== undefined) {
+    command.child.stdin.on('error', () => {});
+    command.child.stdin.end(input);
+  }
+  const { stdout } = await command;
+  if (message !== undefined) return;
+  return new TextDecoder('utf-8', { fatal:true }).decode(stdout);
+}
+
+export async function worktree(project, signal) {
+  signal?.throwIfAborted();
+  await project.verify();
+  const cwd = project.path;
+  const repo = await repository(cwd);
+  signal?.throwIfAborted();
+  const key = digest(project.id, cwd, repo.key, repo.gitDir, repo.common);
+  return { ...repo, cwd, key };
+}
+
+// 各工作树的索引独立，但远端引用和部分钩子共用同一个 Git 目录。
+export function lockRepository({ common }) {
+  check(!writing.has(common), 'repositoryBusy');
+  writing.add(common);
+  return () => writing.delete(common);
+}
+
+export function safePath(path) {
+  return path && !/[\\\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/.test(path) &&
+    !path.split('/').some(part => !part || part === '.' || part === '..' || /^\.git$/i.test(part));
+}
+
+export function sensitive(path) {
+  return /(^|\/)(\.env($|[.-])|\.npmrc$|\.netrc$|\.pypirc$|\.ssh\/|\.aws\/|\.gnupg\/|id_(rsa|ed25519|ecdsa)|[^/]*(secret|credential|private[-_]?key|access[-_]?token)|[^/]+\.(pem|key|p12|pfx|jks)$)/i.test(path);
+}
+
+function parseStatus(raw, key) {
+  const records = raw.split('\0');
+  check(records.pop() === '');
+  const head = records.find(r => r.startsWith('# branch.head '))?.slice(14);
+  const oid = records.find(r => r.startsWith('# branch.oid '))?.slice(13);
+  check(head && oid);
+  const files = [], seen = new Map();
+  for (let i = 0; i < records.length; i++) {
+    const record = records[i];
+    const type = record[0];
+    if (type === '#') continue;
+    const fields = record.split(' ');
+    const offset = { '1':8, '2':9, 'u':10, '?':1 }[type];
+    check(offset && fields.length > offset);
+    const path = fields.slice(offset).join(' ');
+    const old = type === '2' ? records[++i] : undefined;
+    const xy = type === '?' ? '.?' : fields[1];
+    const conflict = type === 'u';
+    const staged = !conflict && xy[0] !== '.';
+    const changes = !conflict && xy[1] !== '.';
+    const modes = type === '?' ? [] : fields.slice(3, conflict ? 7 : 6);
+    const blobs = type === '?' ? [] : conflict ? fields.slice(7, 10) : fields.slice(6, 8);
+    const blocked = !safePath(path) || sensitive(path) || (type === '2' && (!safePath(old) || sensitive(old))) ||
+      modes.some(mode => !['000000', '100644', '100755'].includes(mode));
+    const file = { id:digest(key, head, oid, record, old), path, old, xy, staged, changes, conflict, blocked, blobs };
+    if (staged && changes) file.partial = true;
+    // 删除后同名重建可能同时出现 D. 和 ? 两条记录。
+    for (const name of old ? [path, old] : [path]) {
+      const other = seen.get(name);
+      if (other) file.partial = other.partial = true;
+      seen.set(name, file);
+    }
+    files.push(file);
+  }
+  const index = digest(files.filter(file => file.staged || file.conflict).map(file => file.id));
+  return { head, oid, files, index };
+}
+
+export async function status(tree, signal, index) {
+  const raw = await git(tree.cwd, ['status', '--porcelain=v2', '--branch', '-z', '-uall', '--ignore-submodules=none'],
+    index, { timeout:signal ? 60000 : 5000, signal });
+  const state = parseStatus(raw, tree.key);
+  return state;
+}
+
+function editable(file) {
+  return !file.blocked && !file.conflict && !file.old &&
+    ['.M', '.D', '.?', '.A', 'M.', 'D.', 'A.', 'MM', 'AM', 'MD', 'AD'].includes(file.xy);
+}
+
+function deleted(file) {
+  return (file.xy === 'D.' && !file.partial) || (!file.conflict && file.xy.endsWith('D'));
+}
+
+async function filteredPaths(cwd, paths, signal) {
+  const filtered = new Set();
+  if (!paths.length) return filtered;
+  const raw = await git(cwd, ['check-attr', '-z', '--stdin', 'filter'], undefined,
+    { input:paths.join('\0') + '\0', signal, timeout:60000 });
+  const fields = raw.split('\0');
+  check(fields.pop() === '' && fields.length === paths.length * 3);
+  for (const [i, path] of paths.entries()) {
+    check(fields[i * 3] === path && fields[i * 3 + 1] === 'filter');
+    if (!['unspecified', 'unset'].includes(fields[i * 3 + 2])) filtered.add(path);
+  }
+  return filtered;
+}
+
+async function fileVersion(tree, file, index) {
+  const path = join(tree.cwd, file.path);
+  const stat = await lstat(path, { bigint:true }).catch(error => {
+    if (error.code !== 'ENOENT') throw error;
+  });
+  let parts;
+  if (deleted(file)) {
+    check(!stat);
+    parts = ['deleted'];
+  } else {
+    check(stat?.isFile() && stat.nlink === 1n, restricted);
+    await access(path, constants.R_OK);
+    parts = [String(stat.dev), String(stat.ino), String(stat.ctimeNs), String(stat.size)];
+  }
+  // 暂存操作校验整个索引，差异只跟随当前文件。
+  return { version:digest(file.id, index, ...parts), stamp:digest(...parts) };
+}
+
+async function changeSnapshot(tree, state, signal) {
+  const files = [];
+  const paths = state.head === '(detached)' ? [] : state.files.filter(editable).map(file => file.path);
+  const filtered = await filteredPaths(tree.cwd, paths, signal);
+  for (const file of state.files) {
+    const { blobs, ...item } = file;
+    const writable = state.head !== '(detached)' && editable(file) && !filtered.has(file.path);
+    if (!file.blocked && (file.changes || file.conflict || (file.staged && !file.old))) {
+      // 部分暂存、冲突和分离 HEAD 下的工作区差异也可能反复变化。
+      const current = await fileVersion(tree, file, state.index).catch(() => null);
+      if (current) {
+        item.stamp = current.stamp;
+        if (writable) item.version = current.version;
+      } else if (writable) item.blocked = true;
+    }
+    files.push(item);
+  }
+  const draft = digest(tree.key, state.head);
+  // 同一文件再次保存时，porcelain 记录可能没变，暂存操作的版本仍须更新。
+  const config = await lstat(join(tree.common, 'config'), { bigint:true }).catch(() => null);
+  const version = digest(draft, state.oid, String(config?.ctimeNs), files.map(file => [file.id, file.stamp, file.version]));
+  return { head:state.head, files, draft, version };
+}
+
+async function changeList(tree, state, previous, signal) {
+  const list = await changeSnapshot(tree, state, signal);
+  const { version } = list;
+  if (version === previous) return { version };
+  if (state.head === '(detached)') return list;
+  const remote = await remoteState(tree, state, args => git(tree.cwd, args)).catch(() => null);
+  return { ...list, commit:commitVersion(tree, state), remote };
+}
+
+async function workingFile(cwd, file, signal, { pages, cached, hashOnly } = {}) {
+  const path = join(cwd, file.path);
+  if (deleted(file)) {
+    const stat = await lstat(path).catch(e => { if (e.code !== 'ENOENT') throw e; });
+    check(!stat);
+    return;
+  }
+  // macOS O_NOFOLLOW_ANY 同时拒绝中间目录的符号链接。
+  const handle = await open(path, constants.O_RDONLY | constants.O_NONBLOCK | noLinks);
+  try {
+    const stat = await handle.stat({ bigint:true });
+    check(stat.isFile() && stat.nlink === 1n, restricted);
+    if (cached) return;
+    const content = createHash('sha256');
+    const decoder = hashOnly ? null : new TextDecoder('utf-8', { fatal:true });
+    const buffer = Buffer.alloc(64 * 1024);
+    let size = 0n;
+    while (true) {
+      signal.throwIfAborted();
+      const { bytesRead } = await handle.read(buffer);
+      if (!bytesRead) break;
+      size += BigInt(bytesRead);
+      check(size <= stat.size);
+      const data = buffer.subarray(0, bytesRead);
+      content.update(data);
+      if (hashOnly) continue;
+      check(!data.includes(0), 'binaryFile');
+      const text = decoder.decode(data, { stream:true });
+      pages?.write(text);
+    }
+    const tail = decoder?.decode();
+    if (tail) pages?.write(tail);
+    check(size === stat.size && stat.ctimeNs === (await handle.stat({ bigint:true })).ctimeNs);
+    return digest(String(stat.dev), String(stat.ino), String(stat.ctimeNs), stat.mode.toString(), content.digest('hex'));
+  } finally {
+    await handle.close();
+  }
+}
+
+async function preview(tree, file, request, signal) {
+  check(!file.blocked, restricted);
+  const { side, stamp, version } = request;
+  check(['staged', 'changes', 'conflict'].includes(side) && file[side]);
+  const { cwd } = tree;
+  const page = Number(request.page);
+  const paths = file.old && side === 'staged' ? [file.old, file.path] : [file.path];
+  const query = args => git(cwd, args, undefined, { signal, timeout:60000 });
+  check(!(await filteredPaths(cwd, paths, signal)).size, restricted);
+  const skipWorking = side === 'staged' && (file.partial || file.old);
+  const key = digest(file.id, side, stamp);
+  const hit = version && (stamp || skipWorking) && cachedPage(key, version, page);
+  const added = file.xy === '.?';
+  const pages = !hit ? diffPages(page, added) : null;
+  const current = skipWorking ? null : await workingFile(cwd, file, signal, { pages:added ? pages : null, cached:hit });
+  const flags = side === 'staged' ? ['--cached'] : [];
+  if (file.old || file.partial) {
+    // 重命名或删除后原路径可能变成目录，拒绝把目录下其他文件带入预览。
+    const names = await query(['diff', ...flags, '--name-only', '-z', '--no-renames', '--no-ext-diff', '--no-textconv', '--', ...paths]);
+    check(names.split('\0').every(name => !name || paths.includes(name)), restricted);
+  }
+  if (hit) return { hit };
+  for (const blob of new Set(file.blobs)) {
+    if (/^0+$/.test(blob)) continue;
+    check(/^[0-9a-f]{40,64}$/.test(blob));
+    const size = Number(await query(['cat-file', '-s', blob]));
+    check(Number.isSafeInteger(size) && size >= 0, restricted);
+  }
+  const patch = createHash('sha256');
+  if (!added) {
+    const { argv, env } = gitCommand(['diff', ...flags, '--no-ext-diff', '--no-textconv', '--no-color', '--', ...paths]);
+    const decoder = new TextDecoder('utf-8', { fatal:true });
+    let tail = '\n';
+    await streamDiff(cwd, argv, env, signal, data => {
+      patch.update(data);
+      const text = decoder.decode(data, { stream:true });
+      const joined = tail + text;
+      check(!text.includes('\0') && !/[\r\n\u2028\u2029]Binary files /.test(joined), 'binaryFile');
+      tail = joined.slice(-14);
+      pages?.write(text);
+    });
+    decoder.decode();
+  }
+  const revision = digest(file.id, side, current, patch.digest('hex'));
+  if (version) check(revision === version);
+  return { version:revision, pages, key };
+}
+
+async function selection(tree, request, signal) {
+  const { files, index } = await status(tree, signal);
+  const file = files.find(item => item.id === request.file);
+  check(file);
+  if (!file.blocked && (request.stamp || editable(file))) {
+    check((await fileVersion(tree, file, index)).stamp === request.stamp);
+  }
+  const detail = await preview(tree, file, request, signal);
+  return { file, detail };
+}
+
+async function stagedEntries(cwd, index, signal) {
+  const raw = await git(cwd, ['diff', '--cached', '--raw', '-z', '--no-renames', '--no-abbrev',
+    '--no-ext-diff', '--no-textconv', '--ignore-submodules=none'], index, { signal, timeout:60000 });
+  const fields = raw.split('\0');
+  check(fields.pop() === '' && fields.length % 2 === 0);
+  const entries = new Map();
+  for (let i = 0; i < fields.length; i += 2) entries.set(fields[i + 1], fields[i]);
+  return entries;
+}
+
+async function indexSelection(tree, request, signal) {
+  const state = await status(tree, signal);
+  const { action, side, version } = request;
+  const stage = action === 'stageFile' || action === 'stageGroup';
+  check(side === (stage ? 'changes' : 'staged') && state.head !== '(detached)');
+  const group = action === 'stageGroup' || action === 'unstageGroup';
+  const selection = group ? state : { ...state, files:state.files.filter(file => file.id === request.file) };
+  const snapshot = await changeSnapshot(tree, selection, signal);
+  const files = snapshot.files.filter(file => file[side] && file.version);
+  check(files.length && (group ? snapshot.version : files[0].version) === version);
+  return { files, stage, oid:state.oid };
+}
+
+// 二进制文件同样校验内容，不依赖文本差异能否预览。
+async function indexRevision(tree, files, signal) {
+  const contents = [];
+  for (const file of files) {
+    contents.push(await workingFile(tree.cwd, file, signal, { hashOnly:true }));
+  }
+  return digest(contents);
+}
+
+async function indexStat(index) {
+  try {
+    const stat = await lstat(index, { bigint:true });
+    check(stat.isFile() && stat.nlink === 1n);
+    return stat;
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+  }
+}
+
+async function changeIndex(project, tree, request, signal) {
+  const release = lockRepository(tree);
+  try {
+    const { files, stage, oid } = await indexSelection(tree, request, signal);
+    const paths = new Set(files.map(file => file.path));
+    check(paths.size === files.length);
+    const revision = await indexRevision(tree, files, signal);
+    const index = join(tree.gitDir, 'index');
+    const lock = index + '.lock';
+    // 独占 Git 的 index.lock。Git 只修改副本，校验通过后再原子替换该工作树的索引。
+    const handle = await open(lock, 'wx', 0o600);
+    try {
+      await handle.close();
+      const stat = await indexStat(index);
+      if (stat) await copyFile(index, lock);
+      else {
+        check(oid === '(initial)');
+        await git(tree.cwd, ['read-tree', '--empty'], lock, { signal });
+      }
+      await indexSelection(tree, request, signal);
+      const before = await stagedEntries(tree.cwd, undefined, signal);
+      const input = [...paths].join('\0') + '\0';
+      // 首次提交前没有可供 restore 使用的 HEAD，只从索引副本移除指定条目。
+      const args = !stage && oid === '(initial)' ? ['update-index', '--force-remove', '-z', '--stdin'] :
+        [...(stage ? ['add'] : ['restore', '--staged']), '--pathspec-from-file=-', '--pathspec-file-nul'];
+      await git(tree.cwd, args, lock, { input, timeout:120000, signal });
+      const after = await stagedEntries(tree.cwd, lock, signal);
+      // 部分暂存后又改回 HEAD 或删除新增文件，暂存后可能不再有该路径的差异。
+      if (stage) {
+        const result = await status(tree, signal, lock);
+        check(!result.files.some(file => paths.has(file.path) && (file.changes || file.conflict)));
+      }
+      for (const path of paths) {
+        check(before.get(path) !== after.get(path) && (stage || !after.has(path)));
+        before.delete(path);
+        after.delete(path);
+      }
+      check(before.size === after.size && [...before].every(([name, entry]) => after.get(name) === entry));
+      const current = await worktree(project, signal);
+      check(tree.key === current.key);
+      check(await indexRevision(current, files, signal) === revision);
+      await indexSelection(current, request, signal);
+      const latest = await indexStat(index);
+      check(stat?.ino === latest?.ino && stat?.ctimeNs === latest?.ctimeNs);
+      await project.verify();
+      signal.throwIfAborted();
+      await rename(lock, index);
+    } catch (error) {
+      await unlink(lock);
+      throw error;
+    }
+  } finally {
+    release();
+  }
+}
+
+export const changeActions = new Set(['viewChanges', 'viewDiff', 'stageFile', 'unstageFile', 'stageGroup', 'unstageGroup']);
+
+function commitVersion(tree, { head, oid, files }) {
+  const staged = files.filter(file => file.staged);
+  if (!staged.length || head === '(detached)' || files.some(file => file.conflict)) return null;
+  return digest(tree.key, head, oid, staged.map(file => file.id));
+}
+
+async function checkOperation(tree) {
+  for (const name of ['MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'rebase-merge', 'rebase-apply', 'sequencer']) {
+    const marker = await lstat(join(tree.gitDir, name)).catch(error => { if (error.code !== 'ENOENT') throw error; });
+    check(!marker, 'operationPending');
+  }
+}
+
+async function verifyCommit(project, tree, version) {
+  const current = await worktree(project);
+  check(current.key === tree.key);
+  await checkOperation(tree);
+  const state = await status(current);
+  check(commitVersion(current, state) === version, 'staleIndex');
+}
+
+async function commitStaged(project, tree, { version, message }) {
+  check(message.trim() && !message.includes('\0'), 'emptyMessage');
+  const release = lockRepository(tree);
+  try {
+    await verifyCommit(project, tree, version);
+    const index = join(tree.gitDir, 'index'), lock = index + '.lock';
+    const handle = await open(lock, 'wx', 0o600);
+    try {
+      await handle.close();
+      const stat = await lstat(index);
+      check(stat.isFile() && stat.nlink === 1);
+      await copyFile(index, lock);
+      // 在持有原索引锁时复核，提交及 hooks 使用同一个索引副本。
+      await verifyCommit(project, tree, version);
+      await git(tree.cwd, ['commit', '--quiet', '--file=-'], lock, { message, timeout:60000 });
+      await rename(lock, index);
+    } catch (error) {
+      await unlink(lock);
+      if (error instanceof ChangeError) throw error;
+      throw new ChangeError('commitFailed');
+    }
+  } finally {
+    release();
+  }
+}
+changeActions.add('commitStaged');
+for (const action of remoteActions) changeActions.add(action);
+
+async function remoteOperation(project, tree, request) {
+  const release = lockRepository(tree);
+  try {
+    await runRemote(request, args => git(tree.cwd, args, undefined, { timeout:30000 }), async () => {
+      const current = await worktree(project);
+      check(tree.key === current.key);
+      if (request.action !== 'fetchRemote') await checkOperation(current);
+      const state = await status(current);
+      check(state.head !== '(detached)', 'detached');
+      return { tree:current, state };
+    });
+  } catch (error) {
+    if (error instanceof ChangeError) throw error;
+    if (error instanceof TargetError) throw new ChangeError(error.message);
+    throw new ChangeError('remoteFailed');
+  } finally {
+    release();
+  }
+}
+
+async function viewDiff(project, request, signal) {
+  const page = Number(request.page);
+  check(Number.isSafeInteger(page) && page >= 0 && String(page) === request.page &&
+    (request.version ? /^[0-9a-f]{64}$/.test(request.version) : page === 0), 'invalidRequest');
+  check(previews < 4, 'previewBusy');
+  previews++;
+  try {
+    const tree = await worktree(project, signal);
+    const { file, detail } = await selection(tree, request, signal);
+    signal.throwIfAborted();
+    if (!detail.hit) {
+      const current = await worktree(project, signal);
+      check(current.key === tree.key && (await status(current, signal)).files.some(item => item.id === file.id));
+    }
+    if (request.stamp) check((await fileVersion(tree, file)).stamp === request.stamp);
+    signal.throwIfAborted();
+    await project.verify();
+    return detail.hit || detail.pages.finish(detail.key, detail.version, page);
+  } finally {
+    previews--;
+  }
+}
+
+export async function projectChanges(project, request, signal = new AbortController().signal, observe) {
+  try {
+    const { action } = request;
+    check(project && request.id === String(project.id) && changeActions.has(action), 'invalidProject');
+    const keys = ['id', 'action'];
+    if (action === 'viewChanges' && Object.hasOwn(request, 'version')) keys.push('version');
+    if (remoteActions.has(action)) keys.push('remote', 'version');
+    if (action === 'commitStaged') keys.push('message', 'version');
+    if (['viewDiff', 'stageFile', 'unstageFile'].includes(action)) keys.push('file', 'side');
+    if (action === 'viewDiff') keys.push('stamp', 'version', 'page');
+    if (action === 'stageFile' || action === 'unstageFile') keys.push('version');
+    if (action === 'stageGroup' || action === 'unstageGroup') keys.push('side', 'version');
+    check(Object.keys(request).length === keys.length && keys.every(k => typeof request[k] === 'string'), 'invalidRequest');
+    if (action === 'viewDiff') return await viewDiff(project, request, signal);
+    const tree = await worktree(project, signal);
+    if (remoteActions.has(action)) {
+      await remoteOperation(project, tree, request);
+      return {};
+    }
+    if (action === 'commitStaged') {
+      await commitStaged(project, tree, request);
+      return {};
+    }
+    if (action === 'viewChanges') {
+      observe?.(tree);
+      const polling = request.version !== undefined;
+      if (polling) check(!writing.has(tree.common));
+      const state = await status(tree, signal);
+      const result = await changeList(tree, state, request.version, signal);
+      if (result.version === request.version) return result;
+      await project.verify();
+      if (polling) check(!writing.has(tree.common));
+      return { ...result, hash:state.oid === '(initial)' ? '' : state.oid.slice(0, 7) };
+    }
+    await changeIndex(project, tree, request, signal);
+    return {};
+  } catch (error) {
+    if (error instanceof ChangeError) throw error;
+    if (error.code === 'EEXIST') throw new ChangeError('indexLocked');
+    throw new ChangeError('gitFailed');
+  }
+}

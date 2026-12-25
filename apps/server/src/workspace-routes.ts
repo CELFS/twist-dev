@@ -1,0 +1,95 @@
+import { constants } from 'node:buffer';
+import { watch, type FSWatcher } from 'node:fs';
+import { dirname, join } from 'node:path';
+import type { FastifyInstance } from 'fastify';
+import { routes } from '@twist/core';
+import type { FileRequest } from '@twist/types';
+import { ProjectError } from './directories.ts';
+import { projectFiles } from './files.ts';
+import { ChangeError, projectChanges } from './git/changes.mjs';
+import type { createProjects } from './projects.ts';
+
+type Body = Record<string, string>;
+const actions = { list: ['path'], read: ['path', 'version'], save: ['path', 'version', 'text'] };
+
+export function workspaceRoutes(app: FastifyInstance, registry: () => ReturnType<typeof createProjects>, notify: (id: number) => void) {
+  const watches = new Map<string, { watcher: FSWatcher; expires: number }>();
+  const pending = new Map<number, NodeJS.Timeout>();
+  function invalidate(id: number) {
+    if (!pending.has(id)) pending.set(id, setTimeout(() => {
+      pending.delete(id);
+      notify(id);
+    }, 140));
+  }
+  // Visible panels renew short leases. Multiple clients share the same directory and index watches.
+  function observe(id: number, dir: string, recursive = false) {
+    const key = JSON.stringify([id, dir, recursive]);
+    const lease = watches.get(key);
+    const expires = Date.now() + 25000;
+    if (lease) { lease.expires = expires; return; }
+    try {
+      const watcher = watch(dir, { persistent: false, recursive }, (_, name) => {
+        if (name && /(^|\/)(node_modules|\.next|dist|\.git)(\/|$)/.test(name)) return;
+        invalidate(id);
+      });
+      watcher.on('error', () => { watcher.close(); watches.delete(key); });
+      watches.set(key, { watcher, expires });
+    } catch {
+      // Clients also revalidate versions periodically if the platform cannot watch this directory.
+    }
+  }
+  const cleanup = setInterval(() => {
+    for (const [key, lease] of watches) if (lease.expires <= Date.now()) {
+      lease.watcher.close();
+      watches.delete(key);
+    }
+  }, 10000).unref();
+  app.addHook('onClose', async () => {
+    clearInterval(cleanup);
+    for (const timer of pending.values()) clearTimeout(timer);
+    for (const lease of watches.values()) lease.watcher.close();
+  });
+  for (const route of [routes.git, routes.files]) {
+    const git = route === routes.git;
+    app.post<{ Body: Body }>(route, {
+      bodyLimit: constants.MAX_STRING_LENGTH,
+      onRequest: async (request, reply) => {
+        if (!request.headers.origin || request.headers['x-twist-dev'] !== '1') return reply.code(403).send();
+      },
+      schema: { body: { type: 'object', required: ['id', 'action'], additionalProperties: { type: 'string' } } },
+    }, async (request, reply) => {
+      const { id: raw, ...data } = request.body;
+      const id = Number(raw);
+      const { action } = data;
+      if (!Number.isSafeInteger(id) || String(id) !== raw || id < 1 || !action) return reply.code(400).send();
+      if (!git) {
+        if (!Object.hasOwn(actions, action)) return reply.code(400).send();
+        const keys = actions[action as keyof typeof actions];
+        if (Object.keys(data).length !== keys.length + 1 || keys.some(k => !Object.hasOwn(data, k))) return reply.code(400).send();
+      }
+      const write = git ? action !== 'viewChanges' && action !== 'viewDiff' : action === 'save';
+      const controller = new AbortController();
+      if (!write) reply.raw.once('close', () => controller.abort());
+      try {
+        return await registry().access(id, write, async project => {
+          if (git) return projectChanges(project, request.body, controller.signal, repo => {
+            observe(id, project.path, process.platform === 'darwin');
+            observe(id, repo.gitDir);
+            if (repo.common !== repo.gitDir) observe(id, repo.common);
+          });
+          const result = await projectFiles(project, data as FileRequest, controller.signal);
+          if (!write) {
+            const path = join(project.path, data.path!);
+            observe(id, action === 'list' ? path : dirname(path));
+          }
+          return result;
+        });
+      } catch (error) {
+        const code = error instanceof ProjectError || error instanceof ChangeError ? error.message : git ? 'gitFailed' : 'fileFailed';
+        return reply.code(409).send({ error: code });
+      } finally {
+        if (write) invalidate(id);
+      }
+    });
+  }
+}

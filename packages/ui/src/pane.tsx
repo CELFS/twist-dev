@@ -9,9 +9,11 @@ interface PaneTab {
   content: ReactNode;
 }
 
-export function Pane({ label, tabs }: { label: string; tabs: [PaneTab, ...PaneTab[]] }) {
+export function Pane({ label, tabs, value, onChange }: {
+  label: string; tabs: [PaneTab, ...PaneTab[]]; value?: string; onChange?: (id: string) => void;
+}) {
   return (
-    <Tabs.Root className="pane" defaultValue={tabs[0].id}>
+    <Tabs.Root className="pane" defaultValue={tabs[0].id} value={value} onValueChange={onChange}>
       <Tabs.List className="pane-tabs custom-scrollbar" aria-label={label}>
         {tabs.map(({ id, label, icon: Icon }) => (
           <Tabs.Trigger key={id} value={id} className="pane-tab">

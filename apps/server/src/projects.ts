@@ -1,3 +1,4 @@
+import type { Checkout } from './git/changes.mjs';
 import { watch, type FSWatcher } from 'node:fs';
 import { basename, join } from 'node:path';
 import { servicePort, webPort } from '@twist/core';
@@ -13,6 +14,7 @@ export function createProjects(store: ProjectStore, broadcast: () => void, pick 
   const picker = importer(pick);
   const runner = processes(schedule);
   const watches = new Map<string, FSWatcher>();
+  const writing = new Set<number>();
   const sources = new Map<number, string>();
   let snapshot: Project[] = [];
   let closing = false;
@@ -226,6 +228,7 @@ export function createProjects(store: ProjectStore, broadcast: () => void, pick 
       ids.splice(target + Number(action.after), 0, id);
       return store.reorder(ids);
     }
+    if (writing.has(entry.parent ?? id)) throw new ProjectError('repositoryBusy');
     if (action.action === 'remove') {
       if (entry.parent || entries.some(e => (e.id === id || e.parent === id) && runner.active(e.id))) throw new ProjectError('busy');
       return store.remove(id);
@@ -289,6 +292,33 @@ export function createProjects(store: ProjectStore, broadcast: () => void, pick 
   refresh();
   return {
     snapshot: () => snapshot,
+    async access<T>(id: number, write: boolean, task: (checkout: Checkout) => Promise<T>) {
+      const entry = store.entries().find(e => e.id === id);
+      const project = snapshot.find(p => p.id === id);
+      if (!entry || !project || project.state === 'missing') throw new ProjectError('unavailable');
+      const family = entry.parent ?? id;
+      const checkout = {
+        id, path: entry.path,
+        async verify() {
+          await verify(entry, project);
+          if (!store.entries().some(e => e.id === id && e.identity === entry.identity)) throw new ProjectError('outdated');
+        },
+      };
+      if (!write) return task(checkout);
+      // Reserve the repository alongside project setup, without queuing unrelated work behind a network request.
+      await serial(async () => {
+        if (writing.has(family) || snapshot.some(p => (p.parent ?? p.id) === family && p.state === 'installing')) {
+          throw new ProjectError('repositoryBusy');
+        }
+        await checkout.verify();
+        writing.add(family);
+      });
+      try { return await task(checkout); }
+      finally {
+        writing.delete(family);
+        schedule();
+      }
+    },
     refresh,
     async execute(action: ProjectAction) {
       if (action.action === 'choose') return picker.select(action.source, new Set(snapshot.map(p => p.path)));

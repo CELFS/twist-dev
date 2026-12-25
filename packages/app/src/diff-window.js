@@ -1,0 +1,171 @@
+const overscan = 12;
+const maxHeight = 16000000;
+
+// 未加载的行先按一行估算。用稀疏树状数组累加折行高度，无需遍历整份差异。
+function rowLayout(total, height) {
+  const extra = new Map();
+  function top(index) {
+    let value = index * height;
+    for (let i = index; i > 0; i -= i & -i) value += extra.get(i) || 0;
+    return value;
+  }
+  function measure(index, size) {
+    const delta = size - (top(index + 1) - top(index));
+    if (!delta) return;
+    for (let i = index + 1; i <= total; i += i & -i) extra.set(i, (extra.get(i) || 0) + delta);
+  }
+  function rowAt(offset) {
+    if (!extra.size) return Math.min(total - 1, Math.floor(offset / height));
+    let low = 0, high = total;
+    while (low + 1 < high) {
+      const mid = Math.floor((low + high) / 2);
+      if (top(mid) <= offset) low = mid;
+      else high = mid;
+    }
+    return low;
+  }
+  return { top, measure, rowAt };
+}
+
+export async function showDiff(output, signal, load, position, fail, wrapButton, labels) {
+  const first = await load(0, '', signal);
+  if (signal.aborted) return;
+  const { total, pageSize, version } = first;
+  if (!total) {
+    output.textContent = labels.noDiff;
+    return;
+  }
+  const pages = new Map([[0, first.rows]]);
+  const pending = new Map();
+  const box = document.createElement('div');
+  const style = getComputedStyle(output);
+  const height = parseFloat(style.lineHeight);
+  const padding = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
+  output.replaceChildren(box);
+  let layout = rowLayout(total, height);
+  let wrapped, width, frame, start = -1, end = -1;
+  let restore = position;
+  let left = position.left || 0;
+  let wrappedPosition;
+
+  // 超出浏览器布局高度时压缩滚动距离，行高保持不变。
+  function scale() {
+    const size = layout.top(total);
+    if (size <= maxHeight) return 1;
+    const viewport = output.clientHeight - padding;
+    return (size - viewport) / (maxHeight - viewport);
+  }
+  function anchor() {
+    const offset = Math.max(0, output.scrollTop * scale());
+    const row = layout.rowAt(offset);
+    const bottom = output.scrollTop > 0 && output.scrollHeight - output.clientHeight - output.scrollTop <= 1;
+    return { row, within:offset - layout.top(row), bottom };
+  }
+
+  function schedule() {
+    if (!frame && !signal.aborted) frame = requestAnimationFrame(draw);
+  }
+  async function fetchPage(page) {
+    const controller = new AbortController();
+    pending.set(page, controller);
+    try {
+      const result = await load(page, version, controller.signal);
+      if (controller.signal.aborted) return;
+      if (result.version !== version || result.total !== total || result.page !== page) {
+        throw Error('staleGit');
+      }
+      pages.set(page, result.rows);
+      start = -1;
+      schedule();
+    } catch (error) {
+      if (!controller.signal.aborted) fail(error);
+    } finally {
+      if (pending.get(page) === controller) pending.delete(page);
+    }
+  }
+  function draw() {
+    frame = 0;
+    if (signal.aborted) return;
+    let current = restore || anchor();
+    const wrap = wrapButton.classList.contains('active');
+    if (wrapped !== wrap || (wrap && width !== box.clientWidth)) {
+      // 单行模式可能整页都能放下，切回来时恢复原来读到的折行。
+      if (wrapped && !wrap) wrappedPosition = { ...current };
+      if (wrapped === false) {
+        left = output.scrollLeft;
+        if (wrappedPosition?.top === output.scrollTop) current = wrappedPosition;
+      }
+      wrapped = wrap;
+      box.classList.toggle('wrapped', wrap);
+      if (wrap) output.scrollLeft = 0;
+      width = box.clientWidth;
+      layout = rowLayout(total, height);
+      start = -1;
+    }
+    const row = Math.min(current.row || 0, total - 1);
+    const from = Math.max(0, row - overscan);
+    const to = Math.min(total, row + Math.ceil(output.clientHeight / height) + overscan);
+    if (start === from && end === to && scale() === 1 && !restore) return;
+    start = from;
+    end = to;
+    const low = Math.floor(start / pageSize), high = Math.floor((end - 1) / pageSize);
+    for (const [page, controller] of pending) {
+      if (page < low || page > high) {
+        controller.abort();
+        pending.delete(page);
+      }
+    }
+    for (const page of pages.keys()) if (page < low - 2 || page > high + 2) pages.delete(page);
+    for (let page = low; page <= high && pending.size < 2; page++) {
+      if (!pages.has(page) && !pending.has(page)) fetchPage(page);
+    }
+    const fragment = document.createDocumentFragment();
+    for (let i = start; i < end; i++) {
+      const data = pages.get(Math.floor(i / pageSize))?.[i % pageSize];
+      if (!data) continue;
+      const span = document.createElement('span');
+      span.dataset.row = i;
+      span.className = data[0];
+      span.textContent = data[0] === 'empty' ? labels.emptyFile : data[1];
+      fragment.append(span);
+    }
+    box.replaceChildren(fragment);
+    // 批量测量后按原行定位，避免上方行折行时当前内容向下跳动。
+    if (wrapped) {
+      for (const span of box.children) layout.measure(Number(span.dataset.row), Math.max(height, span.offsetHeight));
+    } else {
+      // 各行共用已渲染过的最大宽度，最长行滚出虚拟窗口后仍保留横向位置。
+      const widest = box.scrollWidth;
+      if (widest > box.clientWidth) box.style.setProperty('--line-width', widest + 'px');
+    }
+    const size = layout.top(total);
+    box.style.height = Math.min(maxHeight, size) + 'px';
+    const within = current.within || 0;
+    const lastLine = layout.top(row + 1) - layout.top(row) - height;
+    const offset = current.bottom ? Math.max(0, size + padding - output.clientHeight) :
+      layout.top(row) + Math.min(within, lastLine + within % height);
+    const ratio = scale();
+    const top = offset / ratio;
+    for (const span of box.children) span.style.top = (layout.top(Number(span.dataset.row)) + top - offset) + 'px';
+    output.scrollTop = top;
+    if (!wrapped && wrappedPosition) wrappedPosition.top ??= output.scrollTop;
+    if (pages.has(Math.floor(row / pageSize))) restore = null;
+    if (!wrapped && left && !pending.size) {
+      output.scrollLeft = left;
+      left = 0;
+    }
+    if (!restore && Math.abs(output.scrollTop - top) > 1) schedule();
+  }
+  const observer = new ResizeObserver(schedule);
+  observer.observe(output);
+  wrapButton.addEventListener('click', schedule, { signal });
+  output.addEventListener('scroll', schedule, { signal });
+  signal.addEventListener('abort', () => {
+    if (!restore) Object.assign(position, anchor(), { left:left || output.scrollLeft });
+    observer.disconnect();
+    cancelAnimationFrame(frame);
+    for (const controller of pending.values()) controller.abort();
+    pages.clear();
+  }, { once:true });
+  draw();
+}

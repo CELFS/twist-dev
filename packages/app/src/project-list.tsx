@@ -13,7 +13,7 @@ import './projects.css';
 interface RowProps {
   project: Project;
   selected: boolean;
-  select: () => void;
+  select: (tab?: 'files' | 'git') => void;
   disabled: boolean;
   send: (action: ProjectAction) => void;
   edit: (dialog: DialogState) => void;
@@ -78,7 +78,7 @@ function ProjectRow({ project: p, selected, select, disabled, send, edit, childr
         <GripVertical size={16} />
       </span>}
       <div className="project-info">
-        <button className="project-name truncate" title={p.name} onClick={select} aria-pressed={selected}>{p.name}</button>
+        <button className="project-name truncate" title={p.name} onClick={() => select('files')} aria-pressed={selected}>{p.name}</button>
         <DirectoryButton project={p} disabled={disabled} send={send} />
         <div className="flex flex-wrap gap-1">
           {p.group && <span className="group-tag">{p.group}</span>}
@@ -87,7 +87,10 @@ function ProjectRow({ project: p, selected, select, disabled, send, edit, childr
       </div>
       <div className="project-meta">
         {(p.branch || p.commit) && <div title={p.branch || p.commit}>
-          <GitBranch size={13} aria-hidden /><span className="truncate">{p.branch || p.commit}</span>
+          <button className="branch-link" onClick={() => select('git')} disabled={unavailable}>
+            <GitBranch size={13} aria-hidden /><span className="truncate">{p.branch || p.commit}</span>
+            <span className="accent">{t('git')}</span>
+          </button>
         </div>}
         <div className="service-line" data-state={p.state}>
           {t(p.state)}
@@ -125,7 +128,7 @@ function ProjectRow({ project: p, selected, select, disabled, send, edit, childr
 }
 
 export function ProjectList({ projects, selected, select, connected }: {
-  projects: Project[]; selected?: number; select: (id: number) => void; connected: boolean;
+  projects: Project[]; selected?: number; select: (id: number, tab?: 'files' | 'git') => void; connected: boolean;
 }) {
   const { t } = useLocale();
   const mutation = useProjectAction();
@@ -189,7 +192,7 @@ export function ProjectList({ projects, selected, select, connected }: {
                 if (dragging.current !== p.id) send({ action: 'move', id: dragging.current, target: p.id, after: after(e) });
                 clearDrag();
               }}>
-              <ProjectRow project={p} selected={selected === p.id} select={() => select(p.id)} {...common}
+              <ProjectRow project={p} selected={selected === p.id} select={tab => select(p.id, tab)} {...common}
                 onDrag={e => {
                   dragging.current = p.id;
                   e.dataTransfer.effectAllowed = 'move';
@@ -201,7 +204,7 @@ export function ProjectList({ projects, selected, select, connected }: {
                 </button>}
               </ProjectRow>
               {open && trees.map(child => <ProjectRow key={child.id} project={child} selected={selected === child.id}
-                select={() => select(child.id)} {...common} />)}
+                select={tab => select(child.id, tab)} {...common} />)}
             </div>
           );
         })}

@@ -1,0 +1,108 @@
+import { useEffect, useEffectEvent, useRef } from 'react';
+import { editor, KeyCode, KeyMod } from 'monaco-editor/editor';
+import EditorWorker from 'monaco-editor/editor/editor.worker.js?worker';
+import JsonWorker from 'monaco-editor/language/json/json.worker.js?worker';
+import 'monaco-editor/language/json/monaco.contribution.js';
+import 'monaco-editor/editor/contrib/find/browser/findController.js';
+import 'monaco-editor/languages/definitions/javascript/register.js';
+import 'monaco-editor/languages/definitions/typescript/register.js';
+import 'monaco-editor/languages/definitions/css/register.js';
+import 'monaco-editor/languages/definitions/html/register.js';
+import 'monaco-editor/languages/definitions/markdown/register.js';
+import 'monaco-editor/languages/definitions/yaml/register.js';
+import 'monaco-editor/languages/definitions/shell/register.js';
+
+globalThis.MonacoEnvironment = {
+  getWorker: (_, label) => label === 'json' ? new JsonWorker() : new EditorWorker(),
+};
+
+const languages: Record<string, string> = {
+  ts: 'typescript', tsx: 'typescript', js: 'javascript', mjs: 'javascript', jsx: 'javascript',
+  json: 'json', css: 'css', html: 'html', md: 'markdown', yaml: 'yaml', yml: 'yaml', sh: 'shell',
+};
+
+interface Props {
+  path: string; text: string; compare?: string; editable: boolean; wrap: boolean;
+  change: (text: string) => void; save: () => void;
+}
+
+export default function CodeEditor({ path, text, compare, editable, wrap, change, save }: Props) {
+  const host = useRef<HTMLDivElement>(null);
+  const instance = useRef<editor.IStandaloneCodeEditor | null>(null);
+  const diskView = useRef<editor.ICodeEditor | null>(null);
+  const modelText = useRef(text);
+  const original = useRef<editor.ITextModel | null>(null);
+  const onSave = useEffectEvent(save);
+  const onChange = useEffectEvent(change);
+  const comparing = compare !== undefined;
+  useEffect(() => {
+    const media = matchMedia('(prefers-color-scheme: dark)');
+    const root = document.documentElement;
+    function theme() {
+      const value = root.dataset.theme;
+      editor.setTheme(value === 'light' || (value === 'system' && !media.matches) ? 'vs' : 'vs-dark');
+    }
+    const observer = new MutationObserver(theme);
+    observer.observe(root, { attributes: true, attributeFilter: ['data-theme'] });
+    media.addEventListener('change', theme);
+    const language = languages[path.split('.').pop() ?? ''] ?? 'plaintext';
+    const model = editor.createModel(text, language);
+    modelText.current = text;
+    const options = {
+      automaticLayout: true, minimap: { enabled: false }, readOnly: !editable,
+      scrollBeyondLastLine: false, fontSize: 13, padding: { top: 10 }, links: false,
+    };
+    const diff = comparing ? editor.createDiffEditor(host.current!, {
+      ...options, originalEditable: false, renderSideBySide: true,
+    }) : null;
+    if (diff) {
+      original.current = editor.createModel(compare!, language);
+      diskView.current = diff.getOriginalEditor();
+      diff.setModel({ original: original.current, modified: model });
+    }
+    const view = diff?.getModifiedEditor() ?? editor.create(host.current!, { ...options, model });
+    instance.current = view;
+    theme();
+    view.addCommand(KeyMod.CtrlCmd | KeyCode.KeyS, () => onSave());
+    const listener = model.onDidChangeContent(event => {
+      if (event.isFlush) return;
+      modelText.current = model.getValue();
+      onChange(modelText.current);
+    });
+    return () => {
+      observer.disconnect();
+      media.removeEventListener('change', theme);
+      listener.dispose();
+      (diff ?? view).dispose();
+      original.current?.dispose();
+      original.current = null;
+      instance.current = null;
+      diskView.current = null;
+      model.dispose();
+    };
+  }, [path, comparing]);
+  useEffect(() => {
+    const view = instance.current!;
+    view.updateOptions({ readOnly: !editable });
+    if (editable) view.focus();
+  }, [editable, comparing]);
+  useEffect(() => {
+    const wordWrap = wrap ? 'on' : 'off';
+    instance.current!.updateOptions({ wordWrap });
+    diskView.current?.updateOptions({ wordWrap });
+  }, [wrap, comparing]);
+  useEffect(() => {
+    const view = instance.current!;
+    const model = view.getModel()!;
+    if (text !== modelText.current) {
+      modelText.current = text;
+      const state = view.saveViewState();
+      model.setValue(text);
+      if (state) view.restoreViewState(state);
+    }
+  }, [text]);
+  useEffect(() => {
+    if (compare !== undefined && original.current?.getValue() !== compare) original.current?.setValue(compare);
+  }, [compare]);
+  return <div className="monaco-host" ref={host} />;
+}

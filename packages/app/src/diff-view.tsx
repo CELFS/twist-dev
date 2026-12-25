@@ -1,0 +1,58 @@
+import { useEffect, useRef, useState } from 'react';
+import { RefreshCw, WrapText, X } from 'lucide-react';
+import { routes } from '@twist/core';
+import { workspaceRequest } from '@twist/client';
+import { useLocale } from '@twist/i18n';
+import type { Change, ChangeSide, DiffPage } from '@twist/types';
+import { IconButton } from '@twist/ui';
+import { showDiff } from './diff-window.js';
+import { sideLabel } from './git-panel';
+
+export function DiffView({ id, file, side, close, wrapped, toggle }: {
+  id: number; file: Change; side: ChangeSide; close: () => void; wrapped: boolean; toggle: () => void;
+}) {
+  const { t } = useLocale();
+  const output = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const position = useRef({});
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [retry, setRetry] = useState(0);
+  const { id: fileId, stamp = '' } = file;
+  const noDiff = t('noDiff');
+  const emptyFile = t('emptyFile');
+  useEffect(() => {
+    const controller = new AbortController();
+    const target = output.current!;
+    const fail = (err: Error) => {
+      if (controller.signal.aborted) return;
+      setError(err.message);
+      controller.abort();
+      target.replaceChildren();
+      setLoading(false);
+    };
+    setLoading(true);
+    setError('');
+    void showDiff(target, controller.signal, (page, version, signal) => workspaceRequest<DiffPage>(
+      routes.git, id, { action: 'viewDiff', file: fileId, side, page: String(page), version, stamp }, signal,
+    ), position.current, fail, button.current!, { emptyFile, noDiff })
+      .then(() => { if (!controller.signal.aborted) setLoading(false); }, fail);
+    return () => {
+      controller.abort();
+      target.replaceChildren();
+    };
+  }, [id, fileId, stamp, side, retry, noDiff, emptyFile]);
+  return <div className="editor-panel">
+    <div className="editor-bar">
+      <strong className="accent">{t(sideLabel[side])}</strong>
+      <span className="truncate" title={file.path}>{file.path}</span>
+      <IconButton label={t('wordWrap')} ref={button} aria-pressed={wrapped}
+        className={'icon-button' + (wrapped ? ' active' : '')} onClick={toggle}><WrapText size={16} /></IconButton>
+      <IconButton label={t('close')} onClick={close}><X size={16} /></IconButton>
+    </div>
+    {loading && <p className="empty">{t('loading')}</p>}
+    {error && <p className="empty" role="alert">{t(error)}
+      <IconButton label={t('refresh')} onClick={() => setRetry(n => n + 1)}><RefreshCw size={14} /></IconButton></p>}
+    <div ref={output} className="git-diff custom-scrollbar" />
+  </div>;
+}

@@ -20,7 +20,7 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-#root * { border-color: var(--line); }
+#root :where(*:not(.monaco-host *)) { border-color: var(--line); }
 .topbar, .panel { background: var(--panel); }
 .accent { color: var(--accent); }
 .muted, .preference > span svg { color: var(--muted); }

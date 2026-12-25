@@ -62,3 +62,48 @@ export type ProjectAction =
   | { action: 'save'; id: number; version: string; name: string; group: string; port: number | null; manager: Manager; script: string }
   | { action: 'remove' | 'start' | 'restart' | 'install' | 'syncEnv'; id: number; version: string }
   | { action: 'stop' | 'reveal' | 'open'; id: number };
+
+export type ChangeSide = 'changes' | 'staged' | 'conflict';
+export interface Change {
+  id: string;
+  path: string;
+  old?: string;
+  xy: string;
+  changes: boolean;
+  staged: boolean;
+  conflict: boolean;
+  partial?: boolean;
+  blocked?: boolean;
+  version?: string;
+  stamp?: string;
+}
+export interface GitStatus {
+  version: string;
+  head: string;
+  hash: string;
+  draft: string;
+  files: Change[];
+  commit?: string | null;
+  remote?: {
+    unpublished: boolean;
+    targets: { name: string; version?: string; upstream?: string; push?: boolean; publish?: boolean }[];
+  } | null;
+}
+export interface DiffPage {
+  version: string;
+  total: number;
+  pageSize: number;
+  page: number;
+  rows: [string, string][];
+}
+export type GitAction =
+  | { action: 'stageFile' | 'unstageFile'; file: string; side: ChangeSide; version: string }
+  | { action: 'stageGroup' | 'unstageGroup'; side: ChangeSide; version: string }
+  | { action: 'commitStaged'; message: string; version: string }
+  | { action: 'fetchRemote' | 'pullBranch' | 'pushBranch' | 'publishBranch'; remote: string; version: string };
+export interface FileContent { text: string; version: string }
+export interface DirectoryItem { name: string; directory: boolean }
+export type FileRequest =
+  | { action: 'list'; path: string }
+  | { action: 'read'; path: string; version: string }
+  | { action: 'save'; path: string; version: string; text: string };
