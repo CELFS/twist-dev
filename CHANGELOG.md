@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.0 (Unreleased)
 
 - Open the same local workspace in a browser and an Electron desktop window.
 - View the local service address, platform, Node.js version, and active connection counts for each client type.
