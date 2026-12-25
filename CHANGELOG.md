@@ -19,3 +19,5 @@
 - Start standalone, project, and worktree terminals in separate tabs and set a default folder for new standalone sessions.
 - Share a live shell between windows and restore its screen after reconnecting while the local service stays running.
 - Stream service and installation logs with search, local clearing, and follow controls.
+- Select projects by group or checklist, preview pages in a chosen language, and start or stop services in batches.
+- Import, edit and export review settings, link sites to existing projects, and sync saved settings across windows.

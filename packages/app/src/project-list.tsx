@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import {
-  Check, ChevronDown, Copy, ExternalLink, Folder, FolderOpen, GitBranch,
+  Check, ChevronDown, ClipboardCheck, Copy, ExternalLink, Folder, FolderOpen, GitBranch,
   GripVertical, Layers3, Logs, Terminal, Play, Plus, RotateCw, Settings2, Square, Trash2,
 } from 'lucide-react';
 import { useProjectAction } from '@twist/client';
@@ -8,9 +8,12 @@ import { useLocale } from '@twist/i18n';
 import type { Project, ProjectAction, Selection } from '@twist/types';
 import { IconButton, SelectMenu } from '@twist/ui';
 import { ProjectDialog, type DialogState } from './project-dialog';
+import type { Review } from './review-panel';
 import './projects.css';
 
 interface OutputActions {
+  review: Review;
+  reviewing: boolean;
   terminal: (project?: Project) => void;
   logs: (project: Project) => void;
 }
@@ -72,18 +75,23 @@ function DirectoryButton({ project, disabled, send }: Pick<RowProps, 'project' |
   );
 }
 
-function ProjectRow({ project: p, selected, select, disabled, send, edit, terminal, logs, children, onDrag }: RowProps) {
+function ProjectRow({ project: p, selected, select, disabled, send, edit, terminal, logs, children, onDrag, review, reviewing }: RowProps) {
   const { t } = useLocale();
   const unavailable = disabled || p.state === 'missing';
   const canStart = p.port && !p.changed && !p.needsInstall && !unavailable;
   const row = { id: p.id, version: p.version };
+  const task = review.tasks.find(item => item.id === p.id);
   return (
     <div className="project-row" data-selected={selected} data-tree={!!p.parent}>
       {onDrag && <span className="grip" draggable={!disabled} title={t('moveProject')} onDragStart={onDrag}>
         <GripVertical size={16} />
       </span>}
       <div className="project-info">
-        <button className="project-name truncate" title={p.name} onClick={() => select('files')} aria-pressed={selected}>{p.name}</button>
+        <div className="flex items-center gap-2">
+          {reviewing && review.roots.includes(p) && <input type="checkbox" aria-label={p.name}
+            checked={review.selected.includes(p)} onChange={() => review.toggle(p.id)} />}
+          <button className="project-name truncate" title={p.name} onClick={() => select('files')} aria-pressed={selected}>{p.name}</button>
+        </div>
         <DirectoryButton project={p} disabled={disabled} send={send} />
         <div className="flex flex-wrap gap-1">
           {p.group && <span className="group-tag">{p.group}</span>}
@@ -104,6 +112,7 @@ function ProjectRow({ project: p, selected, select, disabled, send, edit, termin
         </div>
         {p.changed && p.state !== 'missing' && <span className="error">{t('changedScript')}</span>}
         {p.task && <span role="status">{t(p.task)}</span>}
+        {task && <span role="status" className={task.error ? 'error' : 'accent'}>{t(task.error ?? task.state)}</span>}
       </div>
       <div className="row-tools">
         <IconButton label={t('logs')} disabled={disabled} onClick={() => logs(p)}><Logs size={15} /></IconButton>
@@ -122,8 +131,8 @@ function ProjectRow({ project: p, selected, select, disabled, send, edit, termin
           {!p.parent && <IconButton label={t('remove')} disabled={disabled}
             onClick={() => edit({ kind: 'remove', project: p })}><Trash2 size={15} /></IconButton>}
         </>}
-        {p.url && <IconButton label={t('openSite')} disabled={disabled}
-          onClick={() => send({ action: 'open', id: p.id })}><ExternalLink size={15} /></IconButton>}
+        {p.port && <IconButton label={t('openSite')} disabled={disabled || review.busy || !review.ready(p)}
+          onClick={() => review.open(p)}><ExternalLink size={15} /></IconButton>}
       </div>
       {!p.managed && p.state !== 'external' && (p.needsInstall || p.canCopyEnv) &&
         <div className="setup">
@@ -135,7 +144,7 @@ function ProjectRow({ project: p, selected, select, disabled, send, edit, termin
   );
 }
 
-export function ProjectList({ projects, selected, select, connected, terminal, logs }: OutputActions & {
+export function ProjectList({ projects, selected, select, connected, terminal, logs, review, reviewing }: OutputActions & {
   projects: Project[]; selected?: number; select: (id: number, tab?: 'files' | 'git') => void; connected: boolean;
 }) {
   const { t } = useLocale();
@@ -165,7 +174,7 @@ export function ProjectList({ projects, selected, select, connected, terminal, l
     const rect = event.currentTarget.getBoundingClientRect();
     return event.clientY > rect.top + rect.height / 2;
   }
-  const common = { send, disabled, edit, terminal, logs };
+  const common = { send, disabled, edit, terminal, logs, review, reviewing };
   return (
     <section className="project-list mb-5">
       <div className="project-heading">
@@ -175,6 +184,9 @@ export function ProjectList({ projects, selected, select, connected, terminal, l
         </h1>
         {groups.length > 0 && <SelectMenu label={t('group')} value={group} onChange={setFilter}
           options={[{ label: t('allGroups'), value: '' }, ...groups.map(value => ({ label: value, value }))]} />}
+        <button className="action" disabled={disabled} aria-pressed={reviewing} onClick={review.show}>
+          <ClipboardCheck size={15} />{t('review')}{!!review.selected.length && ' · ' + review.selected.length}
+        </button>
         <button className="action" disabled={disabled} onClick={() => terminal()}>
           <Terminal size={15} />{t('standaloneTerminal')}
         </button>

@@ -3,6 +3,8 @@ import { routes } from '@twist/core';
 import type { ProjectAction } from '@twist/types';
 import { ProjectError } from './directories.ts';
 import type { createProjects } from './projects.ts';
+import type { openPreferences } from './preferences.ts';
+import { saveReview } from './previews.ts';
 
 const id = { type: 'integer', minimum: 1, maximum: Number.MAX_SAFE_INTEGER };
 const text = { type: 'string' };
@@ -15,9 +17,20 @@ function command(actions: ProjectAction['action'][], fields: Record<string, unkn
   };
 }
 
-export function projectRoutes(app: FastifyInstance, projects: () => ReturnType<typeof createProjects>) {
+export function projectRoutes(app: FastifyInstance, projects: () => ReturnType<typeof createProjects>,
+  storage: () => ReturnType<typeof openPreferences>, broadcast: () => void) {
+  const revision = { type: 'integer', minimum: 0 };
   app.post<{ Body: ProjectAction }>(routes.projects, {
     schema: { body: { oneOf: [
+      command(['saveReview'], {
+        revision, config: { type: 'object' }, bindings: { type: 'object', additionalProperties: id },
+      }),
+      command(['preview', 'startSelected'], {
+        revision, path: text, targets: { type: 'array', minItems: 1, items: {
+          type: 'object', required: ['id', 'version'], additionalProperties: false, properties: { id, version },
+        } },
+      }),
+      command(['stopSelected'], { ids: { type: 'array', minItems: 1, uniqueItems: true, items: id } }),
       command(['choose'], { source: { enum: ['folder', 'workspace'] } }),
       command(['import'], {
         token: text, indexes: { type: 'array', uniqueItems: true, minItems: 1, items: { type: 'integer', minimum: 0 } },
@@ -33,7 +46,18 @@ export function projectRoutes(app: FastifyInstance, projects: () => ReturnType<t
   }, async (request, reply) => {
     if (!request.headers.origin || request.headers['x-twist-dev'] !== '1') return reply.code(403).send();
     try {
-      const result = await projects().execute(request.body);
+      const action = request.body;
+      if (action.action === 'saveReview') {
+        saveReview(storage(), action);
+        broadcast();
+        return reply.code(204).send();
+      }
+      if ('targets' in action || action.action === 'stopSelected') {
+        if ('targets' in action && action.revision !== storage().review().revision) throw new ProjectError('reviewChanged');
+        projects().previews.submit(action);
+        return reply.code(204).send();
+      }
+      const result = await projects().execute(action);
       if (!result) return reply.code(204).send();
       return result;
     } catch (error) {

@@ -45,6 +45,44 @@ For a custom service, select a package manager, script, and listening port in pr
 
 Use the row actions to start, restart, stop, or open a service. Memory shows the listening process's resident size in MiB. External listeners with a verified directory can be opened but cannot be stopped from the workbench. Closing a window keeps managed services running. Stopping the local service ends its managed process groups.
 
+### Reviewing multiple projects
+
+Choose **Review** to select projects by group or individually. The project list filter does not change this selection. Only main projects with a configured service participate in group actions. Individual project and worktree open buttons use the same page and language as the review panel.
+
+- Choose **Home** or enter a path such as `/about/?tab=info`. The default page language has no prefix. Other languages add their code before the path.
+- **Open selected** starts stopped services as needed and reuses verified listeners. The local service processes up to two projects at a time and asks macOS to open each page in the default browser without bringing the browser forward. Browser settings determine tab placement.
+- **Start selected** starts services without opening pages. **Stop selected** cancels pending previews and stops managed services for the selection. **Stop all managed services** includes worktrees. External services and terminal sessions are left running.
+- Expand a checklist and choose a page under a check to select its projects and page. Opening the pages is a separate action. Checked points and page selections stay in this window until reload or a change to review settings.
+
+#### Review configuration
+
+Open **Review settings** to edit JSON or import a single review file. You can also select `projects.json` and `versions.json` together. The first file contains the site, group, language and page fields below. The second contains the array shown under `versions`. Group selectors by `kind` are resolved to site IDs on import.
+
+Add trusted projects first. Check the suggested matches by folder name and select the correct project for each site before saving. Unlinked sites are listed in the panel and skipped during selection. Saving replaces shared review settings in SQLite and updates connected windows. It does not register folders, change ports or scripts, or run commands.
+
+```json
+{
+  "sites": [{ "id": "sample", "name": "Sample", "dir": "sample" }],
+  "groups": [{ "id": "main", "name": "Main", "sites": ["sample"] }],
+  "languages": { "en": "English", "zh": "中文" },
+  "defaultLanguage": "en",
+  "pages": [
+    { "id": "home", "name": "Home", "path": "/" },
+    { "id": "custom", "name": "Custom", "path": "" }
+  ],
+  "defaultPage": "home",
+  "versions": [{
+    "name": "Navigation",
+    "checks": [{
+      "name": "Home link", "groups": ["main"], "pages": ["home"],
+      "points": ["Check that the home link returns to the first page."]
+    }]
+  }]
+}
+```
+
+Checks can reference groups, individual sites, or both. Each project is selected once. Use an empty `versions` array when there is no checklist. **Export JSON** saves the review definitions without local project bindings. Review names, folder names, paths and notes before sharing the file.
+
 ### Preparing a worktree
 
 For automatic Next.js worktrees, review the target and branch before confirming either action.

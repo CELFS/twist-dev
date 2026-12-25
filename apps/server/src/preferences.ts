@@ -1,6 +1,6 @@
 import { DatabaseSync } from 'node:sqlite';
-import { defaultLayout } from '@twist/core';
-import type { Preferences, PreferenceChange } from '@twist/types';
+import { defaultLayout, emptyReview } from '@twist/core';
+import type { Preferences, PreferenceChange, ReviewSettings } from '@twist/types';
 import { migrateProjects, projectStore } from './project-store.ts';
 
 export function openPreferences(filename: string) {
@@ -43,7 +43,18 @@ export function openPreferences(filename: string) {
         PRAGMA user_version = 4;
         COMMIT;
       `);
-    } else if (version !== 4) {
+    }
+    if (typeof version === 'number' && version >= 0 && version <= 4) {
+      db.exec(`
+        BEGIN IMMEDIATE;
+        CREATE TABLE review (
+          id INTEGER PRIMARY KEY CHECK (id = 1),
+          settings TEXT NOT NULL CHECK (json_valid(settings))
+        ) STRICT;
+        PRAGMA user_version = 5;
+        COMMIT;
+      `);
+    } else if (version !== 5) {
       throw new Error('This database requires a newer version of Twist Dev.');
     }
     return { ...preferenceStore(db), projects: projectStore(db) };
@@ -54,6 +65,9 @@ export function openPreferences(filename: string) {
 }
 
 function preferenceStore(db: DatabaseSync) {
+  const saved = db.prepare('SELECT settings FROM review WHERE id = 1').get();
+  let review: ReviewSettings = saved ? JSON.parse(String(saved.settings)) : emptyReview;
+  const writeReview = db.prepare('INSERT OR REPLACE INTO review VALUES (1, ?)');
   const read = db.prepare('SELECT theme, language, layout FROM preferences WHERE id = 1');
   const directory = db.prepare('SELECT path, identity FROM terminal_directory WHERE id = 1');
   const setDirectory = db.prepare('INSERT OR REPLACE INTO terminal_directory VALUES (1, ?, ?)');
@@ -63,6 +77,11 @@ function preferenceStore(db: DatabaseSync) {
   // Merge just the fields changed in this window, preserving concurrent panel edits.
   const layout = db.prepare('UPDATE preferences SET layout = json_patch(layout, ?) WHERE id = 1');
   return {
+    review: () => review,
+    saveReview(value: ReviewSettings) {
+      writeReview.run(JSON.stringify(value));
+      review = value;
+    },
     terminalDirectory() {
       return directory.get() as { path: string; identity: string } | undefined;
     },

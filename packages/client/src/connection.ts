@@ -34,6 +34,7 @@ export function subscribeWorkspace(
     if (suspended || socket) return;
     window.clearTimeout(retry);
     const current = socket = new WebSocket(url);
+    let review: WorkspaceSnapshot['review'] | undefined;
     function reconnect() {
       if (current !== socket) return;
       release();
@@ -46,9 +47,13 @@ export function subscribeWorkspace(
       if (current !== socket) return;
       window.clearTimeout(firstSnapshot);
       delay = 500;
-      const message = JSON.parse(event.data) as WorkspaceSnapshot | { invalidate: number };
+      const message = JSON.parse(event.data) as Omit<WorkspaceSnapshot, 'review'> & { review?: WorkspaceSnapshot['review'] } | { invalidate: number };
       if ('invalidate' in message) changes.dispatchEvent(new Event(String(message.invalidate)));
-      else receive(message);
+      else {
+        review = message.review ?? review;
+        if (review) receive({ ...message, review });
+        else reconnect();
+      }
     };
     current.onclose = reconnect;
   }

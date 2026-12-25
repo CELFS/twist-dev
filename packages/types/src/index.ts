@@ -13,6 +13,8 @@ export interface Preferences {
 
 export interface WorkspaceSnapshot {
   projects: Project[];
+  review: ReviewSettings;
+  previews: PreviewTask[];
   terminals: TerminalSession[];
   terminalDirectory: { path: string; version: string };
   preferences: Preferences;
@@ -56,8 +58,37 @@ export interface Project {
 }
 
 export interface Candidate { path: string; name: string; duplicate: boolean }
+interface Named { id: string; name: string }
+export interface ReviewConfig {
+  sites: (Named & { dir: string })[];
+  groups: (Named & { sites: string[] })[];
+  languages: Record<string, string>;
+  defaultLanguage: string;
+  pages: (Named & { path: string })[];
+  defaultPage: string;
+  versions: {
+    name: string;
+    checks: { name: string; sites: string[]; groups: string[]; pages: string[]; points: string[] }[];
+    note?: string;
+  }[];
+}
+export interface ReviewSettings {
+  revision: number;
+  config: ReviewConfig;
+  bindings: Record<string, number>;
+}
+export interface PreviewTask {
+  id: number;
+  state: 'queued' | 'starting' | 'stopping' | 'failed';
+  error?: string;
+}
+export type ReviewAction =
+  | ({ action: 'saveReview' } & ReviewSettings)
+  | { action: 'preview' | 'startSelected'; revision: number; targets: Pick<Project, 'id' | 'version'>[]; path: string }
+  | { action: 'stopSelected'; ids: number[] };
 export interface Selection { token: string; folders: Candidate[] }
 export type ProjectAction =
+  | ReviewAction
   | { action: 'choose'; source: 'folder' | 'workspace' }
   | { action: 'import'; token: string; indexes: number[] }
   | { action: 'move'; id: number; target: number; after: boolean }

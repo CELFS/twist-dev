@@ -17,6 +17,7 @@ export async function createService(database: string, dev: boolean) {
   if (dev) origins.add(webOrigin);
   const hosts = new Set([...origins].map(origin => new URL(origin).host));
   const connections = new Map<WebSocket, ClientKind>();
+  const sentReviews = new WeakMap<WebSocket, number>();
   const pendingPongs = new Set<WebSocket>();
   let preferences: ReturnType<typeof openPreferences> | undefined;
   let projects: ReturnType<typeof createProjects> | undefined;
@@ -75,13 +76,23 @@ export async function createService(database: string, dev: boolean) {
     const snapshot: WorkspaceSnapshot = {
       ...consoleState,
       preferences: openStorage().read(),
+      review: openStorage().review(),
+      previews: projects!.previews.read(),
       projects: projects!.snapshot(),
       clients: counts,
       runtime: { platform: process.platform, arch: process.arch, node: process.version, port: servicePort },
     };
-    const message = JSON.stringify(snapshot);
+    // Port and memory samples change often. Send the checklist once per revision and connection.
+    let full: string | undefined;
+    let update: string | undefined;
     for (const socket of connections.keys()) {
-      if (socket.readyState === socket.OPEN) socket.send(message);
+      if (socket.readyState !== socket.OPEN) continue;
+      if (sentReviews.get(socket) !== snapshot.review.revision) {
+        socket.send(full ??= JSON.stringify(snapshot));
+        sentReviews.set(socket, snapshot.review.revision);
+      } else {
+        socket.send(update ??= JSON.stringify({ ...snapshot, review: undefined }));
+      }
     }
   }
 
@@ -91,7 +102,7 @@ export async function createService(database: string, dev: boolean) {
     return projects!;
   };
   const readConsole = consoleRoutes(app, openStorage, registry, broadcast);
-  projectRoutes(app, registry);
+  projectRoutes(app, registry, openStorage, broadcast);
   workspaceRoutes(app, registry, id => {
     const event = JSON.stringify({ invalidate: id });
     for (const socket of connections.keys()) if (socket.readyState === socket.OPEN) socket.send(event);

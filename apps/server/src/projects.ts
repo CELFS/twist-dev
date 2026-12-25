@@ -2,7 +2,8 @@ import type { Checkout } from './git/changes.mjs';
 import { watch, type FSWatcher } from 'node:fs';
 import { basename, join } from 'node:path';
 import { servicePort, webPort } from '@twist/core';
-import type { Candidate, Project, ProjectAction } from '@twist/types';
+import type { Candidate, Project, ProjectAction, ReviewAction } from '@twist/types';
+import { createPreviews } from './previews.ts';
 import { choose, digest, identity, importer, manifest, ProjectError, registered, run } from './directories.ts';
 import { availablePort, listening, processes } from './processes.ts';
 import type { Entry, ProjectStore } from './project-store.ts';
@@ -56,7 +57,9 @@ export function createProjects(store: ProjectStore, broadcast: () => void, pick 
 
   function publish(next: Project[]) {
     if (!closing && JSON.stringify(next) !== JSON.stringify(snapshot)) {
-      runner.logs.retain(new Set(next.map(p => p.id)));
+      const ids = new Set(next.map(p => p.id));
+      runner.logs.retain(ids);
+      previews.retain(ids);
       snapshot = next;
       broadcast();
     }
@@ -201,7 +204,7 @@ export function createProjects(store: ProjectStore, broadcast: () => void, pick 
     if (closing) throw new ProjectError('busy');
   }
 
-  async function apply(action: Exclude<ProjectAction, { action: 'choose' }>) {
+  async function apply(action: Exclude<ProjectAction, { action: 'choose' } | ReviewAction>, current = () => true) {
     const entries = store.entries();
     if (action.action === 'import') {
       const folders = picker.take(action.token, action.indexes);
@@ -281,8 +284,35 @@ export function createProjects(store: ProjectStore, broadcast: () => void, pick 
     if ((await runner.status(entry)).state === 'external' || await listening(entry.port)) throw new ProjectError('portBusy');
     await verify(entry, project);
     if ((await manifest(entry.path)).signature !== info.signature) throw new ProjectError('outdated');
-    runner.start(entry, false);
+    if (current()) runner.start(entry, false);
   }
+
+  const previews = createPreviews(() => snapshot, broadcast, (target, path, first, current) => serial(async () => {
+    if (!current()) return true;
+    const entry = store.entries().find(e => e.id === target.id);
+    const project = snapshot.find(p => p.id === target.id);
+    if (!entry || !project || project.version !== target.version) throw new ProjectError('outdated');
+    await verify(entry, project);
+    const status = await runner.status(entry);
+    if (!current()) return true;
+    if (status.url) {
+      if (path) {
+        const url = new URL(path, status.url);
+        if (url.origin !== new URL(status.url).origin) throw new ProjectError('invalidPreview');
+        await verify(entry, project);
+        if (current()) await run('/usr/bin/open', ['-g', url.href]);
+      }
+      return true;
+    }
+    if (status.state === 'starting') return false;
+    if (status.state === 'occupied') throw new ProjectError('portBusy');
+    if (!first || project.url || project.managed) throw new ProjectError('previewExited');
+    await apply({ action: 'start', ...target }, current);
+    return false;
+  }), id => serial(async () => {
+    const entry = store.entries().find(p => p.id === id);
+    if (entry && runner.active(id) && (await runner.status(entry)).state !== 'installing') await runner.stop(id);
+  }));
 
   const interval = setInterval(() => { if (observed() && snapshot.length) refresh(); }, 12000).unref();
   const probe = setInterval(() => {
@@ -293,6 +323,7 @@ export function createProjects(store: ProjectStore, broadcast: () => void, pick 
   refresh();
   return {
     snapshot: () => snapshot,
+    previews,
     subscribeLog: runner.logs.subscribe,
     async access<T>(id: number, write: boolean, task: (checkout: Checkout) => Promise<T>) {
       const entry = store.entries().find(e => e.id === id);
@@ -322,8 +353,11 @@ export function createProjects(store: ProjectStore, broadcast: () => void, pick 
       }
     },
     refresh,
-    async execute(action: ProjectAction) {
+    async execute(action: Exclude<ProjectAction, ReviewAction>) {
       if (action.action === 'choose') return picker.select(action.source, new Set(snapshot.map(p => p.path)));
+      if ('id' in action && action.action !== 'reveal' && action.action !== 'open' && action.action !== 'move') {
+        previews.cancel(action.id);
+      }
       await serial(async () => {
         if (action.action !== 'stop' && action.action !== 'move') await scan();
         try { await apply(action); }
@@ -333,6 +367,7 @@ export function createProjects(store: ProjectStore, broadcast: () => void, pick 
     },
     async close() {
       closing = true;
+      previews.close();
       clearInterval(interval);
       clearInterval(probe);
       clearTimeout(timer);

@@ -1,0 +1,44 @@
+.review-panel, .review-form, .review-section {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.review-panel { padding: 10px 12px 18px; }
+.review-panel strong, .review-panel summary { font-weight: 600; }
+.review-panel summary { cursor: pointer; padding: 8px; border-radius: 5px; background: var(--hover); }
+.review-panel details[open] summary { color: var(--accent); background: var(--selected); }
+.review-section { border-top: 1px solid var(--line); padding-top: 12px; }
+.review-panel details .review-section { margin: 12px 0; }
+.review-panel details .review-section:first-of-type { padding-top: 0; border: 0; }
+.review-options, .review-panel label, .review-map { display: flex; align-items: center; gap: 6px; }
+.review-options { flex-wrap: wrap; }
+.review-pages { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(94px, 100%), 1fr)); gap: 6px; }
+.review-panel .action { padding: 5px 7px; font-size: 12px; justify-content: center; min-width: 0; }
+.review-panel .action.primary { padding: 8px; font-weight: 600; }
+.review-panel .action[aria-pressed="true"], .project-heading .action[aria-pressed="true"] {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--selected);
+}
+.review-list { max-height: 24dvh; overflow: auto; }
+.review-list label { padding: 4px; border-radius: 4px; }
+.review-list label:hover { background: var(--hover); }
+.review-list small { white-space: nowrap; }
+.review-panel label { cursor: pointer; }
+.review-panel details label { align-items: baseline; }
+.review-panel input[type="checkbox"], .project-info input { flex-shrink: 0; accent-color: var(--accent); }
+.review-panel .muted { font-size: 12px; }
+.review-panel .select-menu { max-width: 100%; }
+.review-form textarea, .review-path {
+  padding: 7px 9px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font: 12px/1.55 ui-monospace, monospace;
+  width: 100%;
+}
+.review-form textarea { height: 27dvh; resize: vertical; }
+.review-map { justify-content: space-between; }
+.review-map .select-menu { min-width: 0; max-width: 60%; }

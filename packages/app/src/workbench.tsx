@@ -12,6 +12,7 @@ import { fitLayout, panelKeys, shortcutPanel, shortcuts, visibility } from './la
 import { useConsole } from './console-panel';
 import { ServicePanel } from './service-panel';
 import { ProjectDetails, ProjectList } from './project-list';
+import { useReview } from './review-panel';
 import { GitPanel, resolveDiff, useGit, type DiffSelection } from './git-panel';
 import { DiffView } from './diff-view';
 import { FilePanel, FileView } from './file-panel';
@@ -47,6 +48,11 @@ export function Workbench({ state, layout, client, settings, status, save }: Wor
     if (!layout.bottomOpen) save({ bottomOpen: true });
   });
   const tasks = projects.filter(p => p.state === 'installing' || p.task);
+  const [right, setRight] = useState('details');
+  const review = useReview(state, () => {
+    setRight('review');
+    if (!layout.rightOpen) save({ rightOpen: true });
+  });
 
   const [tab, setTab] = useState('files');
   const [source, setSource] = useState<Source>();
@@ -142,6 +148,7 @@ export function Workbench({ state, layout, client, settings, status, save }: Wor
   return (
     <div className="workbench" data-stacked={sizes.stacked}>
       {output.modal}
+      {review.dialog}
       <header className="topbar flex items-center gap-2 border-b px-3">
         <Layers3 size={21} className="accent" aria-hidden />
         <strong className="whitespace-nowrap text-sm">Twist Dev</strong>
@@ -187,6 +194,7 @@ export function Workbench({ state, layout, client, settings, status, save }: Wor
             </Modal>}
             <div className="overview" hidden={source?.kind === 'file' || !!diff}>
               <ProjectList projects={projects} selected={selected} select={select} connected={!disabled}
+                review={review} reviewing={layout.rightOpen && right === 'review'}
                 terminal={output.openTerminal} logs={output.openLogs} />
               <ServicePanel state={state} client={client} />
             </div>
@@ -204,9 +212,9 @@ export function Workbench({ state, layout, client, settings, status, save }: Wor
         </div>
         <aside id="right" hidden={!layout.rightOpen} style={{ width: sizes.right.value }} aria-label={t('right')}>
           {handle('right')}
-          <Pane label={t('right')} tabs={[
+          <Pane label={t('right')} value={right} onChange={setRight} tabs={[
             { id: 'details', label: t('details'), icon: Info, content: <ProjectDetails project={current} /> },
-            { id: 'review', label: t('review'), icon: ClipboardCheck, content: empty(t('noReview')) },
+            { id: 'review', label: t('review'), icon: ClipboardCheck, content: review.panel },
           ]} />
         </aside>
       </div>
