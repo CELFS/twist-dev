@@ -2,7 +2,19 @@
 
 Twist Dev is a local development workspace for the browser and desktop. Both clients use the same React interface and connect to one local service.
 
-The workspace shows the host, operating system, CPU architecture, Node.js version, and number of connected browser and desktop clients. Change the language or theme in one window and the other windows update automatically.
+The workspace shows the host, operating system, CPU architecture, Node.js version, and number of connected browser and desktop clients. Language, theme, panel sizes, and panel visibility sync across connected windows.
+
+## Workbench
+
+Use the gear button to change the language or theme. Use the three panel buttons to show or hide the sidebars and bottom panel. Drag a divider to resize a panel, or focus it and use the arrow keys. Hold Shift for larger steps. Choose **Layout → Reset layout** to restore the default sizes and visibility.
+
+| Toggle | macOS | Windows and Linux keyboards |
+| --- | --- | --- |
+| Left sidebar | ⌘B | Ctrl+B |
+| Bottom panel | ⌘J | Ctrl+J |
+| Right sidebar | ⌘⌥B | Ctrl+Alt+B |
+
+Narrow windows stack the panels without overwriting saved widths. Project, file, Git, review, and terminal views currently show empty states.
 
 ## Requirements
 
@@ -31,9 +43,10 @@ The desktop app checks the local service before opening its window. The first la
 ### Check synchronization
 
 1. Open the browser and desktop clients. The connection counts should reflect both windows.
-2. Switch from English to Simplified Chinese in either window. The other window should update without a refresh.
+2. Open workspace preferences and switch from English to Simplified Chinese. The other window should update without a refresh.
 3. Choose Dark, Light, or System. With System selected, each client follows its operating system's appearance.
-4. Close and reopen a client. The service keeps running and restores the saved preferences.
+4. Resize a sidebar and hide the bottom panel. Both clients should reflect the changes.
+5. Close and reopen a client. The service keeps running and restores the saved preferences.
 
 ## Run a local build
 
@@ -78,6 +91,6 @@ Stop the background service before switching to development mode or replacing a 
 
 The service listens on `127.0.0.1:4311`. During development, Vite forwards API requests and WebSocket connections from port `4312`. The command line uses a private Unix socket at `local/twist-dev.sock` to check status and stop the service.
 
-Language and theme preferences are stored in `local/twist.sqlite`. A new workspace starts in English with the dark theme. Git ignores the `local/` directory.
+Language, theme, and layout preferences are stored in `local/twist.sqlite`. A new workspace starts in English with the dark theme. Git ignores the `local/` directory.
 
 See the [changelog](CHANGELOG.md) for updates.

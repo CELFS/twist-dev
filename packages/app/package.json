@@ -11,6 +11,7 @@
     "@twist/i18n": "workspace:*",
     "@tanstack/react-query": "catalog:",
     "react": "catalog:",
-    "lucide-react": "catalog:"
+    "lucide-react": "catalog:",
+    "zustand": "5.1.1"
   }
 }

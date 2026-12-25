@@ -7,6 +7,7 @@
   --muted: light-dark(#536074, #a1aec0);
   --accent: light-dark(#006853, #6de3c3);
   --selected: light-dark(#d8f6ee, #173b34);
+  --hover: light-dark(#e8edf3, #262e39);
 }
 
 :root[data-theme="light"] { color-scheme: light; }
@@ -31,3 +32,53 @@ body {
 .choice button[aria-pressed="true"] { color: var(--accent); background: var(--selected); }
 .choice button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .choice button:disabled { cursor: default; opacity: .6; }
+.error { color: light-dark(#b42437, #ffa0a8); }
+.workbench {
+  display: grid;
+  height: 100dvh;
+  grid-template-rows: 48px minmax(0, 1fr) 28px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.work-area, .center { display: flex; min-width: 0; min-height: 0; }
+.center { flex: 1; flex-direction: column; }
+.center main { flex: 1; min-height: 0; overflow: auto; }
+.overview { margin: 0 auto; padding: clamp(14px, 2vw, 30px); max-width: 1080px; }
+.work-area aside, #bottom {
+  position: relative;
+  flex-shrink: 0;
+  background: var(--panel);
+}
+#left { border-right: 1px solid var(--line); }
+#right { border-left: 1px solid var(--line); }
+#bottom { border-top: 1px solid var(--line); }
+#left .resize-handle { right: -5px; }
+#right .resize-handle { left: -5px; }
+#bottom .resize-handle { top: -5px; }
+.statusbar { background: var(--panel); white-space: nowrap; overflow: hidden; }
+.empty, .project-empty { color: var(--muted); font-size: 13px; line-height: 1.6; }
+.empty { padding: 18px 14px; }
+.project-empty {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 12px;
+  text-align: center;
+  background: var(--panel);
+  padding: 28px 12px;
+  min-height: clamp(140px, 22vh, 260px);
+}
+.project-empty svg { color: var(--accent); }
+.workbench[data-stacked="true"] .work-area { flex-direction: column; overflow-y: auto; }
+.workbench[data-stacked="true"] .center { flex: none; }
+.workbench[data-stacked="true"] aside {
+  width: 100% !important;
+  height: 130px;
+  border-inline: none;
+  border-block: 1px solid var(--line);
+}
+@media (max-width: 380px) {
+  .topbar { padding-inline: 6px; gap: 4px; }
+  .topbar > svg { display: none; }
+  .choice button { padding-inline: 6px; font-size: 12px; }
+  .statusbar > :last-child { display: none; }
+}

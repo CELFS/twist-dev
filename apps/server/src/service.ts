@@ -5,6 +5,8 @@ import { clients, languages, routes, serviceOrigin, servicePort, themes, webOrig
 import type { ClientKind, PreferenceChange, WorkspaceSnapshot } from '@twist/types';
 import { openPreferences } from './preferences.ts';
 
+const panelSize = { type: 'integer', minimum: 1, maximum: Number.MAX_SAFE_INTEGER };
+
 export async function createService(database: string, dev: boolean) {
   const app = Fastify({ ajv: { customOptions: { removeAdditional: false, coerceTypes: false } } });
   const origins = new Set([serviceOrigin]);
@@ -95,7 +97,19 @@ export async function createService(database: string, dev: boolean) {
         minProperties: 1,
         maxProperties: 1,
         additionalProperties: false,
-        properties: { language: { enum: languages }, theme: { enum: themes } },
+        properties: {
+          language: { enum: languages },
+          theme: { enum: themes },
+          layout: {
+            type: 'object',
+            minProperties: 1,
+            additionalProperties: false,
+            properties: {
+              left: panelSize, right: panelSize, bottom: panelSize,
+              leftOpen: { type: 'boolean' }, rightOpen: { type: 'boolean' }, bottomOpen: { type: 'boolean' },
+            },
+          },
+        },
       },
     },
   }, async (request, reply) => {

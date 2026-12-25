@@ -1,4 +1,4 @@
-import type { ClientKind, Language, Theme } from '@twist/types';
+import type { ClientKind, Language, Layout, Theme } from '@twist/types';
 
 export const loopback = '127.0.0.1';
 export const servicePort = 4311;
@@ -9,6 +9,11 @@ export const webOrigin = `http://${loopback}:${webPort}`;
 export const themes = ['dark', 'light', 'system'] as const satisfies readonly Theme[];
 export const languages = ['en', 'zh'] as const satisfies readonly Language[];
 export const clients = ['web', 'desktop'] as const satisfies readonly ClientKind[];
+
+export const defaultLayout: Layout = {
+  left: 244, right: 268, bottom: 208,
+  leftOpen: true, rightOpen: true, bottomOpen: true,
+};
 
 export const routes = {
   events: '/api/events',

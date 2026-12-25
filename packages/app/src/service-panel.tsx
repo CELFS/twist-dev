@@ -15,12 +15,12 @@ export function ServicePanel({ client, state }: { client: ClientKind; state?: Wo
   };
 
   return (
-    <section className="panel overflow-hidden rounded-xl border">
-      <div className="px-6 py-5">
-        <h2 className="flex items-center gap-2 text-base font-semibold">
+    <section className="panel @container overflow-hidden rounded-lg border">
+      <div className="p-4">
+        <h2 className="flex items-center gap-2 text-sm font-semibold">
           <Server className="accent" size={18} aria-hidden />{t('local')}
         </h2>
-        <dl className="mt-5 grid gap-4 sm:grid-cols-3">
+        <dl className="mt-4 grid gap-3 @min-[480px]:grid-cols-3">
           {Object.entries(details).map(([key, value]) => (
             <div key={key}>
               <dt className="muted text-xs">{t(key)}</dt>
@@ -29,11 +29,11 @@ export function ServicePanel({ client, state }: { client: ClientKind; state?: Wo
           ))}
         </dl>
       </div>
-      <div className="grid gap-3 border-t p-5 sm:grid-cols-2" aria-label={t('connections')}>
+      <div className="grid gap-3 border-t p-4 @min-[480px]:grid-cols-2" aria-label={t('connections')}>
         {clients.map(kind => {
           const Icon = icons[kind];
           return (
-            <div key={kind} className="client flex items-center gap-3 rounded-lg border px-4 py-3">
+            <div key={kind} className="client flex flex-wrap items-center gap-2 rounded-md border px-3 py-2">
               <Icon size={18} className="muted" aria-hidden />
               <span className="text-sm font-medium">{t(kind)}</span>
               {kind === client && <span className="accent text-xs">{t('current')}</span>}

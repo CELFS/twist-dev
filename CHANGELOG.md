@@ -8,3 +8,5 @@
 - Launch the desktop app with a shared background service, or start, inspect, and stop the service from the command line.
 - Restore live updates after a connection drops or a page resumes, and remove unresponsive clients from the connection counts.
 - Preserve existing language and theme preferences during the first SQLite schema upgrade.
+- Resize and toggle the sidebars and bottom panel with the mouse or keyboard. Layout changes sync across windows and persist after restart.
+- Open language and theme settings from the toolbar and restore the default panel layout from the layout menu.

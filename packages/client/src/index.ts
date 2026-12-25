@@ -14,6 +14,7 @@ export function useWorkspace(client: ClientKind) {
   }, () => setConnection('disconnected')), [client]);
 
   const update = useMutation({
+    scope: { id: 'preferences' },
     mutationFn: async (change: PreferenceChange) => {
       const result = await fetch(routes.preferences, {
         method: 'PATCH',

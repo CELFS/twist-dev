@@ -1,4 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
+import { defaultLayout } from '@twist/core';
 import type { Preferences, PreferenceChange } from '@twist/types';
 
 export function openPreferences(filename: string) {
@@ -18,7 +19,15 @@ export function openPreferences(filename: string) {
         PRAGMA user_version = 1;
         COMMIT;
       `);
-    } else if (version !== 1) {
+    }
+    if (version === 0 || version === 1) {
+      db.exec(`
+        BEGIN IMMEDIATE;
+        ALTER TABLE preferences ADD COLUMN layout TEXT NOT NULL DEFAULT '{}' CHECK (json_valid(layout));
+        PRAGMA user_version = 2;
+        COMMIT;
+      `);
+    } else if (version !== 2) {
       throw new Error('This database requires a newer version of Twist Dev.');
     }
     return preferenceStore(db);
@@ -29,14 +38,20 @@ export function openPreferences(filename: string) {
 }
 
 function preferenceStore(db: DatabaseSync) {
-  const read = db.prepare('SELECT theme, language FROM preferences WHERE id = 1');
+  const read = db.prepare('SELECT theme, language, layout FROM preferences WHERE id = 1');
   const theme = db.prepare('UPDATE preferences SET theme = ? WHERE id = 1');
   const language = db.prepare('UPDATE preferences SET language = ? WHERE id = 1');
+  // Merge just the fields changed in this window, preserving concurrent panel edits.
+  const layout = db.prepare('UPDATE preferences SET layout = json_patch(layout, ?) WHERE id = 1');
   return {
-    read: () => read.get() as unknown as Preferences,
+    read(): Preferences {
+      const row = read.get() as { theme: Preferences['theme']; language: Preferences['language']; layout: string };
+      return { ...row, layout: { ...defaultLayout, ...JSON.parse(row.layout) } };
+    },
     update(change: PreferenceChange) {
       if ('theme' in change) theme.run(change.theme);
-      else language.run(change.language);
+      else if ('language' in change) language.run(change.language);
+      else layout.run(JSON.stringify(change.layout));
     },
     close: () => db.close(),
   };
