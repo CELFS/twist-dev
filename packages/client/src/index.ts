@@ -25,12 +25,25 @@ export function useProjectAction() {
 
 export function useWorkspace(client: ClientKind) {
   const [state, setState] = useState<WorkspaceSnapshot>();
+  const [ticket, setTicket] = useState<string>();
+  useEffect(() => {
+    if (client !== 'web') return;
+    function check() {
+      const token = /^#switch=([a-f0-9]{48})$/.exec(location.hash)?.[1];
+      if (!token) return;
+      history.replaceState(history.state, '', location.pathname + location.search);
+      setTicket(token);
+    }
+    check();
+    window.addEventListener('hashchange', check);
+    return () => window.removeEventListener('hashchange', check);
+  }, [client]);
   const [connection, setConnection] = useState<'connecting' | 'connected' | 'disconnected'>('connecting');
 
   useEffect(() => subscribeWorkspace(client, snapshot => {
     setState(snapshot);
     setConnection('connected');
-  }, () => setConnection('disconnected')), [client]);
+  }, () => setConnection('disconnected'), setTicket), [client]);
 
   const update = useMutation({
     scope: { id: 'preferences' },
@@ -48,7 +61,7 @@ export function useWorkspace(client: ClientKind) {
     networkMode: 'always',
   });
 
-  return { state, connection, update };
+  return { state, connection, update, ticket };
 }
 
 export { consoleAction, connectStream, type StreamWrite } from './console.ts';

@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { FolderOpen, House, Plus, Settings2, Square, Terminal } from 'lucide-react';
 import { consoleAction } from '@twist/client';
 import { useLocale } from '@twist/i18n';
-import type { ConsoleAction, Project, TerminalSession, WorkspaceSnapshot } from '@twist/types';
+import type { ConsoleAction, LogPosition, Project, TerminalSession, WorkspaceSnapshot } from '@twist/types';
 import { IconButton, Modal, SelectMenu } from '@twist/ui';
 import { LogPanel } from './log-panel';
 import './console.css';
@@ -20,6 +20,8 @@ export function useConsole(state: WorkspaceSnapshot | undefined, current: Projec
   const [panel, setPanel] = useState('terminal');
   const [selected, setSelected] = useState(remembered);
   const [log, setLog] = useState<number>();
+  const logPosition = useRef<LogPosition | undefined>(undefined);
+  const [visit, setVisit] = useState(0);
   const [cleared] = useState(() => new Map<number, { source: string; offset: number }>());
   const [dialog, setDialog] = useState<Dialog>();
   const [busy, setBusy] = useState(false);
@@ -101,7 +103,15 @@ export function useConsole(state: WorkspaceSnapshot | undefined, current: Projec
   </Modal>;
 
   return {
-    panel, setPanel, modal, openTerminal, openLogs,
+    panel, setPanel, modal, openTerminal, openLogs, selected, log, logPosition,
+    restore(next: string, session: string, project?: number, position?: LogPosition) {
+      logPosition.current = position;
+      setVisit(n => n + 1);
+      setPanel(next);
+      setLog(project);
+      setSelected(session);
+      try { sessionStorage.setItem('twist.terminal', session); } catch {}
+    },
     terminal: <div className="console-panel">
       <div className="console-tools">
         <SessionTabs sessions={sessions} projects={projects} selected={selected} activate={activate} />
@@ -121,7 +131,7 @@ export function useConsole(state: WorkspaceSnapshot | undefined, current: Projec
         <TerminalView key={active.id} session={active.id} />
       </Suspense> : <p className="empty">{t(sessions.length ? 'selectTerminal' : 'noTerminal')}</p>}
     </div>,
-    logs: <LogPanel projects={projects} selected={log ?? current?.id} select={setLog} cleared={cleared} />,
+    logs: <LogPanel key={visit} projects={projects} position={logPosition} selected={log ?? current?.id} select={setLog} cleared={cleared} />,
   };
 }
 

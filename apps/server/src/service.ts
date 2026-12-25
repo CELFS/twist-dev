@@ -1,4 +1,5 @@
 import { consoleRoutes } from './console-routes.ts';
+import { switchClients } from './switch-client.ts';
 import { workspaceRoutes } from './workspace-routes.ts';
 import Fastify from 'fastify';
 import websocket from '@fastify/websocket';
@@ -124,6 +125,7 @@ export async function createService(database: string, dev: boolean, clientsChang
     return projects!;
   };
   const sessions = consoleRoutes(app, openStorage, registry, broadcast);
+  const switching = switchClients(app, dev, connections);
   projectRoutes(app, registry, openStorage, broadcast);
   workspaceRoutes(app, registry, id => {
     const event = JSON.stringify({ invalidate: id });
@@ -151,6 +153,7 @@ export async function createService(database: string, dev: boolean, clientsChang
       }
     });
     broadcast();
+    switching.notify(socket);
   });
 
   app.patch<{ Body: PreferenceChange }>(routes.preferences, {
@@ -184,7 +187,8 @@ export async function createService(database: string, dev: boolean, clientsChang
     return reply.code(204).send();
   });
   function busy() {
-    return shuttingDown || connections.size > 0 || requests > 0 || sessions.busy() || !!projects?.busy();
+    return shuttingDown || connections.size > 0 || requests > 0 || switching.busy() ||
+      sessions.busy() || !!projects?.busy();
   }
   return { app, openStorage, busy };
 }

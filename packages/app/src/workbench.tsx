@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { create } from 'zustand';
 import {
   Activity, ClipboardCheck, Files, GitBranch, Info,
@@ -6,7 +6,8 @@ import {
 } from 'lucide-react';
 import { defaultLayout } from '@twist/core';
 import { useLocale } from '@twist/i18n';
-import type { ClientKind, Layout, Panel, WorkspaceSnapshot } from '@twist/types';
+import type { ClientKind, DiffPosition, EditorPosition, FileDraft, Layout, Panel, WorkspaceSnapshot, WorkspaceView } from '@twist/types';
+import { ClientSwitch } from './client-switch';
 import { IconButton, Modal, Pane, ResizeHandle, SelectMenu, ToggleMenu } from '@twist/ui';
 import { fitLayout, panelKeys, shortcutPanel, shortcuts, visibility } from './layout';
 import { useConsole } from './console-panel';
@@ -30,12 +31,13 @@ interface WorkbenchProps {
   state?: WorkspaceSnapshot;
   layout: Layout;
   client: ClientKind;
+  ticket?: string;
   settings: React.ReactNode;
   status: React.ReactNode;
   save: (change: Partial<Layout>) => void;
 }
 
-export function Workbench({ state, layout, client, settings, status, save }: WorkbenchProps) {
+export function Workbench({ state, layout, client, ticket, settings, status, save }: WorkbenchProps) {
   const { t } = useLocale();
   const { width, height, preview } = useView();
   const sizes = fitLayout({ ...layout, ...preview }, width, height);
@@ -56,6 +58,14 @@ export function Workbench({ state, layout, client, settings, status, save }: Wor
 
   const [tab, setTab] = useState('files');
   const [source, setSource] = useState<Source>();
+  const [folder, setFolder] = useState('');
+  const [filter, setFilter] = useState('');
+  const [expanded, setExpanded] = useState<number[]>([]);
+  const [visit, setVisit] = useState(0);
+  const draft = useRef<FileDraft | undefined>(undefined);
+  const editing = useRef(false);
+  const editor = useRef<EditorPosition | undefined>(undefined);
+  const position = useRef<DiffPosition>({});
   const [wrapped, setWrapped] = useState(false);
   const [pending, setPending] = useState<{ run: () => void }>();
   const [{ dirty, saving }, setDraft] = useState({ dirty: false, saving: false });
@@ -63,7 +73,7 @@ export function Workbench({ state, layout, client, settings, status, save }: Wor
   const git = useGit(current?.branch || current?.commit ? current : undefined, (layout.leftOpen && tab === 'git') || source?.kind === 'diff');
   const diff = source?.kind === 'diff' && git.status ? resolveDiff(git.status, source) : undefined;
   useEffect(() => {
-    if (source?.kind !== 'diff' || !state) return;
+    if (source?.kind !== 'diff' || !state || !projects.length) return;
     if (!current || current.state === 'missing' || (!current.branch && !current.commit) || (git.status && !diff)) setSource(undefined);
     else if (diff && diff.side !== source.side) setSource({ ...source, side: diff.side });
   }, [current, state, source, git.status, diff?.side]);
@@ -74,10 +84,53 @@ export function Workbench({ state, layout, client, settings, status, save }: Wor
     return () => window.removeEventListener('beforeunload', prompt);
   }, [dirty, saving]);
 
+  function capture(): WorkspaceView {
+    return {
+      selected, tab, right, folder, filter, expanded, source, wrapped, review: review.choice,
+      bottom: output.panel, terminal: output.selected, log: output.log,
+      logPosition: output.logPosition.current, editing: editing.current,
+      file: source?.kind === 'file' ? draft.current : undefined,
+      editor: source?.kind === 'file' ? editor.current : undefined,
+      diff: source?.kind === 'diff' ? position.current : undefined,
+      commit: git.status && git.message ? { draft: git.status.draft, message: git.message } : undefined,
+    };
+  }
+  function resume(view: WorkspaceView) {
+    function run() {
+      report(false, false);
+      setPending(undefined);
+      setSelected(view.selected);
+      setFolder(view.folder);
+      setFilter(view.filter);
+      setExpanded(view.expanded);
+      setTab(view.tab);
+      setRight(view.right);
+      setWrapped(view.wrapped);
+      output.restore(view.bottom, view.terminal, view.log, view.logPosition);
+      if (view.review.revision === state?.review.revision) review.restore(view.review);
+      if (view.commit) git.restore(view.commit.draft, view.commit.message);
+      editing.current = !!view.editing;
+      draft.current = view.file;
+      editor.current = view.editor;
+      position.current = view.diff ?? {};
+      setSource(view.source);
+      setVisit(n => n + 1);
+    }
+    const sameDraft = view.selected === selected && source?.kind === 'file' && view.source?.kind === 'file' &&
+      view.source.path === source.path && view.file && view.file.base.version === draft.current?.base.version &&
+      view.file.text === draft.current.text;
+    if (dirty && !sameDraft) setPending({ run });
+    else run();
+  }
   function navigate(next?: Source, id = selected) {
     if (saving || (id === selected && next?.kind === 'file' && source?.kind === 'file' && source.path === next.path)) return;
     function run() {
       report(false, false);
+      if (id !== selected) setFolder('');
+      editing.current = false;
+      draft.current = undefined;
+      editor.current = undefined;
+      position.current = {};
       setSelected(id);
       setSource(next);
       setPending(undefined);
@@ -153,7 +206,9 @@ export function Workbench({ state, layout, client, settings, status, save }: Wor
         <img src="/twist-dev.svg" width="24" height="24" alt="" className="shrink-0" />
         <strong className="whitespace-nowrap text-sm">Twist Dev</strong>
         <span className="muted ml-2 hidden border-l pl-4 text-xs sm:block">{t('workspace')}</span>
-        <div role="group" aria-label={t('layout')} className="ml-auto flex items-center gap-1">
+        <ClientSwitch client={client} ticket={ticket} connected={!disabled} saving={saving}
+          capture={capture} resume={resume} />
+        <div role="group" aria-label={t('layout')} className="flex items-center gap-1">
           {panelKeys.map((panel, i) => {
             const Icon = icons[panel];
             const item = items[i]!;
@@ -173,7 +228,7 @@ export function Workbench({ state, layout, client, settings, status, save }: Wor
         <aside id="left" hidden={!layout.leftOpen} style={{ width: sizes.left.value }} aria-label={t('left')}>
           <Pane label={t('left')} value={tab} onChange={setTab} tabs={[
             { id: 'files', label: t('files'), icon: Files, content: <>{picker}
-              {layout.leftOpen && current ? <FilePanel key={current.id} id={current.id}
+              {layout.leftOpen && current ? <FilePanel key={current.id} id={current.id} path={folder} setPath={setFolder}
                 selected={source?.kind === 'file' ? source.path : undefined}
                 open={path => navigate({ kind: 'file', path })} /> : empty(t('noFiles'))}</> },
             { id: 'git', label: t('git'), icon: GitBranch, content: <>{picker}
@@ -184,10 +239,11 @@ export function Workbench({ state, layout, client, settings, status, save }: Wor
         </aside>
         <div className="center">
           <main className="custom-scrollbar">
-            {source?.kind === 'file' && selected && <FileView key={JSON.stringify([selected, source.path])}
+            {source?.kind === 'file' && selected && <FileView key={JSON.stringify([visit, selected, source.path])}
+              draft={draft} position={editor} editing={editing}
               id={selected} path={source.path} connected={!!current && current.state !== 'missing'} paused={!!pending} report={report} {...viewer} />}
             {diff && selected && <Suspense fallback={empty(t('loading'))}>
-              <DiffView key={JSON.stringify([selected, diff.file.path])} id={selected} {...diff} {...viewer} />
+              <DiffView key={JSON.stringify([visit, selected, diff.file.path])} id={selected} position={position} {...diff} {...viewer} />
             </Suspense>}
             {pending && <Modal title={t('discardDraft')} description={t('discardHint')} closeLabel={t('close')}
               onDismiss={() => setPending(undefined)}>
@@ -195,6 +251,7 @@ export function Workbench({ state, layout, client, settings, status, save }: Wor
             </Modal>}
             <div className="overview" hidden={source?.kind === 'file' || !!diff}>
               <ProjectList projects={projects} selected={selected} select={select} connected={!disabled}
+                expanded={expanded} setExpanded={setExpanded} filter={filter} setFilter={setFilter}
                 review={review} reviewing={layout.rightOpen && right === 'review'}
                 terminal={output.openTerminal} logs={output.openLogs} />
               <ServicePanel state={state} client={client} />

@@ -1,4 +1,29 @@
 export type ClientKind = 'web' | 'desktop';
+
+export interface EditorPosition { lineNumber: number; column: number; top: number; left: number }
+export interface DiffPosition { row?: number; within?: number; left?: number; bottom?: boolean }
+export interface FileDraft { base: FileContent; text: string }
+export interface LogPosition { id: number; query: string; follow: boolean; top: number }
+export interface WorkspaceView {
+  selected?: number;
+  tab: string;
+  right: string;
+  bottom: string;
+  terminal: string;
+  log?: number;
+  logPosition?: LogPosition;
+  editing?: boolean;
+  folder: string;
+  filter: string;
+  expanded: number[];
+  wrapped: boolean;
+  source?: { kind: 'diff'; draft: string; side: ChangeSide; path: string } | { kind: 'file'; path: string };
+  file?: FileDraft;
+  editor?: EditorPosition;
+  diff?: DiffPosition;
+  commit?: { draft: string; message: string };
+  review: { revision: number; language: string; page: string; custom: string; ids: number[]; done: string[] };
+}
 export type Theme = 'system' | 'dark' | 'light';
 export type Language = 'en' | 'zh';
 

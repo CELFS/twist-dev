@@ -9,14 +9,18 @@
 ## Open the workspace on macOS
 
 1. Open **Twist Dev.app**. If you have the ZIP, extract it first. The app starts the local service automatically.
-2. To use the same workspace in a browser, open [127.0.0.1:4311](http://127.0.0.1:4311) while the service is running.
+2. Use **Desktop ⇄ Browser** in the top bar to continue in your default browser. Use **Browser ⇄ Desktop** to return to the app.
 3. Choose **Add project** and select a trusted folder or workspace file. Projects stay stopped until you start or preview them.
 
-Closing the desktop window leaves your services and terminals running. See [Package for macOS](#package-for-macos) for build and shutdown commands.
+While the service is running, you can also open [127.0.0.1:4311](http://127.0.0.1:4311) directly. Closing the desktop window leaves active projects, terminals and other clients running. See [Package for macOS](#package-for-macos) for build and shutdown commands.
 
 ## Workbench
 
 The workspace shows the host, operating system, CPU architecture, Node.js version, and number of connected browser and desktop clients. Language, theme, panel sizes, and panel visibility sync across connected windows.
+
+The top bar switches clients without closing the original window. It carries the current project or worktree, open folder, file or Git diff, panel tabs, selected terminal, log view and review selection. Both clients attach to the same running processes. You can still navigate each window independently.
+
+Switching copies the current file draft and commit message through the local service. The receiving editor starts with auto save off for an unsaved draft. A different unsaved file draft requires confirmation, and a nonempty commit message in the destination takes priority. Drafts do not merge as you type. The handoff expires after 30 seconds or the first successful claim. The browser URL carries only a one-time ticket.
 
 Use the gear button to change the language or theme. Use the three panel buttons to show or hide the sidebars and bottom panel. Drag a divider to resize a panel, or focus it and use the arrow keys. Hold Shift for larger steps. Choose **Layout → Reset layout** to restore the default sizes and visibility.
 
@@ -184,7 +188,7 @@ Open **Twist Dev** to start the packaged service. Open [the workspace](http://12
 
 The packaged service stores its workspace under `~/Library/Application Support/Twist Dev/workspace`. Source builds keep their own workspace in `local/`. Both use the same port, so stop one before starting the other. Installing an update leaves the packaged workspace in place.
 
-After the last client disconnects, the packaged background service checks for work every five seconds and releases port 4311 when idle. Project processes, installations, terminal sessions, and ongoing operations keep it alive. If no client connects after launch, the initial grace period is 20 seconds. Manually started source services keep their existing lifecycle.
+After the last client disconnects, the packaged background service checks for work every five seconds and releases port 4311 when idle. Project processes, installations, terminal sessions, pending handoffs and ongoing operations keep it alive. If no client connects after launch, the initial grace period is 20 seconds. Manually started source services keep their existing lifecycle.
 
 Opening a different build replaces an idle packaged service, even when both builds have the same version number. If the service is busy, the app alerts you and keeps the existing workspace available. Finish the work, close all clients and reopen the new app after the service exits. For older builds without idle detection, stop the old service manually once.
 

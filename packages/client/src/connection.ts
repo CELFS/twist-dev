@@ -15,6 +15,7 @@ export function subscribeWorkspace(
   client: ClientKind,
   receive: (snapshot: WorkspaceSnapshot) => void,
   disconnected: () => void,
+  switchTo: (ticket: string) => void,
 ) {
   const url = new URL(routes.events, location.origin);
   url.protocol = 'ws:';
@@ -51,7 +52,11 @@ export function subscribeWorkspace(
       if (current !== socket) return;
       window.clearTimeout(firstSnapshot);
       delay = 500;
-      const message = JSON.parse(event.data) as EventFrame;
+      const message = JSON.parse(event.data) as EventFrame | { switchTicket: string };
+      if ('switchTicket' in message) {
+        switchTo(message.switchTicket);
+        return;
+      }
       if ('invalidate' in message) {
         changes.dispatchEvent(new Event(String(message.invalidate)));
         return;

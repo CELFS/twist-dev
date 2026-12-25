@@ -3,18 +3,18 @@ import { RefreshCw, WrapText, X } from 'lucide-react';
 import { routes } from '@twist/core';
 import { workspaceRequest } from '@twist/client';
 import { useLocale } from '@twist/i18n';
-import type { Change, ChangeSide, DiffPage } from '@twist/types';
+import type { Change, ChangeSide, DiffPage, DiffPosition } from '@twist/types';
 import { IconButton } from '@twist/ui';
 import { showDiff } from './diff-window.js';
 import { sideLabel } from './git-panel';
 
-export function DiffView({ id, file, side, close, wrapped, toggle }: {
+export function DiffView({ id, file, side, close, wrapped, toggle, position }: {
+  position: React.RefObject<DiffPosition>;
   id: number; file: Change; side: ChangeSide; close: () => void; wrapped: boolean; toggle: () => void;
 }) {
   const { t } = useLocale();
   const output = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
-  const position = useRef({});
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [retry, setRetry] = useState(0);

@@ -25,3 +25,4 @@
 - Load diffs and dialogs on demand, serve compressed assets and send only changed service readings to connected clients that support incremental updates.
 - Use the same Twist Dev icon in the workbench, browser tab and macOS app.
 - Release the packaged service port when idle, preserve active sessions across upgrades and reduce the size of the bundled Node.js executable.
+- Switch between desktop and browser from the top bar with the current project, editor, Git view, terminal, logs and review selection.

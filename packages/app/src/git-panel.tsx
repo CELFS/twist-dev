@@ -57,6 +57,9 @@ export function useGit(project: Project | undefined, visible: boolean) {
   const draft = status?.draft;
   return {
     status, busy, refresh,
+    restore(key: string, message: string) {
+      setDrafts(old => old[key] ? old : { ...old, [key]: message });
+    },
     loading: query.isFetching, stale: query.isError,
     error: query.error?.message ?? (mutation.variables?.id === id ? mutation.error?.message : undefined),
     message: draft ? drafts[draft] ?? '' : '',

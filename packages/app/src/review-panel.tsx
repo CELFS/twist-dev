@@ -65,7 +65,7 @@ export function useReview(state: WorkspaceSnapshot | undefined, show: () => void
   ];
   const error = mutation.error?.message;
   return {
-    tasks, show, busy, ready, selected, roots,
+    tasks, show, busy, ready, selected, roots, choice, restore: setDraft,
     open: (project: Project) => run('preview', [project]),
     toggle,
     dialog: editing && <Suspense fallback={<p role="status">{t('loading')}</p>}>

@@ -149,7 +149,10 @@ export async function showDiff(output, signal, load, position, fail, wrapButton,
     for (const span of box.children) span.style.top = (layout.top(Number(span.dataset.row)) + top - offset) + 'px';
     output.scrollTop = top;
     if (!wrapped && wrappedPosition) wrappedPosition.top ??= output.scrollTop;
-    if (pages.has(Math.floor(row / pageSize))) restore = null;
+    if (pages.has(Math.floor(row / pageSize))) {
+      restore = null;
+      Object.assign(position, anchor(), { left:left || output.scrollLeft });
+    }
     if (!wrapped && left && !pending.size) {
       output.scrollLeft = left;
       left = 0;
@@ -159,7 +162,10 @@ export async function showDiff(output, signal, load, position, fail, wrapButton,
   const observer = new ResizeObserver(schedule);
   observer.observe(output);
   wrapButton.addEventListener('click', schedule, { signal });
-  output.addEventListener('scroll', schedule, { signal });
+  output.addEventListener('scroll', () => {
+    if (!restore) Object.assign(position, anchor(), { left:left || output.scrollLeft });
+    schedule();
+  }, { signal });
   signal.addEventListener('abort', () => {
     if (!restore) Object.assign(position, anchor(), { left:left || output.scrollLeft });
     observer.disconnect();

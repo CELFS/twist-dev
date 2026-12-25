@@ -21,7 +21,7 @@ export function App({ client }: { client: ClientKind }) {
 }
 
 function Workspace({ client }: { client: ClientKind }) {
-  const { state, connection, update } = useWorkspace(client);
+  const { state, connection, update, ticket } = useWorkspace(client);
   const { t } = useLocale();
   const { language = 'en', theme = 'dark' } = state?.preferences ?? {};
   const connected = connection === 'connected';
@@ -56,7 +56,7 @@ function Workspace({ client }: { client: ClientKind }) {
 
   return (
     <TooltipProvider delayDuration={350}>
-      <Workbench client={client} state={connected ? state : undefined}
+      <Workbench client={client} ticket={ticket} state={connected ? state : undefined}
         layout={pending ? { ...layout, ...pending } : layout}
         save={change => update.mutate({ layout: change })} settings={settings}
         status={<>

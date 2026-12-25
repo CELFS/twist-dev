@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useRef } from 'react';
 import { editor, KeyCode, KeyMod } from 'monaco-editor/editor';
+import type { EditorPosition } from '@twist/types';
 import EditorWorker from 'monaco-editor/editor/editor.worker.js?worker';
 import JsonWorker from 'monaco-editor/language/json/json.worker.js?worker';
 import 'monaco-editor/language/json/monaco.contribution.js';
@@ -24,9 +25,10 @@ const languages: Record<string, string> = {
 interface Props {
   path: string; text: string; compare?: string; editable: boolean; wrap: boolean;
   change: (text: string) => void; save: () => void;
+  position: React.RefObject<EditorPosition | undefined>;
 }
 
-export default function CodeEditor({ path, text, compare, editable, wrap, change, save }: Props) {
+export default function CodeEditor({ path, text, compare, editable, wrap, change, save, position }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const instance = useRef<editor.IStandaloneCodeEditor | null>(null);
   const diskView = useRef<editor.ICodeEditor | null>(null);
@@ -62,6 +64,16 @@ export default function CodeEditor({ path, text, compare, editable, wrap, change
     }
     const view = diff?.getModifiedEditor() ?? editor.create(host.current!, { ...options, model });
     instance.current = view;
+    if (position.current) {
+      view.setPosition(position.current);
+      view.setScrollPosition({ scrollTop: position.current.top, scrollLeft: position.current.left });
+    }
+    function remember() {
+      const cursor = view.getPosition();
+      if (cursor) position.current = { ...cursor, top: view.getScrollTop(), left: view.getScrollLeft() };
+    }
+    const cursor = view.onDidChangeCursorPosition(remember);
+    const scroll = view.onDidScrollChange(remember);
     theme();
     view.addCommand(KeyMod.CtrlCmd | KeyCode.KeyS, () => onSave());
     const listener = model.onDidChangeContent(event => {
@@ -72,6 +84,8 @@ export default function CodeEditor({ path, text, compare, editable, wrap, change
     return () => {
       observer.disconnect();
       media.removeEventListener('change', theme);
+      cursor.dispose();
+      scroll.dispose();
       listener.dispose();
       (diff ?? view).dispose();
       original.current?.dispose();

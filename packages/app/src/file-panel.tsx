@@ -3,15 +3,16 @@ import { ArrowUp, FileText, Folder, Pencil, RefreshCw, Save, WrapText, X } from 
 import { workspaceRequest } from '@twist/client';
 import { routes } from '@twist/core';
 import { useLocale } from '@twist/i18n';
-import type { DirectoryItem, FileContent } from '@twist/types';
+import type { DirectoryItem, EditorPosition, FileContent, FileDraft } from '@twist/types';
 import { IconButton } from '@twist/ui';
 import { useLiveRead } from './live';
 
 const CodeEditor = lazy(() => import('./code-editor'));
 
-export function FilePanel({ id, selected, open }: { id: number; selected?: string; open: (path: string) => void }) {
+export function FilePanel({ id, selected, open, path, setPath }: {
+  id: number; selected?: string; open: (path: string) => void; path: string; setPath: (path: string) => void;
+}) {
   const { t } = useLocale();
-  const [path, setPath] = useState('');
   const [entries, setEntries] = useState<DirectoryItem[]>();
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
@@ -48,24 +49,32 @@ export function FilePanel({ id, selected, open }: { id: number; selected?: strin
   </div>;
 }
 
-export function FileView({ id, path, connected, paused, close, report, wrapped, toggle }: {
+export function FileView({ id, path, connected, paused, close, report, wrapped, toggle, draft, position, editing }: {
+  editing: React.RefObject<boolean>;
+  draft: React.RefObject<FileDraft | undefined>; position: React.RefObject<EditorPosition | undefined>;
   id: number; path: string; connected: boolean; paused: boolean; close: () => void;
   report: (dirty: boolean, saving: boolean) => void; wrapped: boolean; toggle: () => void;
 }) {
   const { t } = useLocale();
-  const [base, setBase] = useState<FileContent>();
-  const [text, setText] = useState('');
+  const [base, setBase] = useState(() => draft.current?.base);
+  const [text, setText] = useState(() => draft.current?.text ?? '');
   const [saveError, setSaveError] = useState('');
   const [disk, setDisk] = useState<FileContent>();
-  const [edit, setEdit] = useState(false);
+  const [edit, setEdit] = useState(() => editing.current || !!draft.current);
+  useLayoutEffect(() => { editing.current = edit; }, [edit, editing]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
   const [auto, setAuto] = useState(() => {
+    // A transferred draft must be compared with the current disk version before any write.
+    if (draft.current) return false;
     try { return localStorage.getItem('twist.autoSave') === '1'; } catch { return false; }
   });
   const dirty = !!base && text !== base.text;
   const latest = useRef({ dirty, saving });
+  useLayoutEffect(() => {
+    draft.current = base && dirty ? { base, text } : undefined;
+  }, [base, dirty, draft, text]);
   useLayoutEffect(() => {
     latest.current = { dirty, saving };
     report(dirty, saving);
@@ -153,7 +162,7 @@ export function FileView({ id, path, connected, paused, close, report, wrapped, 
     {error && <p role="alert" className="error p-2 text-sm">{t(error)}
       <IconButton label={t('refresh')} onClick={() => setRetry(n => n + 1)}><RefreshCw size={14} /></IconButton></p>}
     {base ? <Suspense fallback={<p className="empty">{t('loading')}</p>}>
-      <CodeEditor path={path} text={text} compare={disk?.text} editable={edit} wrap={wrapped}
+      <CodeEditor path={path} text={text} compare={disk?.text} editable={edit} wrap={wrapped} position={position}
         change={value => { latest.current.dirty = value !== base.text; setText(value); }} save={() => void save()} />
     </Suspense> : !error && <p className="empty">{t('loading')}</p>}
   </div>;

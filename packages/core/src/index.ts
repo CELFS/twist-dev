@@ -22,6 +22,7 @@ export const routes = {
   events: '/api/events',
   preferences: '/api/preferences',
   health: '/api/health',
+  switchClient: '/api/switch-client',
   projects: '/api/projects',
   git: '/api/git',
   files: '/api/files',

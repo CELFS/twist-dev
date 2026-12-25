@@ -146,14 +146,14 @@ function ProjectRow({ project: p, selected, select, disabled, send, edit, termin
   );
 }
 
-export function ProjectList({ projects, selected, select, connected, terminal, logs, review, reviewing }: OutputActions & {
+export function ProjectList({ projects, selected, select, connected, terminal, logs, review, reviewing,
+  expanded, setExpanded, filter, setFilter }: OutputActions & {
+  expanded: number[]; setExpanded: (ids: number[]) => void; filter: string; setFilter: (value: string) => void;
   projects: Project[]; selected?: number; select: (id: number, tab?: 'files' | 'git') => void; connected: boolean;
 }) {
   const { t } = useLocale();
   const mutation = useProjectAction();
   const [dialog, setDialog] = useState<DialogState>();
-  const [expanded, setExpanded] = useState<number[]>([]);
-  const [filter, setFilter] = useState('');
   const dragging = useRef<number | null>(null);
   const [drop, setDrop] = useState<{ id: number; after: boolean }>();
   const groups = [...new Set(projects.map(p => p.group).filter(Boolean))];
