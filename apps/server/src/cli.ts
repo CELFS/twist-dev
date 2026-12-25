@@ -1,0 +1,48 @@
+// From the workspace root after pnpm build, run pnpm service:start, service:status or service:stop.
+import { fork } from 'node:child_process';
+import { setTimeout as wait } from 'node:timers/promises';
+import { serviceOrigin, webOrigin } from '@twist/core';
+import { control } from './control.ts';
+
+async function start() {
+  const child = fork(new URL('./main.js', import.meta.url), ['--background'], {
+    detached: true,
+    stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
+    execArgv: [],
+  });
+  const result = await new Promise<string>((resolve, reject) => {
+    child.once('error', reject);
+    child.once('message', message => resolve(String(message)));
+    child.once('exit', () => resolve('Local service exited before it was ready.'));
+  }).finally(() => {
+    if (child.connected) child.disconnect();
+    child.unref();
+  });
+
+  // A concurrent launch can win the port just before its control socket is ready.
+  for (let i = 0; i < 20; i++) {
+    const mode = await control('status');
+    if (mode !== 'stopped') return mode;
+    if (result !== 'EADDRINUSE') break;
+    await wait(50);
+  }
+  throw new Error(result === 'EADDRINUSE' ? `Another process is using ${serviceOrigin}.` : result);
+}
+
+async function run(command: string | undefined) {
+  if (command !== 'start' && command !== 'stop' && command !== 'status') {
+    throw new Error('Expected start, status or stop.');
+  }
+  let mode = await control(command === 'stop' ? 'stop' : 'status');
+  if (command === 'start' && mode === 'stopped') mode = await start();
+  if (command === 'start' && mode === 'development') {
+    throw new Error('Development mode is active. Use pnpm dev:desktop to connect to it.');
+  }
+  const address = mode === 'development' ? webOrigin : serviceOrigin;
+  console.log(mode === 'stopped' ? 'Twist Dev stopped' : `Twist Dev (${mode})  ${address}`);
+}
+
+run(process.argv[2]).catch(error => {
+  console.error(error.message);
+  process.exitCode = 1;
+});

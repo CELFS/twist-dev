@@ -1,4 +1,4 @@
-// Run pnpm dev:desktop after pnpm dev, or pnpm start:desktop against pnpm start.
+// Run pnpm dev:desktop after pnpm dev, or pnpm start:desktop after pnpm build.
 import { app, BrowserWindow, session } from 'electron';
 import { routes, serviceOrigin, webOrigin } from '@twist/core';
 

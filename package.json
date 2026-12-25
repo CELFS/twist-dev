@@ -12,7 +12,10 @@
     "build": "pnpm typecheck && pnpm -r --if-present run build",
     "build:desktop": "pnpm --filter @twist/desktop build",
     "start": "pnpm --filter @twist/server start",
-    "start:desktop": "pnpm --filter @twist/desktop start"
+    "start:desktop": "pnpm service:start && pnpm --filter @twist/desktop start",
+    "service:start": "node apps/server/dist/cli.js start",
+    "service:status": "node apps/server/dist/cli.js status",
+    "service:stop": "node apps/server/dist/cli.js stop"
   },
   "devDependencies": {
     "@types/node": "catalog:",

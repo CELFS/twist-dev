@@ -37,14 +37,25 @@ The desktop app checks the local service before opening its window. The first la
 
 ## Run a local build
 
-Stop the development processes with Ctrl+C before starting the built service. Both modes use port `4311`.
+Stop the development processes with Ctrl+C before starting the built service. Both modes use port `4311`. Build once, then launch the desktop app.
 
 ```sh
 pnpm build
-pnpm start
+pnpm start:desktop
 ```
 
-Open [the built web app](http://127.0.0.1:4311). To open the desktop client, run `pnpm start:desktop` in a second terminal.
+The desktop command starts the service in the background or reuses the running build. Open [the web app](http://127.0.0.1:4311) to connect to the same workspace. Closing every window leaves the service running.
+
+### Manage the service
+
+| Command | Behavior |
+| --- | --- |
+| `pnpm service:start` | Start the built service in the background without opening a window, or show the running build's address. |
+| `pnpm service:status` | Show the current mode and address, or report that the service is stopped. |
+| `pnpm service:stop` | Stop the service and disconnect its clients. Saved preferences remain on disk. |
+| `pnpm start` | Run the built service in the foreground and print its output. Press Ctrl+C to stop it. |
+
+Stop the background service before switching to development mode or replacing a running build. Open clients reconnect when the service returns. Reload the page to pick up a new web build.
 
 `pnpm build` checks TypeScript and builds the web app, local service, and Electron main process. Run `pnpm typecheck` for a type check alone.
 
@@ -65,7 +76,7 @@ Open [the built web app](http://127.0.0.1:4311). To open the desktop client, run
 
 ## Local data
 
-The service listens on `127.0.0.1:4311`. During development, Vite forwards API requests and WebSocket connections from port `4312`. Closing a window disconnects that client. To stop the service, press Ctrl+C in the terminal running it.
+The service listens on `127.0.0.1:4311`. During development, Vite forwards API requests and WebSocket connections from port `4312`. The command line uses a private Unix socket at `local/twist-dev.sock` to check status and stop the service.
 
 Language and theme preferences are stored in `local/twist.sqlite`. A new workspace starts in English with the dark theme. Git ignores the `local/` directory.
 

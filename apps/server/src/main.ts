@@ -1,25 +1,48 @@
 // From the workspace root, use pnpm dev for development or pnpm start after pnpm build.
-import { mkdir } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { access, mkdir } from 'node:fs/promises';
+import { join } from 'node:path';
 import serveStatic from '@fastify/static';
 import { loopback, servicePort, serviceOrigin, webOrigin } from '@twist/core';
 import { createService } from './service.ts';
+import { listenForControl, root, storage } from './control.ts';
 
 const dev = process.argv.includes('--dev');
-const root = resolve(import.meta.dirname, '../../..');
-const storage = join(root, 'local');
-await mkdir(storage, { recursive: true, mode: 0o700 });
-const app = await createService(join(storage, 'twist.sqlite'), dev);
+const mode = dev ? 'development' : process.argv.includes('--background') ? 'background' : 'foreground';
 
-try {
-  if (!dev) await app.register(serveStatic, { root: join(root, 'apps/web/dist') });
-  await app.listen({ host: loopback, port: servicePort });
-  console.log(`Twist Dev  ${dev ? webOrigin : serviceOrigin}`);
-} catch (error) {
-  await app.close();
-  throw error;
+async function start() {
+  const assets = join(root, 'apps/web/dist');
+  if (!dev) await access(join(assets, 'index.html'));
+  await mkdir(storage, { recursive: true, mode: 0o700 });
+  const { app, openStorage } = await createService(join(storage, 'twist.sqlite'), dev);
+  let controller: Awaited<ReturnType<typeof listenForControl>> | undefined;
+  let closing: Promise<void> | undefined;
+  function shutdown() {
+    if (!closing) {
+      controller?.close();
+      closing = app.close();
+    }
+    return closing;
+  }
+
+  try {
+    if (!dev) await app.register(serveStatic, { root: assets });
+    await app.listen({ host: loopback, port: servicePort });
+    // Only the process that owns the listening port initializes the database.
+    openStorage();
+    controller = await listenForControl(mode, shutdown);
+    for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {
+      process.once(signal, () => void shutdown());
+    }
+    console.log(`Twist Dev  ${dev ? webOrigin : serviceOrigin}`);
+    process.send?.('ready');
+  } catch (error) {
+    await shutdown();
+    throw error;
+  }
 }
 
-for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {
-  process.once(signal, () => void app.close());
-}
+start().catch((error: NodeJS.ErrnoException) => {
+  console.error(error);
+  process.send?.(error.code === 'EADDRINUSE' ? error.code : error.message);
+  process.exitCode = 1;
+});

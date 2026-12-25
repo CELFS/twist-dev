@@ -11,12 +11,37 @@ export async function createService(database: string, dev: boolean) {
   if (dev) origins.add(webOrigin);
   const hosts = new Set([...origins].map(origin => new URL(origin).host));
   const connections = new Map<WebSocket, ClientKind>();
-  const preferences = openPreferences(database);
+  const pendingPongs = new Set<WebSocket>();
+  let preferences: ReturnType<typeof openPreferences> | undefined;
+  function openStorage() {
+    return preferences ??= openPreferences(database);
+  }
 
+  const heartbeat = setInterval(() => {
+    for (const socket of connections.keys()) {
+      if (socket.readyState !== socket.OPEN) continue;
+      if (pendingPongs.has(socket)) {
+        socket.terminate();
+      } else {
+        pendingPongs.add(socket);
+        socket.ping();
+      }
+    }
+  }, 15000).unref();
+  app.addHook('preClose', async () => {
+    clearInterval(heartbeat);
+    // Give the normal close handshake a chance, even if a peer stopped responding.
+    if (connections.size) {
+      setTimeout(() => {
+        for (const socket of connections.keys()) socket.terminate();
+      }, 1000).unref();
+    }
+  });
   app.addHook('onClose', async () => {
     // WebSocket close events can arrive after Fastify has stopped listening.
     connections.clear();
-    preferences.close();
+    pendingPongs.clear();
+    preferences?.close();
   });
   app.addHook('onRequest', async (request, reply) => {
     const { host, origin } = request.headers;
@@ -34,7 +59,7 @@ export async function createService(database: string, dev: boolean) {
     const counts = { web: 0, desktop: 0 };
     for (const client of connections.values()) counts[client]++;
     const snapshot: WorkspaceSnapshot = {
-      preferences: preferences.read(),
+      preferences: openStorage().read(),
       clients: counts,
       runtime: { platform: process.platform, arch: process.arch, node: process.version, port: servicePort },
     };
@@ -55,7 +80,9 @@ export async function createService(database: string, dev: boolean) {
     },
   }, (socket, request) => {
     connections.set(socket, request.query.client);
+    socket.on('pong', () => pendingPongs.delete(socket));
     socket.on('close', () => {
+      pendingPongs.delete(socket);
       if (connections.delete(socket)) broadcast();
     });
     broadcast();
@@ -75,9 +102,9 @@ export async function createService(database: string, dev: boolean) {
     if (!request.headers.origin || request.headers['x-twist-dev'] !== '1') {
       return reply.code(403).send();
     }
-    preferences.update(request.body);
+    openStorage().update(request.body);
     broadcast();
     return reply.code(204).send();
   });
-  return app;
+  return { app, openStorage };
 }

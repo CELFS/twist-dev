@@ -5,4 +5,6 @@
 - Open the same local workspace in a browser and an Electron desktop window.
 - View the local service address, platform, Node.js version, and active connection counts for each client type.
 - Switch between English and Simplified Chinese and choose a dark, light, or system theme. Preferences sync across connected windows and persist between sessions.
-- Reconnect automatically when the local service becomes available again.
+- Launch the desktop app with a shared background service, or start, inspect, and stop the service from the command line.
+- Restore live updates after a connection drops or a page resumes, and remove unresponsive clients from the connection counts.
+- Preserve existing language and theme preferences during the first SQLite schema upgrade.
