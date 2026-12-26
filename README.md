@@ -30,8 +30,6 @@ Use the gear button to change the language or theme. Use the three panel buttons
 | Bottom panel | ⌘J | Ctrl+J |
 | Right sidebar | ⌘⌥B | Ctrl+Alt+B |
 
-Narrow windows stack the panels without overwriting saved widths.
-
 ## Projects and worktrees
 
 On macOS, choose **Add project** and select a local folder or a `.code-workspace` file. Review the paths and select the folders you trust. The importer reads local folder entries only. Adding a project leaves its services stopped.

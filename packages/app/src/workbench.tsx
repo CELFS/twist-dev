@@ -166,7 +166,7 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
   useEffect(() => {
     // A window can switch layouts or another client can close the panel mid-drag.
     useView.setState({ preview: {} });
-  }, [disabled, sizes.stacked, layout.leftOpen, layout.rightOpen, layout.bottomOpen]);
+  }, [disabled, layout.leftOpen, layout.rightOpen, layout.bottomOpen]);
 
   const handleShortcut = useEffectEvent((event: KeyboardEvent) => {
     if (disabled || document.querySelector('[role="dialog"], [role="menu"]')) return;
@@ -183,7 +183,7 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
   }, []);
 
   function handle(panel: Panel) {
-    if (!layout[visibility(panel)] || (sizes.stacked && panel !== 'bottom')) return null;
+    if (!layout[visibility(panel)]) return null;
     return <ResizeHandle label={t('resize', { panel: t(panel) })} target={panel} {...sizes[panel]}
       axis={panel === 'bottom' ? 'y' : 'x'} reverse={panel !== 'left'} disabled={disabled}
       onPreview={size => useView.setState({ preview: size === null ? {} : { [panel]: size } })}
@@ -198,7 +198,7 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
   }));
   const empty = (message: string) => <p className="empty">{message}</p>;
   return (
-    <div className="workbench" data-stacked={sizes.stacked}>
+    <div className="workbench">
       {output.modal}
       {review.dialog}
       <header className="topbar flex items-center gap-2 border-b px-3">
@@ -236,7 +236,7 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
           ]} />
           {handle('left')}
         </aside>
-        <div className="center">
+        <div className="center" style={{ minWidth: sizes.centerMinWidth }}>
           <main className="custom-scrollbar">
             {source?.kind === 'file' && selected && <FileView key={JSON.stringify([visit, selected, source.path])}
               draft={draft} position={editor} editing={editing}
