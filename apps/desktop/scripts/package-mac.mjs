@@ -105,6 +105,7 @@ try {
     publish: 'never',
     config: {
       appId: 'dev.twist.desktop', productName,
+      copyright: `Copyright © ${new Date().getFullYear()} CELFS`,
       directories: { app, output },
       electronVersion: metadata.devDependencies.electron,
       electronDist: electron,

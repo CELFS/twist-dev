@@ -32,16 +32,11 @@ input, textarea, [contenteditable]:not([contenteditable="false"]),
 
 #root :where(*:not(.monaco-host *)) { border-color: var(--line); }
 .topbar, .panel { background: var(--panel); }
-.topbar .client-switch { margin-left: auto; white-space: nowrap; padding: 5px 9px; flex-shrink: 0; }
-.topbar .switch-source { color: var(--muted); }
-@media (max-width: 640px) {
-  .topbar .switch-source { display: none; }
-}
 @media (max-width: 510px) {
   .topbar > strong { display: none; }
-  .topbar .client-switch { padding-inline: 5px; }
   .topbar .icon-button { width: 26px; }
 }
+.topbar .client-switch { margin-left: auto; flex-shrink: 0; width: auto; grid-auto-flow: column; gap: 4px; padding-inline: 6px; }
 .accent { color: var(--accent); }
 .muted, .preference > span svg { color: var(--muted); }
 .indicator { width: 7px; height: 7px; border-radius: 50%; background: #dc992c; }

@@ -208,5 +208,6 @@
   "stopSelected": "停止所选",
   "stopManaged": "停止全部托管服务",
   "queued": "排队中",
-  "openSiteHint": "在浏览器中打开"
+  "openSiteHint": "在浏览器中打开",
+  "switchClient": "切换到{{target}}"
 }

@@ -208,5 +208,6 @@
   "stopSelected": "Stop selected",
   "stopManaged": "Stop all managed services",
   "queued": "Queued",
-  "openSiteHint": "Open in browser"
+  "openSiteHint": "Open in browser",
+  "switchClient": "Switch to {{target}}"
 }
