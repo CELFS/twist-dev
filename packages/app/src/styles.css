@@ -36,7 +36,7 @@ body {
 .muted, .preference > span svg { color: var(--muted); }
 .indicator { width: 7px; height: 7px; border-radius: 50%; background: #dc992c; }
 .indicator[data-connected="true"] { background: var(--accent); }
-.client, .choice { background: var(--surface); }
+.choice { background: var(--surface); }
 .choice button { cursor: pointer; color: var(--muted); }
 .choice button:hover:not(:disabled) { color: var(--ink); }
 .choice button[aria-pressed="true"] { color: var(--accent); background: var(--selected); }
@@ -65,6 +65,18 @@ body {
 #right .resize-handle { left: -5px; }
 #bottom .resize-handle { top: -5px; }
 .statusbar { background: var(--panel); white-space: nowrap; overflow: hidden; }
+.service-trigger { color: var(--muted); cursor: pointer; }
+.service-trigger [aria-current="true"] { color: var(--accent); }
+.service-trigger:hover, .service-trigger:has(+ :popover-open) { color: var(--ink); background: var(--hover); }
+.popup.service-popover {
+  position: fixed;
+  inset: auto 12px 32px auto;
+  margin: 0;
+  padding: 14px;
+  width: 280px;
+  max-height: calc(100dvh - 40px);
+  color: var(--ink);
+}
 .empty, .project-empty { color: var(--muted); font-size: 13px; line-height: 1.6; }
 .empty { padding: 18px 14px; }
 .project-empty {
@@ -89,5 +101,4 @@ body {
   .topbar { padding-inline: 6px; gap: 4px; }
   .topbar > svg { display: none; }
   .choice button { padding-inline: 6px; font-size: 12px; }
-  .statusbar > :last-child { display: none; }
 }

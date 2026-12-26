@@ -134,7 +134,8 @@ function ProjectRow({ project: p, selected, select, disabled, send, edit, termin
         {p.port && !p.managed && p.state !== 'external' &&
           <button className="action primary" disabled={!canStart || p.state === 'occupied'}
             onClick={() => send({ action: 'start', ...row })}><Play size={14} />{t('start')}</button>}
-        {p.port && <button className={p.url ? 'action primary' : 'action'} disabled={disabled || review.busy || !review.ready(p)}
+        {p.port && <button className={p.url ? 'action primary' : 'action'} title={t('openSiteHint')}
+          disabled={disabled || review.busy || !review.ready(p)}
           onClick={() => review.open(p)}><ExternalLink size={14} />{t('openSite')}</button>}
       </div>
       {!p.managed && p.state !== 'external' && (p.needsInstall || p.canCopyEnv) &&
@@ -179,7 +180,7 @@ export function ProjectList({ projects, selected, select, connected, terminal, l
   }
   const common = { send, disabled, edit, terminal, logs, review, reviewing };
   return (
-    <section className="project-list mb-5">
+    <section className="project-list">
       <div className="project-heading">
         <h1 className="flex items-center gap-2 text-base font-semibold">
           <FolderOpen className="accent" size={19} aria-hidden />{t('projects')}
@@ -190,9 +191,9 @@ export function ProjectList({ projects, selected, select, connected, terminal, l
         <button className="action" disabled={disabled} aria-pressed={reviewing} onClick={review.show}>
           <ClipboardCheck size={15} />{t('review')}{!!review.selected.length && ' · ' + review.selected.length}
         </button>
-        <button className="action" disabled={disabled} onClick={() => terminal()}>
-          <Terminal size={15} />{t('standaloneTerminal')}
-        </button>
+        <IconButton label={t('standaloneTerminal')} disabled={disabled} onClick={() => terminal()}>
+          <Terminal size={15} aria-hidden />
+        </IconButton>
         <button className="action primary" disabled={disabled} onClick={() => edit({ kind: 'add' })}>
           <Plus size={15} />{t('addProject')}
         </button>

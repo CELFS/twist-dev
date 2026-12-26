@@ -48,7 +48,7 @@ async function openWorkbench() {
     const window = new BrowserWindow({
       width: 1280,
       height: 820,
-      minWidth: 760,
+      minWidth: 360,
       minHeight: 520,
       show: false,
       backgroundColor: '#0d1015',

@@ -90,7 +90,7 @@
   "start": "启动",
   "stop": "停止",
   "restart": "重启",
-  "openSite": "在浏览器中打开",
+  "openSite": "打开",
   "off": "未启用服务",
   "stopped": "未启动",
   "starting": "启动中",
@@ -207,5 +207,6 @@
   "startSelected": "启动所选",
   "stopSelected": "停止所选",
   "stopManaged": "停止全部托管服务",
-  "queued": "排队中"
+  "queued": "排队中",
+  "openSiteHint": "在浏览器中打开"
 }

@@ -6,6 +6,7 @@ import { defaultLayout, languages, themes } from '@twist/core';
 import { i18n, useLocale } from '@twist/i18n';
 import type { ClientKind } from '@twist/types';
 import { Choice, IconButton, Modal, TooltipProvider } from '@twist/ui';
+import { ServicePanel } from './service-panel';
 import { Workbench } from './workbench';
 import './styles.css';
 
@@ -60,10 +61,8 @@ function Workspace({ client }: { client: ClientKind }) {
         layout={pending ? { ...layout, ...pending } : layout}
         save={change => update.mutate({ layout: change })} settings={settings}
         status={<>
-          <span role="status" className="flex items-center gap-2">
-            <span className="indicator" data-connected={connected} />{t(connection)}
-          </span>
           {update.isError && <span className="error truncate" role="alert">{t('saveFailed')}</span>}
+          <ServicePanel client={client} state={connected ? state : undefined} status={t(connection)} />
         </>} />
     </TooltipProvider>
   );

@@ -90,7 +90,7 @@
   "start": "Start",
   "stop": "Stop",
   "restart": "Restart",
-  "openSite": "Open in browser",
+  "openSite": "Open",
   "off": "No service",
   "stopped": "Stopped",
   "starting": "Starting",
@@ -207,5 +207,6 @@
   "startSelected": "Start selected",
   "stopSelected": "Stop selected",
   "stopManaged": "Stop all managed services",
-  "queued": "Queued"
+  "queued": "Queued",
+  "openSiteHint": "Open in browser"
 }

@@ -6,9 +6,9 @@
 }
 .branch-link { max-width: 100%; }
 .branch-link:hover { color: var(--accent); }
-.source-picker { padding: 10px 10px 0; }
+.source-picker { padding: 10px 12px 0; }
 .source-picker .select-menu { width: 100%; }
-.source-panel { padding: 6px 8px 12px; font-size: 12px; }
+.source-panel { padding: 6px 12px 12px; font-size: 12px; }
 .source-tools { padding-left: 4px; }
 .source-tools strong, .editor-bar > span { flex: 1; font-family: ui-monospace, monospace; }
 .source-panel .icon-button { width: 24px; height: 24px; flex-shrink: 0; }

@@ -11,7 +11,6 @@ import { ClientSwitch } from './client-switch';
 import { IconButton, Modal, Pane, ResizeHandle, SelectMenu, ToggleMenu } from '@twist/ui';
 import { fitLayout, panelKeys, shortcutPanel, shortcuts, visibility } from './layout';
 import { useConsole } from './console-panel';
-import { ServicePanel } from './service-panel';
 import { ProjectDetails, ProjectList } from './project-list';
 import { useReview } from './review-panel';
 import { GitPanel, resolveDiff, useGit, type DiffSelection } from './git-panel';
@@ -254,7 +253,6 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
                 expanded={expanded} setExpanded={setExpanded} filter={filter} setFilter={setFilter}
                 review={review} reviewing={layout.rightOpen && right === 'review'}
                 terminal={output.openTerminal} logs={output.openLogs} />
-              <ServicePanel state={state} client={client} />
             </div>
           </main>
           <section id="bottom" hidden={!layout.bottomOpen} aria-label={t('bottom')} style={{ height: sizes.bottom.value }}>
@@ -278,8 +276,6 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
       </div>
       <footer className="statusbar flex items-center gap-3 border-t px-3 text-xs">
         {status}
-        <span className="muted ml-auto">{t(client)}</span>
-        {state && <span className="muted font-mono">{state.runtime.node}</span>}
       </footer>
     </div>
   );
