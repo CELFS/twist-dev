@@ -8,6 +8,8 @@ import type { Change, ChangeSide, GitAction, GitStatus, Project } from '@twist/t
 import { IconButton, Loading, Modal, SelectMenu, Spinner } from '@twist/ui';
 import { useLiveRead } from './live';
 import { ChangeFiles, type ChangeActions } from './change-files';
+import { CommitHistory, useCommitHistory } from './git-history';
+import { useCommitMessage } from './commit-message';
 
 export interface DiffSelection { kind: 'diff'; draft: string; side: ChangeSide; path: string }
 
@@ -88,7 +90,7 @@ export function useGit(project: Project | undefined, visible: boolean) {
   const status = query.data;
   const draft = status?.draft;
   return {
-    status, busy, operation, tree, setTree,
+    project, enabled, status, busy, operation, tree, setTree,
     restore(key: string, message: string) {
       setDrafts(old => old[key] ? old : { ...old, [key]: message });
     },
@@ -139,9 +141,23 @@ function Group({ side, status, selected, open, ...actions }: ChangeActions & {
 type RemoteAction = Extract<GitAction, { remote: string }>;
 const remoteIcons = { fetchRemote: RefreshCw, pullBranch: ArrowDown, pushBranch: ArrowUp, publishBranch: CloudUpload };
 
-export function GitPanel({ git, selected, open, openFile, editingPath }: {
+interface PanelProps {
   git: Git; selected?: DiffSelection; open: (diff: DiffSelection) => void;
   openFile: (path: string) => void; editingPath?: string;
+}
+
+export function GitPanel(props: PanelProps) {
+  const { git, editingPath } = props;
+  const history = useCommitHistory(git.project?.id, git.status?.history, git.enabled && !git.busy && !git.stale);
+  return <>
+    <GitChanges {...props} history={history} />
+    {git.project && <CommitHistory history={history} project={git.project} status={git.status}
+      editing={!!editingPath} pending={git.operation?.action} run={git.run} />}
+  </>;
+}
+
+function GitChanges({ git, selected, open, openFile, editingPath, history }: PanelProps & {
+  history: ReturnType<typeof useCommitHistory>;
 }) {
   const { t } = useLocale();
   const [remote, setRemote] = useState('');
@@ -174,10 +190,11 @@ export function GitPanel({ git, selected, open, openFile, editingPath }: {
   }
   const canConfirm = request && !blocked(request.action) && request.remote === target?.name &&
     request.version === target.version;
-  const canCommit = !disabled && status?.commit && git.message.trim();
+  const input = useCommitMessage(history, git.message, git.edit);
+  const canCommit = !disabled && !input.loading && status?.commit && input.value.trim();
   const canRestore = restore && !disabled && restore.path !== editingPath && status?.files.some(file =>
     file.id === restore.id && file.restorable && file.version === restore.version);
-  return <div className="source-panel">
+  return <div className="source-panel git-changes custom-scrollbar">
     <div className="source-tools">
       <strong className="flex min-w-0 items-center gap-1">
         <span className="truncate" title={status?.head}>{status?.head}</span>
@@ -207,10 +224,12 @@ export function GitPanel({ git, selected, open, openFile, editingPath }: {
       {diverged && error !== 'diverged' && <p className="error" role="status">{t('diverged')}</p>}
       <form onSubmit={e => {
         e.preventDefault();
-        if (canCommit) run({ action: 'commitStaged', message: git.message, version: status.commit! });
+        if (canCommit) run({ action: 'commitStaged', message: input.value, version: status.commit! });
       }}>
         <textarea className="custom-scrollbar" aria-label={t('commitMessage')} placeholder={t('commitMessage')}
-          rows={2} value={git.message} onChange={e => git.edit(e.target.value)} />
+          rows={2} {...input.props} />
+        {input.loading && <Loading label={t('loading')} compact />}
+        {!history.expanded && history.query.error && <p role="alert" className="error">{t(history.query.error.message)}</p>}
         {pending && !status.files.length ?
           <button type="button" className="action primary" disabled={!syncAction || blocked(syncAction)}
             aria-busy={operation?.sync} onClick={() => syncAction && runRemote(syncAction, true)}>

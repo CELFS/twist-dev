@@ -36,8 +36,12 @@ function gitCommand(args, index) {
   ] };
 }
 
-export async function git(cwd, args, index, { message, input = message, timeout = 5000, signal } = {}) {
+export async function git(cwd, args, index, { message, input = message, timeout = 5000, signal, localOnly } = {}) {
   const { env, argv } = gitCommand(args, index);
+  if (localOnly) {
+    env.GIT_ALLOW_PROTOCOL = '';
+    env.GIT_NO_REPLACE_OBJECTS = '1';
+  }
   const command = run('git', argv, { cwd, env, timeout, signal, maxBuffer:2 * 1024 * 1024, encoding:'buffer' });
   if (input !== undefined) {
     command.child.stdin.on('error', () => {});
@@ -121,9 +125,9 @@ function parseStatus(raw, key) {
   return { head, oid, upstream, counts, files, index };
 }
 
-export async function status(tree, signal, index) {
+export async function status(tree, signal, index, localOnly = false) {
   const raw = await git(tree.cwd, ['status', '--porcelain=v2', '--branch', '--ahead-behind', '-z', '-uall', '--ignore-submodules=none'],
-    index, { timeout:signal ? 60000 : 5000, signal });
+    index, { timeout:signal ? 60000 : 5000, signal, localOnly });
   const state = parseStatus(raw, tree.key);
   return state;
 }
@@ -153,11 +157,11 @@ function deleted(file) {
   return (file.xy === 'D.' && !file.partial) || (!file.conflict && file.xy.endsWith('D'));
 }
 
-async function filteredPaths(cwd, paths, signal) {
+async function filteredPaths(cwd, paths, signal, localOnly = false) {
   const filtered = new Set();
   if (!paths.length) return filtered;
   const raw = await git(cwd, ['check-attr', '-z', '--stdin', 'filter'], undefined,
-    { input:paths.join('\0') + '\0', signal, timeout:60000 });
+    { input:paths.join('\0') + '\0', signal, timeout:60000, localOnly });
   const fields = raw.split('\0');
   check(fields.pop() === '' && fields.length === paths.length * 3);
   for (const [i, path] of paths.entries()) {
@@ -482,8 +486,8 @@ function commitVersion(tree, { head, oid, files }) {
   return digest(tree.key, head, oid, staged.map(file => file.id));
 }
 
-async function checkOperation(tree) {
-  for (const name of ['MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'rebase-merge', 'rebase-apply', 'sequencer']) {
+async function checkOperation(tree, extra = []) {
+  for (const name of ['MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD', 'rebase-merge', 'rebase-apply', 'sequencer', ...extra]) {
     const marker = await lstat(join(tree.gitDir, name)).catch(error => { if (error.code !== 'ENOENT') throw error; });
     check(!marker, 'operationPending');
   }
@@ -525,7 +529,105 @@ async function commitStaged(project, tree, { version, message }) {
 changeActions.add('commitStaged');
 changeActions.add('stageDirectory');
 changeActions.add('unstageDirectory');
+changeActions.add('viewHistory');
+changeActions.add('revertCommit');
 for (const action of remoteActions) changeActions.add(action);
+
+const historySize = 30;
+const objectId = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
+const historyVersion = (tree, state) => digest(tree.key, state.head, state.oid);
+const historyGit = (tree, args, signal) => git(tree.cwd, args, undefined, { localOnly:true, signal, timeout:15000 });
+const revertMarkers = ['index.lock', 'BISECT_START'];
+
+async function historyPage(tree, state, page, signal) {
+  if (state.oid === '(initial)') return { entries:[], more:false };
+  check(objectId.test(state.oid));
+  const raw = await historyGit(tree, ['log', '--no-notes', '--no-show-signature', '--no-decorate', '--no-color',
+    '--no-patch', '-z', '--format=%H%x00%P%x00%an%x00%at%x00%s%x00%B', '--max-count=' + (historySize + 1),
+    '--skip=' + page * historySize, state.oid, '--'], signal);
+  const fields = raw.split('\0');
+  check(fields.pop() === '' && fields.length % 6 === 0);
+  const entries = [];
+  for (let i = 0; i < fields.length && entries.length < historySize; i += 6) {
+    const [oid, parents, author, stamp, subject, body] = fields.slice(i, i + 6);
+    const time = Number(stamp) * 1000;
+    check(objectId.test(oid) && Number.isFinite(new Date(time).getTime()));
+    const message = body.replace(/\r\n/g, '\n').replace(/\n$/, '');
+    entries.push({ oid, subject, message, author, time, singleParent:objectId.test(parents) });
+  }
+  return { entries, more:fields.length > historySize * 6 };
+}
+
+async function viewHistory(project, tree, request, signal) {
+  const state = await status(tree, signal, undefined, true);
+  check(historyVersion(tree, state) === request.version);
+  const page = await historyPage(tree, state, Number(request.page), signal);
+  const pending = await checkOperation(tree, revertMarkers).then(() => false, () => true);
+  await project.verify();
+  if (state.oid !== '(initial)') {
+    check((await historyGit(tree, ['rev-parse', '--verify', 'HEAD'], signal)).trim() === state.oid);
+  }
+  return { ...page, pending };
+}
+
+async function verifyRevert(project, tree, version) {
+  const current = await worktree(project);
+  check(current.key === tree.key);
+  await checkOperation(current, revertMarkers);
+  const state = await status(current, undefined, undefined, true);
+  check(state.head !== '(detached)', 'detached');
+  check(state.oid !== '(initial)' && historyVersion(current, state) === version);
+  check(!state.files.length, 'revertDirty');
+  return state;
+}
+
+async function checkRevertPaths(tree, oid) {
+  // Only undo ordinary files that still match the selected commit. Never overwrite ignored files.
+  const raw = await historyGit(tree, ['diff-tree', '--no-commit-id', '--no-renames', '--no-ext-diff',
+    '--ignore-submodules=none', '--raw', '-r', '-z', oid + '^', oid, '--']);
+  const fields = raw.split('\0');
+  check(fields.pop() === '' && fields.length && fields.length % 2 === 0, 'revertUnsafe');
+  const paths = [];
+  for (let i = 0; i < fields.length; i += 2) {
+    const path = fields[i + 1];
+    const modes = /^:(000000|100644|100755) (000000|100644|100755) /.exec(fields[i]);
+    check(modes && safePath(path) && !sensitive(path), restricted);
+    let current = tree.cwd;
+    for (const part of path.split('/')) {
+      current = join(current, part);
+      const stat = await lstat(current).catch(error => { if (error.code !== 'ENOENT') throw error; });
+      if (current !== join(tree.cwd, path)) check(!stat || stat.isDirectory(), restricted);
+      else check(modes[2] === '000000' ? !stat : stat?.isFile() && stat.nlink === 1, 'revertUnsafe');
+    }
+    paths.push(path);
+  }
+  // A clean status can omit edits under assume-unchanged or skip-worktree.
+  const tracked = await historyGit(tree, ['ls-files', '-v', '-z', '--', ...paths]);
+  check(tracked.split('\0').every(record => !record || record.startsWith('H ')), 'revertUnsafe');
+  check(!(await filteredPaths(tree.cwd, paths, undefined, true)).size, restricted);
+  await historyGit(tree, ['diff', '--quiet', '--no-ext-diff', '--no-textconv', oid, '--', ...paths])
+    .catch(() => { throw new ChangeError('revertUnsafe'); });
+}
+
+async function revertCommit(project, tree, { version, oid, page }) {
+  const release = lockRepository(tree);
+  try {
+    const state = await verifyRevert(project, tree, version);
+    // Validate membership against the same checkout and immutable HEAD, not an arbitrary object name.
+    const { entries } = await historyPage(tree, state, Number(page));
+    check(entries.some(entry => entry.oid === oid && entry.singleParent), 'revertUnsafe');
+    await checkRevertPaths(tree, oid);
+    await verifyRevert(project, tree, version);
+    try {
+      await git(tree.cwd, ['-c', 'submodule.recurse=false', '-c', 'merge.renames=false',
+        'revert', '--no-edit', '--no-rerere-autoupdate', oid], undefined, { localOnly:true, timeout:60000 });
+    } catch {
+      throw new ChangeError('revertFailed');
+    }
+  } finally {
+    release();
+  }
+}
 
 async function remoteOperation(project, tree, request) {
   const release = lockRepository(tree);
@@ -578,6 +680,14 @@ export async function projectChanges(project, request, signal = new AbortControl
     if (action === 'viewChanges' && Object.hasOwn(request, 'version')) keys.push('version');
     if (remoteActions.has(action)) keys.push('remote', 'version');
     if (action === 'commitStaged') keys.push('message', 'version');
+    if (action === 'viewHistory' || action === 'revertCommit') {
+      keys.push('version', 'page');
+      check(/^[0-9a-f]{64}$/.test(request.version) && /^(0|[1-9]\d{0,5})$/.test(request.page), 'invalidRequest');
+      if (action === 'revertCommit') {
+        keys.push('oid');
+        check(objectId.test(request.oid), 'invalidRequest');
+      }
+    }
     if (action === 'viewDiff') keys.push('file', 'side', 'stamp', 'version', 'page');
     if (['stageFile', 'unstageFile', 'restoreFile'].includes(action)) keys.push('file', 'side', 'version');
     if (action === 'stageGroup' || action === 'unstageGroup') keys.push('side', 'version');
@@ -585,6 +695,11 @@ export async function projectChanges(project, request, signal = new AbortControl
     check(Object.keys(request).length === keys.length && keys.every(k => typeof request[k] === 'string'), 'invalidRequest');
     if (action === 'viewDiff') return await viewDiff(project, request, signal);
     const tree = await worktree(project, signal);
+    if (action === 'viewHistory') return await viewHistory(project, tree, request, signal);
+    if (action === 'revertCommit') {
+      await revertCommit(project, tree, request);
+      return {};
+    }
     if (remoteActions.has(action)) {
       await remoteOperation(project, tree, request);
       return {};
@@ -604,7 +719,7 @@ export async function projectChanges(project, request, signal = new AbortControl
       check(!writing.has(tree.common), 'repositoryBusy');
       await report(summary(state));
       if (result.version === request.version) return result;
-      return { ...result, hash:state.oid === '(initial)' ? '' : state.oid.slice(0, 7) };
+      return { ...result, history:historyVersion(tree, state), hash:state.oid === '(initial)' ? '' : state.oid.slice(0, 7) };
     }
     if (action === 'restoreFile') await restoreFile(project, tree, request, signal);
     else await changeIndex(project, tree, request, signal);

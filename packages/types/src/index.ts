@@ -142,6 +142,7 @@ export interface Change {
 }
 export interface GitStatus {
   version: string;
+  history: string;
   head: string;
   hash: string;
   draft: string;
@@ -154,6 +155,19 @@ export interface GitStatus {
       counts?: { ahead: number; behind: number };
     }[];
   } | null;
+}
+export interface HistoryEntry {
+  oid: string;
+  subject: string;
+  message: string;
+  author: string;
+  time: number;
+  singleParent: boolean;
+}
+export interface HistoryPage {
+  entries: HistoryEntry[];
+  more: boolean;
+  pending: boolean;
 }
 export interface DiffPage {
   version: string;
@@ -168,6 +182,7 @@ export type GitAction =
   | { action: 'stageGroup' | 'unstageGroup'; side: ChangeSide; version: string }
   | { action: 'stageDirectory' | 'unstageDirectory'; side: 'staged' | 'changes'; file: string; depth: string; version: string }
   | { action: 'commitStaged'; message: string; version: string }
+  | { action: 'revertCommit'; oid: string; page: string; version: string }
   | { action: 'fetchRemote' | 'pullBranch' | 'pushBranch' | 'publishBranch'; remote: string; version: string };
 export interface FileContent { text: string; version: string }
 export interface DirectoryItem { name: string; directory: boolean }

@@ -6,8 +6,10 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { loopback, serviceOrigin, webPort } from '@twist/core';
+import metadata from '../../package.json' with { type: 'json' };
 
 export default defineConfig({
+  define: { TWIST_VERSION: JSON.stringify(metadata.version) },
   plugins: [react(), tailwindcss(), {
     name: 'compress-workspace-assets',
     apply: 'build',

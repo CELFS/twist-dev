@@ -9,6 +9,27 @@
 .source-picker { padding: 10px 12px 0; }
 .source-picker .select-menu { width: 100%; }
 .source-panel { padding: 6px 12px 12px; font-size: 12px; }
+#left .pane-content[data-state="active"]:has(> .git-changes) {
+  display: flex; flex-direction: column; overflow: hidden;
+}
+.git-changes { flex: 1; min-height: 0; overflow: auto; }
+.git-history {
+  display: flex; flex-direction: column; flex-shrink: 0;
+  border-top: 1px solid var(--line); font-size: 12px;
+}
+.git-history:has(> [aria-expanded="true"]) { flex-basis: 42%; min-height: 32px; }
+.history-toggle {
+  display: flex; gap: 5px; align-items: center; font-weight: 600; cursor: pointer;
+  padding: 7px 12px; flex-shrink: 0;
+}
+.history-toggle[aria-expanded="false"] svg { transform: rotate(-90deg); }
+.history-toggle:hover, .history-entry:hover { background: var(--hover); }
+.history-list { min-height: 0; overflow: auto; padding: 0 8px 8px; }
+.history-entry { padding: 4px; border-radius: 5px; }
+.history-entry .icon-button { width: 22px; height: 22px; flex-shrink: 0; }
+.history-meta { font-size: 11px; color: var(--muted); }
+.history-meta time { white-space: nowrap; }
+.history-list .action { justify-content: center; margin-top: 6px; width: 100%; }
 .source-tools { padding-left: 4px; }
 .source-tools strong, .editor-bar > span { flex: 1; font-family: ui-monospace, monospace; }
 .source-panel .icon-button { width: 24px; height: 24px; flex-shrink: 0; }

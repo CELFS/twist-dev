@@ -19,6 +19,7 @@ import { GitPanel, resolveDiff, useGit, type DiffSelection } from './git-panel';
 import { FilePanel, FileView } from './file-panel';
 import './source.css';
 
+declare const TWIST_VERSION: string;
 const DiffView = lazy(() => import('./diff-view').then(module => ({ default: module.DiffView })));
 type Source = DiffSelection | { kind: 'file'; path: string };
 const icons = { left: PanelLeft, right: PanelRight, bottom: PanelBottom };
@@ -294,6 +295,7 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
         </aside>
       </div>
       <footer className="statusbar flex items-center gap-3 border-t px-3 text-xs">
+        <span className="muted truncate tabular-nums">v{TWIST_VERSION}</span>
         {status}
       </footer>
     </div>

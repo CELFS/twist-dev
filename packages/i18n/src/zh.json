@@ -220,5 +220,15 @@
   "saveBeforeRestore": "请先保存或放弃此文件的编辑草稿。",
   "incomingCommits": "{{count}}↓",
   "outgoingCommits": "{{count}}↑",
-  "syncChanges": "同步更改 {{changes}}"
+  "syncChanges": "同步更改 {{changes}}",
+  "commitHistory": "提交历史",
+  "noCommits": "暂无提交",
+  "olderCommits": "加载更早的提交",
+  "revertCommit": "回退提交",
+  "revertTarget": "回退 {{hash}}",
+  "revertHint": "在 {{project}} · {{branch}} 上新建一个反向提交，撤销所选提交的更改？已有历史会保留，不会自动推送。",
+  "revertDirty": "请先保存编辑草稿，并提交或清理所有更改后再回退。",
+  "revertParent": "仅支持回退有一个父提交的记录。",
+  "revertUnsafe": "涉及的文件已有后续更改或无法安全回退。",
+  "revertFailed": "回退未完成，请检查 Git 状态并处理可能的冲突后再继续。"
 }

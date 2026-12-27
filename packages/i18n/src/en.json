@@ -220,5 +220,15 @@
   "saveBeforeRestore": "Save or discard your edits to this file first.",
   "incomingCommits": "{{count}}↓",
   "outgoingCommits": "{{count}}↑",
-  "syncChanges": "Sync Changes {{changes}}"
+  "syncChanges": "Sync Changes {{changes}}",
+  "commitHistory": "Commit history",
+  "noCommits": "No commits yet.",
+  "olderCommits": "Load older commits",
+  "revertCommit": "Revert commit",
+  "revertTarget": "Revert {{hash}}",
+  "revertHint": "Create a new commit on {{project}} · {{branch}} that reverses the selected changes? Existing history will be preserved. Nothing will be pushed.",
+  "revertDirty": "Save any open edits and commit or clear all changes before reverting.",
+  "revertParent": "Only commits with one parent can be reverted here.",
+  "revertUnsafe": "The affected files have changed or cannot be safely reverted.",
+  "revertFailed": "Revert did not complete. Check Git status and resolve any conflicts before continuing."
 }

@@ -67,7 +67,7 @@ export function workspaceRoutes(app: FastifyInstance, registry: () => ReturnType
         const keys = actions[action as keyof typeof actions];
         if (Object.keys(data).length !== keys.length + 1 || keys.some(k => !Object.hasOwn(data, k))) return reply.code(400).send();
       }
-      const write = git ? action !== 'viewChanges' && action !== 'viewDiff' : action === 'save';
+      const write = git ? !['viewChanges', 'viewDiff', 'viewHistory'].includes(action) : action === 'save';
       const controller = new AbortController();
       if (!write) reply.raw.once('close', () => controller.abort());
       try {
@@ -91,7 +91,7 @@ export function workspaceRoutes(app: FastifyInstance, registry: () => ReturnType
         if (write) {
           const rows = registry().snapshot();
           const family = rows.find(p => p.id === id)?.parent ?? id;
-          const shared = git && ['fetchRemote', 'pullBranch', 'pushBranch', 'publishBranch', 'commitStaged'].includes(action);
+          const shared = git && ['fetchRemote', 'pullBranch', 'pushBranch', 'publishBranch', 'commitStaged', 'revertCommit'].includes(action);
           for (const p of rows) {
             if (p.id !== id && !(shared && (p.parent ?? p.id) === family)) continue;
             clearTimeout(pending.get(p.id));
