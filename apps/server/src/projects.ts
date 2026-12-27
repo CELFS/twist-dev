@@ -17,7 +17,7 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
   const watches = new Map<string, FSWatcher>();
   const changedRefs = new Set<number>();
   const writing = new Set<number>();
-  const gitWrites = new Map<number, { id: number; remote?: Project['gitRemote'] }>();
+  const gitWrites = new Map<number, { id: number; progress?: Project['gitProgress'] }>();
   const reads = new Map<number, number>();
   let sequence = 0;
   const sources = new Map<number, string>();
@@ -421,12 +421,12 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
   return {
     snapshot: () => gitWrites.size ? snapshot.map(p => {
       const write = gitWrites.get(p.parent ?? p.id);
-      return write ? { ...p, gitBusy: true, gitRemote: p.id === write.id ? write.remote : undefined } : p;
+      return write ? { ...p, gitBusy: true, gitProgress: p.id === write.id ? write.progress : undefined } : p;
     }) : snapshot,
     busy: () => runner.busy() || writing.size > 0 || previews.read().some(task => task.state !== 'failed'),
     previews,
     subscribeLog: runner.logs.subscribe,
-    async access<T>(id: number, write: boolean | 'git', task: (checkout: Checkout) => Promise<T>, remote?: Project['gitRemote']) {
+    async access<T>(id: number, write: boolean | 'git', task: (checkout: Checkout) => Promise<T>, progress?: Project['gitProgress']) {
       const entry = store.entries().find(e => e.id === id);
       const project = snapshot.find(p => p.id === id);
       if (!entry || !project || project.state === 'missing') throw new ProjectError('unavailable');
@@ -453,7 +453,7 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
         await checkout.verify();
         writing.add(family);
         if (write === 'git') {
-          gitWrites.set(family, { id, remote });
+          gitWrites.set(family, { id, progress });
           for (const p of snapshot) if ((p.parent ?? p.id) === family) reads.set(p.id, ++sequence);
           broadcast();
         }

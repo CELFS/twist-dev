@@ -5,8 +5,8 @@ import type { ProjectGroup } from '@twist/types';
 import { IconButton, Modal } from '@twist/ui';
 
 type Drag = number | string;
-type Edge = 'before' | 'after' | 'pair' | 'join';
-type Edit = { name: string; pair?: number[]; before: ProjectGroup[] };
+type Edge = 'before' | 'after' | 'join';
+type Edit = { name: string; before: ProjectGroup[] };
 
 export function regroup(groups: ProjectGroup[], ids: number[], name: string, target?: number, after = false) {
   return groups.map(group => {
@@ -18,8 +18,7 @@ export function regroup(groups: ProjectGroup[], ids: number[], name: string, tar
   });
 }
 
-export function dropEdge(fraction: number, pairing: boolean): Edge {
-  if (pairing && fraction > .25 && fraction < .75) return 'pair';
+export function dropEdge(fraction: number): Edge {
   return fraction < .5 ? 'before' : 'after';
 }
 
@@ -31,8 +30,8 @@ export function useProjectGroups(groups: ProjectGroup[], disabled: boolean, erro
   const [editing, setEditing] = useState<Edit>();
   const [value, setValue] = useState('');
   const name = value.trim();
-  function edit(initial = '', pair?: number[]) {
-    setEditing({ name: initial, pair, before: drag?.before ?? groups });
+  function edit(initial = '') {
+    setEditing({ name: initial, before: groups });
     setValue(initial);
   }
   function clear() { setDrag(undefined); setDrop(undefined); }
@@ -49,7 +48,7 @@ export function useProjectGroups(groups: ProjectGroup[], disabled: boolean, erro
     const edge = (event: DragEvent) => {
       const rect = event.currentTarget.getBoundingClientRect();
       if (typeof from === 'number' && typeof to === 'string') return 'join';
-      return dropEdge((event.clientY - rect.top) / rect.height, typeof to === 'number');
+      return dropEdge((event.clientY - rect.top) / rect.height);
     };
     return {
       'data-drop': drop?.to === to ? drop.edge : undefined,
@@ -63,7 +62,6 @@ export function useProjectGroups(groups: ProjectGroup[], disabled: boolean, erro
         const { before } = drag;
         if (typeof from === 'number') {
           if (typeof to === 'string') save(before, regroup(before, [from], to));
-          else if (side === 'pair') edit('', [to, from]);
           else {
             const owner = before.find(g => g.ids.includes(to));
             if (owner) save(before, regroup(before, [from], owner.name, to, side === 'after'));
@@ -93,22 +91,30 @@ export function useProjectGroups(groups: ProjectGroup[], disabled: boolean, erro
         const { name, collapsed, ids } = group;
         if (filter && name !== filter && !drag) return null;
         if (!name && !ids.length && !drag) return null;
+        function toggle() {
+          save(groups, groups.map(g => g === group ? { ...g, collapsed: !collapsed } : g));
+        }
         return <section className="project-rows" key={name}>
           {(!!name || groups.length > 1 || !!drag) && <div className="group-heading project-block" {...zone(name)}>
             {name && <span className="grip" title={t('moveGroup')} draggable={!disabled} onDragStart={start(name)}>
               <GripVertical size={14} />
             </span>}
-            <button aria-expanded={!collapsed} disabled={disabled || !name} onClick={() =>
-              save(groups, groups.map(g => g === group ? { ...g, collapsed: !collapsed } : g))}>
-              {name && <ChevronDown size={14} />}<span className="truncate">{name || t('ungrouped')}</span>
-              <span className="muted">{ids.length}</span>
+            <div className="group-name">
+              <button className="truncate" title={name || t('ungrouped')} aria-expanded={!collapsed}
+                disabled={disabled || !name} onClick={toggle}>{name || t('ungrouped')}</button>
+              {name && <IconButton label={t('renameGroup')} disabled={disabled} onClick={() => edit(name)}>
+                <Pencil size={13} />
+              </IconButton>}
+            </div>
+            <button className="group-toggle" aria-expanded={!collapsed} aria-label={name || t('ungrouped')}
+              disabled={disabled || !name} onClick={toggle}>
+              <span className="change-group-count">{ids.length}</span>
+              {drop?.to === name && drop.edge === 'join' && <span className="truncate">{t('joinGroup')}</span>}
+              {name && <ChevronDown className="ml-auto shrink-0" size={14} />}
             </button>
-            {drop?.to === name && drop.edge === 'join' && <span className="truncate">{t('joinGroup')}</span>}
-            {name && <IconButton label={t('renameGroup')} disabled={disabled} onClick={() => edit(name)}><Pencil size={13} /></IconButton>}
           </div>}
           {!collapsed && ids.map(id => <div key={id} className="project-block" {...zone(id)}>
             {render(id, start(id))}
-            {drop?.to === id && drop.edge === 'pair' && <span className="group-hint">{t('pairProjects')}</span>}
           </div>)}
         </section>;
       })}
@@ -127,7 +133,7 @@ export function useProjectGroups(groups: ProjectGroup[], disabled: boolean, erro
         const before = editing.before;
         const next = editing.name ? before.map(g => g.name === editing.name ? { ...g, name } : g)
           : [...before.slice(0, -1), { name, collapsed: false, ids: [] }, before.at(-1)!];
-        save(before, editing.pair ? regroup(next, editing.pair, name) : next, () => setEditing(undefined));
+        save(before, next, () => setEditing(undefined));
       }}>
         <input aria-label={t('groupName')} autoFocus value={value} maxLength={80} onChange={e => setValue(e.target.value)} />
         {error && <p className="error" role="alert">{error}</p>}

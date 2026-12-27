@@ -5,7 +5,17 @@ import { connectStream, type StreamWrite } from '@twist/client';
 import { useLocale } from '@twist/i18n';
 import '@xterm/xterm/css/xterm.css';
 
-export default function TerminalView({ session, floating }: { session: string; floating: boolean }) {
+// Move the prompt to the first row of the local viewport, preserving normal scrollback.
+export function clearViewport(terminal: Terminal) {
+  const { type, cursorX, cursorY } = terminal.buffer.active;
+  if (type !== 'normal' || !cursorY) return;
+  terminal.scrollToBottom();
+  terminal.write('\x1b[' + terminal.rows + ';1H' + '\n'.repeat(cursorY) + '\x1b[1;' + (cursorX + 1) + 'H');
+}
+
+export default function TerminalView({ session, floating, clearScreen }: {
+  session: string; floating: boolean; clearScreen: React.RefObject<(() => void) | undefined>;
+}) {
   const { t } = useLocale();
   const container = useRef<HTMLDivElement>(null);
   const [status, setStatus] = useState('connecting');
@@ -60,6 +70,9 @@ export default function TerminalView({ session, floating }: { session: string; f
       if (value !== 'connected') { ready = false; send = undefined; }
       setStatus(value);
     });
+    clearScreen.current = () => {
+      if (ready && !disposed) clearViewport(terminal);
+    };
     const input = terminal.onData(data => {
       if (!ready || !send || !host.contains(document.activeElement)) return;
       // Keep even escaped paste frames below the WebSocket message limit.
@@ -72,13 +85,14 @@ export default function TerminalView({ session, floating }: { session: string; f
     });
     return () => {
       disposed = true;
+      clearScreen.current = undefined;
       fitPanel.current = undefined;
       stop();
       observer.disconnect();
       input.dispose();
       terminal.dispose();
     };
-  }, [session]);
+  }, [session, clearScreen]);
   return <div className="shell-body">
     <div ref={container} className="shell-screen" />
     {status !== 'connected' && <span role="status" className="shell-status">{t(status)}</span>}

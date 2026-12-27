@@ -92,7 +92,7 @@ export interface Project {
   changeCounts?: { staged: number; changes: number };
   fetchedAt?: number;
   gitBusy?: boolean;
-  gitRemote?: { action: Extract<GitAction, { remote: string }>['action']; remote: string; sync: boolean };
+  gitProgress?: { action: 'commitStaged' } | { action: Extract<GitAction, { remote: string }>['action']; remote: string; sync: boolean };
   tracking?: { upstream: string; ahead: number; behind: number };
   needsInstall: boolean;
   installVersion: string;

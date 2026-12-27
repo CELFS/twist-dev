@@ -7,6 +7,7 @@ import type { EditorPosition, FileContent, FileDraft } from '@twist/types';
 import { IconButton, Loading, Spinner } from '@twist/ui';
 import { FileTree } from './file-tree';
 import { useLiveRead } from './live';
+import type { ReportMetrics } from './editor-status';
 
 const CodeEditor = lazy(() => import('./code-editor'));
 
@@ -35,7 +36,8 @@ export function useFilePanel({ id, selected, open, expandedFolders, setExpandedF
   };
 }
 
-export function FileView({ id, path, jump, connected, paused, close, report, wrapped, toggle, draft, position, editing }: {
+export function FileView({ metrics, id, path, jump, connected, paused, close, report, wrapped, toggle, draft, position, editing }: {
+  metrics: React.RefObject<ReportMetrics | null>;
   jump?: { lineNumber: number; column: number };
   editing: React.RefObject<boolean>;
   draft: React.RefObject<FileDraft | undefined>; position: React.RefObject<EditorPosition | undefined>;
@@ -149,7 +151,7 @@ export function FileView({ id, path, jump, connected, paused, close, report, wra
     {error && <p role="alert" className="error p-2 text-sm">{t(error)}
       <IconButton label={t('refresh')} onClick={() => setRetry(n => n + 1)}><RefreshCw size={14} /></IconButton></p>}
     {base ? <Suspense fallback={<Loading label={t('loading')} />}>
-      <CodeEditor path={path} jump={jump} text={text} compare={disk?.text} editable={edit} wrap={wrapped} position={position}
+      <CodeEditor metrics={metrics} path={path} jump={jump} text={text} compare={disk?.text} editable={edit} wrap={wrapped} position={position}
         change={value => { latest.current.dirty = value !== base.text; setText(value); }} save={() => void save()} />
     </Suspense> : !error && <Loading label={t('loading')} />}
   </div>;

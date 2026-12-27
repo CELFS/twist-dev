@@ -7,6 +7,7 @@ type Listener = (frame: ConsoleFrame) => void;
 const capacity = 512 * 1024;
 
 export function processLogs() {
+  const captured = new WeakSet<ChildProcess>();
   const streams = new Map<number, ReturnType<typeof createLog>>();
   function get(id: number) {
     let log = streams.get(id);
@@ -19,6 +20,8 @@ export function processLogs() {
 
   return {
     capture(id: number, child: ChildProcess) {
+      if (captured.has(child)) return;
+      captured.add(child);
       const log = get(id);
       const generation = log.begin();
       for (const pipe of [child.stdout, child.stderr]) {
@@ -44,6 +47,7 @@ export function processLogs() {
 function createLog() {
   const listeners = new Set<Listener>();
   let source = randomBytes(12).toString('hex');
+  let generation = 0;
   let history = '';
   let pending = '';
   let offset = 0;
@@ -60,14 +64,12 @@ function createLog() {
 
   return {
     begin() {
-      source = randomBytes(12).toString('hex');
-      pending = history = '';
-      offset = 0;
-      for (const send of listeners) send({ type: 'logs', source, text: '', offset: 0, reset: true });
-      return source;
+      // A restart changes the writer, not the project's in-memory scrollback.
+      if (history && !history.endsWith('\n')) this.append(generation, '\n');
+      return ++generation;
     },
-    append(generation: string, data: string) {
-      if (generation !== source) return;
+    append(writer: number, data: string) {
+      if (writer !== generation) return;
       const text = stripVTControlCharacters(data).replace(/\r(?!\n)/g, '\n');
       offset += text.length;
       history = (history + text).slice(-capacity);
@@ -85,6 +87,7 @@ function createLog() {
     dispose() {
       clearTimeout(timer);
       listeners.clear();
+      generation++;
       pending = history = source = '';
     },
   };

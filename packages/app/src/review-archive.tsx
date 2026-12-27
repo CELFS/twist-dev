@@ -29,12 +29,14 @@ async function request<T>(data: object, signal?: AbortSignal): Promise<T> {
 export function ReviewChecklist({ revision, settings, current, choice, choose, busy, visit, available }: Props) {
   const { t } = useLocale();
   const catalog = useQuery<Catalog>({
-    placeholderData: previous => previous,
-    queryKey: ['archives', revision, settings], gcTime: 0, retry: false,
+    queryKey: ['archives', revision, settings, current], gcTime: 0, retry: false,
     queryFn: ({ signal }) => request<Catalog>({ action: 'list' }, signal),
   });
   const archives = catalog.data?.archives ?? [];
   const scopes = [...new Set(archives.map(a => a.scope))];
+  const selected = choice.scope;
+  if (selected && !scopes.includes(selected) && (selected === 'project:' + current ||
+    catalog.data?.scopes.some(item => item.scope === selected))) scopes.push(selected);
   const scope = choice.scope && scopes.includes(choice.scope) ? choice.scope :
     scopes.includes('project:' + current) ? 'project:' + current : 'app';
   const versions = archives.filter(a => a.scope === scope).map(a => a.version)
@@ -52,16 +54,16 @@ export function ReviewChecklist({ revision, settings, current, choice, choose, b
   if (catalog.isError || detail.isError) return <button className="action" onClick={() => {
     void (catalog.isError ? catalog.refetch() : detail.refetch());
   }}>{t('refresh')}</button>;
-  if (!catalog.data || !detail.data) return <Loading label={t('loading')} compact />;
+  if (!catalog.data || (version && !detail.data)) return <Loading label={t('loading')} compact />;
   const { scopes: names } = catalog.data;
-  const items = detail.data.items;
+  const items = detail.data?.items ?? [];
   return <section className="review-section">
     <strong>{t('releaseChecks', { done: items.filter(i => i.passed).length, count: items.length })}</strong>
     <div className="review-options">
       <SelectMenu label={t('reviewScope')} value={scope} onChange={scope => choose({ scope, release: undefined })}
         options={scopes.map(value => ({ value, label: names.find(s => s.scope === value)?.name ?? value }))} />
-      <SelectMenu label={t('reviewVersion')} value={version!} onChange={release => choose({ scope, release })}
-        options={versions.map(value => ({ value, label: value }))} />
+      {version ? <SelectMenu label={t('reviewVersion')} value={version} onChange={release => choose({ scope, release })}
+        options={versions.map(value => ({ value, label: value }))} /> : <span className="muted">{t('noReleaseChecks')}</span>}
     </div>
     {mark.isError && <p className="error" role="alert">{t('reviewChanged')}</p>}
     {items.map(item => {

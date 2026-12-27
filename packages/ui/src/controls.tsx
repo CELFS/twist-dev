@@ -55,10 +55,10 @@ export function Modal({ trigger, title, description, closeLabel, children, onDis
           <div className="flex items-center justify-between">
             <Dialog.Title className="text-base font-semibold">{title}</Dialog.Title>
             <Dialog.Close asChild>
-              <IconButton label={closeLabel}><X size={17} aria-hidden /></IconButton>
+              <IconButton className="icon-button shrink-0" label={closeLabel}><X size={17} aria-hidden /></IconButton>
             </Dialog.Close>
           </div>
-          <Dialog.Description className="muted mb-5 mt-1 text-sm">{description}</Dialog.Description>
+          <Dialog.Description className="muted mb-3 mt-1 text-sm">{description}</Dialog.Description>
           {children}
         </Dialog.Content>
       </Dialog.Portal>

@@ -20,6 +20,7 @@ import { GitPanel, resolveDiff, useGit } from './git-panel';
 import { HistoryTree } from './history-tree';
 import { FileView, useFilePanel } from './file-panel';
 import { FileTabs, closeTab, fileTab, openTab, pinTab, rememberedPins, rememberPins, snapshotTab, type FileTab } from './file-tabs';
+import { EditorStatus, type ReportMetrics } from './editor-status';
 import { FileSearch } from './file-search';
 import './source.css';
 
@@ -65,7 +66,7 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
   const [right, setRight] = useState('details');
   const review = useReview(state, () => {
     setRight('review');
-    if (!rightVisible) save({ rightOpen: true });
+    if (!layout.rightOpen) save({ rightOpen: true });
   }, selected, page => {
     if (page === 'projects') navigate();
     else if (page === 'review') {
@@ -106,6 +107,7 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
   const local = tabs.filter(item => item.project === selected);
   const path = source?.kind === 'file' ? source.path : undefined;
   const active = local.find(item => item.path === path && !item.closed);
+  const metrics = useRef<ReportMetrics | null>(null);
   const position = useRef<DiffPosition>({});
   const [wrapped, setWrapped] = useState(false);
   const [pending, setPending] = useState<{ run: () => void }>();
@@ -357,7 +359,7 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
         <div className="center" style={{ minWidth: sizes.centerMinWidth }}>
           <main className="custom-scrollbar">
             <FileTabs {...fileTabs} />
-            {active && <FileView key={JSON.stringify([visit, active.project, active.path])}
+            {active && <FileView metrics={metrics} key={JSON.stringify([visit, active.project, active.path])}
               jump={jump} draft={active.draft} position={active.position} editing={active.editing}
               id={active.project} path={active.path} connected={!!current && current.state !== 'missing'}
               paused={!!pending} report={report} {...viewer} close={() => close(active)} />}
@@ -380,6 +382,7 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
                 setExpandedFolders(new Set());
               }} mutation={projectAction} projects={projects} selected={selected} select={select} connected={!disabled}
                 expanded={expanded} setExpanded={setExpanded} filter={filter} setFilter={setFilter}
+                openReview={project => navigate(undefined, project.id, () => review.showProject(project))}
                 review={review} reviewing={rightVisible && right === 'review'}
                 terminal={output.openTerminal} logs={output.openLogs} />
             </div>
@@ -387,10 +390,10 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
           <section id="bottom" {...peek.panel('bottom')} aria-label={t('bottom')} style={{ height: sizes.bottom.value }}>
             {handle('bottom')}
             <Pane label={t('bottom')} value={output.panel} onChange={output.setPanel}
-              tools={<IconButton label={t('collapseConsole')} disabled={disabled} onClick={() => {
+              tools={<>{output.tools}<IconButton label={t('collapseConsole')} disabled={disabled} onClick={() => {
                 if (peek.floating === 'bottom') peek.dismiss();
                 else save({ bottomOpen: false });
-              }}><X size={15} /></IconButton>} tabs={[
+              }}><X size={15} /></IconButton></>} tabs={[
               { id: 'terminal', label: t('terminal'), icon: Terminal, content: bottomVisible && output.terminal },
               { id: 'logs', label: t('logs'), icon: Logs, content: bottomVisible && output.logs },
               { id: 'tasks', label: t('tasks'), icon: Activity, content: tasks.length ?
@@ -409,6 +412,7 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
         </aside>
       </div>
       <footer className="statusbar flex items-center gap-2 text-xs">
+        {active && <EditorStatus key={JSON.stringify([visit, active.project, active.path])} report={metrics} />}
         {client === 'desktop' && <UpdateButton drafts={dirty || git.hasDrafts}
           busy={disabled || saving || !!pending} transferring={transferring} terminals={!!state?.terminals.length || !!state?.clients.web} />}
         {status}

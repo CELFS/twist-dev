@@ -38,13 +38,13 @@ function Workspace({ client }: { client: ClientKind }) {
   const settings = (
     <Modal title={t('preferences')} description={t('shared')} closeLabel={t('close')}
       trigger={<IconButton label={t('preferences')}><Settings size={17} aria-hidden /></IconButton>}>
-      <div className="preference flex flex-wrap items-center justify-between gap-3 border-t py-4">
+      <div className="preference flex flex-wrap items-center justify-between gap-3 border-t py-2">
         <span className="flex items-center gap-3 text-sm"><SunMoon size={17} aria-hidden />{t('theme')}</span>
         <Choice label={t('theme')} value={theme} disabled={disabled}
           choices={themes.map(value => ({ value, label: t(value), icon: icons[value] }))}
           onChange={value => update.mutate({ theme: value })} />
       </div>
-      <div className="preference flex flex-wrap items-center justify-between gap-3 border-t pt-4">
+      <div className="preference flex flex-wrap items-center justify-between gap-3 border-t pt-2">
         <span className="flex items-center gap-3 text-sm"><Languages size={17} aria-hidden />{t('language')}</span>
         <Choice label={t('language')} value={language} disabled={disabled}
           choices={languages.map(value => ({ value, label: t(value) }))}

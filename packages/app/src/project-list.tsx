@@ -6,7 +6,7 @@ import {
 import type { useProjectAction } from '@twist/client';
 import { useLocale } from '@twist/i18n';
 import type { Project, ProjectAction, ProjectGroup, Selection } from '@twist/types';
-import { useRemoteWrites } from './git-panel';
+import { useGitWrites } from './git-panel';
 import { IconButton, Loading, SelectMenu, Spinner } from '@twist/ui';
 import type { DialogState } from './project-dialog';
 import type { Review } from './review-panel';
@@ -16,6 +16,7 @@ import './projects.css';
 const ProjectDialog = lazy(() => import('./project-dialog').then(module => ({ default: module.ProjectDialog })));
 
 interface OutputActions {
+  openReview: (project: Project) => void;
   review: Review;
   reviewing: boolean;
   terminal: (project?: Project) => void;
@@ -23,7 +24,7 @@ interface OutputActions {
 }
 
 interface RowProps extends OutputActions {
-  remoteWrites: Set<number>;
+  gitWrites: ReturnType<typeof useGitWrites>;
   project: Project;
   connected: boolean;
   selected: boolean;
@@ -95,13 +96,14 @@ function ProjectTitle({ project, disabled, send, children }: Pick<RowProps, 'pro
   );
 }
 
-function ProjectRow({ project: p, remoteWrites, deselect, connected, selected, select, disabled, send, edit, terminal, logs, children, onDrag, review, reviewing }: RowProps) {
+function ProjectRow({ project: p, gitWrites, deselect, connected, selected, select, disabled, send, edit, terminal, logs, children, onDrag, openReview, review, reviewing }: RowProps) {
   const { t } = useLocale();
   const unavailable = disabled || p.state === 'missing';
   const tracking = connected && p.state !== 'missing' && p.branch && p.tracking;
   const counts = connected && p.state !== 'missing' ? p.changeCounts : undefined;
   const canStart = p.port && !p.changed && !p.needsInstall && !unavailable;
   const row = { id: p.id, version: p.version };
+  const progress = connected && (gitWrites.get(p.id) ?? p.gitProgress);
   const task = review.tasks.find(item => item.id === p.id);
   return (
     <div className="project-row" data-selected={selected} data-tree={!!p.parent}
@@ -120,15 +122,12 @@ function ProjectRow({ project: p, remoteWrites, deselect, connected, selected, s
             checked={review.selected.includes(p)} onChange={() => review.toggle(p.id)} />}
           <button className="project-name truncate" title={p.name} onClick={() => select()} aria-pressed={selected}>{p.name}</button>
         </ProjectTitle>
-        <div className="flex flex-wrap gap-1">
-          {p.group && <span className="group-tag">{p.group}</span>}
-          {children}
-        </div>
+        {children}
       </div>
       <div className="project-meta">
         {(p.branch || p.commit) && <div title={p.branch || p.commit}>
-          <button className="branch-link" aria-busy={!!p.gitRemote || remoteWrites.has(p.id)} onClick={() => select('git')} disabled={unavailable}>
-            {p.gitRemote || remoteWrites.has(p.id) ? <Spinner size={13} /> : <GitBranch size={13} aria-hidden />}<span className="truncate">{p.branch || p.commit}</span>
+          <button className="branch-link" aria-busy={!!progress} onClick={() => select('git')} disabled={unavailable}>
+            {progress ? <Spinner size={13} /> : <GitBranch size={13} aria-hidden />}<span className="truncate">{p.branch || p.commit}</span>
             {tracking && !!(tracking.ahead || tracking.behind) && <span className="shrink-0" title={tracking.upstream}>
               {t('incomingCommits', { count: tracking.behind })} {t('outgoingCommits', { count: tracking.ahead })}
             </span>}
@@ -149,6 +148,8 @@ function ProjectRow({ project: p, remoteWrites, deselect, connected, selected, s
         {task && <span role="status" className={task.error ? 'error' : 'accent'}>{t(task.error ?? task.state)}</span>}
       </div>
       <div className="row-tools">
+        <IconButton label={t('review') + ' · ' + p.name} disabled={disabled || review.busy}
+          onClick={event => { event.stopPropagation(); openReview(p); }}><ClipboardCheck size={15} /></IconButton>
         <IconButton label={t('logs')} disabled={disabled} onClick={() => logs(p)}><Logs size={15} /></IconButton>
         <IconButton label={t('projectTerminal')} disabled={unavailable}
           onClick={() => terminal(p)}><Terminal size={15} /></IconButton>
@@ -177,7 +178,7 @@ function ProjectRow({ project: p, remoteWrites, deselect, connected, selected, s
   );
 }
 
-export function ProjectList({ mutation, projects, selected, select, connected, terminal, logs, review, reviewing,
+export function ProjectList({ mutation, projects, selected, select, connected, terminal, logs, openReview, review, reviewing,
   deselect, groups: stored, expanded, setExpanded, filter, setFilter }: OutputActions & {
   deselect: () => void; groups?: ProjectGroup[];
   expanded: number[]; setExpanded: (ids: number[]) => void; filter: string; setFilter: (value: string) => void;
@@ -203,21 +204,18 @@ export function ProjectList({ mutation, projects, selected, select, connected, t
       if (group && !groups.some(g => g.name === group)) setFilter('');
       done?.();
     }));
-  const remoteWrites = useRemoteWrites();
-  const common = { deselect, remoteWrites, send, connected, disabled, edit, terminal, logs, review, reviewing };
+  const gitWrites = useGitWrites();
+  const common = { deselect, gitWrites, send, connected, disabled, edit, terminal, logs, openReview, review, reviewing };
   return (
     <section className="project-list">
       <div className="project-heading">
         <h1 className="flex items-center gap-2 text-base font-semibold">
           <FolderOpen className="accent" size={19} aria-hidden />{t('projects')}
-          <span className="muted text-xs">{roots.length}</span>
+          <span className="change-group-count">{roots.length}</span>
         </h1>
         {organizer.button}
         {groups.length > 0 && <SelectMenu label={t('group')} value={group} onChange={setFilter}
           options={[{ label: t('allGroups'), value: '' }, ...groups.map(value => ({ label: value, value }))]} />}
-        <button className="action" disabled={disabled} aria-pressed={reviewing} onClick={review.show}>
-          <ClipboardCheck size={15} />{t('review')}{!!review.selected.length && ' · ' + review.selected.length}
-        </button>
         <IconButton label={t('standaloneTerminal')} disabled={disabled} onClick={() => terminal()}>
           <Terminal size={15} aria-hidden />
         </IconButton>

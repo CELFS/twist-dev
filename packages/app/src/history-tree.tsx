@@ -143,7 +143,7 @@ function BranchState({ project, git, refs, ready, compare, toggle, ...view }: Br
   const publish = !tracked && config?.unpublished && target?.publish && target.version && !alreadyExists;
   const allowed = ready && publish && request && request.version === target.version && request.remote === target.name;
   const label = base && t('compareBranches', { branch: head, base: base.name });
-  const busy = git.operation?.action.action === 'publishBranch';
+  const busy = git.progress?.action === 'publishBranch' && git.progress.remote === target?.name;
   if (!project.branch || !git.status?.hash) return null;
   return <>
     {!tracked && config?.unpublished && targets.length > 1 && target &&

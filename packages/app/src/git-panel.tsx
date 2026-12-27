@@ -26,12 +26,22 @@ const gitKey = (id?: number) => ['git', id];
 
 const writes = ['git-write'];
 
-export function useRemoteWrites() {
+const progressLabels = {
+  commitStaged: 'committing', pushBranch: 'pushing', pullBranch: 'pulling', fetchRemote: 'fetchingRemote', publishBranch: 'publishing',
+};
+
+function progressOf(write?: Write): Project['gitProgress'] {
+  const action = write?.action;
+  if (action?.action === 'commitStaged') return { action: action.action };
+  if (action && 'remote' in action) return { action: action.action, remote: action.remote, sync: !!write?.sync };
+}
+
+export function useGitWrites() {
   const pending = useMutationState({
     filters: { mutationKey: writes, status: 'pending' },
     select: item => item.state.variables as Write,
   });
-  return new Set(pending.filter(item => 'remote' in item.action).map(item => item.id));
+  return new Map(pending.map(item => [item.id, progressOf(item)]));
 }
 interface Write { id: number; family: number; action: GitAction; draft: string; sync: boolean }
 
@@ -99,6 +109,7 @@ export function useGit(project: Project | undefined, visible: boolean) {
   const draft = status?.draft;
   return {
     project, enabled, status, busy, operation, tree, setTree,
+    progress: progressOf(operation) ?? project?.gitProgress,
     refresh: () => {
       if (!enabled || busy || writing()) return;
       setErrors(old => ({ ...old, [id]: '' }));
@@ -186,11 +197,11 @@ export function GitPanel({ git, selected, open, openFile, editingPaths }: PanelP
   const [restore, setRestore] = useState<Change>();
   const { status, run, error, busy, operation, stale } = git;
   const action = operation?.action;
-  const remoteWrite = action && 'remote' in action ? { ...action, sync: operation?.sync } : git.project?.gitRemote;
-  const committing = action?.action === 'commitStaged';
+  const [expanded, expand] = useState(false);
+  const progress = git.progress;
+  const remoteWrite = progress && 'remote' in progress ? progress : undefined;
   const targets = status?.remote?.targets ?? [];
   const target = targets.find(r => r.name === remote) ?? targets.find(r => r.upstream) ?? targets[0];
-  const syncing = remoteWrite?.sync && remoteWrite.remote === target?.name && !!target.upstream;
   const actions: RemoteAction['action'][] = !target?.version ? [] :
     target.upstream ? ['fetchRemote', 'pullBranch', 'pushBranch'] :
     status?.remote?.unpublished && target.publish ? ['publishBranch'] : ['fetchRemote'];
@@ -220,7 +231,7 @@ export function GitPanel({ git, selected, open, openFile, editingPaths }: PanelP
   return <div className="source-panel git-changes custom-scrollbar">
     <div className="source-tools">
       <strong className="flex min-w-0 items-center gap-1">
-        {remoteWrite && (remoteWrite.remote !== target?.name || (syncing && !!status?.files.length)) && <Spinner size={13} />}
+        {remoteWrite && remoteWrite.remote !== target?.name && <Spinner size={13} />}
         <span className="truncate" title={status?.head}>{status?.head}</span>
       </strong>
       <small className="muted">{status?.hash}</small>
@@ -239,7 +250,7 @@ export function GitPanel({ git, selected, open, openFile, editingPaths }: PanelP
           const count = name === 'pullBranch' ? counts?.behind : name === 'pushBranch' ? counts?.ahead : undefined;
           const label = count === undefined ? t(name) : [t(name), count, target.name + '/' + target.upstream].join(' · ');
           return <IconButton key={name} label={label} disabled={blocked(name)} onClick={() => runRemote(name)}
-            loading={!syncing && remoteWrite?.action === name && remoteWrite.remote === target.name}>
+            loading={remoteWrite?.action === name && remoteWrite.remote === target.name}>
             {count !== undefined && <span>{count}</span>}<Icon size={15} aria-hidden />
           </IconButton>;
         })}
@@ -249,18 +260,25 @@ export function GitPanel({ git, selected, open, openFile, editingPaths }: PanelP
         e.preventDefault();
         if (canCommit) run({ action: 'commitStaged', message: input.value, version: status.commit! });
       }}>
-        <textarea className="custom-scrollbar" aria-label={t('commitMessage')} placeholder={t('commitMessage')}
-          rows={2} {...input.props} />
+        <div className="commit-field">
+          <textarea className="custom-scrollbar" aria-label={t('commitMessage')} placeholder={t('commitMessage')}
+            rows={expanded ? 5 : 1} {...input.props} />
+          <IconButton label={t(expanded ? 'collapseCommit' : 'expandCommit')} aria-expanded={expanded}
+            onClick={() => expand(!expanded)}><ChevronDown size={15} /></IconButton>
+        </div>
         {input.loading && <Loading label={t('loading')} compact />}
         {history.query.error && <p role="alert" className="error">{t(history.query.error.message)}</p>}
-        {(pending || syncing) && !status.files.length ?
+        {progress ?
+          <button type="button" className="action primary" disabled aria-busy="true">
+            <Spinner size={14} />{t(progressLabels[progress.action])}
+          </button> : pending && !status.files.length ?
           <button type="button" className="action primary" disabled={!syncAction || blocked(syncAction)}
-            aria-busy={syncing} onClick={() => syncAction && runRemote(syncAction, true)}>
-            {syncing ? <Spinner size={14} /> : <RefreshCw size={14} aria-hidden />}
+            onClick={() => syncAction && runRemote(syncAction, true)}>
+            <RefreshCw size={14} aria-hidden />
             {t('syncChanges', { changes: [pending?.behind && incoming, pending?.ahead && outgoing].filter(Boolean).join(' ') })}
           </button> :
-          <button type="submit" className="action primary" disabled={!canCommit} aria-busy={committing}>
-            {committing ? <Spinner size={14} /> : <Check size={14} />}{t('commitStaged')}
+          <button type="submit" className="action primary" disabled={!canCommit}>
+            <Check size={14} />{t('commitStaged')}
           </button>}
       </form>
       {(['conflict', 'staged', 'changes'] as const).map(side => <Group key={side} side={side}

@@ -62,7 +62,7 @@ body:has([role="dialog"], [role="menu"]) .topbar[data-native] { -webkit-app-regi
 .choice button[aria-pressed="true"] { color: var(--accent); background: var(--selected); }
 .choice button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .choice button:disabled { cursor: default; opacity: .6; }
-.error { color: light-dark(#b42437, #ffa0a8); }
+.error, .action.error { color: light-dark(#b42437, #ffa0a8); }
 .workbench {
   display: grid;
   height: 100dvh;
@@ -81,7 +81,7 @@ body:has([role="dialog"], [role="menu"]) .topbar[data-native] { -webkit-app-regi
 }
 .center { flex: 1; flex-direction: column; }
 .center main { flex: 1; min-height: 0; overflow: auto; }
-.overview { margin: 0 auto; padding: 12px; max-width: 1080px; }
+.overview { margin: 0 auto; padding: 8px; max-width: 1080px; }
 .work-area > aside, .center > main, #bottom {
   margin: var(--top-gap) var(--panel-gap) calc(var(--inner-gap) - 4px);
   border: 1px solid var(--line);
@@ -116,13 +116,13 @@ body:has([role="dialog"], [role="menu"]) .topbar[data-native] { -webkit-app-regi
   position: fixed;
   inset: auto 12px 32px auto;
   margin: 0;
-  padding: 14px;
-  width: 280px;
+  padding: 10px;
+  width: min(280px, calc(100vw - 24px));
   max-height: calc(100dvh - 40px);
   color: var(--ink);
 }
 .empty, .project-empty { color: var(--muted); font-size: 13px; line-height: 1.6; }
-.empty { padding: 18px 14px; }
+.empty { padding: 10px 8px; }
 .project-empty {
   display: grid;
   place-content: center;

@@ -44,7 +44,8 @@
   width: min(510px, 94vw);
   max-height: 92dvh;
   overflow: auto;
-  padding: 20px;
+  padding: clamp(10px, 3vw, 14px);
+  overflow-wrap: anywhere;
 }
 .dialog .preference { border-color: var(--line); }
 .popup {
@@ -84,17 +85,17 @@
 .pane { display: flex; flex-direction: column; height: 100%; overflow: hidden; }
 .pane-header {
   display: flex;
-  min-height: 40px;
+  min-height: 35px;
   border-bottom: 1px solid var(--line);
   flex-shrink: 0;
 }
-.pane-tools { align-self: center; padding-right: 12px; }
+.pane-tools { align-self: center; padding-right: 7px; }
 .pane-tabs {
   display: flex;
   flex: 1;
   min-width: 0;
-  gap: 14px;
-  padding: 0 12px;
+  gap: 10px;
+  padding: 0 8px;
   overflow-x: auto;
 }
 .pane-tab {

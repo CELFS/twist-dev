@@ -80,6 +80,10 @@ export function useReview(state: WorkspaceSnapshot | undefined, show: () => void
   return {
     tasks, show, busy, ready, selected, roots, choice, restore: (view: WorkspaceView['review']) => setDraft({ ...defaults, ...view }),
     open: (project: Project) => run('preview', [project]),
+    showProject(project: Project) {
+      update({ scope: 'project:' + project.id, release: undefined, ids: roots.includes(project) ? [project.id] : [] });
+      show();
+    },
     toggle,
     dialog: editing && <Suspense fallback={<Loading label={t('loading')} />}>
       <ReviewDialog settings={settings} projects={projects} connected={!!state} close={() => edit(false)} />

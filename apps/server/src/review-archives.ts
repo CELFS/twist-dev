@@ -13,6 +13,16 @@ const included = [
   ['0.1.14', 'checkImport', 'review'],
   ['0.1.14', 'checkSites', 'review'],
   ['0.1.14', 'checkQuick', 'projects'],
+  ['0.1.15', 'checkInsets', 'files'],
+  ['0.1.15', 'checkConsole', 'terminal'],
+  ['0.1.15', 'checkLogs', 'logs'],
+  ['0.1.15', 'checkGitProgress', 'git'],
+  ['0.1.15', 'checkEditorStats', 'files'],
+  ['0.1.15', 'checkProjectReview', 'projects'],
+  ['0.1.15', 'checkMessage', 'git'],
+  ['0.1.15', 'checkSettings', 'projects'],
+  ['0.1.15', 'checkReorder', 'projects'],
+  ['0.1.15', 'checkGroupHeader', 'projects'],
 ] as const;
 
 export function archiveStore(db: DatabaseSync) {

@@ -5,12 +5,12 @@
   font-size: 13px;
   overflow-wrap: anywhere;
 }
-.review-panel { padding: 10px 12px 18px; }
+.review-panel { padding: 6px 8px 8px; gap: 7px; }
 .review-panel strong, .review-panel summary { font-weight: 600; }
 .review-panel summary { cursor: pointer; padding: 8px; border-radius: 5px; background: var(--hover); }
 .review-panel details[open] summary { color: var(--accent); background: var(--selected); }
-.review-section { border-top: 1px solid var(--line); padding-top: 12px; }
-.review-panel details .review-section { margin: 12px 0; }
+.review-section { border-top: 1px solid var(--line); padding-top: 7px; gap: 6px; }
+.review-panel details .review-section { margin: 7px 0; }
 .review-panel details .review-section:first-of-type { padding-top: 0; border: 0; }
 .review-options, .review-panel label, .review-map { display: flex; align-items: center; gap: 6px; }
 .review-options { flex-wrap: wrap; }

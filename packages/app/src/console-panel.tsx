@@ -1,10 +1,10 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { FolderOpen, House, Plus, Settings2, Square, Terminal } from 'lucide-react';
+import { Eraser, FolderOpen, House, Plus, Settings2, Square, Terminal } from 'lucide-react';
 import { consoleAction } from '@twist/client';
 import { useLocale } from '@twist/i18n';
 import type { ConsoleAction, LogPosition, Project, TerminalSession, WorkspaceSnapshot } from '@twist/types';
 import { IconButton, Loading, Modal, SelectMenu } from '@twist/ui';
-import { LogPanel } from './log-panel';
+import { useLogPanel } from './log-panel';
 import './console.css';
 
 const TerminalView = lazy(() => import('./terminal-view'));
@@ -22,7 +22,7 @@ export function useConsole(state: WorkspaceSnapshot | undefined, current: Projec
   const [log, setLog] = useState<number>();
   const logPosition = useRef<LogPosition | undefined>(undefined);
   const [visit, setVisit] = useState(0);
-  const [cleared] = useState(() => new Map<number, { source: string; offset: number }>());
+  const clearScreen = useRef<(() => void) | undefined>(undefined);
   const [dialog, setDialog] = useState<Dialog>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -30,6 +30,7 @@ export function useConsole(state: WorkspaceSnapshot | undefined, current: Projec
   const active = sessions.find(s => s.id === selected);
   const projects = state?.projects ?? [];
   const project = projects.find(p => p.id === active?.project) ?? current;
+  const logs = useLogPanel(projects, log ?? current?.id, setLog, logPosition, visit);
   const folder = state?.terminalDirectory;
   const target = dialog?.kind === 'start' ? dialog.project : undefined;
   const path = target?.path ?? folder?.path;
@@ -112,8 +113,7 @@ export function useConsole(state: WorkspaceSnapshot | undefined, current: Projec
       setSelected(session);
       try { sessionStorage.setItem('twist.terminal', session); } catch {}
     },
-    terminal: <div className="console-panel">
-      <div className="console-tools">
+    tools: panel === 'logs' ? logs.tools : panel === 'terminal' && <div className="console-tools custom-scrollbar">
         <SessionTabs sessions={sessions} projects={projects} selected={selected} activate={activate} />
         {project && <IconButton label={t('newProjectTerminal', { name: project.name })} disabled={project.state === 'missing'}
           onClick={() => show({ kind: 'start', project })}><Terminal size={16} /></IconButton>}
@@ -123,15 +123,19 @@ export function useConsole(state: WorkspaceSnapshot | undefined, current: Projec
         <IconButton label={t('terminalSettings')} disabled={!state} onClick={() => show({ kind: 'settings' })}>
           <Settings2 size={15} />
         </IconButton>
+        {active && <IconButton label={t('clearScreen')} onClick={() => clearScreen.current?.()}>
+          <Eraser size={15} />
+        </IconButton>}
         {active && <IconButton label={t('endTerminal')} onClick={() => show({ kind: 'end', session: active })}>
           <Square size={13} />
         </IconButton>}
-      </div>
+      </div>,
+    terminal: <div className="console-panel">
       {active ? <Suspense fallback={<Loading label={t('loading')} />}>
-        <TerminalView key={active.id} session={active.id} floating={floating} />
+        <TerminalView key={active.id} session={active.id} floating={floating} clearScreen={clearScreen} />
       </Suspense> : <p className="empty">{t(sessions.length ? 'selectTerminal' : 'noTerminal')}</p>}
     </div>,
-    logs: <LogPanel key={visit} projects={projects} position={logPosition} selected={log ?? current?.id} select={setLog} cleared={cleared} />,
+    logs: logs.content,
   };
 }
 

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { FileCode, FolderPlus, Trash2 } from 'lucide-react';
 import { useLocale } from '@twist/i18n';
 import type { Manager, Project, ProjectAction, Selection } from '@twist/types';
@@ -55,7 +55,15 @@ function AddProjects({ busy, send, close }: Props) {
   );
 }
 
-function ProjectSettings({ project, busy, send, close }: Props & { project: Project }) {
+function RemoveProject({ project, busy, remove }: Pick<Props, 'busy' | 'remove'> & { project: Project }) {
+  const { t } = useLocale();
+  if (project.parent || project.managed) return null;
+  return <button type="button" className="action error" disabled={busy} onClick={() => remove(project)}>
+    <Trash2 size={15} aria-hidden />{t('remove')}
+  </button>;
+}
+
+function ProjectSettings({ project, busy, send, close, remove }: Props & { project: Project }) {
   const { t } = useLocale();
   const [name, setName] = useState(project.name);
   const [group, setGroup] = useState(project.group);
@@ -87,7 +95,10 @@ function ProjectSettings({ project, busy, send, close }: Props & { project: Proj
         </>}
       </> : null}
       {project.changed && <p className="error">{t('changedScript')}</p>}
-      <button type="submit" className="action primary" disabled={busy || !name.trim() || !valid}>{t('save')}</button>
+      <footer className="flex flex-wrap items-center gap-2">
+        <RemoveProject project={project} busy={busy} remove={remove} />
+        <button type="submit" className="action primary ml-auto" disabled={busy || !name.trim() || !valid}>{t('save')}</button>
+      </footer>
     </form>
   );
 }
@@ -95,6 +106,8 @@ function ProjectSettings({ project, busy, send, close }: Props & { project: Proj
 export function ProjectDialog(props: Props) {
   const { t } = useLocale();
   const { dialog, projects, busy, close, error, send } = props;
+  const confirming = useRef(false);
+  useEffect(() => { if (!busy) confirming.current = false; }, [busy, dialog, error]);
   const project = dialog.kind === 'add' ? null : dialog.project;
   const parent = projects.find(p => p.id === project?.parent);
   const labels = { add: 'addProject', save: 'projectSettings', syncEnv: 'syncEnv', install: 'install', remove: 'remove' };
@@ -102,14 +115,10 @@ export function ProjectDialog(props: Props) {
   return (
     <Modal title={title} description={project?.path ?? t('trustedOnly')} closeLabel={t('close')} onDismiss={close}>
       {dialog.kind === 'add' ? <AddProjects {...props} /> :
-        dialog.kind === 'save' ? <>
-          {dialog.project.state === 'missing' ? <p className="error">{t('missing')}</p> :
-            <ProjectSettings {...props} project={dialog.project} />}
-          {!dialog.project.parent && !dialog.project.managed &&
-            <button type="button" className="action error mt-3" disabled={busy} onClick={() => props.remove(dialog.project)}>
-              <Trash2 size={15} aria-hidden />{t('remove')}
-            </button>}
-        </> :
+        dialog.kind === 'save' ? dialog.project.state === 'missing' ? <>
+          <p className="error mb-2">{t('missing')}</p>
+          <RemoveProject project={dialog.project} busy={busy} remove={props.remove} />
+        </> : <ProjectSettings {...props} project={dialog.project} /> :
         <div className="confirm-action">
           <p>{dialog.project.name} · {dialog.project.branch || dialog.project.commit}</p>
           {dialog.kind === 'syncEnv' && <p>{t('copyFrom', { path: parent?.path })}</p>}
@@ -118,10 +127,17 @@ export function ProjectDialog(props: Props) {
             <p>{t('installHint', { version: dialog.project.installVersion })}</p>
           </>}
           {dialog.kind === 'remove' && <p>{t('removeHint')}</p>}
-          <button className="action primary" disabled={busy}
-            onClick={() => send({ action: dialog.kind, id: dialog.project.id, version: dialog.project.version }, close)}>
-            {title}
-          </button>
+          <footer className="flex flex-wrap justify-end gap-2">
+            {dialog.kind === 'remove' && <button type="button" className="action" disabled={busy} onClick={close}>{t('cancel')}</button>}
+            <button type="button" className={dialog.kind === 'remove' ? 'action error' : 'action primary'} disabled={busy}
+              onClick={() => {
+                if (busy || confirming.current) return;
+                confirming.current = true;
+                send({ action: dialog.kind, id: dialog.project.id, version: dialog.project.version }, close);
+              }}>
+              {title}
+            </button>
+          </footer>
         </div>}
       {error && <p className="error mt-3 text-sm" role="alert">{error}</p>}
     </Modal>
