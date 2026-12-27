@@ -1,7 +1,7 @@
 import { lazy, Suspense, useRef, useState } from 'react';
 import {
   Check, ChevronDown, ClipboardCheck, Copy, ExternalLink, Folder, FolderOpen, GitBranch,
-  GripVertical, Logs, Terminal, Play, Plus, RotateCw, Settings2, Square, Trash2,
+  GripVertical, Logs, Terminal, Play, Plus, RotateCw, Settings, Square,
 } from 'lucide-react';
 import { useProjectAction } from '@twist/client';
 import { useLocale } from '@twist/i18n';
@@ -48,7 +48,7 @@ export function ProjectDetails({ project }: { project?: Project }) {
   );
 }
 
-function DirectoryButton({ project, disabled, send }: Pick<RowProps, 'project' | 'disabled' | 'send'>) {
+function ProjectTitle({ project, disabled, send, children }: Pick<RowProps, 'project' | 'disabled' | 'send' | 'children'>) {
   const { t } = useLocale();
   const [feedback, setFeedback] = useState<'ok' | 'error'>();
   const request = useRef(0);
@@ -64,16 +64,20 @@ function DirectoryButton({ project, disabled, send }: Pick<RowProps, 'project' |
     window.setTimeout(() => { if (seq === request.current) setFeedback(undefined); }, 1500);
   }
   return (
-    <div className="directory">
-      <button disabled={disabled || project.state === 'missing'} title={project.path}
-        onClick={() => send({ action: 'reveal', id: project.id })}>
-        <Folder size={13} aria-hidden /><span className="truncate">{dir}</span>
-      </button>
-      <IconButton label={t('copyName')} onClick={copy}>
-        {feedback === 'ok' ? <Check size={13} /> : <Copy size={13} />}
-      </IconButton>
+    <>
+      <div className="project-title">
+        {children}
+        <IconButton label={t('openFolder')} disabled={disabled || project.state === 'missing'}
+          onClick={() => send({ action: 'reveal', id: project.id })}>
+          <Folder size={13} aria-hidden />
+        </IconButton>
+        <IconButton label={t('copyName')} onClick={copy}>
+          {feedback === 'ok' ? <Check size={13} /> : <Copy size={13} />}
+        </IconButton>
+      </div>
+      {dir !== project.name && <div className="directory truncate" title={project.path}>{dir}</div>}
       {feedback === 'error' && <span role="alert" className="error">{t('copyFailed')}</span>}
-    </div>
+    </>
   );
 }
 
@@ -84,17 +88,21 @@ function ProjectRow({ project: p, selected, select, disabled, send, edit, termin
   const row = { id: p.id, version: p.version };
   const task = review.tasks.find(item => item.id === p.id);
   return (
-    <div className="project-row" data-selected={selected} data-tree={!!p.parent}>
+    <div className="project-row" data-selected={selected} data-tree={!!p.parent}
+      onClick={event => {
+        const target = event.target as Element;
+        if (!event.currentTarget.contains(target) || target.closest('button, input, .grip')) return;
+        select('files');
+      }}>
       {onDrag && <span className="grip" draggable={!disabled} title={t('moveProject')} onDragStart={onDrag}>
         <GripVertical size={16} />
       </span>}
       <div className="project-info">
-        <div className="flex items-center gap-2">
+        <ProjectTitle project={p} disabled={disabled} send={send}>
           {reviewing && review.roots.includes(p) && <input type="checkbox" aria-label={p.name}
             checked={review.selected.includes(p)} onChange={() => review.toggle(p.id)} />}
           <button className="project-name truncate" title={p.name} onClick={() => select('files')} aria-pressed={selected}>{p.name}</button>
-        </div>
-        <DirectoryButton project={p} disabled={disabled} send={send} />
+        </ProjectTitle>
         <div className="flex flex-wrap gap-1">
           {p.group && <span className="group-tag">{p.group}</span>}
           {children}
@@ -123,18 +131,15 @@ function ProjectRow({ project: p, selected, select, disabled, send, edit, termin
         {p.managed ? <>
           {p.state === 'running' && <IconButton label={t('restart')} disabled={disabled || !canStart}
             onClick={() => send({ action: 'restart', ...row })}><RotateCw size={15} /></IconButton>}
-          <button className="action" disabled={disabled || p.state === 'stopping'}
+          <button className="action service-action" disabled={disabled || p.state === 'stopping'}
             onClick={() => send({ action: 'stop', id: p.id })}><Square size={13} />{t('stop')}</button>
-        </> : <>
-          <IconButton label={t('projectSettings')} disabled={unavailable}
-            onClick={() => edit({ kind: 'save', project: p })}><Settings2 size={16} /></IconButton>
-          {!p.parent && <IconButton label={t('remove')} disabled={disabled}
-            onClick={() => edit({ kind: 'remove', project: p })}><Trash2 size={15} /></IconButton>}
-        </>}
+        </> :
+          <IconButton label={t('projectSettings')} disabled={disabled || (!!p.parent && p.state === 'missing')}
+            onClick={() => edit({ kind: 'save', project: p })}><Settings size={16} /></IconButton>}
         {p.port && !p.managed && p.state !== 'external' &&
-          <button className="action primary" disabled={!canStart || p.state === 'occupied'}
+          <button className="action primary service-action" disabled={!canStart || p.state === 'occupied'}
             onClick={() => send({ action: 'start', ...row })}><Play size={14} />{t('start')}</button>}
-        {p.port && <button className={p.url ? 'action primary' : 'action'} title={t('openSiteHint')}
+        {p.port && <button className={p.url ? 'action primary site-action' : 'action site-action'} title={t('openSiteHint')}
           disabled={disabled || review.busy || !review.ready(p)}
           onClick={() => review.open(p)}><ExternalLink size={14} />{t('openSite')}</button>}
       </div>
@@ -238,6 +243,7 @@ export function ProjectList({ projects, selected, select, connected, terminal, l
       </div>}
       {dialog && <Suspense fallback={<p role="status">{t('loading')}</p>}>
         <ProjectDialog dialog={dialog} projects={projects} send={send} busy={disabled} error={error}
+          remove={project => edit({ kind: 'remove', project })}
           close={() => { if (!mutation.isPending) edit(); }} />
       </Suspense>}
     </section>

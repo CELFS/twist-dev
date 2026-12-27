@@ -209,5 +209,6 @@
   "stopManaged": "Stop all managed services",
   "queued": "Queued",
   "openSiteHint": "Open in browser",
-  "switchClient": "Switch to {{target}}"
+  "switchClient": "Switch to {{target}}",
+  "openFolder": "Open folder"
 }

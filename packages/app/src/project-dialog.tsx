@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { FileCode, FolderPlus } from 'lucide-react';
+import { FileCode, FolderPlus, Trash2 } from 'lucide-react';
 import { useLocale } from '@twist/i18n';
 import type { Manager, Project, ProjectAction, Selection } from '@twist/types';
 import { Choice, Modal, SelectMenu } from '@twist/ui';
@@ -15,6 +15,7 @@ interface Props {
   busy: boolean;
   error: string;
   close: () => void;
+  remove: (project: Project) => void;
   send: (action: ProjectAction, success: (result: Selection | null) => void) => void;
 }
 
@@ -101,7 +102,14 @@ export function ProjectDialog(props: Props) {
   return (
     <Modal title={title} description={project?.path ?? t('trustedOnly')} closeLabel={t('close')} onDismiss={close}>
       {dialog.kind === 'add' ? <AddProjects {...props} /> :
-        dialog.kind === 'save' ? <ProjectSettings {...props} project={dialog.project} /> :
+        dialog.kind === 'save' ? <>
+          {dialog.project.state === 'missing' ? <p className="error">{t('missing')}</p> :
+            <ProjectSettings {...props} project={dialog.project} />}
+          {!dialog.project.parent && !dialog.project.managed &&
+            <button type="button" className="action error mt-3" disabled={busy} onClick={() => props.remove(dialog.project)}>
+              <Trash2 size={15} aria-hidden />{t('remove')}
+            </button>}
+        </> :
         <div className="confirm-action">
           <p>{dialog.project.name} · {dialog.project.branch || dialog.project.commit}</p>
           {dialog.kind === 'syncEnv' && <p>{t('copyFrom', { path: parent?.path })}</p>}

@@ -209,5 +209,6 @@
   "stopManaged": "停止全部托管服务",
   "queued": "排队中",
   "openSiteHint": "在浏览器中打开",
-  "switchClient": "切换到{{target}}"
+  "switchClient": "切换到{{target}}",
+  "openFolder": "打开文件夹"
 }
