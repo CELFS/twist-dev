@@ -2,7 +2,7 @@ import type { Project } from '@twist/types';
 
 export type GitSummary = Pick<Project, 'branch' | 'commit' | 'changeCounts' | 'tracking'>;
 export interface Checkout {
-  id: number; path: string; verify: () => Promise<void>;
+  id: number; path: string; version: string; check?: () => void; verify: () => Promise<void>;
   beginRead: () => (summary: GitSummary) => Promise<void>;
 }
 export class ChangeError extends Error {}

@@ -5,10 +5,11 @@ import {
   LayoutGrid, Logs, PanelBottom, PanelLeft, PanelRight, Search, Terminal, X,
 } from 'lucide-react';
 import { defaultLayout } from '@twist/core';
-import { useProjectAction } from '@twist/client';
+import { acknowledgeBranch, useProjectAction } from '@twist/client';
 import { useLocale } from '@twist/i18n';
 import type { ClientKind, DiffPosition, FileMatch, Layout, Panel, WorkspaceSnapshot, WorkspaceView } from '@twist/types';
 import { ClientSwitch } from './client-switch';
+import { BranchStatus } from './branch-status';
 import { UpdateButton } from './update-button';
 import { IconButton, Loading, Modal, Pane, ResizeHandle, SelectMenu, ToggleMenu } from '@twist/ui';
 import { fitLayout, panelKeys, shortcutPanel, shortcuts, visibility } from './layout';
@@ -62,7 +63,12 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
   const output = useConsole(state, current, () => {
     if (!bottomVisible) save({ bottomOpen: true });
   }, peek.floating === 'bottom');
-  const tasks = projects.filter(p => p.state === 'installing' || p.task);
+  const tasks = projects.flatMap(p => {
+    const task = state?.previews.find(task => task.id === p.id && task.state !== 'failed');
+    const activity = p.state === 'installing' ? p.state : task?.state;
+    return activity || p.task ? [{ id: p.id, name: p.name, label: t(activity ?? p.task!), active: !!activity }] : [];
+  });
+  const running = tasks.filter(task => task.active);
   const [right, setRight] = useState('details');
   const review = useReview(state, () => {
     setRight('review');
@@ -119,7 +125,14 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
     // Re-render the dirty indicators after the editor has updated its own draft ref.
     setTabs(all => all.map(item => item === active && editing && item.preview ? { ...item, preview: false } : item));
   }, [active]);
-  const git = useGit(current?.branch || current?.commit ? current : undefined, (leftVisible && tab === 'git') || source?.kind === 'diff');
+  const git = useGit(current?.branch || current?.commit ? current : undefined, (leftVisible && tab === 'git') || source?.kind === 'diff', true);
+  const check = state?.branchCheck;
+  const blocked = (id: number) => !!pending || transferring || git.draftFor(id) ||
+    tabs.some(item => item.project === id && (item.draft.current || (saving && item === active)));
+  const guarded = !!check && blocked(check.id);
+  useEffect(() => {
+    if (check) acknowledgeBranch(check.token, !guarded);
+  }, [check?.token, guarded]);
   const diff = source?.kind === 'diff' && git.status ? resolveDiff(git.status, source) : undefined;
   const historical = source?.kind === 'history' ? source : undefined;
   const owner = historical && projects.find(p => p.id === historical.project && p.state !== 'missing');
@@ -155,7 +168,7 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
       setWrapped(view.wrapped);
       output.restore(view.bottom, view.terminal, view.log, view.logPosition, view.selected);
       if (view.review.revision === state?.review.revision) review.restore(view.review);
-      if (view.commit) git.restore(view.commit.draft, view.commit.message);
+      if (view.commit) git.restore(view.commit.draft, view.commit.message, view.selected);
       restoredPins.current.clear();
       setJump(undefined);
       setTabs(restored);
@@ -232,7 +245,7 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
   };
   const viewer = { close: () => navigate(), wrapped, toggle: () => setWrapped(v => !v) };
   const files = useFilePanel({
-    id: leftVisible && tab === 'files' ? current?.id : undefined, expandedFolders, setExpandedFolders,
+    branch: current?.branch, id: leftVisible && tab === 'files' ? current?.id : undefined, expandedFolders, setExpandedFolders,
     selected: source?.kind === 'file' ? source.path : undefined,
     open,
   });
@@ -359,10 +372,10 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
         <div className="center" style={{ minWidth: sizes.centerMinWidth }}>
           <main className="custom-scrollbar">
             <FileTabs {...fileTabs} />
-            {active && <FileView metrics={metrics} key={JSON.stringify([visit, active.project, active.path])}
+            {active && <FileView metrics={metrics} key={JSON.stringify([visit, active.project, active.path, current?.branch])}
               jump={jump} draft={active.draft} position={active.position} editing={active.editing}
               id={active.project} path={active.path} connected={!!current && current.state !== 'missing'}
-              paused={!!pending} report={report} {...viewer} close={() => close(active)} />}
+              paused={!!pending || check?.id === active.project || git.progress?.action === 'switchBranch'} report={report} {...viewer} close={() => close(active)} />}
             {diff && selected && <Suspense fallback={<Loading label={t('loading')} />}>
               <DiffView key={JSON.stringify([visit, selected, diff.file.path])} id={selected} position={position} {...diff} {...viewer} />
             </Suspense>}
@@ -397,7 +410,7 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
               { id: 'terminal', label: t('terminal'), icon: Terminal, content: bottomVisible && output.terminal },
               { id: 'logs', label: t('logs'), icon: Logs, content: bottomVisible && output.logs },
               { id: 'tasks', label: t('tasks'), icon: Activity, content: tasks.length ?
-                <ul className="empty">{tasks.map(p => <li key={p.id}>{p.name} · {t(p.task ?? p.state)}</li>)}</ul> :
+                <ul className="empty">{tasks.map(p => <li key={p.id}>{p.name} · {p.label}</li>)}</ul> :
                 empty(t('noTasks')) },
             ]} />
           </section>
@@ -413,6 +426,15 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
         </aside>
       </div>
       <footer className="statusbar flex items-center gap-2 text-xs">
+        {git.project && <BranchStatus key={git.project.id} git={git} drafts={blocked(git.project.id)}
+          openGit={() => select(git.project!.id, 'git')} />}
+        {running.length > 0 && <button type="button" className="status-action shrink-0"
+          aria-label={t('activeTasks', { count: running.length })}
+          title={running.map(task => task.name + ' · ' + task.label).join('\n')}
+          onClick={() => {
+            output.setPanel('tasks');
+            if (!layout.bottomOpen) save({ bottomOpen: true });
+          }}><Activity size={14} aria-hidden />{running.length}</button>}
         {active && <EditorStatus key={JSON.stringify([visit, active.project, active.path])} report={metrics} />}
         {client === 'desktop' && <UpdateButton drafts={dirty || git.hasDrafts}
           busy={disabled || saving || !!pending} transferring={transferring} terminals={!!state?.terminals.length || !!state?.clients.web} />}

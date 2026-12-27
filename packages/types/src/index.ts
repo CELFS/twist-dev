@@ -55,6 +55,7 @@ export interface ReviewArchive {
   scope: string; version: string; items: (ReviewItem & { passed: boolean; localized: boolean; revision: number })[];
 }
 export interface WorkspaceSnapshot {
+  branchCheck?: { id: number; token: string };
   archiveRevision: number;
   groups: ProjectGroup[];
   projects: Project[];
@@ -94,7 +95,7 @@ export interface Project {
   changeCounts?: { staged: number; changes: number };
   fetchedAt?: number;
   gitBusy?: boolean;
-  gitProgress?: { action: 'commitStaged' } | { action: Extract<GitAction, { remote: string }>['action']; remote: string; sync: boolean };
+  gitProgress?: { action: 'commitStaged' | 'switchBranch' } | { action: Extract<GitAction, { remote: string }>['action']; remote: string; sync: boolean };
   tracking?: { upstream: string; ahead: number; behind: number };
   needsInstall: boolean;
   installVersion: string;
@@ -212,7 +213,9 @@ export interface DiffPage {
   page: number;
   rows: [string, string][];
 }
+export interface LocalBranch { name: string; target: string; occupied: boolean; current: boolean }
 export type GitAction =
+  | { action: 'switchBranch'; target: string; version: string; projectVersion: string }
   | { action: 'restoreFile'; file: string; side: 'changes'; version: string }
   | { action: 'stageFile' | 'unstageFile'; file: string; side: ChangeSide; version: string }
   | { action: 'stageGroup' | 'unstageGroup'; side: ChangeSide; version: string }

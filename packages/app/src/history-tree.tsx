@@ -123,7 +123,7 @@ function RepositoryRow({ project, hidden, active, select, isolate, visible, curr
     <div className="history-line history-repo" data-active={active}>
       <button className="history-summary" aria-expanded={expanded} title={[name, project.path, fetched].filter(Boolean).join('\n')}
         onClick={() => { select(); expand(!expanded); }}>
-        <ChevronDown size={13} aria-hidden /><Icon size={15} aria-hidden />
+        <ChevronDown size={13} aria-hidden />{project.gitProgress || (own && git.progress) ? <Spinner size={14} /> : <Icon size={15} aria-hidden />}
         <span className="history-name truncate">{name}</span>
         {pending && <span className="history-counts accent" title={project.tracking?.upstream}>{pending}</span>}
         {fetched && <span className="muted truncate">{fetched}</span>}

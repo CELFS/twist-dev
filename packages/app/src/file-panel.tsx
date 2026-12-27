@@ -11,8 +11,8 @@ import type { ReportMetrics } from './editor-status';
 
 const CodeEditor = lazy(() => import('./code-editor'));
 
-export function useFilePanel({ id, selected, open, expandedFolders, setExpandedFolders }: {
-  id?: number; selected?: string; open: (path: string, permanent?: boolean) => void;
+export function useFilePanel({ id, branch, selected, open, expandedFolders, setExpandedFolders }: {
+  id?: number; branch?: string; selected?: string; open: (path: string, permanent?: boolean) => void;
   expandedFolders: Set<string>; setExpandedFolders: React.Dispatch<React.SetStateAction<Set<string>>>;
 }) {
   const { t } = useLocale();
@@ -30,7 +30,7 @@ export function useFilePanel({ id, selected, open, expandedFolders, setExpandedF
     tools: id !== undefined && <IconButton label={t('refresh')} loading={pending > 0}
       onClick={() => setRetry(n => n + 1)}><RefreshCw size={14} /></IconButton>,
     content: id !== undefined && <div className="source-panel">
-      <FileTree key={id} id={id} path="" selected={selected} open={open} expandedFolders={expandedFolders}
+      <FileTree key={JSON.stringify([id, branch])} id={id} path="" selected={selected} open={open} expandedFolders={expandedFolders}
         toggle={toggle} retry={retry} setPending={setPending} />
     </div>,
   };
@@ -151,7 +151,7 @@ export function FileView({ metrics, id, path, jump, connected, paused, close, re
     {error && <p role="alert" className="error p-2 text-sm">{t(error)}
       <IconButton label={t('refresh')} onClick={() => setRetry(n => n + 1)}><RefreshCw size={14} /></IconButton></p>}
     {base ? <Suspense fallback={<Loading label={t('loading')} />}>
-      <CodeEditor metrics={metrics} path={path} jump={jump} text={text} compare={disk?.text} editable={edit} wrap={wrapped} position={position}
+      <CodeEditor metrics={metrics} path={path} jump={jump} text={text} compare={disk?.text} editable={edit && !paused} wrap={wrapped} position={position}
         change={value => { latest.current.dirty = value !== base.text; setText(value); }} save={() => void save()} />
     </Suspense> : !error && <Loading label={t('loading')} />}
   </div>;

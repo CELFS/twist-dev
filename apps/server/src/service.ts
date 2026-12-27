@@ -1,3 +1,4 @@
+import { branchGuard } from './branch-guard.ts';
 import { consoleRoutes } from './console-routes.ts';
 import { switchClients } from './switch-client.ts';
 import { workspaceRoutes } from './workspace-routes.ts';
@@ -104,6 +105,7 @@ export async function createService(database: string, dev: boolean, clientsChang
     for (const client of connections.values()) counts[client]++;
     const snapshot: WorkspaceSnapshot = {
       ...consoleState,
+      branchCheck: branches.current(),
       preferences: openStorage().read(),
       preferencesRevision,
       review: openStorage().review(),
@@ -135,6 +137,7 @@ export async function createService(database: string, dev: boolean, clientsChang
   };
   const sessions = consoleRoutes(app, openStorage, registry, broadcast);
   const switching = switchClients(app, dev, connections);
+  const branches = branchGuard(connections, broadcast, () => switching.busy() || shuttingDown);
   projectRoutes(app, registry, openStorage, broadcast);
   // A local build lives below its checkout. Installed copies have no implicit project binding.
   const checkout = packaged
@@ -145,7 +148,7 @@ export async function createService(database: string, dev: boolean, clientsChang
     registry().refreshCounts([id]);
     const event = JSON.stringify({ invalidate: id });
     for (const socket of connections.keys()) if (socket.readyState === socket.OPEN) socket.send(event);
-  });
+  }, branches);
   app.get(routes.health, async () => ({
     service: 'twist-dev', build: buildId,
     blocker: connections.size ? 'clients' : sessions.busy() ? 'sessions' :
@@ -159,7 +162,9 @@ export async function createService(database: string, dev: boolean, clientsChang
       }
     },
   }, (socket, request) => {
+    if (branches.current()) return socket.close(1013);
     connections.set(socket, request.query.client);
+    socket.on('message', data => branches.receive(socket, data.toString()));
     clientsChanged?.(connections.size);
     if (request.query.samples === '1') incremental.add(socket);
     if (connections.size === 1) {

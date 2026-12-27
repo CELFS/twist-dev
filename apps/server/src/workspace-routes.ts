@@ -8,12 +8,14 @@ import { ProjectError } from './directories.ts';
 import { searchFiles } from './search.ts';
 import { projectFiles } from './files.ts';
 import { ChangeError, projectChanges } from './git/changes.mjs';
+import type { branchGuard } from './branch-guard.ts';
 import type { createProjects } from './projects.ts';
 
 type Body = Record<string, string>;
 const actions = { list: ['path'], read: ['path', 'version'], save: ['path', 'version', 'text'] };
 
-export function workspaceRoutes(app: FastifyInstance, registry: () => ReturnType<typeof createProjects>, notify: (id: number) => void) {
+export function workspaceRoutes(app: FastifyInstance, registry: () => ReturnType<typeof createProjects>, notify: (id: number) => void,
+  branches: ReturnType<typeof branchGuard>) {
   const watches = new Map<string, { watcher: FSWatcher; expires: number }>();
   const pending = new Map<number, NodeJS.Timeout>();
   function invalidate(id: number) {
@@ -85,7 +87,7 @@ export function workspaceRoutes(app: FastifyInstance, registry: () => ReturnType
         const keys = actions[action as keyof typeof actions];
         if (Object.keys(data).length !== keys.length + 1 || keys.some(k => !Object.hasOwn(data, k))) return reply.code(400).send();
       }
-      const write = git ? !['viewChanges', 'viewDiff', 'viewHistory', 'viewHistoryRefs',
+      const write = git ? !['viewChanges', 'viewBranches', 'viewDiff', 'viewHistory', 'viewHistoryRefs',
         'viewHistoryFiles', 'viewHistoryDiff'].includes(action) : action === 'save';
       const remote = git && data.remote && (action === 'fetchRemote' || action === 'pullBranch' ||
         action === 'pushBranch' || action === 'publishBranch') ?
@@ -95,6 +97,10 @@ export function workspaceRoutes(app: FastifyInstance, registry: () => ReturnType
       if (!write) reply.raw.once('close', () => controller.abort());
       try {
         return await registry().access(id, git && write ? 'git' : write, async project => {
+          if (git && action === 'switchBranch') {
+            if (project.version !== data.projectVersion) throw new ProjectError('outdated');
+            return branches.run(id, check => projectChanges({ ...project, check }, { ...data, id: raw }, controller.signal));
+          }
           if (git) return projectChanges(project, { ...data, id: raw }, controller.signal, repo => {
             observe(id, project.path, process.platform === 'darwin');
             observe(id, repo.gitDir);
@@ -106,7 +112,7 @@ export function workspaceRoutes(app: FastifyInstance, registry: () => ReturnType
             observe(id, action === 'list' ? path : dirname(path));
           }
           return result;
-        }, git && action === 'commitStaged' ? { action } : remote);
+        }, git && (action === 'commitStaged' || action === 'switchBranch') ? { action } : remote);
       } catch (error) {
         const code = error instanceof ProjectError || error instanceof ChangeError ? error.message : git ? 'gitFailed' : 'fileFailed';
         return reply.code(409).send({ error: code });
@@ -114,7 +120,7 @@ export function workspaceRoutes(app: FastifyInstance, registry: () => ReturnType
         if (write) {
           const rows = registry().snapshot();
           const family = rows.find(p => p.id === id)?.parent ?? id;
-          const shared = git && ['fetchRemote', 'pullBranch', 'pushBranch', 'publishBranch', 'commitStaged', 'revertCommit'].includes(action);
+          const shared = git && ['fetchRemote', 'pullBranch', 'pushBranch', 'publishBranch', 'commitStaged', 'revertCommit', 'switchBranch'].includes(action);
           for (const p of rows) {
             if (p.id !== id && !(shared && (p.parent ?? p.id) === family)) continue;
             clearTimeout(pending.get(p.id));

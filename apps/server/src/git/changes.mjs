@@ -533,6 +533,8 @@ async function commitStaged(project, tree, { version, message }) {
 changeActions.add('commitStaged');
 changeActions.add('stageDirectory');
 changeActions.add('unstageDirectory');
+changeActions.add('viewBranches');
+changeActions.add('switchBranch');
 changeActions.add('viewHistory');
 changeActions.add('viewHistoryRefs');
 changeActions.add('viewHistoryFiles');
@@ -684,12 +686,14 @@ async function verifyRevert(project, tree, version) {
   return state;
 }
 
-async function checkRevertPaths(tree, oid) {
+async function checkRevertPaths(tree, oid, base = oid + '^') {
+  const unsafe = base === oid + '^' ? 'revertUnsafe' : 'branchUnsafe';
   // Only undo ordinary files that still match the selected commit. Never overwrite ignored files.
   const raw = await historyGit(tree, ['diff-tree', '--no-commit-id', '--no-renames', '--no-ext-diff',
-    '--ignore-submodules=none', '--raw', '-r', '-z', oid + '^', oid, '--']);
+    '--ignore-submodules=none', '--raw', '-r', '-z', base, oid, '--']);
+  if (!raw && base !== oid + '^') return;
   const fields = raw.split('\0');
-  check(fields.pop() === '' && fields.length && fields.length % 2 === 0, 'revertUnsafe');
+  check(fields.pop() === '' && fields.length && fields.length % 2 === 0, unsafe);
   const paths = [];
   for (let i = 0; i < fields.length; i += 2) {
     const path = fields[i + 1];
@@ -700,16 +704,64 @@ async function checkRevertPaths(tree, oid) {
       current = join(current, part);
       const stat = await lstat(current).catch(error => { if (error.code !== 'ENOENT') throw error; });
       if (current !== join(tree.cwd, path)) check(!stat || stat.isDirectory(), restricted);
-      else check(modes[2] === '000000' ? !stat : stat?.isFile() && stat.nlink === 1, 'revertUnsafe');
+      else check(modes[2] === '000000' ? !stat : stat?.isFile() && stat.nlink === 1, unsafe);
     }
     paths.push(path);
   }
   // A clean status can omit edits under assume-unchanged or skip-worktree.
   const tracked = await historyGit(tree, ['ls-files', '-v', '-z', '--', ...paths]);
-  check(tracked.split('\0').every(record => !record || record.startsWith('H ')), 'revertUnsafe');
+  check(tracked.split('\0').every(record => !record || record.startsWith('H ')), unsafe);
   check(!(await filteredPaths(tree.cwd, paths, undefined, true)).size, restricted);
   await historyGit(tree, ['diff', '--quiet', '--no-ext-diff', '--no-textconv', oid, '--', ...paths])
-    .catch(() => { throw new ChangeError('revertUnsafe'); });
+    .catch(() => { throw new ChangeError(unsafe); });
+}
+
+async function localBranches(project, tree, state, signal) {
+  const format = '%(refname)%00%(objectname)%00%(if)%(worktreepath)%(then)1%(else)0%(end)%00%(symref)';
+  const raw = await historyGit(tree, ['for-each-ref', '--sort=refname', '--format=' + format, 'refs/heads/'], signal);
+  const version = historyVersion(tree, state);
+  return raw.split('\n').filter(Boolean).flatMap(line => {
+    const [ref, oid, busy, symbolic] = line.split('\0');
+    check(ref.startsWith('refs/heads/') && objectId.test(oid) && /^[01]$/.test(busy) && symbolic !== undefined);
+    const name = ref.slice(11);
+    if (symbolic || !safePath(name) || /^-|^(HEAD|@)$/.test(name)) return [];
+    const current = name === state.head;
+    return [{ name, current, occupied:!current && busy === '1', target:digest(project.version, version, ref, oid) }];
+  });
+}
+
+async function switchBranch(project, tree, request) {
+  const release = lockRepository(tree);
+  try {
+    async function inspect() {
+      const current = await worktree(project);
+      check(current.key === tree.key && request.projectVersion === project.version);
+      await checkOperation(tree, revertMarkers);
+      const state = await status(tree, undefined, undefined, true);
+      check(objectId.test(state.oid) && historyVersion(tree, state) === request.version);
+      check(!state.files.length, 'branchDirty');
+      const target = (await localBranches(project, tree, state)).find(item => item.target === request.target);
+      check(target && !target.current);
+      check(!target.occupied, 'branchOccupied');
+      const ref = 'refs/heads/' + target.name;
+      const resolved = await historyGit(tree, ['rev-parse', '--symbolic-full-name', '--verify', '--end-of-options', target.name]);
+      check(resolved.trimEnd() === ref);
+      const oid = (await historyGit(tree, ['rev-parse', '--verify', ref])).trim();
+      check(objectId.test(oid) && digest(project.version, request.version, ref, oid) === request.target);
+      return { state, target, oid };
+    }
+    const { state, target, oid } = await inspect();
+    await checkRevertPaths(tree, state.oid, oid);
+    await inspect();
+    check(project.check, 'branchClients');
+    project.check();
+    // Only a verified local branch is accepted. Never guess a remote or overwrite ignored files.
+    await historyGit(tree, ['checkout', '--no-guess', '--no-overwrite-ignore', '--no-recurse-submodules', target.name, '--']);
+    const result = await status(tree, undefined, undefined, true);
+    check(result.head === target.name && result.oid === oid);
+  } finally {
+    release();
+  }
 }
 
 async function revertCommit(project, tree, { version, oid, page }) {
@@ -793,6 +845,14 @@ export async function projectChanges(project, request, signal = new AbortControl
     const { action } = request;
     check(project && request.id === String(project.id) && changeActions.has(action), 'invalidProject');
     const keys = ['id', 'action'];
+    if (action === 'switchBranch' || action === 'viewBranches') {
+      keys.push('version', 'projectVersion');
+      check(request.projectVersion === project.version && /^[a-f0-9]{64}$/.test(request.version));
+      if (action === 'switchBranch') {
+        keys.push('target');
+        check(/^[a-f0-9]{64}$/.test(request.target), 'invalidRequest');
+      }
+    }
     if (action === 'viewChanges' && Object.hasOwn(request, 'version')) keys.push('version');
     if (remoteActions.has(action)) keys.push('remote', 'version');
     if (action === 'commitStaged') keys.push('message', 'version');
@@ -830,6 +890,15 @@ export async function projectChanges(project, request, signal = new AbortControl
     check(Object.keys(request).length === keys.length && keys.every(k => typeof request[k] === 'string'), 'invalidRequest');
     if (action === 'viewDiff') return await viewDiff(project, request, signal);
     const tree = await worktree(project, signal);
+    if (action === 'viewBranches') {
+      const state = await status(tree, signal, undefined, true);
+      check(historyVersion(tree, state) === request.version);
+      return await localBranches(project, tree, state, signal);
+    }
+    if (action === 'switchBranch') {
+      await switchBranch(project, tree, request);
+      return {};
+    }
     if (action === 'viewHistory') return await viewHistory(project, tree, request, signal);
     if (action === 'revertCommit') {
       await revertCommit(project, tree, request);
@@ -860,7 +929,7 @@ export async function projectChanges(project, request, signal = new AbortControl
     else await changeIndex(project, tree, request, signal);
     return {};
   } catch (error) {
-    if (error instanceof ChangeError) throw error;
+    if (error instanceof ChangeError || error.message === 'branchClients') throw new ChangeError(error.message);
     if (error.code === 'EEXIST') throw new ChangeError('indexLocked');
     throw new ChangeError('gitFailed');
   }

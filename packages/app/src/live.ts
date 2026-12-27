@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent } from 'react';
 import { watchProject } from '@twist/client';
 
 // Coalesce invalidations during a read, including focus and visibility changes.
-export function useLiveRead(id: number | undefined, key: string, read: (signal: AbortSignal) => Promise<void>) {
+export function useLiveRead(id: number | undefined, key: string, read: (signal: AbortSignal) => Promise<void>, poll = true) {
   const load = useEffectEvent(read);
   useEffect(() => {
     if (!id) return;
@@ -20,7 +20,7 @@ export function useLiveRead(id: number | undefined, key: string, read: (signal: 
       }
     }
     const stop = watchProject(id, refresh);
-    const interval = window.setInterval(refresh, 8000);
+    const interval = poll ? window.setInterval(refresh, 8000) : undefined;
     window.addEventListener('focus', refresh);
     document.addEventListener('visibilitychange', refresh);
     void refresh();
@@ -32,5 +32,5 @@ export function useLiveRead(id: number | undefined, key: string, read: (signal: 
       window.removeEventListener('focus', refresh);
       document.removeEventListener('visibilitychange', refresh);
     };
-  }, [id, key]);
+  }, [id, key, poll]);
 }

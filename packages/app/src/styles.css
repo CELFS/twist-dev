@@ -148,3 +148,17 @@ body:has([role="dialog"], [role="menu"]) .topbar[data-native] { -webkit-app-regi
   .topbar > svg { display: none; }
   .choice button { padding-inline: 6px; font-size: 12px; }
 }
+
+.branch-status, .status-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.branch-status { flex: 0 1 auto; max-width: min(34vw, 330px); }
+.branch-status > :not(.status-action), .status-action svg { flex-shrink: 0; }
+.status-action { height: 24px; cursor: pointer; }
+.status-action:hover:not(:disabled) { color: var(--accent); }
+.status-action:disabled { cursor: default; }
+.branch-status .icon-button { width: 24px; height: 24px; }
+.statusbar > :is(.service-summary, .service-trigger) { flex-shrink: 0; }

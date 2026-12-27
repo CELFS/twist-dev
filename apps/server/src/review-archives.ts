@@ -41,6 +41,9 @@ const included = [
   ['0.1.16', 'checkResize', 'projects'],
   ['0.1.16', 'checkReviewTree', 'review'],
   ['0.1.16', 'checkReviewProgress', 'review'],
+  ['0.1.16', 'checkLocalBranch', 'git'],
+  ['0.1.16', 'checkStatusSync', 'git'],
+  ['0.1.16', 'checkStatusActivity', 'tasks'],
 ] as const;
 
 export function archiveStore(db: DatabaseSync) {

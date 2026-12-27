@@ -1,8 +1,15 @@
 import { useImperativeHandle, useState } from 'react';
+import { CircleX, TriangleAlert } from 'lucide-react';
 import type { editor } from 'monaco-editor/editor';
 import { useLocale } from '@twist/i18n';
 
-interface Metrics { line: number; column: number; selected: boolean; count: number }
+interface Diagnostic {
+  kind: 'markerErrors' | 'markerWarnings';
+  count: number;
+  detail: string;
+  open: () => void;
+}
+interface Metrics { line: number; column: number; selected: boolean; count: number; issues?: Diagnostic[] }
 export type ReportMetrics = (metrics?: Metrics) => void;
 
 const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
@@ -14,7 +21,9 @@ function characters(text: string) {
   return count;
 }
 
-export function watchEditor(view: editor.ICodeEditor, model: editor.ITextModel, report: ReportMetrics) {
+export function watchEditor(view: editor.ICodeEditor, model: editor.ITextModel, report: ReportMetrics,
+  observe?: (notify: (issues: Diagnostic[]) => void) => { dispose: () => void }) {
+  let issues: Diagnostic[] | undefined;
   let frame = 0;
   let lastLine = 0, lastVersion = 0, length = 0;
   function read() {
@@ -31,15 +40,17 @@ export function watchEditor(view: editor.ICodeEditor, model: editor.ITextModel, 
     }
     const count = selected ? ranges.reduce((total, range) =>
       total + characters(model.getValueInRange(range).replaceAll('\r\n', '\n')), 0) : length;
-    report({ line, column, selected, count });
+    report({ line, column, selected, count, issues });
   }
   function schedule() {
     if (!frame) frame = requestAnimationFrame(read);
   }
+  const markers = observe?.(list => { issues = list; schedule(); });
   const selection = view.onDidChangeCursorSelection(schedule);
   const content = model.onDidChangeContent(schedule);
   schedule();
   return () => {
+    markers?.dispose();
     selection.dispose();
     content.dispose();
     cancelAnimationFrame(frame);
@@ -52,6 +63,16 @@ export function EditorStatus({ report }: { report: React.RefObject<ReportMetrics
   const [metrics, update] = useState<Metrics>();
   useImperativeHandle(report, () => update, []);
   if (!metrics) return null;
-  const label = t(metrics.selected ? 'editorSelection' : 'editorLine', { ...metrics });
-  return <span className="muted truncate tabular-nums" title={label}>{label}</span>;
+  const { issues, ...position } = metrics;
+  const label = t(metrics.selected ? 'editorSelection' : 'editorLine', position);
+  return <>
+    {issues?.map(issue => {
+      const Icon = issue.kind === 'markerErrors' ? CircleX : TriangleAlert;
+      const title = t(issue.kind, { count: issue.count }) + '\n' + issue.detail;
+      return <button key={issue.kind} className="status-action shrink-0" title={title} aria-label={title} onClick={issue.open}>
+        <Icon size={14} aria-hidden />{issue.count}
+      </button>;
+    })}
+    <span className="muted truncate tabular-nums" title={label}>{label}</span>
+  </>;
 }

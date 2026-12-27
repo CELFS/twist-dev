@@ -5,6 +5,10 @@ type EventFrame = (Omit<WorkspaceSnapshot, 'review'> & { review?: WorkspaceSnaps
   | { invalidate: number } | { samples: ServiceSample[] };
 
 const changes = new EventTarget();
+let respond: ((token: string, ready: boolean) => void) | undefined;
+export function acknowledgeBranch(token: string, ready: boolean) {
+  respond?.(token, ready);
+}
 
 export function watchProject(id: number, refresh: () => void) {
   changes.addEventListener(String(id), refresh);
@@ -32,6 +36,7 @@ export function subscribeWorkspace(
     window.clearTimeout(firstSnapshot);
     const previous = socket;
     socket = undefined;
+    respond = undefined;
     previous?.close();
   }
 
@@ -78,6 +83,10 @@ export function subscribeWorkspace(
         if (!review) return reconnect();
         last = { ...message, review };
       }
+      respond = (token, ready) => {
+        if (current === socket && last?.branchCheck?.token === token && current.readyState === WebSocket.OPEN)
+          current.send(token + (ready ? ':ready' : ':blocked'));
+      };
       receive(last);
     };
     current.onclose = reconnect;

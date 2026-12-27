@@ -442,7 +442,7 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
       if (!entry || !project || project.state === 'missing') throw new ProjectError('unavailable');
       const family = entry.parent ?? id;
       const checkout = {
-        id, path: entry.path,
+        id, path: entry.path, version: project.version,
         beginRead() {
           const apply = beginRead(project);
           return (counts: GitSummary) => serial(async () => {
@@ -470,6 +470,7 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
       });
       try { return await task(checkout); }
       finally {
+        if (progress?.action === 'switchBranch') await serial(scan).catch(schedule);
         writing.delete(family);
         if (gitWrites.delete(family)) broadcast();
         schedule();

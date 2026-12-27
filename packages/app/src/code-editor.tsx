@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useRef } from 'react';
-import { editor, KeyCode, KeyMod } from 'monaco-editor/editor';
+import { editor, KeyCode, KeyMod, MarkerSeverity } from 'monaco-editor/editor';
 import { watchEditor, type ReportMetrics } from './editor-status';
 import type { EditorPosition } from '@twist/types';
 import EditorWorker from 'monaco-editor/editor/editor.worker.js?worker';
@@ -75,7 +75,32 @@ export default function CodeEditor({ metrics, path, jump, text, compare, editabl
       const cursor = view.getPosition();
       if (cursor) position.current = { ...cursor, top: view.getScrollTop(), left: view.getScrollLeft() };
     }
-    const stopMetrics = !diff && metrics.current ? watchEditor(view, model, metrics.current) : undefined;
+    const stopMetrics = !diff && metrics.current ? watchEditor(view, model, metrics.current, notify => {
+      function sync() {
+        const markers = editor.getModelMarkers({ resource: model.uri });
+        notify(([MarkerSeverity.Error, MarkerSeverity.Warning] as const).flatMap(severity => {
+          const matches = markers.filter(item => item.severity === severity);
+          const first = matches[0];
+          if (!first) return [];
+          return [{
+            kind: severity === MarkerSeverity.Error ? 'markerErrors' as const : 'markerWarnings' as const,
+            count: matches.length,
+            detail: matches.slice(0, 5).map(item => item.startLineNumber + ':' + item.startColumn + ' ' + item.message).join('\n'),
+            open() {
+              if (model.isDisposed()) return;
+              const start = { lineNumber: first.startLineNumber, column: first.startColumn };
+              view.setPosition(start);
+              view.revealPositionInCenter(start);
+              view.focus();
+            },
+          }];
+        }));
+      }
+      sync();
+      return editor.onDidChangeMarkers(resources => {
+        if (resources.some(uri => uri.toString() === model.uri.toString())) sync();
+      });
+    }) : undefined;
     const cursor = view.onDidChangeCursorPosition(remember);
     const scroll = view.onDidScrollChange(remember);
     theme();

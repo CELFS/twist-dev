@@ -66,24 +66,29 @@ export function Modal({ trigger, title, description, closeLabel, children, onDis
   );
 }
 
-export function SelectMenu({ label, options, value, onChange, disabled }: {
+export function SelectMenu({ label, options, value, onChange, disabled, trigger, onOpenChange, message }: {
   label: string;
-  options: { value: string; label: string }[];
+  options: { value: string; label: string; disabled?: boolean }[];
+  trigger?: ReactElement;
+  onOpenChange?: (open: boolean) => void;
+  message?: ReactNode;
   value: string;
   onChange: (value: string) => void;
   disabled?: boolean;
 }) {
   return (
-    <Menu.Root>
+    <Menu.Root onOpenChange={onOpenChange}>
+      {trigger ? <Menu.Trigger asChild disabled={disabled}>{trigger}</Menu.Trigger> :
       <Menu.Trigger className="select-menu" disabled={disabled} aria-label={label}>
         <span className="truncate">{options.find(o => o.value === value)?.label ?? value}</span>
         <ChevronDown size={14} className="shrink-0" aria-hidden />
-      </Menu.Trigger>
+      </Menu.Trigger>}
       <Menu.Portal>
         <Menu.Content className="popup panel custom-scrollbar" align="start" sideOffset={5} collisionPadding={8}>
+          {message}
           <Menu.RadioGroup value={value} onValueChange={onChange}>
             {options.map(option => (
-              <Menu.RadioItem key={option.value} value={option.value} className="menu-item">
+              <Menu.RadioItem key={option.value} value={option.value} className="menu-item" disabled={option.disabled} title={option.label}>
                 <span className="min-w-0 flex-1 truncate">{option.label}</span>
                 <Menu.ItemIndicator className="shrink-0"><Check size={14} aria-hidden /></Menu.ItemIndicator>
               </Menu.RadioItem>
