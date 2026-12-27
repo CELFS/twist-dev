@@ -1,15 +1,18 @@
+import { useState, type ReactNode } from 'react';
+import { ChevronDown, ExternalLink } from 'lucide-react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { routes } from '@twist/core';
 import { useLocale } from '@twist/i18n';
-import type { ReviewArchive } from '@twist/types';
+import type { Project, ProjectGroup, ReviewArchive } from '@twist/types';
 import { Loading, SelectMenu } from '@twist/ui';
 
 interface Catalog {
+  appProject?: number;
   scopes: { scope: string; name: string }[];
   archives: Pick<ReviewArchive, 'scope' | 'version'>[];
 }
 interface Props {
-  revision: number; settings: number; current?: number; busy: boolean;
+  projects: Project[]; groups: ProjectGroup[]; revision: number; settings: number; current?: number; busy: boolean;
   choice: { scope?: string; release?: string };
   choose: (change: { scope?: string; release?: string }) => void;
   visit: (scope: string, page: string) => void;
@@ -26,62 +29,135 @@ async function request<T>(data: object, signal?: AbortSignal): Promise<T> {
   return result.json();
 }
 
-export function ReviewChecklist({ revision, settings, current, choice, choose, busy, visit, available }: Props) {
+function Section({ name, title, children }: { name: string; title?: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return <details className="check-section" onToggle={e => setOpen(e.currentTarget.open)}>
+    <summary title={title ?? name}><ChevronDown size={14} /><span className="truncate">{name}</span></summary>
+    {open && <div className="check-children">{children}</div>}
+  </details>;
+}
+
+export function ReviewChecklist(props: Props) {
+  const { revision, settings, current, projects, groups } = props;
   const { t } = useLocale();
   const catalog = useQuery<Catalog>({
-    queryKey: ['archives', revision, settings, current], gcTime: 0, retry: false,
+    queryKey: ['archives', revision, settings, projects.map(p => p.id)], gcTime: 0, retry: false,
+    placeholderData: previous => previous,
     queryFn: ({ signal }) => request<Catalog>({ action: 'list' }, signal),
   });
-  const archives = catalog.data?.archives ?? [];
-  const scopes = [...new Set(archives.map(a => a.scope))];
-  const selected = choice.scope;
-  if (selected && !scopes.includes(selected) && (selected === 'project:' + current ||
-    catalog.data?.scopes.some(item => item.scope === selected))) scopes.push(selected);
-  const scope = choice.scope && scopes.includes(choice.scope) ? choice.scope :
-    scopes.includes('project:' + current) ? 'project:' + current : 'app';
-  const versions = archives.filter(a => a.scope === scope).map(a => a.version)
+  if (catalog.isError) return <button className="action" onClick={() => void catalog.refetch()}>{t('refresh')}</button>;
+  if (!catalog.data) return <Loading label={t('loading')} compact />;
+  const data = catalog.data;
+  const has = (scope: string) => data.archives.some(a => a.scope === scope);
+  const owns = (id: number) => has('project:' + id) || (id === data.appProject && has('app'));
+  const known = new Map(projects.map(p => [p.id, p]));
+  const bound = data.appProject && known.has(data.appProject);
+  function checklist(id: number) {
+    const project = known.get(id);
+    if (!project) return <p className="muted">{t('noReleaseChecks')}</p>;
+    const scopes = ['project:' + project.id];
+    if (project.id === data.appProject) scopes.push('app');
+    return <Archive key={id} {...props} catalog={data} scopes={scopes} />;
+  }
+  if (current !== undefined) return checklist(current);
+  function row(id: number) {
+    const p = known.get(id);
+    if (!p) return null;
+    const trees = projects.filter(child => child.parent === id && owns(child.id));
+    if (!owns(id) && !trees.length) return <div key={id} className="check-empty muted truncate" title={p.path}>{p.name}</div>;
+    return <Section key={id} name={p.name} title={p.path}>
+      {owns(id) && checklist(id)}
+      {trees.map(child =>
+        <Section key={child.id} name={child.name} title={child.path}>{checklist(child.id)}</Section>)}
+    </Section>;
+  }
+  const other = [...new Set(data.archives.map(a => a.scope))].filter(scope =>
+    scope !== 'app' && !projects.some(p => scope === 'project:' + p.id));
+  return <div>
+    {groups.map(group => {
+      const rows = group.ids.filter(id => known.has(id)).map(row);
+      if (!group.name) return rows;
+      return rows.length ? <Section key={group.name} name={group.name}>{rows}</Section> :
+        <div className="check-empty muted truncate" key={group.name} title={group.name}>{group.name}</div>;
+    })}
+    {!bound && has('app') && <Section name={data.scopes.find(s => s.scope === 'app')!.name}>
+      <Archive {...props} catalog={data} scopes={['app']} />
+    </Section>}
+    {other.length > 0 && <Section name={t('reviewArchives')}>
+      {other.map(scope => <Section key={scope} name={data.scopes.find(s => s.scope === scope)?.name ?? scope}>
+        <Archive {...props} catalog={data} scopes={[scope]} />
+      </Section>)}
+    </Section>}
+  </div>;
+}
+
+function Archive(props: Props & { catalog: Catalog; scopes: string[] }) {
+  const { t } = useLocale();
+  const { catalog, scopes, choice, choose } = props;
+  const versions = [...new Set(catalog.archives.filter(a => scopes.includes(a.scope)).map(a => a.version))]
     .sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
-  const version = choice.release && versions.includes(choice.release) ? choice.release : versions[0];
-  const detail = useQuery<ReviewArchive>({
-    placeholderData: previous => previous?.scope === scope && previous.version === version ? previous : undefined,
-    queryKey: ['archive', scope, version, revision], gcTime: 0, enabled: !!version, retry: false,
-    queryFn: ({ signal }) => request<ReviewArchive>({ action: 'read', scope, version }, signal),
+  const [local, setLocal] = useState<string>();
+  const release = props.current === undefined ? local : choice.scope && scopes.includes(choice.scope) ? choice.release : undefined;
+  const version = release ?? versions[0];
+  if (!version || !versions.length) return <p className="muted">{t('noReleaseChecks')}</p>;
+  const owners = scopes.filter(scope => catalog.archives.some(a => a.scope === scope && a.version === version));
+  return <Version key={JSON.stringify([owners, version])} {...props} owners={owners} version={version} versions={owners.length ? versions : [version, ...versions]}
+    select={next => {
+      setLocal(next);
+      choose({ scope: scopes[0], release: next });
+    }} />;
+}
+
+function Version({ revision, owners, version, versions, select, busy, visit, available }: Props & {
+  owners: string[]; version: string; versions: string[]; select: (value: string) => void;
+}) {
+  const { t } = useLocale();
+  // Imported and built-in checks keep their original write keys, even in a shared version.
+  const detail = useQuery<ReviewArchive[]>({
+    placeholderData: previous => previous,
+    queryKey: ['archive', owners, version, revision], gcTime: 0, retry: false, enabled: !!owners.length,
+    queryFn: ({ signal }) => Promise.all(owners.map(scope => request<ReviewArchive>({ action: 'read', scope, version }, signal))),
   });
   const mark = useMutation({
     mutationFn: (data: object) => request({ ...data, action: 'mark' }), retry: false,
     onError: () => { void detail.refetch(); },
   });
-  if (catalog.isError || detail.isError) return <button className="action" onClick={() => {
-    void (catalog.isError ? catalog.refetch() : detail.refetch());
-  }}>{t('refresh')}</button>;
-  if (!catalog.data || (version && !detail.data)) return <Loading label={t('loading')} compact />;
-  const { scopes: names } = catalog.data;
-  const items = detail.data?.items ?? [];
-  return <section className="review-section">
-    <strong>{t('releaseChecks', { done: items.filter(i => i.passed).length, count: items.length })}</strong>
+  if (detail.isError) return <button className="action" onClick={() => void detail.refetch()}>{t('refresh')}</button>;
+  if (owners.length && !detail.data) return <Loading label={t('loading')} compact />;
+  const items = (detail.data ?? []).flatMap(a => a.items.map(item => ({ ...item, scope: a.scope })));
+  const summary = detail.data?.find(a => a.summary)?.summary;
+  const done = items.filter(i => i.passed).length;
+  return <section className="check-version">
     <div className="review-options">
-      <SelectMenu label={t('reviewScope')} value={scope} onChange={scope => choose({ scope, release: undefined })}
-        options={scopes.map(value => ({ value, label: names.find(s => s.scope === value)?.name ?? value }))} />
-      {version ? <SelectMenu label={t('reviewVersion')} value={version} onChange={release => choose({ scope, release })}
-        options={versions.map(value => ({ value, label: value }))} /> : <span className="muted">{t('noReleaseChecks')}</span>}
+      {versions.length > 1 ? <SelectMenu label={t('reviewVersion')} value={version} onChange={select}
+        options={versions.map(value => ({ value, label: value }))} /> : <strong>{version}</strong>}
+      {items.length > 0 && <span className="ml-auto muted tabular-nums" aria-label={t('releaseChecks', { done, count: items.length })}>
+        {done} / {items.length}
+      </span>}
     </div>
+    {!items.length && <p className="muted">{t('noReleaseChecks')}</p>}
+    {items.length > 0 && summary && <Section name={t('releaseOverview')}><p className="muted">{t(summary)}</p></Section>}
     {mark.isError && <p className="error" role="alert">{t('reviewChanged')}</p>}
     {items.map(item => {
+      const { scope } = item;
       const text = (value: string) => item.localized ? t(value) : value;
-      return <details key={JSON.stringify([scope, version, item.id])}>
-        <summary>{item.passed && '✓ '}{text(item.title)}</summary>
-        <div className="review-section">
-          <p className="muted">{t('botNote')} · {text(item.note)}</p>
-          <button className="action" disabled={busy || !available(scope)} onClick={() => visit(scope, item.page)}>
-            {t('reviewPage')} · {scope === 'app' ? t(item.page) : item.page}
-          </button>
-          <p><strong>{t('reviewSteps')}</strong> · {text(item.steps)}</p>
-          <p><strong>{t('reviewExpected')}</strong> · {text(item.expected)}</p>
-          <label><input type="checkbox" checked={item.passed} disabled={mark.isPending || detail.isPlaceholderData || busy}
-            onChange={() => mark.mutate({ scope, version, id: item.id, revision: item.revision, passed: !item.passed })} />
-            {t('manualPass')}</label>
-        </div>
-      </details>;
+      const title = text(item.title);
+      return <div className="check-row" key={scope + '/' + item.id}>
+        <input type="checkbox" aria-label={t('manualPass') + ' · ' + title} checked={item.passed}
+          disabled={mark.isPending || detail.isPlaceholderData || busy}
+          onChange={() => mark.mutate({ scope, version, id: item.id, revision: item.revision, passed: !item.passed })} />
+        <details>
+          <summary title={title}><span className="truncate">{title}</span><ChevronDown size={14} /></summary>
+          <div className="review-section">
+            <p className="muted">{text(item.note)}</p>
+            <button className="action" disabled={busy || !available(scope)} onClick={() => visit(scope, item.page)}>
+              <ExternalLink size={13} />{t('reviewPage')} · {scope === 'app' ? t(item.page) : item.page}
+            </button>
+            <p><strong>{t('reviewSteps')}</strong> · {text(item.steps)}</p>
+            <p><strong>{t('reviewExpected')}</strong> · {text(item.expected)}</p>
+          </div>
+        </details>
+      </div>;
     })}
   </section>;
 }

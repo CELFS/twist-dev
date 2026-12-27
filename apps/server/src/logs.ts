@@ -19,18 +19,22 @@ export function processLogs() {
   }
 
   return {
+    writer(id: number) {
+      const log = get(id);
+      const generation = log.begin();
+      return (text: string) => log.append(generation, text);
+    },
     capture(id: number, child: ChildProcess) {
       if (captured.has(child)) return;
       captured.add(child);
-      const log = get(id);
-      const generation = log.begin();
+      const append = this.writer(id);
       for (const pipe of [child.stdout, child.stderr]) {
         pipe?.setEncoding('utf8');
-        pipe?.on('data', (chunk: string) => log.append(generation, chunk));
+        pipe?.on('data', append);
         pipe?.on('error', () => {});
       }
       child.once('error', (error: NodeJS.ErrnoException) => {
-        if (error.code) log.append(generation, error.code + '\n');
+        if (error.code) append(error.code + '\n');
       });
     },
     subscribe: (id: number, send: Listener) => get(id).subscribe(send),

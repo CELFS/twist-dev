@@ -1,4 +1,6 @@
-import { spawn, type ChildProcess } from 'node:child_process';
+import { spawn } from 'node:child_process';
+import pty from 'node-pty';
+import type { createTerminals } from './terminals.ts';
 import { connect } from 'node:net';
 import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
@@ -59,7 +61,8 @@ async function external(path: string) {
 }
 
 interface Job {
-  child: ChildProcess;
+  pid?: number;
+  session?: string;
   install: boolean;
   stopping: boolean;
   done: Promise<void>;
@@ -67,7 +70,7 @@ interface Job {
 
 type Status = Pick<Project, 'state' | 'pid' | 'memory' | 'url' | 'task'>;
 
-export function processes(changed: () => void) {
+export function processes(changed: () => void, terminals: ReturnType<typeof createTerminals>) {
   const logs = processLogs();
   const jobs = new Map<number, Job>();
   const failed = new Set<number>();
@@ -86,7 +89,7 @@ export function processes(changed: () => void) {
       if (other) return { state: 'external', ...other, task };
     }
     if (await listening(port)) {
-      const owner = await listener(path, port, job?.child.pid).catch(() => undefined);
+      const owner = await listener(path, port, job?.pid).catch(() => undefined);
       if (owner) return { state: job ? 'running' : 'external', ...owner, url: 'http://localhost:' + port, task };
       return { state: 'occupied', task };
     }
@@ -99,11 +102,23 @@ export function processes(changed: () => void) {
     const [tool, args]: [string, string[]] = install ? ['pnpm', ['install', '--frozen-lockfile']] :
       script ? [manager, ['run', script]] :
         [process.execPath, [join(path, 'node_modules/next/dist/bin/next'), 'dev', '--hostname', 'localhost', '--port', String(port)]];
-    const child = spawn(tool, args, { cwd: path, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
-    logs.capture(id, child);
     let resolve!: () => void;
     const promise = new Promise<void>(done => { resolve = done; });
-    const job = { child, install, stopping: false, done: promise };
+    const job: Job = { install, stopping: false, done: promise };
+    if (install) {
+      const child = spawn(tool, args, { cwd: path, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
+      job.pid = child.pid;
+      logs.capture(id, child);
+      child.once('error', () => finish(false));
+      child.once('exit', code => finish(code === 0));
+    } else {
+      // The service owns this PTY. The searchable log consumes the same output once.
+      const child = pty.spawn(tool, args, { cwd: path, cols: 100, rows: 24, name: 'xterm-256color' });
+      job.pid = child.pid;
+      child.onData(logs.writer(id));
+      child.onExit(({ exitCode }) => finish(exitCode === 0));
+      job.session = terminals.registerService(id, path, child);
+    }
     tasks.delete(id);
     failed.delete(id);
     jobs.set(id, job);
@@ -115,19 +130,17 @@ export function processes(changed: () => void) {
       resolve();
       changed();
     }
-    child.once('error', () => finish(false));
-    child.once('exit', code => finish(code === 0));
     changed();
   }
 
   async function stop(id: number) {
     const job = jobs.get(id);
     if (!job) throw new ProjectError('outdated');
-    if (job.stopping) return job.done;
+    if (job.stopping) throw new ProjectError('busy');
     job.stopping = true;
     changed();
     // Only signal the detached process group created by this service.
-    const pid = job.child.pid;
+    const pid = job.pid;
     if (!pid) return job.done;
     function signal(name: NodeJS.Signals | 0) {
       try { process.kill(-pid!, name); return true; }
@@ -136,14 +149,19 @@ export function processes(changed: () => void) {
         throw error;
       }
     }
-    signal('SIGTERM');
-    for (let i = 0; i < 40 && signal(0); i++) await wait(50);
-    if (signal(0)) signal('SIGKILL');
-    await job.done;
+    try {
+      signal('SIGTERM');
+      for (let i = 0; i < 40 && jobs.get(id) === job; i++) await wait(50);
+      if (jobs.get(id) === job) throw new ProjectError('terminalStillRunning');
+    } finally {
+      job.stopping = false;
+      changed();
+    }
   }
 
   return {
     status, start, stop, logs,
+    owns: (id: number, session: string) => jobs.get(id)?.session === session,
     active: (id: number) => jobs.has(id),
     busy: () => jobs.size > 0,
     async close() {

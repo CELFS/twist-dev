@@ -1,5 +1,5 @@
 import { lazy, Suspense, useState } from 'react';
-import { ExternalLink, Play, Settings2, Square } from 'lucide-react';
+import { ChevronDown, ExternalLink, Play, Settings2, Square } from 'lucide-react';
 import { useProjectAction } from '@twist/client';
 import { emptyReview, previewPath, reviewTargets } from '@twist/core';
 import { useLocale } from '@twist/i18n';
@@ -78,92 +78,92 @@ export function useReview(state: WorkspaceSnapshot | undefined, show: () => void
   }
   const error = mutation.error?.message;
   return {
-    tasks, show, busy, ready, selected, roots, choice, restore: (view: WorkspaceView['review']) => setDraft({ ...defaults, ...view }),
+    tasks, show, busy, ready, choice, restore: (view: WorkspaceView['review']) => setDraft({ ...defaults, ...view }),
     open: (project: Project) => run('preview', [project]),
-    showProject(project: Project) {
-      update({ scope: 'project:' + project.id, release: undefined, ids: roots.includes(project) ? [project.id] : [] });
-      show();
-    },
-    toggle,
     dialog: editing && <Suspense fallback={<Loading label={t('loading')} />}>
       <ReviewDialog settings={settings} projects={projects} connected={!!state} close={() => edit(false)} />
     </Suspense>,
     panel: <div className="review-panel">
-      {state && <ReviewChecklist revision={state.archiveRevision} settings={revision} current={current}
+      {state && <ReviewChecklist revision={state.archiveRevision} settings={revision} current={current} projects={projects} groups={state.groups}
         choice={choice} choose={update} busy={busy} visit={openPage}
         available={scope => scope === 'app' || !!recommendations(scope).length} />}
-      <div className="flex items-center justify-between gap-2">
-        <strong>{t('reviewSelection', { count: selected.length, total: roots.length })}</strong>
-        <IconButton disabled={busy} label={t('reviewSettings')} onClick={() => edit(true)}><Settings2 size={16} /></IconButton>
-      </div>
-      <div className="review-options">
-        <button className="action" disabled={!roots.length} onClick={() => update({ ids: roots.map(p => p.id) })}>{t('reviewAll')}</button>
-        <button className="action" disabled={!selected.length} onClick={() => update({ ids: [] })}>{t('reviewNone')}</button>
-        {groups.map(({ name, rows }, i) => <button key={i} className="action" disabled={!rows.length}
-          aria-pressed={rows.length === selected.length && rows.every(p => selected.includes(p))}
-          onClick={() => update({ ids: rows.map(p => p.id) })}>{name}</button>)}
-      </div>
-      {roots.length > 0 && <div className="review-list custom-scrollbar">
-        {roots.map(p => <label key={p.id} title={p.path}>
-          <input type="checkbox" checked={selected.includes(p)} onChange={() => toggle(p.id)} />
-          <span className="truncate">{p.name}</span><small className="muted ml-auto">{t(p.state)}</small>
-        </label>)}
-      </div>}
-      {!!unlinked.length && <p className="muted">{t('reviewMissing', { names: unlinked.map(site => site.name).join(', ') })}</p>}
-      <div className="review-section">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <strong>{t('reviewPage')}</strong>
-          {config.defaultLanguage && <SelectMenu label={t('previewLanguage')} value={choice.language}
-            options={Object.entries(config.languages).map(([value, label]) => ({ value, label }))}
-            onChange={language => update({ language })} />}
-        </div>
-        <div className="review-pages">{pages.map(page => <button className="action" key={page.id}
-          aria-pressed={choice.page === page.id} onClick={() => update({ page: page.id })}>{page.name}</button>)}</div>
-        {pages.find(page => page.id === choice.page)?.path === '' && <input className="review-path"
-          aria-label={t('customPage')} placeholder="/" value={choice.custom} onChange={event => update({ custom: event.target.value })} />}
-        {path ? <code className="muted">{path}</code> : <p className="muted">{t('invalidPreview')}</p>}
-        <button className="action primary" disabled={busy || !path || !selected.some(ready)}
-          onClick={() => run('preview', selected.filter(ready))}><ExternalLink size={14} />
-          {t('openSelected', { count: selected.filter(ready).length })}</button>
-        {selected.some(p => !ready(p)) && <p className="muted">{t('reviewSkipped', {
-          names: selected.filter(p => !ready(p)).map(p => p.name).join(', '),
-        })}</p>}
-        <div className="review-options">
-          <button className="action" disabled={busy || !starters.length}
-            onClick={() => run('startSelected', starters)}><Play size={13} />{t('startSelected')}</button>
-          <button className="action" disabled={busy || !selected.some(stoppable)}
-            onClick={() => stop(selected)}><Square size={13} />{t('stopSelected')}</button>
-          <button className="action" disabled={busy || !projects.some(stoppable)}
-            onClick={() => stop(projects)}>{t('stopManaged')}</button>
-        </div>
-        {error && <p className="error" role="alert">{t(error)}</p>}
-        {tasks.map(task => <p key={task.id} className={task.error ? 'error' : 'muted'} role="status">
-          {projects.find(p => p.id === task.id)?.name} · {t(task.error ?? task.state)}
-        </p>)}
-      </div>
-      {config.versions.map((version, index) => <details key={revision + ':' + index} open={index === 0}>
-        <summary>{version.name}</summary>
-        {version.checks.map((item, i) => {
-          const sites = reviewTargets(config, item);
-          const rows = linked(sites);
-          return <div className="review-section" key={i}>
-            <strong>{item.name}</strong>
-            <p className="muted">{sites.map(id => config.sites.find(s => s.id === id)?.name).join(', ')}</p>
-            {item.points.map((point, j) => {
-              const key = [index, i, j].join('-');
-              const checked = choice.done.includes(key);
-              return <label key={j}><input type="checkbox" checked={checked} onChange={() => update({
-                done: checked ? choice.done.filter(id => id !== key) : [...choice.done, key],
-              })} /><span>{point}</span></label>;
+      {error && <p className="error" role="alert">{t(error)}</p>}
+      <details className="review-batch">
+        <summary><ChevronDown size={14} />{t('batchReview')}</summary>
+        <div className="review-section">
+          <div className="flex items-center justify-between gap-2">
+            <strong>{t('reviewSelection', { count: selected.length, total: roots.length })}</strong>
+            <IconButton disabled={busy} label={t('reviewSettings')} onClick={() => edit(true)}><Settings2 size={16} /></IconButton>
+          </div>
+          <div className="review-options">
+            <button className="action" disabled={!roots.length} onClick={() => update({ ids: roots.map(p => p.id) })}>{t('reviewAll')}</button>
+            <button className="action" disabled={!selected.length} onClick={() => update({ ids: [] })}>{t('reviewNone')}</button>
+            {groups.map(({ name, rows }, i) => <button key={i} className="action" disabled={!rows.length}
+              aria-pressed={rows.length === selected.length && rows.every(p => selected.includes(p))}
+              onClick={() => update({ ids: rows.map(p => p.id) })}>{name}</button>)}
+          </div>
+          {roots.length > 0 && <div className="review-list custom-scrollbar">
+            {roots.map(p => <label key={p.id} title={p.path}>
+              <input type="checkbox" checked={selected.includes(p)} onChange={() => toggle(p.id)} />
+              <span className="truncate">{p.name}</span><small className="muted ml-auto">{t(p.state)}</small>
+            </label>)}
+          </div>}
+          {!!unlinked.length && <p className="muted">{t('reviewMissing', { names: unlinked.map(site => site.name).join(', ') })}</p>}
+          <div className="review-section">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <strong>{t('reviewPage')}</strong>
+              {config.defaultLanguage && <SelectMenu label={t('previewLanguage')} value={choice.language}
+                options={Object.entries(config.languages).map(([value, label]) => ({ value, label }))}
+                onChange={language => update({ language })} />}
+            </div>
+            <div className="review-pages">{pages.map(page => <button className="action" key={page.id}
+              aria-pressed={choice.page === page.id} onClick={() => update({ page: page.id })}>{page.name}</button>)}</div>
+            {pages.find(page => page.id === choice.page)?.path === '' && <input className="review-path"
+              aria-label={t('customPage')} placeholder="/" value={choice.custom} onChange={event => update({ custom: event.target.value })} />}
+            {path ? <code className="muted">{path}</code> : <p className="muted">{t('invalidPreview')}</p>}
+            <button className="action primary" disabled={busy || !path || !selected.some(ready)}
+              onClick={() => run('preview', selected.filter(ready))}><ExternalLink size={14} />
+              {t('openSelected', { count: selected.filter(ready).length })}</button>
+            {selected.some(p => !ready(p)) && <p className="muted">{t('reviewSkipped', {
+              names: selected.filter(p => !ready(p)).map(p => p.name).join(', '),
+            })}</p>}
+            <div className="review-options">
+              <button className="action" disabled={busy || !starters.length}
+                onClick={() => run('startSelected', starters)}><Play size={13} />{t('startSelected')}</button>
+              <button className="action" disabled={busy || !selected.some(stoppable)}
+                onClick={() => stop(selected)}><Square size={13} />{t('stopSelected')}</button>
+              <button className="action" disabled={busy || !projects.some(stoppable)}
+                onClick={() => stop(projects)}>{t('stopManaged')}</button>
+            </div>
+            {tasks.map(task => <p key={task.id} className={task.error ? 'error' : 'muted'} role="status">
+              {projects.find(p => p.id === task.id)?.name} · {t(task.error ?? task.state)}
+            </p>)}
+          </div>
+          {config.versions.map((version, index) => <details key={revision + ':' + index}>
+            <summary><ChevronDown size={14} />{version.name}</summary>
+            {version.checks.map((item, i) => {
+              const sites = reviewTargets(config, item);
+              const rows = linked(sites);
+              return <div className="review-section" key={i}>
+                <strong>{item.name}</strong>
+                <p className="muted">{sites.map(id => config.sites.find(s => s.id === id)?.name).join(', ')}</p>
+                {item.points.map((point, j) => {
+                  const key = [index, i, j].join('-');
+                  const checked = choice.done.includes(key);
+                  return <label key={j}><input type="checkbox" checked={checked} onChange={() => update({
+                    done: checked ? choice.done.filter(id => id !== key) : [...choice.done, key],
+                  })} /><span>{point}</span></label>;
+                })}
+                <div className="review-options">{item.pages.map(page => <button key={page} className="action"
+                  onClick={() => update({ ids: rows.map(p => p.id), page })}>
+                  {pages.find(p => p.id === page)?.name}
+                </button>)}</div>
+              </div>;
             })}
-            <div className="review-options">{item.pages.map(page => <button key={page} className="action"
-              onClick={() => update({ ids: rows.map(p => p.id), page })}>
-              {pages.find(p => p.id === page)?.name}
-            </button>)}</div>
-          </div>;
-        })}
-        {version.note && <p className="muted">{version.note}</p>}
-      </details>)}
+            {version.note && <p className="muted">{version.note}</p>}
+          </details>)}
+        </div>
+      </details>
     </div>,
   };
 }

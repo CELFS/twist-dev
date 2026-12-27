@@ -74,7 +74,7 @@ export default function TerminalView({ session, floating, clearScreen }: {
       if (ready && !disposed) clearViewport(terminal);
     };
     const input = terminal.onData(data => {
-      if (!ready || !send || !host.contains(document.activeElement)) return;
+      if (disposed || !ready || !send || !document.hasFocus() || !host.contains(document.activeElement)) return;
       // Keep even escaped paste frames below the WebSocket message limit.
       for (let from = 0; from < data.length;) {
         let end = Math.min(data.length, from + 8192);

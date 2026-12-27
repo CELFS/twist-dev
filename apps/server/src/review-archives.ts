@@ -6,6 +6,15 @@ import type { openPreferences } from './preferences.ts';
 
 const pages = ['projects', 'review', 'terminal', 'logs', 'tasks', 'files', 'git', 'search'];
 const included = [
+  ['0.1.10', 'checkLauncher', 'projects'],
+  ['0.1.10', 'checkFrame', 'projects'],
+  ['0.1.11', 'checkTabs', 'files'],
+  ['0.1.11', 'checkPins', 'files'],
+  ['0.1.11', 'checkHide', 'terminal'],
+  ['0.1.11', 'checkSharedGit', 'git'],
+  ['0.1.12', 'checkFinder', 'search'],
+  ['0.1.12', 'checkText', 'search'],
+  ['0.1.12', 'checkTracking', 'git'],
   ['0.1.13', 'checkGroupDrag', 'projects'],
   ['0.1.13', 'checkGroupOrder', 'projects'],
   ['0.1.13', 'checkToolbar', 'projects'],
@@ -23,6 +32,15 @@ const included = [
   ['0.1.15', 'checkSettings', 'projects'],
   ['0.1.15', 'checkReorder', 'projects'],
   ['0.1.15', 'checkGroupHeader', 'projects'],
+  ['0.1.15', 'checkHistoryScope', 'git'],
+  ['0.1.16', 'checkSessions', 'terminal'],
+  ['0.1.16', 'checkServicePty', 'terminal'],
+  ['0.1.16', 'checkResume', 'terminal'],
+  ['0.1.16', 'checkRightOrder', 'review'],
+  ['0.1.16', 'checkServices', 'projects'],
+  ['0.1.16', 'checkResize', 'projects'],
+  ['0.1.16', 'checkReviewTree', 'review'],
+  ['0.1.16', 'checkReviewProgress', 'review'],
 ] as const;
 
 export function archiveStore(db: DatabaseSync) {
@@ -43,7 +61,8 @@ export function archiveStore(db: DatabaseSync) {
     revision: () => revision,
     list: () => list.all() as unknown as Pick<ReviewArchive, 'scope' | 'version'>[],
     read(scope: string, version: string): ReviewArchive {
-      return { scope, version, items: read.all(scope, version).map(row => ({
+      return { scope, version, summary: scope === 'app' && included.some(([v]) => v === version)
+        ? 'releaseSummary' + version.split('.').at(-1) : undefined, items: read.all(scope, version).map(row => ({
         ...JSON.parse(String(row.payload)), localized: !!row.localized, passed: !!row.passed, revision: Number(row.revision),
       })) };
     },
@@ -83,7 +102,7 @@ type Request = { action: 'list' } | ({ scope: string; version: string } & (
   { action: 'mark'; id: string; revision: number; passed: boolean }
 ));
 
-export function archiveRoutes(app: FastifyInstance, storage: () => ReturnType<typeof openPreferences>, broadcast: () => void) {
+export function archiveRoutes(app: FastifyInstance, storage: () => ReturnType<typeof openPreferences>, broadcast: () => void, checkout?: string) {
   const text = { type: 'string', minLength: 1, maxLength: 4096 };
   const id = { type: 'string', pattern: '^[a-zA-Z0-9._-]{1,96}$' };
   const fields = (properties: Record<string, unknown>) =>
@@ -106,12 +125,14 @@ export function archiveRoutes(app: FastifyInstance, storage: () => ReturnType<ty
     }
     const store = storage();
     const { archives } = store;
+    const entries = store.projects.entries();
+    const appProject = checkout && entries.find(p => !p.parent && p.identity === checkout)?.id;
     const scopes = [
       { scope: 'app', name: 'Twist Dev' },
-      ...store.projects.entries().map(p => ({ scope: 'project:' + p.id, name: p.name })),
+      ...entries.map(p => ({ scope: 'project:' + p.id, name: p.name })),
       ...store.review().config.groups.map(g => ({ scope: 'group:' + g.id, name: g.name })),
     ];
-    if (data.action === 'list') return { scopes, archives: archives.list() };
+    if (data.action === 'list') return { scopes, appProject, archives: archives.list() };
     const { scope, version } = data;
     if (data.action === 'read') return archives.read(scope, version);
     if (data.action === 'mark') {

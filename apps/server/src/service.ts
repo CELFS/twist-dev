@@ -10,7 +10,8 @@ import { openPreferences } from './preferences.ts';
 import { createProjects } from './projects.ts';
 import { archiveRoutes } from './review-archives.ts';
 import { projectRoutes } from './project-routes.ts';
-import { buildId } from './control.ts';
+import { buildId, packaged, root } from './control.ts';
+import { identity } from './directories.ts';
 
 const panelSize = { type: 'integer', minimum: 1, maximum: Number.MAX_SAFE_INTEGER };
 
@@ -27,7 +28,7 @@ export async function createService(database: string, dev: boolean, clientsChang
   let projects: ReturnType<typeof createProjects> | undefined;
   function openStorage() {
     preferences ??= openPreferences(database);
-    projects ??= createProjects(preferences.projects, broadcast, undefined, () => connections.size > 0);
+    projects ??= createProjects(preferences.projects, broadcast, sessions.terminals, undefined, () => connections.size > 0);
     return preferences;
   }
 
@@ -135,7 +136,11 @@ export async function createService(database: string, dev: boolean, clientsChang
   const sessions = consoleRoutes(app, openStorage, registry, broadcast);
   const switching = switchClients(app, dev, connections);
   projectRoutes(app, registry, openStorage, broadcast);
-  archiveRoutes(app, openStorage, broadcast);
+  // A local build lives below its checkout. Installed copies have no implicit project binding.
+  const checkout = packaged
+    ? /^(.*)\/dist\/\d+\.\d+\.\d+\/builds\/[a-f0-9]{40}\/mac(?:-arm64)?\/Twist Dev\.app\/Contents\/Resources\/runtime$/.exec(root)?.[1]
+    : root;
+  archiveRoutes(app, openStorage, broadcast, checkout ? await identity(checkout).catch(() => undefined) : undefined);
   workspaceRoutes(app, registry, id => {
     registry().refreshCounts([id]);
     const event = JSON.stringify({ invalidate: id });
@@ -190,6 +195,8 @@ export async function createService(database: string, dev: boolean, clientsChang
             properties: {
               left: panelSize, right: panelSize, bottom: panelSize,
               leftTab: { enum: ['files', 'search', 'git'] },
+              rightOrder: { type: 'array', uniqueItems: true, minItems: 3, maxItems: 3,
+                items: { enum: ['details', 'review', 'files'] } },
               leftOpen: { type: 'boolean' }, rightOpen: { type: 'boolean' }, bottomOpen: { type: 'boolean' },
             },
           },

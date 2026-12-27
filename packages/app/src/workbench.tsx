@@ -153,7 +153,7 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
       setExpanded(view.expanded);
       setRight(view.right);
       setWrapped(view.wrapped);
-      output.restore(view.bottom, view.terminal, view.log, view.logPosition);
+      output.restore(view.bottom, view.terminal, view.log, view.logPosition, view.selected);
       if (view.review.revision === state?.review.revision) review.restore(view.review);
       if (view.commit) git.restore(view.commit.draft, view.commit.message);
       restoredPins.current.clear();
@@ -382,8 +382,8 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
                 setExpandedFolders(new Set());
               }} mutation={projectAction} projects={projects} selected={selected} select={select} connected={!disabled}
                 expanded={expanded} setExpanded={setExpanded} filter={filter} setFilter={setFilter}
-                openReview={project => navigate(undefined, project.id, () => review.showProject(project))}
-                review={review} reviewing={rightVisible && right === 'review'}
+                openReview={project => navigate(undefined, project.id, review.show)}
+                review={review} openService={output.openService} stopService={output.stopService}
                 terminal={output.openTerminal} logs={output.openLogs} />
             </div>
           </main>
@@ -404,7 +404,8 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
         </div>
         <aside id="right" {...peek.panel('right')} style={{ width: sizes.right.value }} aria-label={t('right')}>
           {handle('right')}
-          <Pane label={t('right')} value={right} onChange={setRight} tabs={[
+          <Pane label={t('right')} value={right} onChange={setRight} order={layout.rightOrder}
+            reorder={disabled ? undefined : ids => save({ rightOrder: ids as Layout['rightOrder'] })} tabs={[
             { id: 'details', label: t('details'), icon: Info, content: <ProjectDetails project={current} mutation={projectAction} /> },
             { id: 'review', label: t('review'), icon: ClipboardCheck, content: review.panel },
             { id: 'files', label: t('files'), icon: Files, content: <FileTabs {...fileTabs} sidebar /> },

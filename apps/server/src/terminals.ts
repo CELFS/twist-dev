@@ -27,17 +27,17 @@ async function stopShell(shell: IPty, exited: () => boolean) {
   }
   if (exited()) return;
   shell.kill('SIGHUP');
-  await wait(300);
-  if (!exited()) shell.kill('SIGKILL');
+  for (let attempt = 0; !exited() && attempt < 40; attempt++) await wait(50);
+  if (!exited()) throw new ProjectError('terminalStillRunning');
 }
 
-function createSession(info: TerminalSession, changed: () => void, remove: () => void) {
+function createSession(info: TerminalSession, changed: () => void, remove: () => void, service?: IPty) {
   const size = { cols: 100, rows: 24 };
   const screen = new headless.Terminal({ ...size, scrollback: 2000, allowProposedApi: true });
   const snapshot = new serializer.SerializeAddon();
   screen.loadAddon(snapshot);
   const viewers = new Map<Send, Size | undefined>();
-  const shell = pty.spawn('/bin/zsh', ['-f', '-i'], {
+  const shell = service ?? pty.spawn('/bin/zsh', ['-f', '-i'], {
     ...size, cwd: info.path, name: 'xterm-256color',
     env: { HOME: homedir(), PATH: process.env.PATH, LANG: 'en_US.UTF-8', SHELL: '/bin/zsh' },
   });
@@ -47,7 +47,7 @@ function createSession(info: TerminalSession, changed: () => void, remove: () =>
   let paused = false;
   let receivedInput = false;
   // A builtin can run without a child process. Never infer an interactive shell is idle from ps alone.
-  const untouched = () => !receivedInput && !ending && !exited && !viewers.size && !buffered && !paused;
+  const untouched = () => !service && !receivedInput && !ending && !exited && !viewers.size && !buffered && !paused;
   function emit(frame: ConsoleFrame) {
     for (const send of viewers.keys()) send(frame);
   }
@@ -66,11 +66,11 @@ function createSession(info: TerminalSession, changed: () => void, remove: () =>
     } catch { /* The child may have exited before its exit event arrived. */ }
   }
   shell.onData(text => {
-    if (exited || ending) return;
+    if (exited) return;
     buffered += text.length;
     if (buffered > 256 * 1024 && !paused) { shell.pause(); paused = true; }
     screen.write(text, () => {
-      if (exited || ending) return;
+      if (exited) return;
       buffered -= text.length;
       emit({ type: 'output', text });
       if (paused && buffered < 64 * 1024) { shell.resume(); paused = false; }
@@ -147,7 +147,8 @@ function createSession(info: TerminalSession, changed: () => void, remove: () =>
       };
     },
     end() {
-      ending ??= stopShell(shell, () => exited);
+      if (service) throw new ProjectError('outdated');
+      ending ??= stopShell(shell, () => exited).finally(() => { ending = undefined; });
       return ending;
     },
   };
@@ -165,6 +166,21 @@ export function createTerminals(changed: () => void) {
   }
   return {
     list: () => [...sessions.values()].map(s => s.info),
+    registerService(project: number, path: string, child: IPty) {
+      const id = randomBytes(24).toString('hex');
+      const session = createSession({ id, number: ++next, project, path, service: true, clients: 0 }, changed, () => {
+        if (sessions.delete(id)) changed();
+      }, child);
+      sessions.set(id, session);
+      changed();
+      return id;
+    },
+    rename(id: string, name: string) {
+      const session = get(id);
+      if (!name.trim() || name.length > 60 || /[\x00-\x1f\x7f]/.test(name)) throw new ProjectError('invalidSettings');
+      session.info.name = name.trim();
+      changed();
+    },
     busy: () => sessions.size > 0 || starting.size > 0,
     async idleSessions() {
       const list = [...sessions.values()];
@@ -209,7 +225,7 @@ export function createTerminals(changed: () => void) {
     },
     async close() {
       closing = true;
-      await Promise.all([...sessions.values(), ...starting].map(session => session.end()));
+      await Promise.all([...sessions.values(), ...starting].filter(session => !session.info.service).map(session => session.end()));
     },
   };
 }

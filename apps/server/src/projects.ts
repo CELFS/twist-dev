@@ -5,15 +5,17 @@ import { servicePort, webPort } from '@twist/core';
 import type { Candidate, Project, ProjectAction, ReviewAction, ServiceSample } from '@twist/types';
 import { createPreviews } from './previews.ts';
 import { choose, digest, identity, importer, manifest, ProjectError, registered, run } from './directories.ts';
+import type { createTerminals } from './terminals.ts';
 import { availablePort, listening, processes } from './processes.ts';
 import type { Entry, ProjectStore } from './project-store.ts';
 import { copyEnvironment, environmentSource, verifyInstall } from './setup.ts';
 
 type Tree = Awaited<ReturnType<typeof registered>>[number];
 
-export function createProjects(store: ProjectStore, broadcast: (samples?: ServiceSample[]) => void, pick = choose, observed = () => true) {
+export function createProjects(store: ProjectStore, broadcast: (samples?: ServiceSample[]) => void,
+  terminals: ReturnType<typeof createTerminals>, pick = choose, observed = () => true) {
   const picker = importer(pick);
-  const runner = processes(schedule);
+  const runner = processes(schedule, terminals);
   const watches = new Map<string, FSWatcher>();
   const changedRefs = new Set<number>();
   const writing = new Set<number>();
@@ -426,6 +428,14 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
     busy: () => runner.busy() || writing.size > 0 || previews.read().some(task => task.state !== 'failed'),
     previews,
     subscribeLog: runner.logs.subscribe,
+    stopService(id: number, session: string) {
+      return serial(async () => {
+        if (!runner.owns(id, session)) throw new ProjectError('outdated');
+        previews.cancel(id);
+        try { await runner.stop(id); }
+        finally { await scan(); }
+      });
+    },
     async access<T>(id: number, write: boolean | 'git', task: (checkout: Checkout) => Promise<T>, progress?: Project['gitProgress']) {
       const entry = store.entries().find(e => e.id === id);
       const project = snapshot.find(p => p.id === id);

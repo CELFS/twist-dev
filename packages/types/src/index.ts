@@ -37,7 +37,8 @@ export type Theme = 'system' | 'dark' | 'light';
 export type Language = 'en' | 'zh';
 
 export type Panel = 'left' | 'right' | 'bottom';
-export type Layout = Record<Panel, number> & Record<`${Panel}Open`, boolean> & { leftTab?: 'files' | 'search' | 'git' };
+export type RightTab = 'details' | 'review' | 'files';
+export type Layout = Record<Panel, number> & Record<`${Panel}Open`, boolean> & { leftTab?: 'files' | 'search' | 'git'; rightOrder?: RightTab[] };
 
 export interface Preferences {
   theme: Theme;
@@ -50,6 +51,7 @@ export interface ReviewItem {
   id: string; title: string; note: string; page: string; steps: string; expected: string;
 }
 export interface ReviewArchive {
+  summary?: string;
   scope: string; version: string; items: (ReviewItem & { passed: boolean; localized: boolean; revision: number })[];
 }
 export interface WorkspaceSnapshot {
@@ -226,6 +228,8 @@ export type FileRequest =
   | { action: 'save'; path: string; version: string; text: string };
 
 export interface TerminalSession {
+  name?: string;
+  service?: boolean;
   id: string;
   number: number;
   project: number | null;
@@ -237,6 +241,7 @@ export type StreamTarget = { kind: 'terminal'; session: string } | { kind: 'logs
 export type ConsoleAction =
   | { action: 'start'; project: number | null; version: string }
   | { action: 'end'; session: string }
+  | { action: 'rename'; session: string; name: string }
   | { action: 'choose' | 'home' }
   | ({ action: 'attach' } & StreamTarget);
 

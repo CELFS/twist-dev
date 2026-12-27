@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { useId, useRef } from 'react';
 import { AppWindow, Globe, Server } from 'lucide-react';
 import { clients, loopback } from '@twist/core';
 import { useLocale } from '@twist/i18n';
@@ -10,6 +10,10 @@ export function ServicePanel({ client, state, status }: { client: ClientKind; st
   const { t } = useLocale();
   const id = useId();
   const runtime = state?.runtime;
+  const overview = useRef<HTMLElement>(null);
+  const services = state?.projects.filter(p => p.port || p.managed || p.state === 'external') ?? [];
+  const running = services.filter(p => p.state === 'running' || p.state === 'external');
+  const label = state ? t('runningServices', { count: running.length }) : status;
   const details = {
     host: runtime && `${loopback}:${runtime.port}`,
     platform: runtime && `${runtime.platform} · ${runtime.arch}`,
@@ -19,7 +23,25 @@ export function ServicePanel({ client, state, status }: { client: ClientKind; st
   return (
     <>
       <span id={id + '-status'} className="sr-only" role="status">{status}</span>
-      <button type="button" className="service-trigger ml-auto flex items-center gap-3 rounded pl-2 py-1"
+      <div className="ml-auto service-summary"
+        onPointerEnter={e => { if (e.pointerType === 'mouse') overview.current?.showPopover(); }}
+        onPointerLeave={e => { if (e.pointerType === 'mouse' && !e.currentTarget.matches(':focus-within')) overview.current?.hidePopover(); }}
+        onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) overview.current?.hidePopover(); }}>
+        <button type="button" className="service-trigger flex items-center gap-1 px-1 py-1 rounded" aria-label={label}
+          aria-controls={id + '-services'} onFocus={() => overview.current?.showPopover()} onClick={() => overview.current?.showPopover()}>
+          <Server size={14} aria-hidden />{state ? running.length : '—'}
+        </button>
+        <section ref={overview} id={id + '-services'} popover="auto" className="service-popover popup panel custom-scrollbar"
+          aria-label={label}>
+          <strong>{label}</strong>
+          {services.map(p => <div key={p.id} className="flex items-center gap-2 py-1" title={p.path}>
+            <span className="truncate">{p.name}</span>
+            <span className="ml-auto muted shrink-0">{p.port && ':' + (p.url ? new URL(p.url).port || p.port : p.port)}</span>
+            <span className={p.state === 'running' || p.state === 'external' ? 'accent' : 'muted'}>{t(p.state)}</span>
+          </div>)}
+        </section>
+      </div>
+      <button type="button" className="service-trigger flex items-center gap-3 rounded pl-2 py-1"
         popoverTarget={id} aria-controls={id} aria-describedby={id + '-status'}>
         <span className="sr-only">{t('local')}</span>
         <span className="indicator" data-connected={!!state} />

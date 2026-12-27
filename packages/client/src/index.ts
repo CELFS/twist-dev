@@ -39,19 +39,24 @@ export function useWorkspace(client: ClientKind) {
     return () => window.removeEventListener('hashchange', check);
   }, [client]);
   const [connection, setConnection] = useState<'connecting' | 'connected' | 'disconnected'>('connecting');
-  const observed = useRef(0);
+  const observed = useRef(-1);
+  const epoch = useRef(0);
   const [layouts, setLayouts] = useState<{ patch: Partial<Layout>; revision?: number }[]>([]);
 
   useEffect(() => subscribeWorkspace(client, snapshot => {
+    // An older workspace frame must not roll back a resize already confirmed by SQLite.
+    if (snapshot.preferencesRevision < observed.current) return;
+    const reconnecting = observed.current === -1;
     if (observed.current !== snapshot.preferencesRevision) {
       observed.current = snapshot.preferencesRevision;
-      setLayouts(queue => queue.filter(item => !item.revision || item.revision > snapshot.preferencesRevision));
+      setLayouts(queue => queue.filter(item => !item.revision || (!reconnecting && item.revision > snapshot.preferencesRevision)));
     }
     setState(snapshot);
     setConnection('connected');
   }, () => {
-    observed.current = 0;
-    setLayouts([]);
+    epoch.current++;
+    // Keep the last drag visible until a new connection sends its authoritative layout.
+    observed.current = -1;
     setConnection('disconnected');
   }, setTicket), [client]);
 
@@ -75,10 +80,11 @@ export function useWorkspace(client: ClientKind) {
 
   // The PATCH response and the corresponding WebSocket snapshot can arrive in either order.
   function saveLayout(change: Partial<Layout>) {
+    const epochAtSave = epoch.current;
     const patch = { ...change };
     setLayouts(queue => [...queue, { patch }]);
     void update.mutateAsync({ layout: patch }).catch(() => 0).then(revision => {
-      const waiting = revision > observed.current;
+      const waiting = revision > 0 && (observed.current === -1 || (epochAtSave === epoch.current && revision > observed.current));
       setLayouts(queue => waiting ? queue.map(item => item.patch === patch ? { patch, revision } : item)
         : queue.filter(item => item.patch !== patch));
     });

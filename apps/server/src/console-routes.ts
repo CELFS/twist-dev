@@ -80,9 +80,15 @@ export function consoleRoutes(app: FastifyInstance, storage: () => ReturnType<ty
           await checkout.verify();
         }));
       }
-      case 'end':
-        await terminals.get(data.session).end();
+      case 'rename':
+        terminals.rename(data.session, data.name);
         return {};
+      case 'end': {
+        const session = terminals.get(data.session);
+        if (session.info.service) await projects().stopService(session.info.project!, data.session);
+        else await session.end();
+        return {};
+      }
       case 'attach': {
         if (data.kind === 'terminal') terminals.get(data.session);
         else if (!projects().snapshot().some(p => p.id === data.project)) throw new ProjectError('outdated');
@@ -102,6 +108,7 @@ export function consoleRoutes(app: FastifyInstance, storage: () => ReturnType<ty
       command(['choose', 'home'], {}),
       command(['start'], { project: { anyOf: [project, { type: 'null' }] }, version: { type: 'string', pattern: '^[0-9a-f]{64}$' } }),
       command(['end'], { session }),
+      command(['rename'], { session, name: { type: 'string', minLength: 1, maxLength: 60 } }),
       command(['attach'], { kind: { const: 'terminal' }, session }),
       command(['attach'], { kind: { const: 'logs' }, project }),
     ] } },
@@ -190,7 +197,7 @@ export function consoleRoutes(app: FastifyInstance, storage: () => ReturnType<ty
     await terminals.close();
   });
   return {
-    snapshot,
+    snapshot, terminals,
     streaming: () => choosing || streams.size > 0,
     idleSessions: terminals.idleSessions,
     busy: () => choosing || streams.size > 0 || terminals.busy(),

@@ -18,7 +18,8 @@ const ProjectDialog = lazy(() => import('./project-dialog').then(module => ({ de
 interface OutputActions {
   openReview: (project: Project) => void;
   review: Review;
-  reviewing: boolean;
+  openService: (project: Project) => void;
+  stopService: (project: Project, stop: () => void) => void;
   terminal: (project?: Project) => void;
   logs: (project: Project) => void;
 }
@@ -31,7 +32,7 @@ interface RowProps extends OutputActions {
   deselect: () => void;
   select: (tab?: 'files' | 'git') => void;
   disabled: boolean;
-  send: (action: ProjectAction) => void;
+  send: (action: ProjectAction, success?: () => void) => void;
   edit: (dialog: DialogState) => void;
   children?: React.ReactNode;
   onDrag?: (event: React.DragEvent) => void;
@@ -96,7 +97,7 @@ function ProjectTitle({ project, disabled, send, children }: Pick<RowProps, 'pro
   );
 }
 
-function ProjectRow({ project: p, gitWrites, deselect, connected, selected, select, disabled, send, edit, terminal, logs, children, onDrag, openReview, review, reviewing }: RowProps) {
+function ProjectRow({ project: p, gitWrites, deselect, connected, selected, select, disabled, send, edit, terminal, logs, children, onDrag, openReview, review, openService, stopService }: RowProps) {
   const { t } = useLocale();
   const unavailable = disabled || p.state === 'missing';
   const tracking = connected && p.state !== 'missing' && p.branch && p.tracking;
@@ -118,8 +119,6 @@ function ProjectRow({ project: p, gitWrites, deselect, connected, selected, sele
       </span>}
       <div className="project-info">
         <ProjectTitle project={p} disabled={disabled} send={send}>
-          {reviewing && review.roots.includes(p) && <input type="checkbox" aria-label={p.name}
-            checked={review.selected.includes(p)} onChange={() => review.toggle(p.id)} />}
           <button className="project-name truncate" title={p.name} onClick={() => select()} aria-pressed={selected}>{p.name}</button>
         </ProjectTitle>
         {children}
@@ -155,15 +154,15 @@ function ProjectRow({ project: p, gitWrites, deselect, connected, selected, sele
           onClick={() => terminal(p)}><Terminal size={15} /></IconButton>
         {p.managed ? <>
           {p.state === 'running' && <IconButton label={t('restart')} disabled={disabled || !canStart}
-            onClick={() => send({ action: 'restart', ...row })}><RotateCw size={15} /></IconButton>}
+            onClick={() => send({ action: 'restart', ...row }, () => openService(p))}><RotateCw size={15} /></IconButton>}
           <button className="action service-action" disabled={disabled || p.state === 'stopping'}
-            onClick={() => send({ action: 'stop', id: p.id })}><Square size={13} />{t('stop')}</button>
+            onClick={() => stopService(p, () => send({ action: 'stop', id: p.id }))}><Square size={13} />{t('stop')}</button>
         </> :
           <IconButton label={t('projectSettings')} disabled={disabled || (!!p.parent && p.state === 'missing')}
             onClick={() => edit({ kind: 'save', project: p })}><Settings size={16} /></IconButton>}
         {p.port && !p.managed && p.state !== 'external' &&
           <button className="action primary service-action" disabled={!canStart || p.state === 'occupied'}
-            onClick={() => send({ action: 'start', ...row })}><Play size={14} />{t('start')}</button>}
+            onClick={() => send({ action: 'start', ...row }, () => openService(p))}><Play size={14} />{t('start')}</button>}
         {p.port && <button className={p.url ? 'action primary site-action' : 'action site-action'} title={t('openSiteHint')}
           disabled={disabled || review.busy || !review.ready(p)}
           onClick={() => review.open(p)}><ExternalLink size={14} />{t('openSite')}</button>}
@@ -178,7 +177,7 @@ function ProjectRow({ project: p, gitWrites, deselect, connected, selected, sele
   );
 }
 
-export function ProjectList({ mutation, projects, selected, select, connected, terminal, logs, openReview, review, reviewing,
+export function ProjectList({ mutation, projects, selected, select, connected, terminal, logs, openReview, review, openService, stopService,
   deselect, groups: stored, expanded, setExpanded, filter, setFilter }: OutputActions & {
   deselect: () => void; groups?: ProjectGroup[];
   expanded: number[]; setExpanded: (ids: number[]) => void; filter: string; setFilter: (value: string) => void;
@@ -205,7 +204,7 @@ export function ProjectList({ mutation, projects, selected, select, connected, t
       done?.();
     }));
   const gitWrites = useGitWrites();
-  const common = { deselect, gitWrites, send, connected, disabled, edit, terminal, logs, openReview, review, reviewing };
+  const common = { deselect, gitWrites, send, connected, disabled, edit, terminal, logs, openReview, review, openService, stopService };
   return (
     <section className="project-list">
       <div className="project-heading">

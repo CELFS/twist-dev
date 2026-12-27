@@ -18,6 +18,7 @@
   font-size: 12px;
 }
 .console-tools .icon-button { flex-shrink: 0; width: 26px; height: 26px; }
+.session-name { flex: 1; padding: 5px 8px; background: var(--surface); border: 1px solid var(--line); border-radius: 5px; }
 .session-tabs { flex: 1; overflow-x: auto; min-width: 60px; }
 .session-tabs:empty { display: none; }
 .session-tabs button {
