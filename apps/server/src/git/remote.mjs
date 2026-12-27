@@ -38,10 +38,11 @@ export async function remoteState(tree, state, git) {
     const address = await endpoint(git, name);
     if (!address) return { name };
     const upstream = tracked && name === remotes[0] ? merges[0].slice(11) : '';
+    const counts = upstream && state.upstream === name + '/' + upstream ? state.counts : undefined;
     const { url, push } = address;
     const publish = branch && !remotes.length && !merges.length && push;
     const version = hash('sha256', JSON.stringify([tree.key, head, oid, state.index, names, name, url, push, remotes, merges]));
-    return { name, upstream, push, version, publish };
+    return { name, upstream, counts, push, version, publish };
   }));
   return { targets, unpublished:branch && !remotes.length && !merges.length };
 }

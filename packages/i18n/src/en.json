@@ -217,5 +217,8 @@
   "openChangedFile": "Open file {{path}}",
   "restoreFile": "Discard unstaged changes",
   "restoreFileHint": "Restore {{path}} to the staged version? Unstaged changes to this file will be lost. Staged changes will be kept.",
-  "saveBeforeRestore": "Save or discard your edits to this file first."
+  "saveBeforeRestore": "Save or discard your edits to this file first.",
+  "incomingCommits": "{{count}}↓",
+  "outgoingCommits": "{{count}}↑",
+  "syncChanges": "Sync Changes {{changes}}"
 }

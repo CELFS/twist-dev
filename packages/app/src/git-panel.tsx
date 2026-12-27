@@ -54,7 +54,9 @@ export function useGit(project: Project | undefined, visible: boolean) {
     },
   });
   const refresh = async () => { if (enabled) await query.refetch({ cancelRefetch: false }); };
-  useLiveRead(enabled ? id : undefined, JSON.stringify([project?.branch, project?.commit]), refresh);
+  // A fast mutation may settle before React renders the busy state.
+  const submitted = mutation.variables?.id === id ? mutation.submittedAt : undefined;
+  useLiveRead(enabled ? id : undefined, JSON.stringify([project?.branch, project?.commit, submitted]), refresh);
   const status = query.data;
   const draft = status?.draft;
   return {
@@ -112,7 +114,7 @@ export function GitPanel({ git, selected, open, openFile, editingPath }: {
 }) {
   const { t } = useLocale();
   const [remote, setRemote] = useState('');
-  const [confirm, setConfirm] = useState<RemoteAction>();
+  const [confirm, setConfirm] = useState<{ request: RemoteAction; syncVersion?: string }>();
   const [restore, setRestore] = useState<Change>();
   const { status, run, error, busy, stale } = git;
   const targets = status?.remote?.targets ?? [];
@@ -120,17 +122,37 @@ export function GitPanel({ git, selected, open, openFile, editingPath }: {
   const actions: RemoteAction['action'][] = !target?.version ? [] :
     target.upstream ? ['fetchRemote', 'pullBranch', 'pushBranch'] :
     status?.remote?.unpublished && target.publish ? ['publishBranch'] : ['fetchRemote'];
+  const counts = !stale && target?.upstream ? target.counts : undefined;
+  const pending = counts && (counts.ahead || counts.behind) ? counts : undefined;
+  const incoming = pending && t('incomingCommits', { count: pending.behind });
+  const outgoing = pending && t('outgoingCommits', { count: pending.ahead });
+  const diverged = !!pending?.ahead && !!pending.behind;
+  const syncAction = !pending || diverged ? undefined : pending.ahead ? 'pushBranch' : 'pullBranch';
   const disabled = busy || stale;
   function blocked(action: RemoteAction['action']) {
     return disabled || !actions.includes(action) || (action === 'pullBranch' && !!status?.files.length) ||
       (action === 'pushBranch' && !target?.push);
   }
+  function runRemote(action: RemoteAction['action'], syncVersion?: string) {
+    if (!target?.version || blocked(action)) return;
+    const request = { action, remote: target.name, version: target.version };
+    if (action === 'pushBranch' || action === 'publishBranch') setConfirm({ request, syncVersion });
+    else run(request);
+  }
+  const request = confirm?.request;
+  const canConfirm = request && !blocked(request.action) && request.remote === target?.name &&
+    request.version === target.version && (!confirm.syncVersion || confirm.syncVersion === status?.version);
   const canCommit = !disabled && status?.commit && git.message.trim();
   const canRestore = restore && !disabled && restore.path !== editingPath && status?.files.some(file =>
     file.id === restore.id && file.restorable && file.version === restore.version);
   return <div className="source-panel">
     <div className="source-tools">
-      <strong className="truncate" title={status?.head}>{status?.head}</strong>
+      <strong className="flex min-w-0 items-center gap-1">
+        <span className="truncate" title={status?.head}>{status?.head}</span>
+        {pending && target && <span className="shrink-0 font-normal" title={target.name + '/' + target.upstream}>
+          {incoming} {outgoing}
+        </span>}
+      </strong>
       <small className="muted">{status?.hash}</small>
       <IconButton label={t(git.tree ? 'showChangeList' : 'showChangeTree')} onClick={() => git.setTree(!git.tree)}>
         {git.tree ? <List size={15} /> : <FolderTree size={15} />}
@@ -143,22 +165,25 @@ export function GitPanel({ git, selected, open, openFile, editingPath }: {
           options={targets.map(r => ({ label: r.name, value: r.name }))} />
         {actions.map(action => {
           const Icon = remoteIcons[action];
-          return <IconButton key={action} label={t(action)} disabled={blocked(action)}
-            onClick={() => {
-              if (!target.version || blocked(action)) return;
-              const request = { action, remote: target.name, version: target.version };
-              if (action === 'pushBranch' || action === 'publishBranch') setConfirm(request);
-              else run(request);
-            }}><Icon size={15} aria-hidden /></IconButton>;
+          return <IconButton key={action} label={t(action)} disabled={blocked(action)} onClick={() => runRemote(action)}>
+            <Icon size={15} aria-hidden />
+          </IconButton>;
         })}
       </div>}
+      {diverged && error !== 'diverged' && <p className="error" role="status">{t('diverged')}</p>}
       <form onSubmit={e => {
         e.preventDefault();
         if (canCommit) run({ action: 'commitStaged', message: git.message, version: status.commit! });
       }}>
         <textarea className="custom-scrollbar" aria-label={t('commitMessage')} placeholder={t('commitMessage')}
           rows={2} value={git.message} onChange={e => git.edit(e.target.value)} />
-        <button type="submit" className="action primary" disabled={!canCommit}><Check size={14} />{t('commitStaged')}</button>
+        {pending && !status.files.length ?
+          <button type="button" className="action primary" disabled={!syncAction || blocked(syncAction)}
+            onClick={() => syncAction && runRemote(syncAction, status.version)}>
+            <RefreshCw size={14} aria-hidden />
+            {t('syncChanges', { changes: [pending.behind && incoming, pending.ahead && outgoing].filter(Boolean).join(' ') })}
+          </button> :
+          <button type="submit" className="action primary" disabled={!canCommit}><Check size={14} />{t('commitStaged')}</button>}
       </form>
       {(['conflict', 'staged', 'changes'] as const).map(side => <Group key={side} side={side}
         tree={git.tree} editingPath={editingPath} openFile={openFile} restore={setRestore}
@@ -172,10 +197,13 @@ export function GitPanel({ git, selected, open, openFile, editingPath }: {
           run({ action: 'restoreFile', file: restore.id, side: 'changes', version: restore.version });
         }}>{t('restoreFile')}</button>
       </Modal>}
-      {confirm && <Modal title={t(confirm.action)} description={t('pushHint', { branch: status.head, remote: confirm.remote })}
+      {request && <Modal title={t(request.action)} description={t('pushHint', { branch: status.head, remote: request.remote })}
         closeLabel={t('close')} onDismiss={() => setConfirm(undefined)}>
-        <button className="action primary" disabled={blocked(confirm.action) || confirm.remote !== target?.name || confirm.version !== target.version}
-          onClick={() => { setConfirm(undefined); run(confirm); }}>{t(confirm.action)}</button>
+        <button className="action primary" disabled={!canConfirm} onClick={() => {
+          if (!canConfirm) return;
+          setConfirm(undefined);
+          run(request);
+        }}>{t(request.action)}</button>
       </Modal>}
     </>}
   </div>;

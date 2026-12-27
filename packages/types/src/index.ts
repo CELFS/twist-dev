@@ -147,7 +147,10 @@ export interface GitStatus {
   commit?: string | null;
   remote?: {
     unpublished: boolean;
-    targets: { name: string; version?: string; upstream?: string; push?: boolean; publish?: boolean }[];
+    targets: {
+      name: string; version?: string; upstream?: string; push?: boolean; publish?: boolean;
+      counts?: { ahead: number; behind: number };
+    }[];
   } | null;
 }
 export interface DiffPage {

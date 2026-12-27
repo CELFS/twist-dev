@@ -80,11 +80,20 @@ function parseStatus(raw, key) {
   const head = records.find(r => r.startsWith('# branch.head '))?.slice(14);
   const oid = records.find(r => r.startsWith('# branch.oid '))?.slice(13);
   check(head && oid);
+  let upstream, counts;
   const files = [], seen = new Map();
   for (let i = 0; i < records.length; i++) {
     const record = records[i];
     const type = record[0];
-    if (type === '#') continue;
+    if (type === '#') {
+      if (record.startsWith('# branch.upstream ')) upstream = record.slice(18);
+      const match = /^# branch\.ab \+(\d+) -(\d+)$/.exec(record);
+      if (match) {
+        const ahead = Number(match[1]), behind = Number(match[2]);
+        if (Number.isSafeInteger(ahead) && Number.isSafeInteger(behind)) counts = { ahead, behind };
+      }
+      continue;
+    }
     const fields = record.split(' ');
     const offset = { '1':8, '2':9, 'u':10, '?':1 }[type];
     check(offset && fields.length > offset);
@@ -109,11 +118,11 @@ function parseStatus(raw, key) {
     files.push(file);
   }
   const index = digest(files.filter(file => file.staged || file.conflict).map(file => file.id));
-  return { head, oid, files, index };
+  return { head, oid, upstream, counts, files, index };
 }
 
 export async function status(tree, signal, index) {
-  const raw = await git(tree.cwd, ['status', '--porcelain=v2', '--branch', '-z', '-uall', '--ignore-submodules=none'],
+  const raw = await git(tree.cwd, ['status', '--porcelain=v2', '--branch', '--ahead-behind', '-z', '-uall', '--ignore-submodules=none'],
     index, { timeout:signal ? 60000 : 5000, signal });
   const state = parseStatus(raw, tree.key);
   return state;
@@ -189,7 +198,8 @@ async function changeSnapshot(tree, state, signal) {
   const draft = digest(tree.key, state.head);
   // 同一文件再次保存时，porcelain 记录可能没变，暂存操作的版本仍须更新。
   const config = await lstat(join(tree.common, 'config'), { bigint:true }).catch(() => null);
-  const version = digest(draft, state.oid, String(config?.ctimeNs), files.map(file => [file.id, file.stamp, file.version]));
+  const version = digest(draft, state.oid, state.upstream, state.counts, String(config?.ctimeNs),
+    files.map(file => [file.id, file.stamp, file.version]));
   return { head:state.head, files, draft, version };
 }
 

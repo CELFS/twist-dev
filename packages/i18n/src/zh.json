@@ -217,5 +217,8 @@
   "openChangedFile": "打开文件 {{path}}",
   "restoreFile": "放弃未暂存的更改",
   "restoreFileHint": "将 {{path}} 恢复到暂存区版本？此文件未暂存的更改将丢失，已暂存的内容会保留。",
-  "saveBeforeRestore": "请先保存或放弃此文件的编辑草稿。"
+  "saveBeforeRestore": "请先保存或放弃此文件的编辑草稿。",
+  "incomingCommits": "{{count}}↓",
+  "outgoingCommits": "{{count}}↑",
+  "syncChanges": "同步更改 {{changes}}"
 }
