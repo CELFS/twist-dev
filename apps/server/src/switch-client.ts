@@ -23,7 +23,7 @@ const view = fields({
   tabs: { type: 'array', items: fields({
     project: id, path: text, preview: flag, pinned: flag, closed: flag, editing: flag, file, editor,
   }, ['project', 'path', 'preview', 'pinned', 'closed', 'editing']) },
-  selected: id, tab: { enum: ['files', 'git'] }, right: { enum: ['details', 'review', 'files'] },
+  selected: id, tab: { enum: ['files', 'search', 'git'] }, right: { enum: ['details', 'review', 'files'] },
   bottom: { enum: ['terminal', 'logs', 'tasks'] }, terminal: text, log: id,
   expandedFolders: { type: 'array', items: text, uniqueItems: true },
   filter: text, expanded: ids, wrapped: flag, editing: flag,

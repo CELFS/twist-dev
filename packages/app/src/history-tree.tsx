@@ -10,10 +10,10 @@ import { PublishConfirmation, useGit, type Git } from './git-panel';
 import { HistoryError, HistoryFiles, HistoryList, useCommitHistory, type HistoryView } from './git-history';
 
 interface TreeProps extends HistoryView {
-  projects: Project[]; current: Git; editing: boolean; visible: boolean;
+  projects: Project[]; current: Git; editingProjects: Set<number>; visible: boolean;
 }
 
-export function HistoryTree({ projects, ...props }: TreeProps) {
+export function HistoryTree({ projects, editingProjects, ...props }: TreeProps) {
   const { t } = useLocale();
   const [expanded, expand] = useState(false);
   const [selected, select] = useState<number>();
@@ -36,14 +36,15 @@ export function HistoryTree({ projects, ...props }: TreeProps) {
           toggle: () => hide(ids => ids.includes(p.id) ? ids.filter(id => id !== p.id) : [...ids, p.id]),
         }))} action={{ label: t('allRepositories'), run: showAll }} />
       {repos.map(project => <RepositoryRow key={project.id} {...props} project={project}
-        editing={props.editing && props.current.project?.id === project.id}
+        editing={editingProjects.has(project.id)}
         hidden={hidden.includes(project.id)} active={selected === project.id}
         select={() => select(project.id)} isolate={() => hide(repos.filter(p => p !== project).map(p => p.id))} />)}
     </div>}
   </section>;
 }
 
-interface RowProps extends Omit<TreeProps, 'projects'> {
+interface RowProps extends Omit<TreeProps, 'projects' | 'editingProjects'> {
+  editing: boolean;
   project: Project; hidden: boolean; active: boolean; select: () => void; isolate: () => void;
 }
 

@@ -35,7 +35,8 @@ export function useFilePanel({ id, selected, open, expandedFolders, setExpandedF
   };
 }
 
-export function FileView({ id, path, connected, paused, close, report, wrapped, toggle, draft, position, editing }: {
+export function FileView({ id, path, jump, connected, paused, close, report, wrapped, toggle, draft, position, editing }: {
+  jump?: { lineNumber: number; column: number };
   editing: React.RefObject<boolean>;
   draft: React.RefObject<FileDraft | undefined>; position: React.RefObject<EditorPosition | undefined>;
   id: number; path: string; connected: boolean; paused: boolean; close: () => void;
@@ -148,7 +149,7 @@ export function FileView({ id, path, connected, paused, close, report, wrapped, 
     {error && <p role="alert" className="error p-2 text-sm">{t(error)}
       <IconButton label={t('refresh')} onClick={() => setRetry(n => n + 1)}><RefreshCw size={14} /></IconButton></p>}
     {base ? <Suspense fallback={<Loading label={t('loading')} />}>
-      <CodeEditor path={path} text={text} compare={disk?.text} editable={edit} wrap={wrapped} position={position}
+      <CodeEditor path={path} jump={jump} text={text} compare={disk?.text} editable={edit} wrap={wrapped} position={position}
         change={value => { latest.current.dirty = value !== base.text; setText(value); }} save={() => void save()} />
     </Suspense> : !error && <Loading label={t('loading')} />}
   </div>;

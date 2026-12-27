@@ -33,4 +33,5 @@ export const routes = {
   projects: '/api/projects',
   git: '/api/git',
   files: '/api/files',
+  search: '/api/search',
 } as const;

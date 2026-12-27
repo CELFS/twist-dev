@@ -275,5 +275,21 @@
   "unpinFile": "Unpin file",
   "openFiles": "Open files",
   "noOpenFiles": "No open or pinned files.",
-  "collapseConsole": "Collapse bottom panel"
+  "collapseConsole": "Collapse bottom panel",
+  "quickFiles": "Find a file",
+  "quickFilesHint": "Search by name or path. Use ↑ and ↓ to select, Enter to open.",
+  "search": "Search",
+  "searchScope": "Search scope",
+  "currentProject": "Current project",
+  "allProjects": "All projects",
+  "searchMode": "Search in",
+  "fileNames": "File names",
+  "fileContents": "Contents",
+  "searchPaths": "File name or path",
+  "searchText": "Find text in files",
+  "recentModified": "Recently modified",
+  "recentSearches": "Recently searched files",
+  "noMatches": "No matches",
+  "searchLimited": "Partial results. Narrow your search.",
+  "searchFailed": "Could not search some files."
 }

@@ -2,12 +2,12 @@ import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useRef, useStat
 import { create } from 'zustand';
 import {
   Activity, ClipboardCheck, Files, GitBranch, Info,
-  LayoutGrid, Logs, PanelBottom, PanelLeft, PanelRight, Terminal, X,
+  LayoutGrid, Logs, PanelBottom, PanelLeft, PanelRight, Search, Terminal, X,
 } from 'lucide-react';
 import { defaultLayout } from '@twist/core';
 import { useProjectAction } from '@twist/client';
 import { useLocale } from '@twist/i18n';
-import type { ClientKind, DiffPosition, Layout, Panel, WorkspaceSnapshot, WorkspaceView } from '@twist/types';
+import type { ClientKind, DiffPosition, FileMatch, Layout, Panel, WorkspaceSnapshot, WorkspaceView } from '@twist/types';
 import { ClientSwitch } from './client-switch';
 import { UpdateButton } from './update-button';
 import { IconButton, Loading, Modal, Pane, ResizeHandle, SelectMenu, ToggleMenu } from '@twist/ui';
@@ -20,6 +20,7 @@ import { GitPanel, resolveDiff, useGit } from './git-panel';
 import { HistoryTree } from './history-tree';
 import { FileView, useFilePanel } from './file-panel';
 import { FileTabs, closeTab, fileTab, openTab, pinTab, rememberedPins, rememberPins, snapshotTab, type FileTab } from './file-tabs';
+import { FileSearch } from './file-search';
 import './source.css';
 
 declare const TWIST_VERSION: string;
@@ -73,6 +74,8 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
   const [filter, setFilter] = useState('');
   const [expanded, setExpanded] = useState<number[]>([]);
   const [visit, setVisit] = useState(0);
+  const [quick, setQuick] = useState(false);
+  const [jump, setJump] = useState<{ lineNumber: number; column: number }>();
   const [tabs, setTabs] = useState<FileTab[]>([]);
   const restoredPins = useRef(new Set<number>());
   useEffect(() => {
@@ -141,6 +144,7 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
       if (view.review.revision === state?.review.revision) review.restore(view.review);
       if (view.commit) git.restore(view.commit.draft, view.commit.message);
       restoredPins.current.clear();
+      setJump(undefined);
       setTabs(restored);
       position.current = view.diff ?? {};
       setSource(view.source);
@@ -163,6 +167,7 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
       setTabs(all => openTab(all, id, next.path, permanent));
     }
     if (id !== selected) setExpandedFolders(new Set());
+    setJump(undefined);
     position.current = {};
     setSelected(id);
     setSource(next);
@@ -173,6 +178,7 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
     function run() {
       setTabs(all => closeTab(all, item));
       if (active === item) {
+        setJump(undefined);
         const others = local.filter(tab => !tab.closed && tab !== item);
         const next = others.at(-1);
         setSource(next ? { kind: 'file', path: next.path } : undefined);
@@ -202,6 +208,15 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
     if (id !== selected) navigate(undefined, id, reveal);
     else reveal();
   }
+  const search = {
+    projects, current: current?.id, disabled: saving || !!pending || disabled,
+    open(hit: FileMatch & { project: number }, permanent: boolean) {
+      if (!projects.some(p => p.id === hit.project && p.state !== 'missing')) return;
+      navigate({ kind: 'file', path: hit.path }, hit.project, () => {
+        if (hit.line) setJump({ lineNumber: hit.line, column: hit.column ?? 1 });
+      }, permanent);
+    },
+  };
   const viewer = { close: () => navigate(), wrapped, toggle: () => setWrapped(v => !v) };
   const files = useFilePanel({
     id: leftVisible && tab === 'files' ? current?.id : undefined, expandedFolders, setExpandedFolders,
@@ -234,6 +249,17 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
     setPreview({});
   }, [disabled, layout.leftOpen, layout.rightOpen, layout.bottomOpen]);
 
+  useEffect(() => {
+    if (!native || disabled) return;
+    function quickOpen(event: KeyboardEvent) {
+      if (event.code !== 'KeyP' || !event.metaKey || event.altKey || event.ctrlKey || event.shiftKey ||
+        event.defaultPrevented || event.isComposing) return;
+      event.preventDefault();
+      if (!event.repeat && !document.querySelector('[role="dialog"], [role="menu"]')) setQuick(true);
+    }
+    window.addEventListener('keydown', quickOpen, true);
+    return () => window.removeEventListener('keydown', quickOpen, true);
+  }, [native, disabled]);
   const handleShortcut = useEffectEvent((event: KeyboardEvent) => {
     if (disabled || document.querySelector('[role="dialog"], [role="menu"]')) return;
     if (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable]')) return;
@@ -267,12 +293,16 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
     <div className="workbench" style={{
       '--panel-gap': sizes.gap + 'px', '--inner-gap': sizes.innerGap + 'px', '--top-gap': sizes.topGap + 'px',
     } as React.CSSProperties}>
+      {quick && <FileSearch {...search} dismiss={() => setQuick(false)} />}
       {output.modal}
       {review.dialog}
       <header className="topbar flex items-center gap-2" data-native={native || undefined}>
         <img src="/twist-dev.svg" width="24" height="24" alt="" className="shrink-0" />
         <strong className="whitespace-nowrap text-sm">Twist Dev</strong>
-        <span className="muted ml-2 hidden border-l pl-4 text-xs sm:block">{t('workspace')}</span>
+        <button type="button" className="quick-open" disabled={disabled} onClick={() => setQuick(true)}
+          aria-label={t('quickFiles')} title={t('quickFiles') + (native ? ' · ⌘P' : '')}>
+          <Search size={14} aria-hidden /><span className="truncate">{current?.name || t('quickFiles')}</span>
+        </button>
         <ClientSwitch client={client} ticket={ticket} connected={!disabled} saving={saving}
           capture={capture} resume={resume} onBusy={setTransferring} />
         <div role="group" aria-label={t('layout')} className="flex items-center gap-1">
@@ -294,9 +324,11 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
       <div className="work-area custom-scrollbar">
         <aside id="left" {...peek.panel('left')} style={{ width: sizes.left.value }} aria-label={t('left')}>
           <Pane iconsOnly label={t('left')} value={tab} tools={files.tools} onChange={value => {
-            if (state && !saving && value !== tab && (value === 'files' || value === 'git')) save({ leftTab: value });
+            if (state && !saving && value !== tab && (value === 'files' || value === 'search' || value === 'git')) save({ leftTab: value });
           }} tabs={[
             { id: 'files', label: t('files'), icon: Files, content: <>{picker}{files.content || empty(t('noFiles'))}</> },
+            { id: 'search', label: t('search'), icon: Search, content: <>{picker}
+              {leftVisible && tab === 'search' && <FileSearch {...search} />}</> },
             { id: 'git', label: t('git'), icon: GitBranch, content: <>{picker}
               {current && (current.branch || current.commit) ? <GitPanel key={current.id} git={git}
                 editingPaths={local.filter(item => item.draft.current || (saving && active === item)).map(item => item.path)}
@@ -304,7 +336,8 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
                 selected={source?.kind === 'diff' ? source : undefined} open={next => navigate(next)} /> :
                 <div className="git-changes custom-scrollbar">{empty(t('noRepository'))}</div>}
               <HistoryTree projects={projects} current={git} visible={leftVisible && tab === 'git'}
-                editing={dirty || saving} selected={historical} open={next => navigate(next)} /></> },
+                editingProjects={new Set(tabs.filter(item => item.draft.current || (saving && active === item)).map(item => item.project))}
+                selected={historical} open={next => navigate(next)} /></> },
           ]} />
           {handle('left')}
         </aside>
@@ -312,7 +345,7 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
           <main className="custom-scrollbar">
             <FileTabs {...fileTabs} />
             {active && <FileView key={JSON.stringify([visit, active.project, active.path])}
-              draft={active.draft} position={active.position} editing={active.editing}
+              jump={jump} draft={active.draft} position={active.position} editing={active.editing}
               id={active.project} path={active.path} connected={!!current && current.state !== 'missing'}
               paused={!!pending} report={report} {...viewer} close={() => close(active)} />}
             {diff && selected && <Suspense fallback={<Loading label={t('loading')} />}>

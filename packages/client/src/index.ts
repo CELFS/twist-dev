@@ -89,7 +89,7 @@ export function useWorkspace(client: ClientKind) {
 export { consoleAction, connectStream, type StreamWrite } from './console.ts';
 export { watchProject } from './connection.ts';
 
-export async function workspaceRequest<T>(route: typeof routes.git | typeof routes.files, id: number,
+export async function workspaceRequest<T>(route: typeof routes.git | typeof routes.files | typeof routes.search, id: number,
   payload: Record<string, string>, signal?: AbortSignal): Promise<T> {
   const fallback = route === routes.git ? 'gitFailed' : 'fileFailed';
   const response = await fetch(route, {

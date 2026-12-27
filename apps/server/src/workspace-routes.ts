@@ -5,6 +5,7 @@ import type { FastifyInstance } from 'fastify';
 import { routes } from '@twist/core';
 import type { FileRequest } from '@twist/types';
 import { ProjectError } from './directories.ts';
+import { searchFiles } from './search.ts';
 import { projectFiles } from './files.ts';
 import { ChangeError, projectChanges } from './git/changes.mjs';
 import type { createProjects } from './projects.ts';
@@ -49,7 +50,7 @@ export function workspaceRoutes(app: FastifyInstance, registry: () => ReturnType
     for (const timer of pending.values()) clearTimeout(timer);
     for (const lease of watches.values()) lease.watcher.close();
   });
-  for (const route of [routes.git, routes.files]) {
+  for (const route of [routes.git, routes.files, routes.search]) {
     const git = route === routes.git;
     app.post<{ Body: Body }>(route, {
       bodyLimit: constants.MAX_STRING_LENGTH,
@@ -62,6 +63,23 @@ export function workspaceRoutes(app: FastifyInstance, registry: () => ReturnType
       const id = Number(raw);
       const { action } = data;
       if (!Number.isSafeInteger(id) || String(id) !== raw || id < 1 || !action) return reply.code(400).send();
+      if (route === routes.search) {
+        const { query, recent } = data;
+        if (Object.keys(data).length !== 3 || typeof query !== 'string' || query.length > 200 ||
+          typeof recent !== 'string' || recent.length > 16384 ||
+          (action !== 'names' && action !== 'contents') || (action === 'contents' && !query.trim())) return reply.code(400).send();
+        const controller = new AbortController();
+        reply.raw.once('close', () => controller.abort());
+        reply.header('Cache-Control', 'no-store');
+        try {
+          const paths: unknown = JSON.parse(recent);
+          if (!Array.isArray(paths) || paths.length > 10 || !paths.every(p => typeof p === 'string')) return reply.code(400).send();
+          return await registry().access(id, false, project =>
+            searchFiles(project, action, query, paths, controller.signal));
+        } catch {
+          return reply.code(409).send({ error: 'searchFailed' });
+        }
+      }
       if (!git) {
         if (!Object.hasOwn(actions, action)) return reply.code(400).send();
         const keys = actions[action as keyof typeof actions];

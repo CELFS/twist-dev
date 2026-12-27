@@ -275,5 +275,21 @@
   "unpinFile": "取消置顶文件",
   "openFiles": "已打开的文件",
   "noOpenFiles": "暂无打开或置顶的文件。",
-  "collapseConsole": "收起底部面板"
+  "collapseConsole": "收起底部面板",
+  "quickFiles": "快速打开文件",
+  "quickFilesHint": "按文件名或路径搜索，上下键选择，回车打开。",
+  "search": "搜索",
+  "searchScope": "搜索范围",
+  "currentProject": "当前项目",
+  "allProjects": "全部项目",
+  "searchMode": "搜索方式",
+  "fileNames": "文件名",
+  "fileContents": "内容",
+  "searchPaths": "文件名或路径",
+  "searchText": "查找文件中的文字",
+  "recentModified": "最近修改",
+  "recentSearches": "最近搜索过的文件",
+  "noMatches": "未找到匹配项",
+  "searchLimited": "仅显示部分结果，请缩小搜索范围。",
+  "searchFailed": "部分文件搜索失败。"
 }

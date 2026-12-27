@@ -23,12 +23,13 @@ const languages: Record<string, string> = {
 };
 
 interface Props {
+  jump?: { lineNumber: number; column: number };
   path: string; text: string; compare?: string; editable: boolean; wrap: boolean;
   change: (text: string) => void; save: () => void;
   position: React.RefObject<EditorPosition | undefined>;
 }
 
-export default function CodeEditor({ path, text, compare, editable, wrap, change, save, position }: Props) {
+export default function CodeEditor({ path, jump, text, compare, editable, wrap, change, save, position }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const instance = useRef<editor.IStandaloneCodeEditor | null>(null);
   const diskView = useRef<editor.ICodeEditor | null>(null);
@@ -115,6 +116,12 @@ export default function CodeEditor({ path, text, compare, editable, wrap, change
       if (state) view.restoreViewState(state);
     }
   }, [text]);
+  useEffect(() => {
+    if (!jump) return;
+    const view = instance.current!;
+    view.setPosition(jump);
+    view.revealPositionInCenter(jump);
+  }, [jump]);
   useEffect(() => {
     if (compare !== undefined && original.current?.getValue() !== compare) original.current?.setValue(compare);
   }, [compare]);

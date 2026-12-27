@@ -2,6 +2,10 @@ export type ClientKind = 'web' | 'desktop';
 
 export interface EditorPosition { lineNumber: number; column: number; top: number; left: number }
 export interface DiffPosition { row?: number; within?: number; left?: number; bottom?: boolean }
+export interface FileMatch {
+  path: string; score: number; line?: number; column?: number; snippet?: string;
+}
+export interface FileResults { matches: FileMatch[]; limited: boolean }
 export interface FileDraft { base: FileContent; text: string }
 export interface LogPosition { id: number; query: string; follow: boolean; top: number }
 export interface OpenFile {
@@ -33,7 +37,7 @@ export type Theme = 'system' | 'dark' | 'light';
 export type Language = 'en' | 'zh';
 
 export type Panel = 'left' | 'right' | 'bottom';
-export type Layout = Record<Panel, number> & Record<`${Panel}Open`, boolean> & { leftTab?: 'files' | 'git' };
+export type Layout = Record<Panel, number> & Record<`${Panel}Open`, boolean> & { leftTab?: 'files' | 'search' | 'git' };
 
 export interface Preferences {
   theme: Theme;
