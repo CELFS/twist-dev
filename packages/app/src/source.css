@@ -193,3 +193,20 @@
 .search-results button { width: 100%; border-radius: 5px; padding: 5px 6px; text-align: left; cursor: pointer; }
 .search-results button[data-active="true"] { background: var(--selected); }
 .search-results button:hover { background: var(--hover); }
+
+.quick-files {
+  position: absolute; top: 100%; left: 50%; transform: translateX(-50%); z-index: 25;
+  width: min(510px, 94vw); height: min(420px, 70dvh); padding: 10px;
+  border: 1px solid var(--line); border-radius: 9px; box-shadow: 0 6px 22px #0003;
+  -webkit-app-region: no-drag;
+}
+.quick-files .file-search { height: 100%; }
+.quick-files .search-results { max-height: none; flex: 1; scrollbar-gutter: stable; }
+.quick-files input { background: transparent; border: none; outline: none; }
+.quick-files:focus-within { border-color: var(--accent); }
+.search-scope { display: flex; gap: 8px; border-bottom: 1px solid var(--line); }
+.search-scope button { color: var(--muted); padding: 4px 2px; cursor: pointer; }
+.search-scope button:disabled { opacity: .5; cursor: default; }
+.search-scope [aria-pressed="true"] { color: var(--accent); box-shadow: inset 0 -2px var(--accent); }
+.search-results .match-name { flex-shrink: 0; max-width: 60%; }
+.search-results svg { flex-shrink: 0; }

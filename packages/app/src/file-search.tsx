@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Search } from 'lucide-react';
 import { workspaceRequest } from '@twist/client';
 import { routes } from '@twist/core';
 import { useLocale } from '@twist/i18n';
 import type { FileMatch, FileResults, Project } from '@twist/types';
-import { Choice, Loading, Modal, SelectMenu } from '@twist/ui';
+import { Choice, Loading, Spinner } from '@twist/ui';
 import { ChangeIcon } from './change-icon';
 
 type Match = FileMatch & { project: number };
@@ -35,6 +35,30 @@ export function FileSearch({ projects, current, disabled, open, dismiss }: Props
   const list = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLInputElement>(null);
   const timer = useRef<number>(undefined);
+  const popover = useRef<HTMLDivElement>(null);
+  const hide = useEffectEvent(() => dismiss?.());
+  useEffect(() => {
+    if (!quick) return;
+    function outside(event: Event) {
+      const target = event.target;
+      if (target instanceof Element && !popover.current?.contains(target) && !target.closest('.quick-open')) hide();
+    }
+    function escape(event: KeyboardEvent) {
+      if (event.key === 'Escape' && !event.isComposing) {
+        event.preventDefault();
+        hide();
+        document.querySelector<HTMLButtonElement>('.quick-open')?.focus();
+      }
+    }
+    document.addEventListener('pointerdown', outside, true);
+    document.addEventListener('focusin', outside);
+    document.addEventListener('keydown', escape);
+    return () => {
+      document.removeEventListener('pointerdown', outside, true);
+      document.removeEventListener('focusin', outside);
+      document.removeEventListener('keydown', escape);
+    };
+  }, [quick]);
   const query = input.trim();
   const all = scope === 'all' || !current;
   const ids = projects.filter(p => p.state !== 'missing' && (all || p.id === current)).map(p => p.id);
@@ -109,19 +133,20 @@ export function FileSearch({ projects, current, disabled, open, dismiss }: Props
       const project = projects.find(p => p.id === hit.project);
       const name = hit.path.split('/').pop()!;
       return <button type="button" key={key(hit) + ':' + hit.line} data-active={index === offset + i}
-        disabled={disabled} onClick={e => choose(hit, e.detail > 1, e.detail > 0)} title={hit.path}>
+        disabled={disabled} onClick={e => choose(hit, e.detail > 1, e.detail > 0)} title={[project?.name, hit.path].join(' · ')}>
         <span className="flex min-w-0 items-center gap-1"><ChangeIcon name={name} />
-          <span className="truncate">{name}{hit.line && ' · ' + hit.line}</span>
+          <span className="match-name truncate">{name}{hit.line && ' · ' + hit.line}</span>
+          <span className="muted truncate">{project?.name} · {hit.path}</span>
         </span>
-        <span className="muted block truncate">{project?.name} · {hit.path}</span>
         {hit.snippet && <code className="block truncate">{hit.snippet}</code>}
       </button>;
     });
   }
-  const content = <div className="file-search">
+  const loading = active && (!data || data.busy);
+  const content = <div className="file-search" role="search" aria-label={t('quickFiles')}>
     <div className="flex items-center gap-2">
-      <Search size={15} aria-hidden />
-      <input autoFocus={quick} ref={field} value={input} maxLength={200} aria-label={t('search')}
+      {quick && loading ? <Spinner size={15} /> : <Search size={15} aria-hidden />}
+      <input aria-describedby={quick ? 'quick-help' : undefined} autoFocus={quick} ref={field} value={input} maxLength={200} aria-label={t('search')}
         placeholder={t(mode === 'names' ? 'searchPaths' : 'searchText')} onChange={e => { window.clearTimeout(timer.current); setInput(e.target.value); }}
         onKeyDown={e => {
           if (e.nativeEvent.isComposing || !options.length) return;
@@ -132,15 +157,16 @@ export function FileSearch({ projects, current, disabled, open, dismiss }: Props
           }
         }} />
     </div>
-    <SelectMenu label={t('searchScope')} options={[
-      ...(current ? [{ value: 'current', label: t('currentProject') }] : []),
-      { value: 'all', label: t('allProjects') },
-    ]} value={all ? 'all' : 'current'} onChange={setScope} />
+    <div className="search-scope" role="group" aria-label={t('searchScope')}>
+      <button type="button" aria-pressed={all} onClick={() => setScope('all')}>{t('allProjects')}</button>
+      <button type="button" aria-pressed={!all} disabled={!current}
+        onClick={() => setScope('current')}>{t('currentProject')}</button>
+    </div>
     {!quick && <Choice label={t('searchMode')} value={mode} disabled={false} onChange={setMode}
       choices={[{ value: 'names', label: t('fileNames') }, { value: 'contents', label: t('fileContents') }]} />}
-    {active && (!data || data.busy) && <Loading compact label={t('loading')} />}
+    {!quick && loading && <Loading compact label={t('loading')} />}
     {data?.error && <p role="alert" className="error">{t('searchFailed')}</p>}
-    <div className="search-results custom-scrollbar" ref={list}>
+    <div className="search-results custom-scrollbar" aria-busy={loading} ref={list}>
       {!query && !!first.length && <h3>{t('recentModified')}</h3>}
       {rows(first, 0)}
       {!!previous.length && <h3>{t('recentSearches')}</h3>}
@@ -149,6 +175,7 @@ export function FileSearch({ projects, current, disabled, open, dismiss }: Props
       {data?.limited && <p className="muted">{t('searchLimited')}</p>}
     </div>
   </div>;
-  return quick ? <Modal title={t('quickFiles')} description={t('quickFilesHint')} closeLabel={t('close')}
-    onDismiss={dismiss}>{content}</Modal> : content;
+  return quick ? <div id="quick-files" className="quick-files panel" ref={popover}>
+    <span className="sr-only" id="quick-help">{t('quickFilesHint')}</span>{content}
+  </div> : content;
 }

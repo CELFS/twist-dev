@@ -31,7 +31,7 @@ export interface WorkspaceView {
   editor?: EditorPosition;
   diff?: DiffPosition;
   commit?: { draft: string; message: string };
-  review: { revision: number; language: string; page: string; custom: string; ids: number[]; done: string[] };
+  review: { scope?: string; release?: string; revision: number; language: string; page: string; custom: string; ids: number[]; done: string[] };
 }
 export type Theme = 'system' | 'dark' | 'light';
 export type Language = 'en' | 'zh';
@@ -46,7 +46,14 @@ export interface Preferences {
 }
 
 export interface ProjectGroup { name: string; collapsed: boolean; ids: number[] }
+export interface ReviewItem {
+  id: string; title: string; note: string; page: string; steps: string; expected: string;
+}
+export interface ReviewArchive {
+  scope: string; version: string; items: (ReviewItem & { passed: boolean; localized: boolean; revision: number })[];
+}
 export interface WorkspaceSnapshot {
+  archiveRevision: number;
   groups: ProjectGroup[];
   projects: Project[];
   review: ReviewSettings;

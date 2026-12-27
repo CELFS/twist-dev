@@ -11,7 +11,7 @@ export function panelSpacing(width: number, framed: boolean) {
   const inset = (Math.max(10, Math.min(20, Math.round(width * 0.012))) - 1) / 2;
   const innerGap = Math.floor(inset);
   // The window outline occupies one pixel of the outer inset.
-  return { gap: innerGap + Number(framed), innerGap, topGap: Math.round(inset) };
+  return { gap: innerGap + Number(framed), innerGap, topGap: innerGap - 3 };
 }
 
 export const themes = ['dark', 'light', 'system'] as const satisfies readonly Theme[];
@@ -31,6 +31,7 @@ export const routes = {
   health: '/api/health',
   switchClient: '/api/switch-client',
   projects: '/api/projects',
+  archives: '/api/review-archives',
   git: '/api/git',
   files: '/api/files',
   search: '/api/search',

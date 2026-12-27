@@ -1,6 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { defaultLayout, emptyReview } from '@twist/core';
 import type { Preferences, PreferenceChange, ReviewSettings } from '@twist/types';
+import { archiveStore } from './review-archives.ts';
 import { migrateProjects, projectStore } from './project-store.ts';
 
 export function openPreferences(filename: string) {
@@ -64,10 +65,23 @@ export function openPreferences(filename: string) {
         PRAGMA user_version = 6;
         COMMIT;
       `);
-    } else if (version !== 6) {
+    }
+    if (typeof version === 'number' && version >= 0 && version <= 6) {
+      db.exec(`
+        BEGIN IMMEDIATE;
+        CREATE TABLE review_items (
+          scope TEXT NOT NULL, version TEXT NOT NULL, id TEXT NOT NULL,
+          payload TEXT NOT NULL CHECK(json_valid(payload)),
+          localized INTEGER NOT NULL DEFAULT 0, passed INTEGER NOT NULL DEFAULT 0,
+          revision INTEGER NOT NULL DEFAULT 1, PRIMARY KEY(scope, version, id)
+        ) STRICT;
+        PRAGMA user_version = 7;
+        COMMIT;
+      `);
+    } else if (version !== 7) {
       throw new Error('This database requires a newer version of Twist Dev.');
     }
-    return { ...preferenceStore(db), projects: projectStore(db) };
+    return { ...preferenceStore(db), projects: projectStore(db), archives: archiveStore(db) };
   } catch (error) {
     db.close();
     throw error;

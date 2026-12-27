@@ -1,0 +1,119 @@
+import type { DatabaseSync } from 'node:sqlite';
+import type { FastifyInstance } from 'fastify';
+import { routes, validPreviewPath } from '@twist/core';
+import type { ReviewArchive, ReviewItem } from '@twist/types';
+import type { openPreferences } from './preferences.ts';
+
+const pages = ['projects', 'review', 'terminal', 'logs', 'tasks', 'files', 'git', 'search'];
+const included = [
+  ['0.1.13', 'checkGroupDrag', 'projects'],
+  ['0.1.13', 'checkGroupOrder', 'projects'],
+  ['0.1.13', 'checkToolbar', 'projects'],
+  ['0.1.14', 'checkArchive', 'review'],
+  ['0.1.14', 'checkImport', 'review'],
+  ['0.1.14', 'checkSites', 'review'],
+  ['0.1.14', 'checkQuick', 'projects'],
+] as const;
+
+export function archiveStore(db: DatabaseSync) {
+  let revision = 0;
+  const insert = db.prepare('INSERT OR IGNORE INTO review_items(scope,version,id,payload,localized) VALUES (?,?,?,?,?)');
+  const update = db.prepare(`UPDATE review_items SET payload=?, revision=revision+1
+    WHERE scope=? AND version=? AND id=? AND localized=0 AND payload<>?`);
+  const list = db.prepare('SELECT DISTINCT scope,version FROM review_items');
+  const read = db.prepare('SELECT * FROM review_items WHERE scope=? AND version=? ORDER BY rowid');
+  const mark = db.prepare(`UPDATE review_items SET passed=?, revision=revision+1
+    WHERE scope=? AND version=? AND id=? AND revision=?`);
+  for (const [version, id, page] of included) {
+    insert.run('app', version, id, JSON.stringify({
+      id, page, title: id, note: id + 'Note', steps: id + 'Steps', expected: id + 'Expected',
+    }), 1);
+  }
+  return {
+    revision: () => revision,
+    list: () => list.all() as unknown as Pick<ReviewArchive, 'scope' | 'version'>[],
+    read(scope: string, version: string): ReviewArchive {
+      return { scope, version, items: read.all(scope, version).map(row => ({
+        ...JSON.parse(String(row.payload)), localized: !!row.localized, passed: !!row.passed, revision: Number(row.revision),
+      })) };
+    },
+    mark(scope: string, version: string, id: string, current: number, passed: boolean) {
+      if (!mark.run(Number(passed), scope, version, id, current).changes) return false;
+      revision++;
+      return true;
+    },
+    import(scope: string, version: string, items: ReviewItem[]) {
+      if (!items.length || new Set(items.map(i => i.id)).size !== items.length ||
+        items.some(i => !i.title.trim() || !i.note.trim() || !i.steps.trim() || !i.expected.trim() ||
+          (scope === 'app' ? !pages.includes(i.page) || included.some(([, id]) => id === i.id) : !validPreviewPath(i.page)))) {
+        throw new Error('invalidReview');
+      }
+      db.exec('BEGIN IMMEDIATE');
+      let changed = 0;
+      try {
+        // Imports can refine recommendations, never the human verdict.
+        for (const { id, title, note, page, steps, expected } of items) {
+          const data = JSON.stringify({ id, title, note, page, steps, expected });
+          changed += Number(insert.run(scope, version, id, data, 0).changes ||
+            update.run(data, scope, version, id, data).changes);
+        }
+        db.exec('COMMIT');
+      } catch (error) {
+        db.exec('ROLLBACK');
+        throw error;
+      }
+      if (changed) revision++;
+      return changed;
+    },
+  };
+}
+
+type Request = { action: 'list' } | ({ scope: string; version: string } & (
+  { action: 'read' } | { action: 'import'; items: ReviewItem[] } |
+  { action: 'mark'; id: string; revision: number; passed: boolean }
+));
+
+export function archiveRoutes(app: FastifyInstance, storage: () => ReturnType<typeof openPreferences>, broadcast: () => void) {
+  const text = { type: 'string', minLength: 1, maxLength: 4096 };
+  const id = { type: 'string', pattern: '^[a-zA-Z0-9._-]{1,96}$' };
+  const fields = (properties: Record<string, unknown>) =>
+    ({ type: 'object', additionalProperties: false, required: Object.keys(properties), properties });
+  const key = { scope: text, version: { type: 'string', pattern: '^[0-9]+[.][0-9]+[.][0-9]+$', maxLength: 40 } };
+  app.post<{ Body: Request }>(routes.archives, {
+    bodyLimit: 512 * 1024,
+    schema: { body: { oneOf: [
+      fields({ action: { const: 'list' } }),
+      fields({ action: { const: 'read' }, ...key }),
+      fields({ action: { const: 'mark' }, ...key, id, passed: { type: 'boolean' }, revision: { type: 'integer', minimum: 1 } }),
+      fields({ action: { const: 'import' }, ...key, items: { type: 'array', minItems: 1, maxItems: 100,
+        items: fields({ id, title: text, page: text, note: text, steps: text, expected: text }) } }),
+    ] } },
+  }, async (request, reply) => {
+    const data = request.body;
+    if (!request.headers.origin || request.headers['x-twist-dev'] !== '1' ||
+      (data.action === 'import' && (request.headers['x-twist-import'] !== '1' || request.headers['sec-fetch-site']))) {
+      return reply.code(403).send();
+    }
+    const store = storage();
+    const { archives } = store;
+    const scopes = [
+      { scope: 'app', name: 'Twist Dev' },
+      ...store.projects.entries().map(p => ({ scope: 'project:' + p.id, name: p.name })),
+      ...store.review().config.groups.map(g => ({ scope: 'group:' + g.id, name: g.name })),
+    ];
+    if (data.action === 'list') return { scopes, archives: archives.list() };
+    const { scope, version } = data;
+    if (data.action === 'read') return archives.read(scope, version);
+    if (data.action === 'mark') {
+      if (!archives.mark(scope, version, data.id, data.revision, data.passed)) return reply.code(409).send();
+      broadcast();
+      return { passed: data.passed };
+    }
+    if (!scopes.some(item => item.scope === scope)) return reply.code(400).send();
+    try {
+      const changed = archives.import(scope, version, data.items);
+      if (changed) broadcast();
+      return { scope, version, changed };
+    } catch { return reply.code(400).send(); }
+  });
+}

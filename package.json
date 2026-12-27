@@ -1,6 +1,6 @@
 {
   "name": "twist-dev",
-  "version": "0.1.13",
+  "version": "0.1.14",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@10.34.7",
@@ -8,6 +8,7 @@
   "scripts": {
     "dev": "pnpm --parallel --filter @twist/server --filter @twist/web run dev",
     "dev:desktop": "pnpm --filter @twist/desktop dev",
+    "review:import": "node apps/server/scripts/review-import.mjs",
     "typecheck": "tsc --noEmit",
     "build": "pnpm typecheck && pnpm -r --if-present run build",
     "build:desktop": "pnpm --filter @twist/desktop build",

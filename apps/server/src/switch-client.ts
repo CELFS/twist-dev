@@ -38,7 +38,8 @@ const view = fields({
   diff: fields({ row: number, within: number, left: number, bottom: flag }, []),
   commit: fields({ draft: text, message: text }),
   review: fields({ revision: number, language: text, page: text, custom: text, ids,
-    done: { type: 'array', items: text } }),
+    done: { type: 'array', items: text }, scope: text, release: text },
+    ['revision', 'language', 'page', 'custom', 'ids', 'done']),
 }, ['tab', 'right', 'bottom', 'terminal', 'expandedFolders', 'filter', 'expanded', 'wrapped', 'review']);
 
 async function launch(target: ClientKind, ticket: string, dev: boolean) {

@@ -8,6 +8,7 @@ import { clients, languages, routes, serviceOrigin, servicePort, themes, webOrig
 import type { ClientKind, PreferenceChange, ServiceSample, WorkspaceSnapshot } from '@twist/types';
 import { openPreferences } from './preferences.ts';
 import { createProjects } from './projects.ts';
+import { archiveRoutes } from './review-archives.ts';
 import { projectRoutes } from './project-routes.ts';
 import { buildId } from './control.ts';
 
@@ -105,6 +106,7 @@ export async function createService(database: string, dev: boolean, clientsChang
       preferences: openStorage().read(),
       preferencesRevision,
       review: openStorage().review(),
+      archiveRevision: openStorage().archives.revision(),
       previews: projects!.previews.read(),
       groups: openStorage().projects.groups(),
       projects: projects!.snapshot(),
@@ -133,6 +135,7 @@ export async function createService(database: string, dev: boolean, clientsChang
   const sessions = consoleRoutes(app, openStorage, registry, broadcast);
   const switching = switchClients(app, dev, connections);
   projectRoutes(app, registry, openStorage, broadcast);
+  archiveRoutes(app, openStorage, broadcast);
   workspaceRoutes(app, registry, id => {
     registry().refreshCounts([id]);
     const event = JSON.stringify({ invalidate: id });

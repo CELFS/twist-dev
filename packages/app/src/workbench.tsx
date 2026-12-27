@@ -66,6 +66,17 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
   const review = useReview(state, () => {
     setRight('review');
     if (!rightVisible) save({ rightOpen: true });
+  }, selected, page => {
+    if (page === 'projects') navigate();
+    else if (page === 'review') {
+      setRight('review');
+      if (!layout.rightOpen) save({ rightOpen: true });
+    } else if (page === 'files' || page === 'search' || page === 'git') {
+      save({ leftOpen: true, leftTab: page });
+    } else if (page === 'terminal' || page === 'logs' || page === 'tasks') {
+      output.setPanel(page);
+      if (!layout.bottomOpen) save({ bottomOpen: true });
+    }
   });
 
   const tab = layout.leftTab ?? 'files';
@@ -293,17 +304,18 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
     <div className="workbench" style={{
       '--panel-gap': sizes.gap + 'px', '--inner-gap': sizes.innerGap + 'px', '--top-gap': sizes.topGap + 'px',
     } as React.CSSProperties}>
-      {quick && <FileSearch {...search} dismiss={() => setQuick(false)} />}
       {output.modal}
       {review.dialog}
       <header className="topbar flex items-center gap-2" data-native={native || undefined}>
         <img src="/twist-dev.svg" width="24" height="24" alt="" className="shrink-0" />
         <strong className="whitespace-nowrap text-sm">Twist Dev</strong>
         <small className="build-version muted tabular-nums">{TWIST_VERSION}</small>
-        <button type="button" className="quick-open" disabled={disabled} onClick={() => setQuick(true)}
+        <button type="button" className="quick-open" disabled={disabled} aria-expanded={quick}
+          aria-controls={quick ? 'quick-files' : undefined} onClick={() => setQuick(!quick)}
           aria-label={t('quickFiles')} title={t('quickFiles') + (native ? ' · ⌘P' : '')}>
           <Search size={14} aria-hidden /><span className="truncate">{current?.name || t('quickFiles')}</span>
         </button>
+        {quick && <FileSearch {...search} dismiss={() => setQuick(false)} />}
         <ClientSwitch client={client} ticket={ticket} connected={!disabled} saving={saving}
           capture={capture} resume={resume} onBusy={setTransferring} />
         <div role="group" aria-label={t('layout')} className="flex items-center gap-1">
@@ -361,7 +373,12 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
               <button disabled={saving || disabled} className="action" onClick={pending.run}>{t('discardDraft')}</button>
             </Modal>}
             <div className="overview" hidden={source?.kind === 'file' || !!diff || !!owner}>
-              <ProjectList groups={state?.groups} mutation={projectAction} projects={projects} selected={selected} select={select} connected={!disabled}
+              <ProjectList groups={state?.groups} deselect={() => {
+                if (saving || pending) return;
+                setSelected(undefined);
+                setSource(undefined);
+                setExpandedFolders(new Set());
+              }} mutation={projectAction} projects={projects} selected={selected} select={select} connected={!disabled}
                 expanded={expanded} setExpanded={setExpanded} filter={filter} setFilter={setFilter}
                 review={review} reviewing={rightVisible && right === 'review'}
                 terminal={output.openTerminal} logs={output.openLogs} />

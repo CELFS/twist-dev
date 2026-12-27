@@ -27,6 +27,7 @@ interface RowProps extends OutputActions {
   project: Project;
   connected: boolean;
   selected: boolean;
+  deselect: () => void;
   select: (tab?: 'files' | 'git') => void;
   disabled: boolean;
   send: (action: ProjectAction) => void;
@@ -94,7 +95,7 @@ function ProjectTitle({ project, disabled, send, children }: Pick<RowProps, 'pro
   );
 }
 
-function ProjectRow({ project: p, remoteWrites, connected, selected, select, disabled, send, edit, terminal, logs, children, onDrag, review, reviewing }: RowProps) {
+function ProjectRow({ project: p, remoteWrites, deselect, connected, selected, select, disabled, send, edit, terminal, logs, children, onDrag, review, reviewing }: RowProps) {
   const { t } = useLocale();
   const unavailable = disabled || p.state === 'missing';
   const tracking = connected && p.state !== 'missing' && p.branch && p.tracking;
@@ -107,7 +108,8 @@ function ProjectRow({ project: p, remoteWrites, connected, selected, select, dis
       onClick={event => {
         const target = event.target as Element;
         if (!event.currentTarget.contains(target) || target.closest('button, input, .grip')) return;
-        select();
+        if (selected) deselect();
+        else select();
       }}>
       {onDrag && <span className="grip" draggable={!disabled} title={t('moveProject')} onDragStart={onDrag}>
         <GripVertical size={16} />
@@ -176,8 +178,8 @@ function ProjectRow({ project: p, remoteWrites, connected, selected, select, dis
 }
 
 export function ProjectList({ mutation, projects, selected, select, connected, terminal, logs, review, reviewing,
-  groups: stored, expanded, setExpanded, filter, setFilter }: OutputActions & {
-  groups?: ProjectGroup[];
+  deselect, groups: stored, expanded, setExpanded, filter, setFilter }: OutputActions & {
+  deselect: () => void; groups?: ProjectGroup[];
   expanded: number[]; setExpanded: (ids: number[]) => void; filter: string; setFilter: (value: string) => void;
   mutation: ProjectMutation; projects: Project[]; selected?: number; select: (id: number, tab?: 'files' | 'git') => void; connected: boolean;
 }) {
@@ -202,7 +204,7 @@ export function ProjectList({ mutation, projects, selected, select, connected, t
       done?.();
     }));
   const remoteWrites = useRemoteWrites();
-  const common = { remoteWrites, send, connected, disabled, edit, terminal, logs, review, reviewing };
+  const common = { deselect, remoteWrites, send, connected, disabled, edit, terminal, logs, review, reviewing };
   return (
     <section className="project-list">
       <div className="project-heading">

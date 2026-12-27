@@ -3,13 +3,14 @@ import { ExternalLink, Play, Settings2, Square } from 'lucide-react';
 import { useProjectAction } from '@twist/client';
 import { emptyReview, previewPath, reviewTargets } from '@twist/core';
 import { useLocale } from '@twist/i18n';
-import type { Project, WorkspaceSnapshot } from '@twist/types';
+import type { Project, WorkspaceSnapshot, WorkspaceView } from '@twist/types';
 import { IconButton, Loading, SelectMenu } from '@twist/ui';
+import { ReviewChecklist } from './review-archive';
 import './review.css';
 
 const ReviewDialog = lazy(() => import('./review-dialog').then(module => ({ default: module.ReviewDialog })));
 
-export function useReview(state: WorkspaceSnapshot | undefined, show: () => void) {
+export function useReview(state: WorkspaceSnapshot | undefined, show: () => void, current: number | undefined, visit: (page: string) => void) {
   const { t } = useLocale();
   const settings = state?.review ?? emptyReview;
   const { revision, config, bindings } = settings;
@@ -19,7 +20,7 @@ export function useReview(state: WorkspaceSnapshot | undefined, show: () => void
   const mutation = useProjectAction();
   const [editing, edit] = useState(false);
   const defaults = {
-    revision, language: config.defaultLanguage, page: config.defaultPage || 'home',
+    revision, scope: undefined as string | undefined, release: undefined as string | undefined, language: config.defaultLanguage, page: config.defaultPage || 'home',
     custom: '', ids: [] as number[], done: [] as string[],
   };
   const [draft, setDraft] = useState(defaults);
@@ -63,15 +64,30 @@ export function useReview(state: WorkspaceSnapshot | undefined, show: () => void
       name, rows: roots.filter(p => p.group === name),
     })),
   ];
+  function recommendations(scope: string) {
+    const group = config.groups.find(g => 'group:' + g.id === scope);
+    return (group ? linked(group.sites) : projects.filter(p => 'project:' + p.id === scope && p.port)).filter(ready);
+  }
+  function openPage(scope: string, page: string) {
+    if (scope === 'app') return visit(page);
+    const rows = recommendations(scope);
+    if (!rows.length || busy) return;
+    const prefix = choice.language && choice.language !== config.defaultLanguage ? '/' + choice.language : '';
+    mutation.mutate({ action: 'preview', revision, path: prefix + page,
+      targets: rows.map(({ id, version }) => ({ id, version })) }, { onError: show });
+  }
   const error = mutation.error?.message;
   return {
-    tasks, show, busy, ready, selected, roots, choice, restore: setDraft,
+    tasks, show, busy, ready, selected, roots, choice, restore: (view: WorkspaceView['review']) => setDraft({ ...defaults, ...view }),
     open: (project: Project) => run('preview', [project]),
     toggle,
     dialog: editing && <Suspense fallback={<Loading label={t('loading')} />}>
       <ReviewDialog settings={settings} projects={projects} connected={!!state} close={() => edit(false)} />
     </Suspense>,
     panel: <div className="review-panel">
+      {state && <ReviewChecklist revision={state.archiveRevision} settings={revision} current={current}
+        choice={choice} choose={update} busy={busy} visit={openPage}
+        available={scope => scope === 'app' || !!recommendations(scope).length} />}
       <div className="flex items-center justify-between gap-2">
         <strong>{t('reviewSelection', { count: selected.length, total: roots.length })}</strong>
         <IconButton disabled={busy} label={t('reviewSettings')} onClick={() => edit(true)}><Settings2 size={16} /></IconButton>
