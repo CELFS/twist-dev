@@ -6,7 +6,7 @@ import {
 import type { useProjectAction } from '@twist/client';
 import { useLocale } from '@twist/i18n';
 import type { Project, ProjectAction, Selection } from '@twist/types';
-import { IconButton, SelectMenu } from '@twist/ui';
+import { IconButton, Loading, SelectMenu } from '@twist/ui';
 import type { DialogState } from './project-dialog';
 import type { Review } from './review-panel';
 import './projects.css';
@@ -95,6 +95,7 @@ function ProjectRow({ project: p, connected, selected, select, disabled, send, e
   const { t } = useLocale();
   const unavailable = disabled || p.state === 'missing';
   const tracking = connected && p.state !== 'missing' && p.branch && p.tracking;
+  const counts = connected && p.state !== 'missing' ? p.changeCounts : undefined;
   const canStart = p.port && !p.changed && !p.needsInstall && !unavailable;
   const row = { id: p.id, version: p.version };
   const task = review.tasks.find(item => item.id === p.id);
@@ -103,7 +104,7 @@ function ProjectRow({ project: p, connected, selected, select, disabled, send, e
       onClick={event => {
         const target = event.target as Element;
         if (!event.currentTarget.contains(target) || target.closest('button, input, .grip')) return;
-        select('files');
+        select();
       }}>
       {onDrag && <span className="grip" draggable={!disabled} title={t('moveProject')} onDragStart={onDrag}>
         <GripVertical size={16} />
@@ -112,7 +113,7 @@ function ProjectRow({ project: p, connected, selected, select, disabled, send, e
         <ProjectTitle project={p} disabled={disabled} send={send}>
           {reviewing && review.roots.includes(p) && <input type="checkbox" aria-label={p.name}
             checked={review.selected.includes(p)} onChange={() => review.toggle(p.id)} />}
-          <button className="project-name truncate" title={p.name} onClick={() => select('files')} aria-pressed={selected}>{p.name}</button>
+          <button className="project-name truncate" title={p.name} onClick={() => select()} aria-pressed={selected}>{p.name}</button>
         </ProjectTitle>
         <div className="flex flex-wrap gap-1">
           {p.group && <span className="group-tag">{p.group}</span>}
@@ -127,8 +128,9 @@ function ProjectRow({ project: p, connected, selected, select, disabled, send, e
               {t('incomingCommits', { count: tracking.behind })} {t('outgoingCommits', { count: tracking.ahead })}
             </span>}
             <span className="accent">{t('git')}</span>
-            {!!p.changeCount && <span className="change-count" title={t('changedFiles', { count: p.changeCount })}>
-              {p.changeCount}
+            {counts && !!(counts.staged || counts.changes) && <span className="inline-flex shrink-0 gap-1">
+              <span className="change-count" title={t('stagedChanges')} aria-label={t('stagedChanges') + ' ' + counts.staged}>{counts.staged}</span>
+              <span className="change-count" title={t('changes')} aria-label={t('changes') + ' ' + counts.changes}>{counts.changes}</span>
             </span>}
           </button>
         </div>}
@@ -222,7 +224,7 @@ export function ProjectList({ mutation, projects, selected, select, connected, t
       {!dialog && error && <p className="error mb-3 text-sm" role="alert">{error}</p>}
       {!roots.length ? <div className="project-empty rounded-lg border">
         <img src="/twist-dev.svg" width="30" height="30" alt="" />
-        <p>{connected ? t('noProjects') : t('connecting')}</p>
+        {connected ? <p>{t('noProjects')}</p> : <Loading label={t('connecting')} />}
       </div> : <div className="project-rows" onDragEnd={clearDrag}>
         {roots.map(p => {
           const trees = projects.filter(child => child.parent === p.id);
@@ -257,7 +259,7 @@ export function ProjectList({ mutation, projects, selected, select, connected, t
           );
         })}
       </div>}
-      {dialog && <Suspense fallback={<p role="status">{t('loading')}</p>}>
+      {dialog && <Suspense fallback={<Loading label={t('loading')} />}>
         <ProjectDialog dialog={dialog} projects={projects} send={send} busy={disabled} error={error}
           remove={project => edit({ kind: 'remove', project })}
           close={() => { if (!mutation.isPending) edit(); }} />

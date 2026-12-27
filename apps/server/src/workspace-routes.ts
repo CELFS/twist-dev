@@ -71,7 +71,7 @@ export function workspaceRoutes(app: FastifyInstance, registry: () => ReturnType
       const controller = new AbortController();
       if (!write) reply.raw.once('close', () => controller.abort());
       try {
-        return await registry().access(id, write, async project => {
+        return await registry().access(id, git && write ? 'git' : write, async project => {
           if (git) return projectChanges(project, request.body, controller.signal, repo => {
             observe(id, project.path, process.platform === 'darwin');
             observe(id, repo.gitDir);
@@ -88,7 +88,17 @@ export function workspaceRoutes(app: FastifyInstance, registry: () => ReturnType
         const code = error instanceof ProjectError || error instanceof ChangeError ? error.message : git ? 'gitFailed' : 'fileFailed';
         return reply.code(409).send({ error: code });
       } finally {
-        if (write) invalidate(id);
+        if (write) {
+          const rows = registry().snapshot();
+          const family = rows.find(p => p.id === id)?.parent ?? id;
+          const shared = git && ['fetchRemote', 'pullBranch', 'pushBranch', 'publishBranch', 'commitStaged'].includes(action);
+          for (const p of rows) {
+            if (p.id !== id && !(shared && (p.parent ?? p.id) === family)) continue;
+            clearTimeout(pending.get(p.id));
+            pending.delete(p.id);
+            notify(p.id);
+          }
+        }
       }
     });
   }

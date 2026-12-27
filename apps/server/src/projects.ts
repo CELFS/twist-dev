@@ -1,4 +1,4 @@
-import { projectCounts, type Checkout } from './git/changes.mjs';
+import { projectCounts, type Checkout, type GitSummary } from './git/changes.mjs';
 import { watch, type FSWatcher } from 'node:fs';
 import { basename, join } from 'node:path';
 import { servicePort, webPort } from '@twist/core';
@@ -15,7 +15,11 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
   const picker = importer(pick);
   const runner = processes(schedule);
   const watches = new Map<string, FSWatcher>();
+  const changedRefs = new Set<number>();
   const writing = new Set<number>();
+  const gitWrites = new Set<number>();
+  const reads = new Map<number, number>();
+  let sequence = 0;
   const sources = new Map<number, string>();
   let snapshot: Project[] = [];
   let closing = false;
@@ -60,11 +64,26 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
   function publish(next: Project[]) {
     if (!closing && JSON.stringify(next) !== JSON.stringify(snapshot)) {
       const ids = new Set(next.map(p => p.id));
+      for (const id of reads.keys()) if (!ids.has(id)) reads.delete(id);
       runner.logs.retain(ids);
       previews.retain(ids);
       snapshot = next;
       broadcast();
     }
+  }
+
+  // A panel read and the background counts feed the same row. Ignore superseded reads.
+  function beginRead(project: Project) {
+    const token = ++sequence;
+    return (p: Project, counts?: GitSummary) => {
+      if (token < (reads.get(p.id) ?? 0) || p.version !== project.version || gitWrites.has(p.parent ?? p.id)) return p;
+      reads.set(p.id, token);
+      if (counts && p.branch !== counts.branch) {
+        schedule();
+        return { ...p, changeCounts: undefined, tracking: undefined };
+      }
+      return { ...p, commit: counts?.commit ?? p.commit, changeCounts: counts?.changeCounts, tracking: counts?.tracking };
+    };
   }
 
   // Both clients share these counts. Slow repositories must not block service operations.
@@ -79,23 +98,22 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
     while (!closing && observed() && pendingCounts.size) {
       const batch = [...pendingCounts].slice(0, 3);
       const entries = new Map(store.entries().map(e => [e.id, e]));
-      const results = new Map<number, { project: Project; counts?: Awaited<ReturnType<typeof projectCounts>> }>();
+      const results = new Map<number, (p: Project) => Project>();
       await Promise.all(batch.map(async id => {
         pendingCounts.delete(id);
         const project = snapshot.find(p => p.id === id);
         if (!project || (!project.branch && !project.commit) || project.state === 'missing') return;
         const entry = entries.get(id);
-        if (!entry) return;
+        if (!entry || gitWrites.has(project.parent ?? id)) return;
+        const apply = beginRead(project);
         const key = await identity(entry.path).catch(() => null);
-        const counts = key === entry.identity.split('/')[0] ? await projectCounts(entry.path, project).catch(() => undefined) : undefined;
-        results.set(id, { project, counts });
+        const counts = key === entry.identity.split('/')[0] ? await projectCounts(entry.path).catch(() => undefined) : undefined;
+        results.set(id, p => apply(p, counts));
       }));
       await serial(async () => {
         publish(snapshot.map(p => {
           const result = results.get(p.id);
-          if (!result || pendingCounts.has(p.id) || p.version !== result.project.version ||
-              p.commit !== result.project.commit) return p;
-          return { ...p, changeCount: result.counts?.changeCount, tracking: result.counts?.tracking };
+          return result && !pendingCounts.has(p.id) ? result(p) : p;
         }));
       });
     }
@@ -129,7 +147,7 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
     }
   }
 
-  function syncWatches(paths: Set<string>) {
+  function syncWatches(paths: Set<string>, repositories: Map<string, number>) {
     for (const [path, watcher] of watches) {
       if (!paths.has(path)) {
         watcher.close();
@@ -139,7 +157,14 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
     for (const path of paths) {
       if (watches.has(path)) continue;
       try {
-        const watcher = watch(path, { persistent: false }, (_event, name) => {
+        const family = repositories.get(path);
+        const refs = !!family && basename(path) === 'refs';
+        const watcher = watch(path, { persistent: false, recursive: refs }, (_event, name) => {
+          if (family && (refs || !name || ['refs', 'packed-refs', 'config'].includes(name))) {
+            if (!gitWrites.has(family)) changedRefs.add(family);
+            schedule();
+            return;
+          }
           if (!name || ['.git', 'HEAD', 'worktrees', 'refs', 'index', 'package.json', 'node_modules', '.env.local', 'pnpm-lock.yaml'].includes(name)) schedule();
         });
         watcher.on('error', () => { watcher.close(); watches.delete(path); });
@@ -168,6 +193,7 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
     const data = new Map<string, Tree>();
     const valid = new Set<number>();
     const watchPaths = new Set<string>();
+    const repositories = new Map<string, number>();
     const taken = new Set(entries.map(e => e.port ?? 0));
     for (const root of roots) {
       if (closing) return;
@@ -181,6 +207,10 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
       if (!own) continue;
       data.set(root.path, own);
       watchPaths.add(own.common);
+      const refs = join(own.common, 'refs');
+      watchPaths.add(refs);
+      repositories.set(own.common, root.id);
+      repositories.set(refs, root.id);
       watchPaths.add(own.gitDir);
       const children = entries.filter(e => e.parent === root.id);
       for (const child of children) {
@@ -228,10 +258,13 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
         info?.installVersion, repo?.branch, repo?.key, source]);
       const prior = previous.get(id);
       const same = repo && prior?.version === version && prior.commit === repo.commit;
-      if (repo && !same) recount.push(id);
+      if (repo && !same) {
+        reads.set(id, ++sequence);
+        recount.push(id);
+      }
       next.push({
         id, name, path, parent, port, manager, script, group, version, automatic: !!info?.automatic, changed,
-        changeCount: same ? prior.changeCount : undefined,
+        changeCounts: same ? prior.changeCounts : undefined,
         tracking: same ? prior.tracking : undefined,
         scripts: info?.names ?? [], branch: repo?.branch ?? '', commit: repo?.commit ?? '',
         needsInstall: !!info?.needsInstall && automatic, installVersion: parent && automatic ? info?.installVersion ?? '' : '',
@@ -240,7 +273,9 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
       });
     }
     if (closing) return;
-    syncWatches(watchPaths);
+    syncWatches(watchPaths, repositories);
+    for (const p of next) if (changedRefs.has(p.parent ?? p.id)) recount.push(p.id);
+    changedRefs.clear();
     publish(next);
     refreshCounts(recount);
   }
@@ -379,17 +414,23 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
   }, 2000).unref();
   refresh();
   return {
-    snapshot: () => snapshot,
+    snapshot: () => gitWrites.size ? snapshot.map(p => gitWrites.has(p.parent ?? p.id) ? { ...p, gitBusy: true } : p) : snapshot,
     busy: () => runner.busy() || writing.size > 0 || previews.read().some(task => task.state !== 'failed'),
     previews,
     subscribeLog: runner.logs.subscribe,
-    async access<T>(id: number, write: boolean, task: (checkout: Checkout) => Promise<T>) {
+    async access<T>(id: number, write: boolean | 'git', task: (checkout: Checkout) => Promise<T>) {
       const entry = store.entries().find(e => e.id === id);
       const project = snapshot.find(p => p.id === id);
       if (!entry || !project || project.state === 'missing') throw new ProjectError('unavailable');
       const family = entry.parent ?? id;
       const checkout = {
         id, path: entry.path,
+        beginRead() {
+          const apply = beginRead(project);
+          return (counts: GitSummary) => serial(async () => {
+            publish(snapshot.map(p => p.id === id ? apply(p, counts) : p));
+          });
+        },
         async verify() {
           await verify(entry, project);
           if (!store.entries().some(e => e.id === id && e.identity === entry.identity)) throw new ProjectError('outdated');
@@ -403,10 +444,16 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
         }
         await checkout.verify();
         writing.add(family);
+        if (write === 'git') {
+          gitWrites.add(family);
+          for (const p of snapshot) if ((p.parent ?? p.id) === family) reads.set(p.id, ++sequence);
+          broadcast();
+        }
       });
       try { return await task(checkout); }
       finally {
         writing.delete(family);
+        if (gitWrites.delete(family)) broadcast();
         schedule();
       }
     },

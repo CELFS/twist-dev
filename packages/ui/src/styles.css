@@ -1,3 +1,10 @@
+.spinner { flex-shrink: 0; animation: spin-loader 800ms linear infinite; }
+@keyframes spin-loader { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) {
+  .spinner { animation: none; }
+}
+.loading { display: flex; justify-content: center; color: var(--muted); padding: 16px; }
+.loading.compact { justify-content: flex-start; padding: 5px 4px; }
 .custom-scrollbar {
   scrollbar-width: thin;
   scrollbar-color: color-mix(in srgb, var(--muted) 42%, transparent) transparent;

@@ -9,7 +9,7 @@ import { useProjectAction } from '@twist/client';
 import { useLocale } from '@twist/i18n';
 import type { ClientKind, DiffPosition, EditorPosition, FileDraft, Layout, Panel, WorkspaceSnapshot, WorkspaceView } from '@twist/types';
 import { ClientSwitch } from './client-switch';
-import { IconButton, Modal, Pane, ResizeHandle, SelectMenu, ToggleMenu } from '@twist/ui';
+import { IconButton, Loading, Modal, Pane, ResizeHandle, SelectMenu, ToggleMenu } from '@twist/ui';
 import { fitLayout, panelKeys, shortcutPanel, shortcuts, visibility } from './layout';
 import { usePanelPreview } from './panel-preview';
 import { useConsole } from './console-panel';
@@ -62,7 +62,7 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
     if (!rightVisible) save({ rightOpen: true });
   });
 
-  const [tab, setTab] = useState('files');
+  const tab = layout.leftTab ?? 'files';
   const [source, setSource] = useState<Source>();
   const [expandedFolders, setExpandedFolders] = useState<Set<string>>(() => new Set());
   const [filter, setFilter] = useState('');
@@ -109,7 +109,6 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
       setExpandedFolders(new Set(view.expandedFolders));
       setFilter(view.filter);
       setExpanded(view.expanded);
-      setTab(view.tab);
       setRight(view.right);
       setWrapped(view.wrapped);
       output.restore(view.bottom, view.terminal, view.log, view.logPosition);
@@ -128,7 +127,7 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
     if (dirty && !sameDraft) setPending({ run });
     else run();
   }
-  function navigate(next?: Source, id = selected) {
+  function navigate(next?: Source, id = selected, after?: () => void) {
     if (saving || (id === selected && next?.kind === 'file' && source?.kind === 'file' && source.path === next.path)) return;
     function run() {
       report(false, false);
@@ -140,14 +139,21 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
       setSelected(id);
       setSource(next);
       setPending(undefined);
+      after?.();
     }
     if (dirty) setPending({ run });
     else run();
   }
-  function select(id: number, panel?: string) {
-    if (id !== selected) navigate(undefined, id);
-    if (panel) setTab(panel);
-    if (!leftVisible) save({ leftOpen: true });
+  function select(id: number, panel?: Layout['leftTab']) {
+    if (saving || !state) return;
+    function reveal() {
+      const change: Partial<Layout> = {};
+      if (panel && tab !== panel) change.leftTab = panel;
+      if (!leftVisible) change.leftOpen = true;
+      if (Object.keys(change).length) save(change);
+    }
+    if (id !== selected) navigate(undefined, id, reveal);
+    else reveal();
   }
   const viewer = { close: () => navigate(), wrapped, toggle: () => setWrapped(v => !v) };
   const picker = projects.length > 0 && <div className="source-picker">
@@ -233,7 +239,9 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
       </header>
       <div className="work-area custom-scrollbar">
         <aside id="left" {...peek.panel('left')} style={{ width: sizes.left.value }} aria-label={t('left')}>
-          <Pane iconsOnly label={t('left')} value={tab} onChange={setTab} tabs={[
+          <Pane iconsOnly label={t('left')} value={tab} onChange={value => {
+            if (state && !saving && value !== tab && (value === 'files' || value === 'git')) save({ leftTab: value });
+          }} tabs={[
             { id: 'files', label: t('files'), icon: Files, content: <>{picker}
               {leftVisible && current ? <FilePanel key={current.id} id={current.id}
                 expandedFolders={expandedFolders} setExpandedFolders={setExpandedFolders}
@@ -252,12 +260,12 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
             {source?.kind === 'file' && selected && <FileView key={JSON.stringify([visit, selected, source.path])}
               draft={draft} position={editor} editing={editing}
               id={selected} path={source.path} connected={!!current && current.state !== 'missing'} paused={!!pending} report={report} {...viewer} />}
-            {diff && selected && <Suspense fallback={empty(t('loading'))}>
+            {diff && selected && <Suspense fallback={<Loading label={t('loading')} />}>
               <DiffView key={JSON.stringify([visit, selected, diff.file.path])} id={selected} position={position} {...diff} {...viewer} />
             </Suspense>}
             {pending && <Modal title={t('discardDraft')} description={t('discardHint')} closeLabel={t('close')}
               onDismiss={() => setPending(undefined)}>
-              <button disabled={saving} className="action" onClick={pending.run}>{t('discardDraft')}</button>
+              <button disabled={saving || disabled} className="action" onClick={pending.run}>{t('discardDraft')}</button>
             </Modal>}
             <div className="overview" hidden={source?.kind === 'file' || !!diff}>
               <ProjectList mutation={projectAction} projects={projects} selected={selected} select={select} connected={!disabled}

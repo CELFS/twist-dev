@@ -128,12 +128,20 @@ export async function status(tree, signal, index) {
   return state;
 }
 
-export async function projectCounts(cwd, { branch, commit }) {
-  const { files, head, oid, upstream, counts } = await status({ cwd, key:cwd });
-  const changeCount = new Set(files.map(file => file.path)).size;
-  const tracking = branch && head === branch && commit && oid.startsWith(commit) && upstream && counts
-    ? { upstream, ...counts } : undefined;
-  return { changeCount, tracking };
+function summary({ files, head, oid, upstream, counts }) {
+  const branch = head === '(detached)' ? '' : head;
+  const commit = oid === '(initial)' ? '' : oid.slice(0, 7);
+  const changeCounts = { staged: 0, changes: 0 };
+  for (const file of files) {
+    if (file.staged) changeCounts.staged++;
+    if (file.changes) changeCounts.changes++;
+  }
+  const tracking = branch && commit && upstream && counts ? { upstream, ...counts } : undefined;
+  return { branch, commit, changeCounts, tracking };
+}
+
+export async function projectCounts(cwd) {
+  return summary(await status({ cwd, key:cwd }));
 }
 
 function editable(file) {
@@ -326,13 +334,26 @@ async function stagedEntries(cwd, index, signal) {
 async function indexSelection(tree, request, signal) {
   const state = await status(tree, signal);
   const { action, side, version } = request;
-  const stage = action === 'stageFile' || action === 'stageGroup';
+  const stage = action === 'stageFile' || action === 'stageGroup' || action === 'stageDirectory';
   check(side === (stage ? 'changes' : 'staged') && state.head !== '(detached)');
-  const group = action === 'stageGroup' || action === 'unstageGroup';
+  const directory = action === 'stageDirectory' || action === 'unstageDirectory';
+  const group = directory || action === 'stageGroup' || action === 'unstageGroup';
   const selection = group ? state : { ...state, files:state.files.filter(file => file.id === request.file) };
   const snapshot = await changeSnapshot(tree, selection, signal);
   const files = snapshot.files.filter(file => file[side] && file.version);
   check(files.length && (group ? snapshot.version : files[0].version) === version);
+  if (directory) {
+    // Derive the directory from a verified member. Only literal eligible file paths reach Git.
+    const member = files.find(file => file.id === request.file);
+    const depth = Number(request.depth);
+    check(member && safePath(member.path) && !member.old && Number.isSafeInteger(depth) &&
+      depth > 0 && String(depth) === request.depth);
+    const parts = member.path.split('/');
+    check(depth < parts.length);
+    const prefix = parts.slice(0, depth).join('/') + '/';
+    const selected = files.filter(file => !file.old && file.path.startsWith(prefix));
+    return { files:selected, stage, oid:state.oid };
+  }
   return { files, stage, oid:state.oid };
 }
 
@@ -502,6 +523,8 @@ async function commitStaged(project, tree, { version, message }) {
   }
 }
 changeActions.add('commitStaged');
+changeActions.add('stageDirectory');
+changeActions.add('unstageDirectory');
 for (const action of remoteActions) changeActions.add(action);
 
 async function remoteOperation(project, tree, request) {
@@ -558,6 +581,7 @@ export async function projectChanges(project, request, signal = new AbortControl
     if (action === 'viewDiff') keys.push('file', 'side', 'stamp', 'version', 'page');
     if (['stageFile', 'unstageFile', 'restoreFile'].includes(action)) keys.push('file', 'side', 'version');
     if (action === 'stageGroup' || action === 'unstageGroup') keys.push('side', 'version');
+    if (action === 'stageDirectory' || action === 'unstageDirectory') keys.push('side', 'version', 'file', 'depth');
     check(Object.keys(request).length === keys.length && keys.every(k => typeof request[k] === 'string'), 'invalidRequest');
     if (action === 'viewDiff') return await viewDiff(project, request, signal);
     const tree = await worktree(project, signal);
@@ -571,13 +595,15 @@ export async function projectChanges(project, request, signal = new AbortControl
     }
     if (action === 'viewChanges') {
       observe?.(tree);
-      const polling = request.version !== undefined;
-      if (polling) check(!writing.has(tree.common));
+      check(!writing.has(tree.common), 'repositoryBusy');
+      const report = project.beginRead();
       const state = await status(tree, signal);
       const result = await changeList(tree, state, request.version, signal);
+      if (result.version !== request.version) await project.verify();
+      signal.throwIfAborted();
+      check(!writing.has(tree.common), 'repositoryBusy');
+      await report(summary(state));
       if (result.version === request.version) return result;
-      await project.verify();
-      if (polling) check(!writing.has(tree.common));
       return { ...result, hash:state.oid === '(initial)' ? '' : state.oid.slice(0, 7) };
     }
     if (action === 'restoreFile') await restoreFile(project, tree, request, signal);

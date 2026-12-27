@@ -59,7 +59,15 @@
 .project-name { display: block; font-weight: 600; max-width: 100%; }
 .project-meta, .directory, .trees, .group-tag, .setup { color: var(--muted); font-size: 12px; }
 .project-meta svg { flex-shrink: 0; }
-.change-count { flex-shrink: 0; padding: 0 5px; border-radius: 9px; color: var(--accent); background: var(--selected); }
+@container (max-width: 620px) {
+  .branch-link:has(.change-count) { flex-wrap: wrap; }
+  .branch-link:has(.change-count) .truncate { max-width: calc(100% - 24px); }
+}
+.change-count {
+  flex-shrink: 0; padding: 0 5px; border-radius: 9px;
+  color: light-dark(#815000, #f6c774);
+  background: light-dark(#fff0c9, #342b1e);
+}
 .project-name:hover, .trees:hover, .setup button { color: var(--accent); }
 .trees, .group-tag { border-radius: 4px; padding: 1px 5px; background: var(--hover); overflow-wrap: anywhere; }
 .trees[aria-expanded="false"] svg { transform: rotate(-90deg); }

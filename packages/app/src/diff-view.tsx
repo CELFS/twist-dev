@@ -4,7 +4,7 @@ import { routes } from '@twist/core';
 import { workspaceRequest } from '@twist/client';
 import { useLocale } from '@twist/i18n';
 import type { Change, ChangeSide, DiffPage, DiffPosition } from '@twist/types';
-import { IconButton } from '@twist/ui';
+import { IconButton, Loading } from '@twist/ui';
 import { showDiff } from './diff-window.js';
 import { sideLabel } from './git-panel';
 
@@ -50,7 +50,7 @@ export function DiffView({ id, file, side, close, wrapped, toggle, position }: {
         className={'icon-button' + (wrapped ? ' active' : '')} onClick={toggle}><WrapText size={16} /></IconButton>
       <IconButton label={t('close')} onClick={close}><X size={16} /></IconButton>
     </div>
-    {loading && <p className="empty">{t('loading')}</p>}
+    {loading && <Loading label={t('loading')} />}
     {error && <p className="empty" role="alert">{t(error)}
       <IconButton label={t('refresh')} onClick={() => setRetry(n => n + 1)}><RefreshCw size={14} /></IconButton></p>}
     <div ref={output} className="git-diff custom-scrollbar" />

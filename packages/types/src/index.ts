@@ -28,7 +28,7 @@ export type Theme = 'system' | 'dark' | 'light';
 export type Language = 'en' | 'zh';
 
 export type Panel = 'left' | 'right' | 'bottom';
-export type Layout = Record<Panel, number> & Record<`${Panel}Open`, boolean>;
+export type Layout = Record<Panel, number> & Record<`${Panel}Open`, boolean> & { leftTab?: 'files' | 'git' };
 
 export interface Preferences {
   theme: Theme;
@@ -70,7 +70,8 @@ export interface Project {
   scripts: string[];
   automatic: boolean;
   changed: boolean;
-  changeCount?: number;
+  changeCounts?: { staged: number; changes: number };
+  gitBusy?: boolean;
   tracking?: { upstream: string; ahead: number; behind: number };
   needsInstall: boolean;
   installVersion: string;
@@ -165,6 +166,7 @@ export type GitAction =
   | { action: 'restoreFile'; file: string; side: 'changes'; version: string }
   | { action: 'stageFile' | 'unstageFile'; file: string; side: ChangeSide; version: string }
   | { action: 'stageGroup' | 'unstageGroup'; side: ChangeSide; version: string }
+  | { action: 'stageDirectory' | 'unstageDirectory'; side: 'staged' | 'changes'; file: string; depth: string; version: string }
   | { action: 'commitStaged'; message: string; version: string }
   | { action: 'fetchRemote' | 'pullBranch' | 'pushBranch' | 'publishBranch'; remote: string; version: string };
 export interface FileContent { text: string; version: string }

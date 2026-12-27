@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useMutationState } from '@tanstack/react-query';
 import { routes } from '@twist/core';
 import type { ClientKind, PreferenceChange, ProjectAction, Selection, WorkspaceSnapshot } from '@twist/types';
 import { subscribeWorkspace } from './connection.ts';
@@ -45,7 +45,15 @@ export function useWorkspace(client: ClientKind) {
     setConnection('connected');
   }, () => setConnection('disconnected'), setTicket), [client]);
 
+  const pendingLayouts = useMutationState({
+    filters: { mutationKey: ['preferences'], status: 'pending' },
+    select: item => {
+      const change = item.state.variables as PreferenceChange;
+      return 'layout' in change ? change.layout : undefined;
+    },
+  });
   const update = useMutation({
+    mutationKey: ['preferences'],
     scope: { id: 'preferences' },
     mutationFn: async (change: PreferenceChange) => {
       const result = await fetch(routes.preferences, {
@@ -61,7 +69,7 @@ export function useWorkspace(client: ClientKind) {
     networkMode: 'always',
   });
 
-  return { state, connection, update, ticket };
+  return { state, connection, update, ticket, pendingLayouts };
 }
 
 export { consoleAction, connectStream, type StreamWrite } from './console.ts';

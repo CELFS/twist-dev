@@ -3,7 +3,7 @@ import { FolderOpen, House, Plus, Settings2, Square, Terminal } from 'lucide-rea
 import { consoleAction } from '@twist/client';
 import { useLocale } from '@twist/i18n';
 import type { ConsoleAction, LogPosition, Project, TerminalSession, WorkspaceSnapshot } from '@twist/types';
-import { IconButton, Modal, SelectMenu } from '@twist/ui';
+import { IconButton, Loading, Modal, SelectMenu } from '@twist/ui';
 import { LogPanel } from './log-panel';
 import './console.css';
 
@@ -127,7 +127,7 @@ export function useConsole(state: WorkspaceSnapshot | undefined, current: Projec
           <Square size={13} />
         </IconButton>}
       </div>
-      {active ? <Suspense fallback={<p className="empty">{t('loading')}</p>}>
+      {active ? <Suspense fallback={<Loading label={t('loading')} />}>
         <TerminalView key={active.id} session={active.id} floating={floating} />
       </Suspense> : <p className="empty">{t(sessions.length ? 'selectTerminal' : 'noTerminal')}</p>}
     </div>,

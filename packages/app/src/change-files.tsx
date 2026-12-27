@@ -7,6 +7,7 @@ import { ChangeIcon } from './change-icon';
 
 interface Directory {
   path: string;
+  member?: string;
   directories: Map<string, Directory>;
   files: Change[];
 }
@@ -25,13 +26,16 @@ function organize(files: Change[], tree: boolean) {
         dir.directories.set(name, next);
       }
       dir = next;
+      if (file.version && !file.old) dir.member ??= file.id;
     }
     dir.files.push(file);
   }
   return root;
 }
 
-function DirectoryRows({ dir, row }: { dir: Directory; row: (file: Change) => ReactNode }) {
+function DirectoryRows({ dir, row, action }: {
+  dir: Directory; row: (file: Change) => ReactNode; action: (dir: Directory) => ReactNode;
+}) {
   const [closed, setClosed] = useState<Set<string>>(() => new Set());
   return <>
     {[...dir.directories.values()].map(child => {
@@ -39,15 +43,18 @@ function DirectoryRows({ dir, row }: { dir: Directory; row: (file: Change) => Re
       const path = child.path;
       const expanded = !closed.has(path);
       return <div key={path}>
-        <button className="file-entry change-folder" aria-expanded={expanded} title={path} onClick={() => {
-          const next = new Set(closed);
-          if (expanded) next.add(path);
-          else next.delete(path);
-          setClosed(next);
-        }}>
-          <ChevronDown size={13} aria-hidden /><span className="truncate">{path.slice(dir.path ? dir.path.length + 1 : 0)}</span>
-        </button>
-        {expanded && <div className="change-children"><DirectoryRows dir={child} row={row} /></div>}
+        <div className="change-row">
+          <button className="file-entry change-folder" aria-expanded={expanded} title={path} onClick={() => {
+            const next = new Set(closed);
+            if (expanded) next.add(path);
+            else next.delete(path);
+            setClosed(next);
+          }}>
+            <ChevronDown size={13} aria-hidden /><span className="truncate">{path.slice(dir.path ? dir.path.length + 1 : 0)}</span>
+          </button>
+          {action(child)}
+        </div>
+        {expanded && <div className="change-children"><DirectoryRows dir={child} row={row} action={action} /></div>}
       </div>;
     })}
     {dir.files.map(row)}
@@ -56,6 +63,7 @@ function DirectoryRows({ dir, row }: { dir: Directory; row: (file: Change) => Re
 
 export interface ChangeActions {
   tree: boolean;
+  pending?: GitAction;
   disabled: boolean;
   editingPath?: string;
   openFile: (path: string) => void;
@@ -63,13 +71,25 @@ export interface ChangeActions {
   run: (action: GitAction) => void;
 }
 
-export function ChangeFiles({ files, tree, side, selected, disabled, editingPath, open, openFile, restore, run }: ChangeActions & {
-  files: Change[]; side: ChangeSide; selected?: string; open: (path: string) => void;
+export function ChangeFiles({ files, tree, side, selected, disabled, editingPath, open, openFile, restore, run, pending, version }: ChangeActions & {
+  files: Change[]; side: ChangeSide; selected?: string; open: (path: string) => void; version: string;
 }) {
   const { t } = useLocale();
   const dir = useMemo(() => organize(files, tree), [files, tree]);
   const stage = side === 'changes';
   const Icon = stage ? Plus : Minus;
+  function directoryAction({ path, member }: Directory) {
+    if (side === 'conflict') return null;
+    const action = stage ? 'stageDirectory' : 'unstageDirectory';
+    const depth = String(path.split('/').length);
+    return <div className="change-actions">
+      <IconButton label={t(stage ? 'stageFile' : 'unstageFile', { path: path + '/' })} disabled={disabled || !member}
+        loading={pending?.action === action && pending.file === member && pending.depth === depth}
+        onClick={() => member && run({ action, side, file: member, depth, version })}>
+        <Icon size={15} />
+      </IconButton>
+    </div>;
+  }
   function row(file: Change) {
     const { id, path, version, xy } = file;
     const name = path.split('/').at(-1)!;
@@ -89,9 +109,11 @@ export function ChangeFiles({ files, tree, side, selected, disabled, editingPath
         </IconButton>}
         {stage && file.restorable && version &&
           <IconButton label={t(editing ? 'saveBeforeRestore' : 'restoreFile')} disabled={disabled || editing}
+            loading={pending?.action === 'restoreFile' && pending.file === id}
             onClick={() => restore(file)}><Undo2 size={15} /></IconButton>}
         {version && !file.conflict &&
           <IconButton label={t(stage ? 'stageFile' : 'unstageFile', { path })} disabled={disabled}
+            loading={pending?.action === (stage ? 'stageFile' : 'unstageFile') && pending.file === id}
             onClick={() => run({ action: stage ? 'stageFile' : 'unstageFile', side, file: id, version })}>
             <Icon size={15} />
           </IconButton>}
@@ -99,5 +121,5 @@ export function ChangeFiles({ files, tree, side, selected, disabled, editingPath
       <b className="change-state" data-state={state} title={!version ? t('readOnly') : undefined}>{state}</b>
     </div>;
   }
-  return <DirectoryRows dir={dir} row={row} />;
+  return <DirectoryRows dir={dir} row={row} action={directoryAction} />;
 }

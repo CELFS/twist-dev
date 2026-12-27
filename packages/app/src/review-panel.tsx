@@ -4,7 +4,7 @@ import { useProjectAction } from '@twist/client';
 import { emptyReview, previewPath, reviewTargets } from '@twist/core';
 import { useLocale } from '@twist/i18n';
 import type { Project, WorkspaceSnapshot } from '@twist/types';
-import { IconButton, SelectMenu } from '@twist/ui';
+import { IconButton, Loading, SelectMenu } from '@twist/ui';
 import './review.css';
 
 const ReviewDialog = lazy(() => import('./review-dialog').then(module => ({ default: module.ReviewDialog })));
@@ -68,7 +68,7 @@ export function useReview(state: WorkspaceSnapshot | undefined, show: () => void
     tasks, show, busy, ready, selected, roots, choice, restore: setDraft,
     open: (project: Project) => run('preview', [project]),
     toggle,
-    dialog: editing && <Suspense fallback={<p role="status">{t('loading')}</p>}>
+    dialog: editing && <Suspense fallback={<Loading label={t('loading')} />}>
       <ReviewDialog settings={settings} projects={projects} connected={!!state} close={() => edit(false)} />
     </Suspense>,
     panel: <div className="review-panel">

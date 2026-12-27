@@ -4,7 +4,7 @@ import { workspaceRequest } from '@twist/client';
 import { routes } from '@twist/core';
 import { useLocale } from '@twist/i18n';
 import type { EditorPosition, FileContent, FileDraft } from '@twist/types';
-import { IconButton } from '@twist/ui';
+import { IconButton, Loading, Spinner } from '@twist/ui';
 import { FileTree } from './file-tree';
 import { useLiveRead } from './live';
 
@@ -123,8 +123,8 @@ export function FileView({ id, path, connected, paused, close, report, wrapped, 
             try { localStorage.setItem('twist.autoSave', e.target.checked ? '1' : '0'); } catch {}
           }} />{t('autoSave')}
         </label>
-        {!disk && <button className="action primary" disabled={!connected || !dirty || saving} onClick={() => void save()}>
-          <Save size={14} />{t('save')}
+        {!disk && <button className="action primary" aria-busy={saving} disabled={!connected || !dirty || saving} onClick={() => void save()}>
+          {saving ? <Spinner size={14} /> : <Save size={14} />}{t('save')}
         </button>}
       </> : <button className="action" disabled={!base || !connected} onClick={() => setEdit(true)}>
         <Pencil size={14} />{t('edit')}
@@ -137,16 +137,16 @@ export function FileView({ id, path, connected, paused, close, report, wrapped, 
       <button disabled={saving} className="action" onClick={() => {
         setBase(disk); setText(disk.text); setDisk(undefined); setAuto(false); setSaveError('');
       }}>{t('useDisk')}</button>
-      <button disabled={saving || !connected || !dirty} className="action primary" onClick={() => void save(true)}>
-        {t('saveReviewed')}
+      <button disabled={saving || !connected || !dirty} className="action primary" aria-busy={saving} onClick={() => void save(true)}>
+        {saving && <Spinner size={14} />}{t('saveReviewed')}
       </button>
     </div>}
     {saveError && saveError !== error && !disk && <p role="alert" className="error p-2 text-sm">{t(saveError)}</p>}
     {error && <p role="alert" className="error p-2 text-sm">{t(error)}
       <IconButton label={t('refresh')} onClick={() => setRetry(n => n + 1)}><RefreshCw size={14} /></IconButton></p>}
-    {base ? <Suspense fallback={<p className="empty">{t('loading')}</p>}>
+    {base ? <Suspense fallback={<Loading label={t('loading')} />}>
       <CodeEditor path={path} text={text} compare={disk?.text} editable={edit} wrap={wrapped} position={position}
         change={value => { latest.current.dirty = value !== base.text; setText(value); }} save={() => void save()} />
-    </Suspense> : !error && <p className="empty">{t('loading')}</p>}
+    </Suspense> : !error && <Loading label={t('loading')} />}
   </div>;
 }

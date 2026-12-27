@@ -4,7 +4,7 @@ import { Settings, Monitor, Moon, Sun, SunMoon, Languages } from 'lucide-react';
 import { useWorkspace } from '@twist/client';
 import { defaultLayout, languages, themes } from '@twist/core';
 import { i18n, useLocale } from '@twist/i18n';
-import type { ClientKind } from '@twist/types';
+import type { ClientKind, Layout } from '@twist/types';
 import { Choice, IconButton, Modal, TooltipProvider } from '@twist/ui';
 import { ServicePanel } from './service-panel';
 import { Workbench } from './workbench';
@@ -22,13 +22,12 @@ export function App({ client }: { client: ClientKind }) {
 }
 
 function Workspace({ client }: { client: ClientKind }) {
-  const { state, connection, update, ticket } = useWorkspace(client);
+  const { state, connection, update, ticket, pendingLayouts } = useWorkspace(client);
   const { t } = useLocale();
   const { language = 'en', theme = 'dark' } = state?.preferences ?? {};
   const connected = connection === 'connected';
   const disabled = !connected || update.isPending;
   const layout = state?.preferences.layout ?? defaultLayout;
-  const pending = update.isPending && 'layout' in update.variables ? update.variables.layout : null;
 
   useLayoutEffect(() => {
     document.documentElement.lang = language;
@@ -58,7 +57,7 @@ function Workspace({ client }: { client: ClientKind }) {
   return (
     <TooltipProvider delayDuration={350}>
       <Workbench client={client} ticket={ticket} state={connected ? state : undefined}
-        layout={pending ? { ...layout, ...pending } : layout}
+        layout={pendingLayouts.reduce<Layout>((next, patch) => ({ ...next, ...patch }), layout)}
         save={change => update.mutate({ layout: change })} settings={settings}
         status={<>
           {update.isError && <span className="error truncate" role="alert">{t('saveFailed')}</span>}

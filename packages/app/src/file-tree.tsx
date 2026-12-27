@@ -4,6 +4,7 @@ import { workspaceRequest } from '@twist/client';
 import { routes } from '@twist/core';
 import { useLocale } from '@twist/i18n';
 import type { DirectoryItem } from '@twist/types';
+import { Loading } from '@twist/ui';
 import { ChangeIcon } from './change-icon';
 import { useLiveRead } from './live';
 
@@ -24,7 +25,8 @@ export function FileTree({ path, ...tree }: {
     }
   });
   if (error) return <p className="error" role="alert">{t(error)}</p>;
-  if (!entries?.length) return <p className="muted px-1 py-1">{t(entries ? 'emptyFolder' : 'loading')}</p>;
+  if (!entries) return <Loading label={t('loading')} compact />;
+  if (!entries.length) return <p className="muted px-1 py-1">{t('emptyFolder')}</p>;
   return entries.map(item => {
     const full = path ? path + '/' + item.name : item.name;
     const label = <span className="truncate">{item.name}</span>;

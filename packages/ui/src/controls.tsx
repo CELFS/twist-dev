@@ -2,18 +2,32 @@ import type { ComponentProps, ReactElement, ReactNode } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import * as Menu from '@radix-ui/react-dropdown-menu';
 import * as Tooltip from '@radix-ui/react-tooltip';
-import { Check, ChevronDown, X } from 'lucide-react';
+import { Check, ChevronDown, LoaderCircle, X } from 'lucide-react';
 
 export const TooltipProvider = Tooltip.Provider;
 
-export function IconButton({ label, hint, children, ...props }: ComponentProps<'button'> & {
+export function Spinner({ size = 16 }: { size?: number }) {
+  return <LoaderCircle size={size} className="spinner" aria-hidden />;
+}
+
+export function Loading({ label, compact }: { label: string; compact?: boolean }) {
+  return <div role="status" aria-label={label} className={compact ? 'loading compact' : 'loading'}>
+    <Spinner size={compact ? 14 : 18} />
+  </div>;
+}
+
+export function IconButton({ label, hint, children, loading, ...props }: ComponentProps<'button'> & {
   label: string;
   hint?: string;
+  loading?: boolean;
 }) {
   return (
     <Tooltip.Root>
       <Tooltip.Trigger asChild>
-        <button type="button" className="icon-button" aria-label={label} {...props}>{children}</button>
+        <button type="button" className="icon-button" aria-label={label} {...props}
+          disabled={loading || props.disabled} aria-busy={loading || props['aria-busy']}>
+          {loading ? <Spinner size={15} /> : children}
+        </button>
       </Tooltip.Trigger>
       <Tooltip.Portal>
         <Tooltip.Content sideOffset={6} className="tip" collisionPadding={8}>

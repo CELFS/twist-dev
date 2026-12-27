@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useMutationState, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { ArrowDown, ArrowUp, Check, ChevronDown, CloudUpload, FolderTree, List, Minus, Plus, RefreshCw } from 'lucide-react';
 import { workspaceRequest } from '@twist/client';
 import { routes } from '@twist/core';
 import { useLocale } from '@twist/i18n';
 import type { Change, ChangeSide, GitAction, GitStatus, Project } from '@twist/types';
-import { IconButton, Modal, SelectMenu } from '@twist/ui';
+import { IconButton, Loading, Modal, SelectMenu, Spinner } from '@twist/ui';
 import { useLiveRead } from './live';
 import { ChangeFiles, type ChangeActions } from './change-files';
 
@@ -22,15 +22,41 @@ export function resolveDiff(status: GitStatus, selection: DiffSelection) {
 
 const gitKey = (id?: number) => ['git', id];
 
+const writes = ['git-write'];
+interface Write { id: number; family: number; action: GitAction; draft: string; sync: boolean }
+
+function gitQuery(client: QueryClient, id: number) {
+  const queryKey = gitKey(id);
+  return {
+    queryKey, retry: false, networkMode: 'always' as const, gcTime: 0,
+    queryFn: async ({ signal }: { signal: AbortSignal }) => {
+      const previous = client.getQueryData<GitStatus>(queryKey);
+      const request: Record<string, string> = { action: 'viewChanges' };
+      if (previous && previous.remote !== null) request.version = previous.version;
+      const result = await workspaceRequest<GitStatus>(routes.git, id, request, signal);
+      return previous && request.version === result.version ? previous : result;
+    },
+  };
+}
+
 export function useGit(project: Project | undefined, visible: boolean) {
   const client = useQueryClient();
   const id = project?.id;
-  const key = gitKey(id);
+  const family = project?.parent ?? id;
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [tree, setTree] = useState(true);
+  const active = useMutationState({
+    filters: { mutationKey: writes, status: 'pending' },
+    select: item => item.state.variables as Write,
+  }).find(item => item.family === family);
+  const operation = active?.id === id ? active : undefined;
+  const busy = !!active || !!project?.gitBusy;
+  const enabled = !!id && visible && project?.state !== 'missing';
+  const query = useQuery({ ...gitQuery(client, id!), enabled: false });
+  const [errors, setErrors] = useState<Record<number, string>>({});
   const mutation = useMutation({
-    networkMode: 'always', retry: false,
-    mutationFn: async ({ id, action }: { id: number; action: GitAction; draft: string }) => {
+    mutationKey: writes, networkMode: 'always', retry: false, gcTime: 0,
+    mutationFn: async ({ id, action }: Write) => {
       await client.cancelQueries({ queryKey: gitKey(id) });
       await workspaceRequest(routes.git, id, action);
     },
@@ -39,37 +65,41 @@ export function useGit(project: Project | undefined, visible: boolean) {
         setDrafts(old => old[draft] === action.message ? { ...old, [draft]: '' } : old);
       }
     },
-    onSettled: (_, __, { id }) => client.invalidateQueries({ queryKey: gitKey(id) }),
-  });
-  const busy = mutation.isPending && mutation.variables.id === id;
-  const enabled = !!id && visible && !busy && project?.state !== 'missing';
-  const query = useQuery({
-    queryKey: key, enabled: false, retry: false, networkMode: 'always', gcTime: 0,
-    queryFn: async ({ signal }) => {
-      const previous = client.getQueryData<GitStatus>(key);
-      const request: Record<string, string> = { action: 'viewChanges' };
-      if (previous) request.version = previous.version;
-      const result = await workspaceRequest<GitStatus>(routes.git, id!, request, signal);
-      return previous && previous.version === result.version ? previous : result;
+    onSettled: async (_, error, { id }) => {
+      if (error) setErrors(old => ({ ...old, [id]: error.message }));
+      // A fast mutation may settle before React renders the busy state.
+      // Always await a fresh read, even if the panel is hidden or the write failed.
+      await client.cancelQueries({ queryKey: gitKey(id) });
+      await client.fetchQuery(gitQuery(client, id)).catch(() => {});
     },
   });
-  const refresh = async () => { if (enabled) await query.refetch({ cancelRefetch: false }); };
-  // A fast mutation may settle before React renders the busy state.
-  const submitted = mutation.variables?.id === id ? mutation.submittedAt : undefined;
-  useLiveRead(enabled ? id : undefined, JSON.stringify([project?.branch, project?.commit, submitted]), refresh);
+  const writing = () => client.isMutating({
+    mutationKey: writes, predicate: item => (item.state.variables as Write).family === family,
+  }) > 0;
+  const live = enabled && (!busy || operation);
+  const revision = [project?.branch, project?.commit, project?.tracking, project?.changeCounts];
+  useLiveRead(live ? id : undefined, JSON.stringify(revision), async signal => {
+    if (!id || writing()) return;
+    const queryKey = gitKey(id);
+    if (client.isFetching({ queryKey })) await client.cancelQueries({ queryKey });
+    if (signal.aborted || writing()) return;
+    await client.fetchQuery(gitQuery(client, id)).catch(() => {});
+  });
   const status = query.data;
   const draft = status?.draft;
   return {
-    status, busy, tree, setTree,
+    status, busy, operation, tree, setTree,
     restore(key: string, message: string) {
       setDrafts(old => old[key] ? old : { ...old, [key]: message });
     },
     stale: query.isError,
-    error: query.error?.message ?? (mutation.variables?.id === id ? mutation.error?.message : undefined),
+    error: query.error?.message ?? (id && errors[id]),
     message: draft ? drafts[draft] ?? '' : '',
     edit: (message: string) => { if (draft) setDrafts(old => ({ ...old, [draft]: message })); },
-    run: (action: GitAction) => {
-      if (enabled && draft && !query.isError) mutation.mutate({ id, draft, action });
+    run: (action: GitAction, sync = false) => {
+      if (!enabled || !family || !draft || query.isError || busy || writing()) return;
+      setErrors(old => ({ ...old, [id]: '' }));
+      mutation.mutate({ id, family, draft, action, sync });
     },
   };
 }
@@ -95,11 +125,12 @@ function Group({ side, status, selected, open, ...actions }: ChangeActions & {
         <ChevronDown size={14} />{t(sideLabel[side])}<span>{files.length}</span>
       </button>
       {side !== 'conflict' && <IconButton label={t(stage ? 'stageAll' : 'unstageAll', { count })}
+        loading={actions.pending?.action === (stage ? 'stageGroup' : 'unstageGroup')}
         disabled={disabled || !count} onClick={() => run({
           action: stage ? 'stageGroup' : 'unstageGroup', side, version: status.version,
         })}><Icon size={15} /></IconButton>}
     </div>
-    {expanded && <ChangeFiles {...actions} files={files} side={side}
+    {expanded && <ChangeFiles {...actions} files={files} side={side} version={status.version}
       selected={selected?.side === side ? selected.path : undefined}
       open={path => open({ kind: 'diff', draft: status.draft, side, path })} />}
   </section>;
@@ -114,9 +145,11 @@ export function GitPanel({ git, selected, open, openFile, editingPath }: {
 }) {
   const { t } = useLocale();
   const [remote, setRemote] = useState('');
-  const [confirm, setConfirm] = useState<{ request: RemoteAction; syncVersion?: string }>();
+  const [request, setConfirm] = useState<RemoteAction>();
   const [restore, setRestore] = useState<Change>();
-  const { status, run, error, busy, stale } = git;
+  const { status, run, error, busy, operation, stale } = git;
+  const action = operation?.action;
+  const committing = action?.action === 'commitStaged';
   const targets = status?.remote?.targets ?? [];
   const target = targets.find(r => r.name === remote) ?? targets.find(r => r.upstream) ?? targets[0];
   const actions: RemoteAction['action'][] = !target?.version ? [] :
@@ -133,15 +166,14 @@ export function GitPanel({ git, selected, open, openFile, editingPath }: {
     return disabled || !actions.includes(action) || (action === 'pullBranch' && !!status?.files.length) ||
       (action === 'pushBranch' && !target?.push);
   }
-  function runRemote(action: RemoteAction['action'], syncVersion?: string) {
+  function runRemote(action: RemoteAction['action'], sync = false) {
     if (!target?.version || blocked(action)) return;
     const request = { action, remote: target.name, version: target.version };
-    if (action === 'pushBranch' || action === 'publishBranch') setConfirm({ request, syncVersion });
-    else run(request);
+    if (action === 'publishBranch') setConfirm(request);
+    else run(request, sync);
   }
-  const request = confirm?.request;
   const canConfirm = request && !blocked(request.action) && request.remote === target?.name &&
-    request.version === target.version && (!confirm.syncVersion || confirm.syncVersion === status?.version);
+    request.version === target.version;
   const canCommit = !disabled && status?.commit && git.message.trim();
   const canRestore = restore && !disabled && restore.path !== editingPath && status?.files.some(file =>
     file.id === restore.id && file.restorable && file.version === restore.version);
@@ -159,13 +191,15 @@ export function GitPanel({ git, selected, open, openFile, editingPath }: {
       </IconButton>
     </div>
     {error && <p role="alert" className="error">{t(error)}</p>}
+    {!status && !error && <Loading label={t('loading')} />}
     {status && <>
       {target && <div className="remote-tools">
         <SelectMenu label={t('remote')} value={target.name} disabled={disabled} onChange={setRemote}
           options={targets.map(r => ({ label: r.name, value: r.name }))} />
-        {actions.map(action => {
-          const Icon = remoteIcons[action];
-          return <IconButton key={action} label={t(action)} disabled={blocked(action)} onClick={() => runRemote(action)}>
+        {actions.map(name => {
+          const Icon = remoteIcons[name];
+          return <IconButton key={name} label={t(name)} disabled={blocked(name)} onClick={() => runRemote(name)}
+            loading={!operation?.sync && action?.action === name && 'remote' in action && action.remote === target.name}>
             <Icon size={15} aria-hidden />
           </IconButton>;
         })}
@@ -179,14 +213,16 @@ export function GitPanel({ git, selected, open, openFile, editingPath }: {
           rows={2} value={git.message} onChange={e => git.edit(e.target.value)} />
         {pending && !status.files.length ?
           <button type="button" className="action primary" disabled={!syncAction || blocked(syncAction)}
-            onClick={() => syncAction && runRemote(syncAction, status.version)}>
-            <RefreshCw size={14} aria-hidden />
+            aria-busy={operation?.sync} onClick={() => syncAction && runRemote(syncAction, true)}>
+            {operation?.sync ? <Spinner size={14} /> : <RefreshCw size={14} aria-hidden />}
             {t('syncChanges', { changes: [pending.behind && incoming, pending.ahead && outgoing].filter(Boolean).join(' ') })}
           </button> :
-          <button type="submit" className="action primary" disabled={!canCommit}><Check size={14} />{t('commitStaged')}</button>}
+          <button type="submit" className="action primary" disabled={!canCommit} aria-busy={committing}>
+            {committing ? <Spinner size={14} /> : <Check size={14} />}{t('commitStaged')}
+          </button>}
       </form>
       {(['conflict', 'staged', 'changes'] as const).map(side => <Group key={side} side={side}
-        tree={git.tree} editingPath={editingPath} openFile={openFile} restore={setRestore}
+        tree={git.tree} editingPath={editingPath} openFile={openFile} restore={setRestore} pending={action}
         status={status} disabled={disabled} selected={selected} open={open} run={run} />)}
       {restore && <Modal title={t('restoreFile')} description={t('restoreFileHint', { path: restore.path })}
         closeLabel={t('close')} onDismiss={() => setRestore(undefined)}>

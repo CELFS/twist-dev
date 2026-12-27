@@ -43,7 +43,8 @@
 .change-row .file-entry { padding: 4px; gap: 5px; }
 .change-row .file-entry small { max-width: 45%; }
 .change-actions { display: flex; width: 0; overflow: hidden; pointer-events: none; }
-.change-row:is(:hover, :focus-within) .change-actions { width: auto; flex-shrink: 0; pointer-events: auto; }
+.change-row:is(:hover, :focus-within) .change-actions,
+.change-actions:has([aria-busy="true"]) { width: auto; flex-shrink: 0; pointer-events: auto; }
 .change-actions .icon-button { width: 20px; height: 22px; color: var(--ink); }
 .change-actions .icon-button:enabled:hover { color: var(--accent); background: var(--surface); }
 .change-state { min-width: 18px; flex-shrink: 0; color: var(--accent); text-align: right; font: 600 11px ui-monospace, monospace; }

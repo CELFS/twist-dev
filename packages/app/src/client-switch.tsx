@@ -3,7 +3,7 @@ import { AppWindow, ArrowRightLeft, Globe } from 'lucide-react';
 import { routes } from '@twist/core';
 import { useLocale } from '@twist/i18n';
 import type { ClientKind, WorkspaceView } from '@twist/types';
-import { IconButton } from '@twist/ui';
+import { IconButton, Spinner } from '@twist/ui';
 
 const icons = { web: Globe, desktop: AppWindow };
 
@@ -61,7 +61,7 @@ export function ClientSwitch({ client, ticket, connected, saving, capture, resum
     <IconButton className="icon-button client-switch" label={t('switchClient', { target: t(target) })}
       disabled={!connected || opening || saving} aria-busy={opening} onClick={open}>
       <Icon size={17} aria-hidden />
-      <ArrowRightLeft size={14} aria-hidden />
+      {opening ? <Spinner size={14} /> : <ArrowRightLeft size={14} aria-hidden />}
     </IconButton>
     {failed && <span role="alert" className="error truncate text-xs" title={t('consoleFailed')}>{t('consoleFailed')}</span>}
   </>;
