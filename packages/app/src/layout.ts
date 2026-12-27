@@ -1,3 +1,4 @@
+import { panelGap } from '@twist/core';
 import type { Layout, Panel } from '@twist/types';
 
 export const panelKeys = ['left', 'bottom', 'right'] as const;
@@ -7,7 +8,7 @@ export const visibility = (panel: Panel) => `${panel}Open` as const;
 // Keep room for the editor. Fitting a smaller window never changes the stored sizes.
 export function fitLayout(layout: Layout, width: number, height: number) {
   const minCenter = 360;
-  const gap = Math.max(10, Math.min(20, Math.round(width * 0.012)));
+  const gap = panelGap(width);
   const sides = Number(layout.leftOpen) + Number(layout.rightOpen);
   const maxSide = Math.max(196, Math.floor((width - minCenter) / Math.max(1, sides)) - 2 * gap);
   const maxBottom = Math.max(112, height - 76 - 180 - 2 * gap);

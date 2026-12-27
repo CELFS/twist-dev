@@ -3,7 +3,7 @@ import { app, BrowserWindow, dialog, session } from 'electron';
 import { execFile } from 'node:child_process';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { routes, serviceOrigin, webOrigin } from '@twist/core';
+import { panelGap, routes, serviceOrigin, webOrigin } from '@twist/core';
 import zh from '../../../packages/i18n/src/zh.json';
 import en from '../../../packages/i18n/src/en.json';
 
@@ -27,7 +27,9 @@ async function startPackagedService() {
     await dialog.showMessageBox({
       type: 'info', message: t('local') + ' · ' + t('restart'), detail: t('busy'),
     });
+    return false;
   }
+  return true;
 }
 
 async function openWorkbench() {
@@ -40,13 +42,18 @@ async function openWorkbench() {
   if (opening) return;
   opening = true;
   try {
-    if (app.isPackaged) await startPackagedService();
+    const currentBuild = !app.isPackaged || await startPackagedService();
     const health = await fetch(origin + routes.health, { redirect: 'error', signal: AbortSignal.timeout(5000) });
     if (!health.ok || (await health.json()).service !== 'twist-dev') {
       throw new Error(`Unexpected local service at ${origin}`);
     }
+    // An older service may still be serving a toolbar without room for the window buttons.
+    const integrated = currentBuild && process.platform === 'darwin';
+    const width = 1280;
     const window = new BrowserWindow({
-      width: 1280,
+      width,
+      titleBarStyle: integrated ? 'hidden' : 'default',
+      trafficLightPosition: integrated ? { x: panelGap(width), y: 17 } : undefined,
       height: 820,
       minWidth: 360,
       minHeight: 520,
@@ -54,6 +61,14 @@ async function openWorkbench() {
       backgroundColor: '#0d1015',
       webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true },
     });
+    if (integrated) {
+      function alignButtons() {
+        if (!window.isFullScreen()) window.setWindowButtonPosition({ x: panelGap(window.getContentBounds().width), y: 17 });
+      }
+      window.on('resize', alignButtons);
+      window.on('leave-full-screen', alignButtons);
+      alignButtons();
+    }
     window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     window.webContents.on('will-navigate', event => event.preventDefault());
     window.webContents.on('will-redirect', event => event.preventDefault());

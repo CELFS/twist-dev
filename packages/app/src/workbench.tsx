@@ -221,10 +221,10 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
   }));
   const empty = (message: string) => <p className="empty">{message}</p>;
   return (
-    <div className="workbench">
+    <div className="workbench" style={{ '--panel-gap': sizes.gap + 'px' } as React.CSSProperties}>
       {output.modal}
       {review.dialog}
-      <header className="topbar flex items-center gap-2 border-b px-3">
+      <header className="topbar flex items-center gap-2" data-native={client === 'desktop' && mac || undefined}>
         <img src="/twist-dev.svg" width="24" height="24" alt="" className="shrink-0" />
         <strong className="whitespace-nowrap text-sm">Twist Dev</strong>
         <span className="muted ml-2 hidden border-l pl-4 text-xs sm:block">{t('workspace')}</span>
@@ -246,7 +246,7 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
         </div>
         <div className="border-l pl-2">{settings}</div>
       </header>
-      <div className="work-area custom-scrollbar" style={{ '--panel-gap': sizes.gap + 'px' } as React.CSSProperties}>
+      <div className="work-area custom-scrollbar">
         <aside id="left" {...peek.panel('left')} style={{ width: sizes.left.value }} aria-label={t('left')}>
           <Pane iconsOnly label={t('left')} value={tab} tools={files.tools} onChange={value => {
             if (state && !saving && value !== tab && (value === 'files' || value === 'git')) save({ leftTab: value });

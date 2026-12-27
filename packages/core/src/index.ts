@@ -6,6 +6,7 @@ export const servicePort = 4311;
 export const webPort = 4312;
 export const serviceOrigin = `http://${loopback}:${servicePort}`;
 export const webOrigin = `http://${loopback}:${webPort}`;
+export const panelGap = (width: number) => Math.max(10, Math.min(20, Math.round(width * 0.012)));
 
 export const themes = ['dark', 'light', 'system'] as const satisfies readonly Theme[];
 export const languages = ['en', 'zh'] as const satisfies readonly Language[];
