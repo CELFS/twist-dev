@@ -65,7 +65,7 @@ body:has([role="dialog"], [role="menu"]) .topbar[data-native] { -webkit-app-regi
   display: grid;
   height: 100dvh;
   background: linear-gradient(115deg, light-dark(#efeef8, #1e1c2d), light-dark(#e2f0ee, #112524) 52%, light-dark(#e4eaf6, #1a2436));
-  grid-template-rows: 39px minmax(0, 1fr) 28px;
+  grid-template-rows: 39px minmax(0, 1fr) 24px;
   grid-template-columns: minmax(0, 1fr);
 }
 .work-area, .center { display: flex; min-width: 0; min-height: 0; position: relative; }
@@ -103,7 +103,7 @@ body:has([role="dialog"], [role="menu"]) .topbar[data-native] { -webkit-app-regi
 #left .resize-handle { right: var(--handle-offset); }
 #right .resize-handle { left: var(--handle-offset); }
 #bottom .resize-handle { top: var(--handle-offset); }
-.statusbar { background: var(--panel); white-space: nowrap; overflow: hidden; }
+.statusbar { padding-inline: var(--panel-gap); background: transparent; white-space: nowrap; overflow: hidden; }
 .statusbar > .icon-button { width: 24px; height: 24px; color: var(--accent); }
 .service-trigger { color: var(--muted); cursor: pointer; }
 .service-trigger [aria-current="true"] { color: var(--accent); }

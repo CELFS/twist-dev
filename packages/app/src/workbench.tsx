@@ -310,7 +310,7 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
           ]} />
         </aside>
       </div>
-      <footer className="statusbar flex items-center gap-3 border-t px-3 text-xs">
+      <footer className="statusbar flex items-center gap-2 text-xs">
         <span className="muted truncate tabular-nums">v{TWIST_VERSION}</span>
         {client === 'desktop' && <UpdateButton drafts={dirty || git.hasDrafts}
           busy={disabled || saving || !!pending} transferring={transferring} terminals={!!state?.terminals.length || !!state?.clients.web} />}

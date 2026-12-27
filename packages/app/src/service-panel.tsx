@@ -19,7 +19,7 @@ export function ServicePanel({ client, state, status }: { client: ClientKind; st
   return (
     <>
       <span id={id + '-status'} className="sr-only" role="status">{status}</span>
-      <button type="button" className="service-trigger ml-auto flex items-center gap-3 rounded px-2 py-1"
+      <button type="button" className="service-trigger ml-auto flex items-center gap-3 rounded pl-2 py-1"
         popoverTarget={id} aria-controls={id} aria-describedby={id + '-status'}>
         <span className="sr-only">{t('local')}</span>
         <span className="indicator" data-connected={!!state} />
