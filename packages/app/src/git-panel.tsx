@@ -222,9 +222,6 @@ export function GitPanel({ git, selected, open, openFile, editingPaths }: PanelP
       <strong className="flex min-w-0 items-center gap-1">
         {remoteWrite && (remoteWrite.remote !== target?.name || (syncing && !!status?.files.length)) && <Spinner size={13} />}
         <span className="truncate" title={status?.head}>{status?.head}</span>
-        {pending && target && <span className="shrink-0 font-normal" title={target.name + '/' + target.upstream}>
-          {incoming} {outgoing}
-        </span>}
       </strong>
       <small className="muted">{status?.hash}</small>
       <IconButton label={t(git.tree ? 'showChangeList' : 'showChangeTree')} onClick={() => git.setTree(!git.tree)}>
@@ -239,9 +236,11 @@ export function GitPanel({ git, selected, open, openFile, editingPaths }: PanelP
           options={targets.map(r => ({ label: r.name, value: r.name }))} />
         {actions.map(name => {
           const Icon = remoteIcons[name];
-          return <IconButton key={name} label={t(name)} disabled={blocked(name)} onClick={() => runRemote(name)}
+          const count = name === 'pullBranch' ? counts?.behind : name === 'pushBranch' ? counts?.ahead : undefined;
+          const label = count === undefined ? t(name) : [t(name), count, target.name + '/' + target.upstream].join(' · ');
+          return <IconButton key={name} label={label} disabled={blocked(name)} onClick={() => runRemote(name)}
             loading={!syncing && remoteWrite?.action === name && remoteWrite.remote === target.name}>
-            <Icon size={15} aria-hidden />
+            {count !== undefined && <span>{count}</span>}<Icon size={15} aria-hidden />
           </IconButton>;
         })}
       </div>}
