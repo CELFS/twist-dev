@@ -106,6 +106,7 @@ export async function createService(database: string, dev: boolean, clientsChang
       preferencesRevision,
       review: openStorage().review(),
       previews: projects!.previews.read(),
+      groups: openStorage().projects.groups(),
       projects: projects!.snapshot(),
       clients: counts,
       runtime: { platform: process.platform, arch: process.arch, node: process.version, port: servicePort },

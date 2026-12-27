@@ -299,6 +299,7 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
       <header className="topbar flex items-center gap-2" data-native={native || undefined}>
         <img src="/twist-dev.svg" width="24" height="24" alt="" className="shrink-0" />
         <strong className="whitespace-nowrap text-sm">Twist Dev</strong>
+        <small className="build-version muted tabular-nums">{TWIST_VERSION}</small>
         <button type="button" className="quick-open" disabled={disabled} onClick={() => setQuick(true)}
           aria-label={t('quickFiles')} title={t('quickFiles') + (native ? ' · ⌘P' : '')}>
           <Search size={14} aria-hidden /><span className="truncate">{current?.name || t('quickFiles')}</span>
@@ -360,7 +361,7 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
               <button disabled={saving || disabled} className="action" onClick={pending.run}>{t('discardDraft')}</button>
             </Modal>}
             <div className="overview" hidden={source?.kind === 'file' || !!diff || !!owner}>
-              <ProjectList mutation={projectAction} projects={projects} selected={selected} select={select} connected={!disabled}
+              <ProjectList groups={state?.groups} mutation={projectAction} projects={projects} selected={selected} select={select} connected={!disabled}
                 expanded={expanded} setExpanded={setExpanded} filter={filter} setFilter={setFilter}
                 review={review} reviewing={rightVisible && right === 'review'}
                 terminal={output.openTerminal} logs={output.openLogs} />
@@ -391,7 +392,6 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
         </aside>
       </div>
       <footer className="statusbar flex items-center gap-2 text-xs">
-        <span className="muted truncate tabular-nums">v{TWIST_VERSION}</span>
         {client === 'desktop' && <UpdateButton drafts={dirty || git.hasDrafts}
           busy={disabled || saving || !!pending} transferring={transferring} terminals={!!state?.terminals.length || !!state?.clients.web} />}
         {status}

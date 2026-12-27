@@ -294,6 +294,10 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
 
   async function apply(action: Exclude<ProjectAction, { action: 'choose' } | ReviewAction>, current = () => true) {
     const entries = store.entries();
+    if (action.action === 'organize') {
+      if (!store.organize(action.before, action.groups)) throw new ProjectError('outdated');
+      return;
+    }
     if (action.action === 'import') {
       const folders = picker.take(action.token, action.indexes);
       const taken = new Set(entries.map(e => e.port ?? 0));
@@ -471,7 +475,10 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
       await serial(async () => {
         if (action.action !== 'stop' && action.action !== 'move') await scan();
         try { await apply(action); }
-        finally { await scan(); }
+        finally {
+          await scan();
+          if (action.action === 'organize') broadcast();
+        }
       });
       return null;
     },

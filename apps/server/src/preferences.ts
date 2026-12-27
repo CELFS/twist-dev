@@ -54,7 +54,17 @@ export function openPreferences(filename: string) {
         PRAGMA user_version = 5;
         COMMIT;
       `);
-    } else if (version !== 5) {
+    }
+    if (typeof version === 'number' && version >= 0 && version <= 5) {
+      db.exec(`
+        BEGIN IMMEDIATE;
+        CREATE TABLE project_groups (name TEXT PRIMARY KEY, position INTEGER NOT NULL, collapsed INTEGER NOT NULL) STRICT;
+        INSERT INTO project_groups SELECT category, min(position), 0 FROM projects
+          WHERE parent IS NULL AND category <> '' GROUP BY category;
+        PRAGMA user_version = 6;
+        COMMIT;
+      `);
+    } else if (version !== 6) {
       throw new Error('This database requires a newer version of Twist Dev.');
     }
     return { ...preferenceStore(db), projects: projectStore(db) };

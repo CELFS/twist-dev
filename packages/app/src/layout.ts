@@ -13,7 +13,7 @@ export function fitLayout(layout: Layout, width: number, height: number, framed 
   const sides = Number(layout.leftOpen) + Number(layout.rightOpen);
   const maxSide = Math.max(196, Math.floor((width - minCenter) / Math.max(1, sides)) - sideGaps);
   const statusHeight = 24 + gap - 4;
-  const maxBottom = Math.max(112, height - 39 - statusHeight - 180 - topGap - innerGap - (innerGap - 4));
+  const maxBottom = Math.max(112, height - (27 + gap) - statusHeight - 180 - topGap - innerGap - (innerGap - 4));
   const fit = (size: number, min: number, max: number) => ({
     min, max, value: Math.max(min, Math.min(size, max)),
   });

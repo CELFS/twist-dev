@@ -45,7 +45,9 @@ export interface Preferences {
   layout: Layout;
 }
 
+export interface ProjectGroup { name: string; collapsed: boolean; ids: number[] }
 export interface WorkspaceSnapshot {
+  groups: ProjectGroup[];
   projects: Project[];
   review: ReviewSettings;
   previews: PreviewTask[];
@@ -132,6 +134,7 @@ export type ProjectAction =
   | ReviewAction
   | { action: 'choose'; source: 'folder' | 'workspace' }
   | { action: 'import'; token: string; indexes: number[] }
+  | { action: 'organize'; before: ProjectGroup[]; groups: ProjectGroup[] }
   | { action: 'move'; id: number; target: number; after: boolean }
   | { action: 'save'; id: number; version: string; name: string; group: string; port: number | null; manager: Manager; script: string }
   | { action: 'remove' | 'start' | 'restart' | 'install' | 'syncEnv'; id: number; version: string }

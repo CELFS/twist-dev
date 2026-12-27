@@ -131,3 +131,15 @@
   .row-tools .site-action { grid-column: 4; grid-row: 2; }
   .row-tools .action { margin-left: 0; padding-inline: 2px; }
 }
+
+.project-rows + .project-rows { margin-top: 8px; }
+.group-heading, .group-heading > button:first-of-type { display: flex; gap: 6px; align-items: center; min-width: 0; }
+.group-heading { padding: 3px 8px; background: var(--surface); font-size: 12px; }
+.group-heading > button:first-of-type { flex: 1; height: 28px; font-weight: 600; }
+.group-heading > button:disabled { opacity: 1; }
+.group-heading [aria-expanded="false"] > svg { transform: rotate(-90deg); }
+.project-block:is([data-drop="pair"], [data-drop="join"]) { outline: 2px solid var(--accent); outline-offset: -2px; background: var(--selected); }
+.project-block:is([data-drop="pair"], [data-drop="join"])::after { display: none; }
+.group-hint, .group-remove { background: var(--selected); color: var(--accent); padding: 6px; font-size: 12px; text-align: center; }
+.group-hint { pointer-events: none; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); border-radius: 4px; }
+.group-remove { position: sticky; top: 0; z-index: 2; border: 1px dashed currentColor; }

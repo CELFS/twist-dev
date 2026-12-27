@@ -19,6 +19,10 @@ function command(actions: ProjectAction['action'][], fields: Record<string, unkn
 
 export function projectRoutes(app: FastifyInstance, projects: () => ReturnType<typeof createProjects>,
   storage: () => ReturnType<typeof openPreferences>, broadcast: () => void) {
+  const groups = { type: 'array', minItems: 1, items: {
+    type: 'object', additionalProperties: false, required: ['name', 'collapsed', 'ids'],
+    properties: { name: text, collapsed: { type: 'boolean' }, ids: { type: 'array', items: id, uniqueItems: true } },
+  } };
   const revision = { type: 'integer', minimum: 0 };
   app.post<{ Body: ProjectAction }>(routes.projects, {
     schema: { body: { oneOf: [
@@ -37,6 +41,7 @@ export function projectRoutes(app: FastifyInstance, projects: () => ReturnType<t
       }),
       command(['stop', 'reveal', 'open'], { id }),
       command(['start', 'restart', 'remove', 'syncEnv', 'install'], { id, version }),
+      command(['organize'], { before: groups, groups }),
       command(['move'], { id, target: id, after: { type: 'boolean' } }),
       command(['save'], {
         id, version, name: text, group: text, script: text, manager: { enum: ['pnpm', 'npm', 'yarn'] },

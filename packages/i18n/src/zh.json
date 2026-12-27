@@ -291,5 +291,13 @@
   "recentSearches": "最近搜索过的文件",
   "noMatches": "未找到匹配项",
   "searchLimited": "仅显示部分结果，请缩小搜索范围。",
-  "searchFailed": "部分文件搜索失败。"
+  "searchFailed": "部分文件搜索失败。",
+  "createGroup": "新建分组",
+  "renameGroup": "重命名分组",
+  "groupName": "分组名称",
+  "ungrouped": "未分组",
+  "dissolveGroup": "拖到这里解散分组并保留项目",
+  "pairProjects": "松开新建分组",
+  "joinGroup": "松开移入此组",
+  "moveGroup": "调整分组顺序"
 }

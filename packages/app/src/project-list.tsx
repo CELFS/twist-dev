@@ -5,11 +5,12 @@ import {
 } from 'lucide-react';
 import type { useProjectAction } from '@twist/client';
 import { useLocale } from '@twist/i18n';
-import type { Project, ProjectAction, Selection } from '@twist/types';
+import type { Project, ProjectAction, ProjectGroup, Selection } from '@twist/types';
 import { useRemoteWrites } from './git-panel';
 import { IconButton, Loading, SelectMenu, Spinner } from '@twist/ui';
 import type { DialogState } from './project-dialog';
 import type { Review } from './review-panel';
+import { useProjectGroups } from './project-groups';
 import './projects.css';
 
 const ProjectDialog = lazy(() => import('./project-dialog').then(module => ({ default: module.ProjectDialog })));
@@ -175,15 +176,15 @@ function ProjectRow({ project: p, remoteWrites, connected, selected, select, dis
 }
 
 export function ProjectList({ mutation, projects, selected, select, connected, terminal, logs, review, reviewing,
-  expanded, setExpanded, filter, setFilter }: OutputActions & {
+  groups: stored, expanded, setExpanded, filter, setFilter }: OutputActions & {
+  groups?: ProjectGroup[];
   expanded: number[]; setExpanded: (ids: number[]) => void; filter: string; setFilter: (value: string) => void;
   mutation: ProjectMutation; projects: Project[]; selected?: number; select: (id: number, tab?: 'files' | 'git') => void; connected: boolean;
 }) {
   const { t } = useLocale();
   const [dialog, setDialog] = useState<DialogState>();
-  const dragging = useRef<number | null>(null);
-  const [drop, setDrop] = useState<{ id: number; after: boolean }>();
-  const groups = [...new Set(projects.map(p => p.group).filter(Boolean))];
+  const sections = stored ?? [{ name: '', collapsed: false, ids: projects.filter(p => !p.parent).map(p => p.id) }];
+  const groups = sections.map(g => g.name).filter(Boolean);
   const group = groups.includes(filter) ? filter : '';
   const roots = projects.filter(p => !p.parent && (!group || p.group === group));
   const disabled = !connected || mutation.isPending;
@@ -195,14 +196,11 @@ export function ProjectList({ mutation, projects, selected, select, connected, t
     mutation.reset();
     setDialog(next);
   }
-  function clearDrag() {
-    setDrop(undefined);
-    dragging.current = null;
-  }
-  function after(event: React.DragEvent) {
-    const rect = event.currentTarget.getBoundingClientRect();
-    return event.clientY > rect.top + rect.height / 2;
-  }
+  const organizer = useProjectGroups(sections, disabled, error, (before, groups, done) =>
+    send({ action: 'organize', before, groups }, () => {
+      if (group && !groups.some(g => g.name === group)) setFilter('');
+      done?.();
+    }));
   const remoteWrites = useRemoteWrites();
   const common = { remoteWrites, send, connected, disabled, edit, terminal, logs, review, reviewing };
   return (
@@ -212,6 +210,7 @@ export function ProjectList({ mutation, projects, selected, select, connected, t
           <FolderOpen className="accent" size={19} aria-hidden />{t('projects')}
           <span className="muted text-xs">{roots.length}</span>
         </h1>
+        {organizer.button}
         {groups.length > 0 && <SelectMenu label={t('group')} value={group} onChange={setFilter}
           options={[{ label: t('allGroups'), value: '' }, ...groups.map(value => ({ label: value, value }))]} />}
         <button className="action" disabled={disabled} aria-pressed={reviewing} onClick={review.show}>
@@ -225,32 +224,18 @@ export function ProjectList({ mutation, projects, selected, select, connected, t
         </button>
       </div>
       {!dialog && error && <p className="error mb-3 text-sm" role="alert">{error}</p>}
-      {!roots.length ? <div className="project-empty rounded-lg border">
+      {organizer.modal}
+      {!roots.length && !groups.length ? <div className="project-empty rounded-lg border">
         <img src="/twist-dev.svg" width="30" height="30" alt="" />
         {connected ? <p>{t('noProjects')}</p> : <Loading label={t('connecting')} />}
-      </div> : <div className="project-rows" onDragEnd={clearDrag}>
-        {roots.map(p => {
+      </div> : organizer.list(group, (id, onDrag) => {
+          const p = projects.find(p => p.id === id && !p.parent);
+          if (!p) return null;
           const trees = projects.filter(child => child.parent === p.id);
           const open = expanded.includes(p.id);
           return (
-            <div key={p.id} className="project-block" data-drop={drop?.id === p.id ? drop.after ? 'after' : 'before' : undefined}
-              onDragOver={e => {
-                if (!dragging.current || disabled) return;
-                e.preventDefault();
-                setDrop(dragging.current === p.id ? undefined : { id: p.id, after: after(e) });
-              }}
-              onDrop={e => {
-                if (!dragging.current) return;
-                e.preventDefault();
-                if (dragging.current !== p.id) send({ action: 'move', id: dragging.current, target: p.id, after: after(e) });
-                clearDrag();
-              }}>
-              <ProjectRow project={p} selected={selected === p.id} select={tab => select(p.id, tab)} {...common}
-                onDrag={e => {
-                  dragging.current = p.id;
-                  e.dataTransfer.effectAllowed = 'move';
-                  e.dataTransfer.setData('application/x-twist-project', String(p.id));
-                }}>
+            <>
+              <ProjectRow project={p} selected={selected === p.id} select={tab => select(p.id, tab)} {...common} onDrag={onDrag}>
                 {trees.length > 0 && <button className="trees" aria-expanded={open}
                   onClick={() => setExpanded(open ? expanded.filter(id => id !== p.id) : [...expanded, p.id])}>
                   <ChevronDown size={12} />{t('worktrees')} {trees.length}
@@ -258,10 +243,9 @@ export function ProjectList({ mutation, projects, selected, select, connected, t
               </ProjectRow>
               {open && trees.map(child => <ProjectRow key={child.id} project={child} selected={selected === child.id}
                 select={tab => select(child.id, tab)} {...common} />)}
-            </div>
+            </>
           );
         })}
-      </div>}
       {dialog && <Suspense fallback={<Loading label={t('loading')} />}>
         <ProjectDialog dialog={dialog} projects={projects} send={send} busy={disabled} error={error}
           remove={project => edit({ kind: 'remove', project })}

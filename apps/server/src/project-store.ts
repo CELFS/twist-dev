@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
-import type { Manager } from '@twist/types';
+import type { Manager, ProjectGroup } from '@twist/types';
 
 export interface Entry {
   id: number;
@@ -43,6 +43,16 @@ export function projectStore(db: DatabaseSync) {
   const update = db.prepare(`UPDATE projects SET name=?,category=?,port=?,manager=?,script=?,signature=? WHERE id=?`);
   const remove = db.prepare('DELETE FROM projects WHERE id=?');
   const order = db.prepare('UPDATE projects SET position=? WHERE id=?');
+  const categories = db.prepare('SELECT name, collapsed FROM project_groups ORDER BY position, name');
+  const addGroup = db.prepare('INSERT OR IGNORE INTO project_groups VALUES (?, (SELECT coalesce(max(position), 0)+1 FROM project_groups), ?)');
+  const move = db.prepare('UPDATE projects SET category=?, position=? WHERE id=? AND parent IS NULL');
+  function groups(): ProjectGroup[] {
+    const rows = list.all().filter(row => row.parent === null);
+    return [...categories.all(), { name: '', collapsed: 0 }].map(row => ({
+      name: String(row.name), collapsed: !!row.collapsed,
+      ids: rows.filter(p => p.category === row.name).map(p => Number(p.id)),
+    }));
+  }
   function transaction(write: () => void) {
     db.exec('BEGIN IMMEDIATE');
     try {
@@ -54,6 +64,25 @@ export function projectStore(db: DatabaseSync) {
     }
   }
   return {
+    groups,
+    organize(before: ProjectGroup[], next: ProjectGroup[]) {
+      const current = groups();
+      if (current.length !== before.length || current.some((g, i) => g.name !== before[i]?.name ||
+        g.collapsed !== before[i]?.collapsed || g.ids.join() !== before[i]?.ids.join())) return false;
+      const ids = (items: ProjectGroup[]) => items.flatMap(g => g.ids).sort((a, b) => a - b).join();
+      if (ids(current) !== ids(next) || new Set(next.map(g => g.name)).size !== next.length ||
+        next.at(-1)?.name !== '' || next.at(-1)?.collapsed ||
+        next.some(g => g.name.trim() !== g.name || /[\x00-\x1f]/.test(g.name))) return false;
+      transaction(() => {
+        db.exec('DELETE FROM project_groups');
+        let position = 0;
+        for (const g of next) {
+          if (g.name) addGroup.run(g.name, Number(g.collapsed));
+          for (const id of g.ids) move.run(g.name, position++, id);
+        }
+      });
+      return true;
+    },
     entries: () => list.all() as unknown as Entry[],
     add(entries: Omit<Entry, 'id' | 'category'>[]) {
       transaction(() => {
@@ -61,7 +90,10 @@ export function projectStore(db: DatabaseSync) {
       });
     },
     save(e: Entry) {
-      update.run(e.name, e.category, e.port, e.manager, e.script, e.signature, e.id);
+      transaction(() => {
+        if (e.category) addGroup.run(e.category, 0);
+        update.run(e.name, e.category, e.port, e.manager, e.script, e.signature, e.id);
+      });
     },
     remove(id: number) { remove.run(id); },
     reorder(ids: number[]) {

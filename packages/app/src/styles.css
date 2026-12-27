@@ -32,7 +32,8 @@ input, textarea, [contenteditable]:not([contenteditable="false"]),
 
 #root :where(*:not(.monaco-host *)) { border-color: var(--line); }
 .panel { background: var(--panel); }
-.topbar { padding: 9px 0 0 var(--panel-gap); }
+.topbar { padding: calc(var(--panel-gap) - 3px) 0 0 var(--panel-gap); }
+.build-version { font-size: 11px; padding-right: 9px; border-right: 1px solid var(--line); }
 .topbar .icon-button { padding-block: 0; }
 .topbar .toolbar-settings .icon-button { justify-content: end; padding-right: var(--panel-gap); }
 .workbench .topbar .icon-button:is([aria-pressed="true"], [aria-expanded="true"], :active) {
@@ -47,6 +48,7 @@ input, textarea, [contenteditable]:not([contenteditable="false"]),
 body:has([role="dialog"], [role="menu"]) .topbar[data-native] { -webkit-app-region: no-drag; }
 @media (max-width: 510px) {
   .topbar > strong { display: none; }
+  .build-version { padding-right: 3px; }
   .topbar .icon-button { width: 26px; }
 }
 .topbar .client-switch { margin-left: auto; flex-shrink: 0; width: auto; grid-auto-flow: column; gap: 4px; padding-inline: 6px; }
@@ -67,7 +69,7 @@ body:has([role="dialog"], [role="menu"]) .topbar[data-native] { -webkit-app-regi
   background: linear-gradient(115deg, light-dark(#efeef8, #1e1c2d), light-dark(#e2f0ee, #112524) 52%, light-dark(#e4eaf6, #1a2436));
   /* Center the 16px status content inside 24px controls without adding the inset twice. */
   --status-pad: calc(var(--panel-gap) - 4px);
-  grid-template-rows: 39px minmax(0, 1fr) calc(24px + var(--status-pad));
+  grid-template-rows: calc(27px + var(--panel-gap)) minmax(0, 1fr) calc(24px + var(--status-pad));
   grid-template-columns: minmax(0, 1fr);
 }
 .work-area, .center { display: flex; min-width: 0; min-height: 0; position: relative; }

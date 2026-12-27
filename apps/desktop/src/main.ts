@@ -83,10 +83,14 @@ async function openWorkbench() {
       });
     }
     const width = 1280;
+    function windowButtons(width: number) {
+      const { gap } = panelSpacing(width, true);
+      return { x: gap, y: gap + 5 };
+    }
     const window = new BrowserWindow({
       width,
       titleBarStyle: integrated ? 'hidden' : 'default',
-      trafficLightPosition: integrated ? { x: panelSpacing(width, true).gap, y: 17 } : undefined,
+      trafficLightPosition: integrated ? windowButtons(width) : undefined,
       height: 820,
       minWidth: 360,
       minHeight: 520,
@@ -99,7 +103,7 @@ async function openWorkbench() {
     });
     if (integrated) {
       function alignButtons() {
-        if (!window.isFullScreen()) window.setWindowButtonPosition({ x: panelSpacing(window.getContentBounds().width, true).gap, y: 17 });
+        if (!window.isFullScreen()) window.setWindowButtonPosition(windowButtons(window.getContentBounds().width));
       }
       window.on('resize', alignButtons);
       window.on('leave-full-screen', alignButtons);

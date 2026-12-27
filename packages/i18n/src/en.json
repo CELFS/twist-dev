@@ -291,5 +291,13 @@
   "recentSearches": "Recently searched files",
   "noMatches": "No matches",
   "searchLimited": "Partial results. Narrow your search.",
-  "searchFailed": "Could not search some files."
+  "searchFailed": "Could not search some files.",
+  "createGroup": "New group",
+  "renameGroup": "Rename group",
+  "groupName": "Group name",
+  "ungrouped": "Ungrouped",
+  "dissolveGroup": "Drop here to dissolve the group and keep its projects",
+  "pairProjects": "Drop to create a group",
+  "joinGroup": "Drop to move into this group",
+  "moveGroup": "Reorder groups"
 }
