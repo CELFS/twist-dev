@@ -96,5 +96,5 @@ export function usePanelPreview(layout: Layout, disabled: boolean) {
       onPointerLeave: floating === id ? () => leave(180) : undefined,
     };
   }
-  return { floating, trigger, panel, cancelOpening: () => window.clearTimeout(opening.current) };
+  return { floating, trigger, panel, dismiss, cancelOpening: () => window.clearTimeout(opening.current) };
 }

@@ -65,13 +65,13 @@ export interface ChangeActions {
   tree: boolean;
   pending?: GitAction;
   disabled: boolean;
-  editingPath?: string;
+  editingPaths?: string[];
   openFile: (path: string) => void;
   restore: (file: Change) => void;
   run: (action: GitAction) => void;
 }
 
-export function ChangeFiles({ files, tree, side, selected, disabled, editingPath, open, openFile, restore, run, pending, version }: ChangeActions & {
+export function ChangeFiles({ files, tree, side, selected, disabled, editingPaths, open, openFile, restore, run, pending, version }: ChangeActions & {
   files: Change[]; side: ChangeSide; selected?: string; open: (path: string) => void; version: string;
 }) {
   const { t } = useLocale();
@@ -94,7 +94,7 @@ export function ChangeFiles({ files, tree, side, selected, disabled, editingPath
     const { id, path, version, xy } = file;
     const name = path.split('/').at(-1)!;
     const state = file.conflict ? xy : xy[stage ? 1 : 0];
-    const editing = path === editingPath;
+    const editing = editingPaths?.includes(path);
     const readable = !file.blocked && !['D.', 'DD'].includes(xy) && (file.conflict || !xy.endsWith('D'));
     return <div className="change-row" key={id}>
       <button className="file-entry" title={file.old ? file.old + ' → ' + path : path}

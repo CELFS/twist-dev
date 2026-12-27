@@ -147,3 +147,18 @@
 .git-diff .added { color: light-dark(#11623e, #93e2b5); background: light-dark(#e0f7e6, #112b22); }
 .git-diff .removed { color: light-dark(#9c2a29, #ffada4); background: light-dark(#ffe6e5, #371f24); }
 .git-diff .hunk { color: light-dark(#185898, #86bdff); background: light-dark(#e2f0ff, #142338); }
+
+.open-files { padding: 6px; font-size: 12px; }
+.open-files > div, .open-files > div > button:first-child, .file-strip {
+  display: flex; align-items: center; min-width: 0;
+}
+.open-files > div { padding: 0 3px 0 8px; border-radius: 5px; }
+.open-files > div:hover { background: var(--hover); }
+.open-files > div[data-selected="true"] { background: var(--selected); }
+.open-files > div[data-preview="true"] span { font-style: italic; }
+.open-files > div > button:first-child { flex: 1; gap: 6px; height: 29px; cursor: pointer; }
+.open-files svg { flex-shrink: 0; }
+.open-files .icon-button { flex-shrink: 0; width: 22px; height: 24px; }
+.file-strip { position: sticky; top: 0; z-index: 1; background: var(--panel); padding-block: 2px; overflow-x: auto; border-bottom: 1px solid var(--line); }
+.file-strip > div { flex-shrink: 0; max-width: 210px; }
+.file-strip ~ .editor-panel { height: calc(100% - 34px); }

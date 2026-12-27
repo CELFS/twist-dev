@@ -6,7 +6,8 @@ import {
 import type { useProjectAction } from '@twist/client';
 import { useLocale } from '@twist/i18n';
 import type { Project, ProjectAction, Selection } from '@twist/types';
-import { IconButton, Loading, SelectMenu } from '@twist/ui';
+import { useRemoteWrites } from './git-panel';
+import { IconButton, Loading, SelectMenu, Spinner } from '@twist/ui';
 import type { DialogState } from './project-dialog';
 import type { Review } from './review-panel';
 import './projects.css';
@@ -21,6 +22,7 @@ interface OutputActions {
 }
 
 interface RowProps extends OutputActions {
+  remoteWrites: Set<number>;
   project: Project;
   connected: boolean;
   selected: boolean;
@@ -91,7 +93,7 @@ function ProjectTitle({ project, disabled, send, children }: Pick<RowProps, 'pro
   );
 }
 
-function ProjectRow({ project: p, connected, selected, select, disabled, send, edit, terminal, logs, children, onDrag, review, reviewing }: RowProps) {
+function ProjectRow({ project: p, remoteWrites, connected, selected, select, disabled, send, edit, terminal, logs, children, onDrag, review, reviewing }: RowProps) {
   const { t } = useLocale();
   const unavailable = disabled || p.state === 'missing';
   const tracking = connected && p.state !== 'missing' && p.branch && p.tracking;
@@ -122,8 +124,8 @@ function ProjectRow({ project: p, connected, selected, select, disabled, send, e
       </div>
       <div className="project-meta">
         {(p.branch || p.commit) && <div title={p.branch || p.commit}>
-          <button className="branch-link" onClick={() => select('git')} disabled={unavailable}>
-            <GitBranch size={13} aria-hidden /><span className="truncate">{p.branch || p.commit}</span>
+          <button className="branch-link" aria-busy={!!p.gitRemote || remoteWrites.has(p.id)} onClick={() => select('git')} disabled={unavailable}>
+            {p.gitRemote || remoteWrites.has(p.id) ? <Spinner size={13} /> : <GitBranch size={13} aria-hidden />}<span className="truncate">{p.branch || p.commit}</span>
             {tracking && !!(tracking.ahead || tracking.behind) && <span className="shrink-0" title={tracking.upstream}>
               {t('incomingCommits', { count: tracking.behind })} {t('outgoingCommits', { count: tracking.ahead })}
             </span>}
@@ -201,7 +203,8 @@ export function ProjectList({ mutation, projects, selected, select, connected, t
     const rect = event.currentTarget.getBoundingClientRect();
     return event.clientY > rect.top + rect.height / 2;
   }
-  const common = { send, connected, disabled, edit, terminal, logs, review, reviewing };
+  const remoteWrites = useRemoteWrites();
+  const common = { remoteWrites, send, connected, disabled, edit, terminal, logs, review, reviewing };
   return (
     <section className="project-list">
       <div className="project-heading">

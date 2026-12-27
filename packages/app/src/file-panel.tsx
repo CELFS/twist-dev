@@ -11,7 +11,7 @@ import { useLiveRead } from './live';
 const CodeEditor = lazy(() => import('./code-editor'));
 
 export function useFilePanel({ id, selected, open, expandedFolders, setExpandedFolders }: {
-  id?: number; selected?: string; open: (path: string) => void;
+  id?: number; selected?: string; open: (path: string, permanent?: boolean) => void;
   expandedFolders: Set<string>; setExpandedFolders: React.Dispatch<React.SetStateAction<Set<string>>>;
 }) {
   const { t } = useLocale();
@@ -39,7 +39,7 @@ export function FileView({ id, path, connected, paused, close, report, wrapped, 
   editing: React.RefObject<boolean>;
   draft: React.RefObject<FileDraft | undefined>; position: React.RefObject<EditorPosition | undefined>;
   id: number; path: string; connected: boolean; paused: boolean; close: () => void;
-  report: (dirty: boolean, saving: boolean) => void; wrapped: boolean; toggle: () => void;
+  report: (dirty: boolean, saving: boolean, editing: boolean) => void; wrapped: boolean; toggle: () => void;
 }) {
   const { t } = useLocale();
   const [base, setBase] = useState(() => draft.current?.base);
@@ -63,8 +63,8 @@ export function FileView({ id, path, connected, paused, close, report, wrapped, 
   }, [base, dirty, draft, text]);
   useLayoutEffect(() => {
     latest.current = { dirty, saving };
-    report(dirty, saving);
-  }, [dirty, saving, report]);
+    report(dirty, saving, edit);
+  }, [dirty, saving, edit, report]);
 
   useLiveRead(connected && !saving ? id : undefined, JSON.stringify([path, retry]), async signal => {
     try {

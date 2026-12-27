@@ -9,7 +9,7 @@ import { ChangeIcon } from './change-icon';
 import { useLiveRead } from './live';
 
 export function FileTree({ path, ...tree }: {
-  id: number; path: string; selected?: string; open: (path: string) => void;
+  id: number; path: string; selected?: string; open: (path: string, permanent?: boolean) => void;
   expandedFolders: Set<string>; toggle: (path: string) => void; retry: number;
   setPending: React.Dispatch<React.SetStateAction<number>>;
 }) {
@@ -38,7 +38,7 @@ export function FileTree({ path, ...tree }: {
     const full = path ? path + '/' + item.name : item.name;
     const label = <span className="truncate">{item.name}</span>;
     if (!item.directory) return <button key={full} className="file-entry" title={full}
-      aria-pressed={full === selected} onClick={() => open(full)}>
+      aria-pressed={full === selected} onClick={() => open(full)} onDoubleClick={() => open(full, true)}>
       <ChangeIcon name={item.name} />{label}
     </button>;
     const expanded = expandedFolders.has(full);

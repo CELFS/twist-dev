@@ -17,8 +17,13 @@ const flag = { type: 'boolean' };
 const digest = { type: 'string', pattern: '^[0-9a-f]{64}$' };
 const fields = (properties: Record<string, unknown>, required = Object.keys(properties)) =>
   ({ type: 'object', properties, required, additionalProperties: false });
+const file = fields({ base: fields({ text, version: text }), text });
+const editor = fields({ lineNumber: id, column: id, top: number, left: number });
 const view = fields({
-  selected: id, tab: { enum: ['files', 'git'] }, right: { enum: ['details', 'review'] },
+  tabs: { type: 'array', items: fields({
+    project: id, path: text, preview: flag, pinned: flag, closed: flag, editing: flag, file, editor,
+  }, ['project', 'path', 'preview', 'pinned', 'closed', 'editing']) },
+  selected: id, tab: { enum: ['files', 'git'] }, right: { enum: ['details', 'review', 'files'] },
   bottom: { enum: ['terminal', 'logs', 'tasks'] }, terminal: text, log: id,
   expandedFolders: { type: 'array', items: text, uniqueItems: true },
   filter: text, expanded: ids, wrapped: flag, editing: flag,
@@ -29,8 +34,7 @@ const view = fields({
     fields({ kind: { const: 'history' }, project: id, history: digest, target: digest, file: digest,
       logPage: { type: 'string', pattern: '^(|0|[1-9][0-9]{0,5})$' }, path: text, label: text }),
   ] },
-  file: fields({ base: fields({ text, version: text }), text }),
-  editor: fields({ lineNumber: id, column: id, top: number, left: number }),
+  file, editor,
   diff: fields({ row: number, within: number, left: number, bottom: flag }, []),
   commit: fields({ draft: text, message: text }),
   review: fields({ revision: number, language: text, page: text, custom: text, ids,
@@ -80,6 +84,18 @@ export function switchClients(app: FastifyInstance, dev: boolean, connections: M
       clear(target);
       return entry.view;
     }
+    const seen = new Set<string>();
+    const previews = new Set<number>();
+    for (const tab of data.view.tabs ?? []) {
+      const key = tab.project + ':' + tab.path;
+      if (!safePath(tab.path) || seen.has(key) || (tab.closed && (!tab.pinned || tab.file || tab.editing)) ||
+        (tab.preview && (tab.pinned || tab.file || tab.editing || previews.has(tab.project)))) return reply.code(400).send();
+      seen.add(key);
+      if (tab.preview) previews.add(tab.project);
+    }
+    const { source, selected, tabs } = data.view;
+    if (source?.kind === 'file' && (!safePath(source.path) || (tabs && !tabs.some(tab =>
+      tab.project === selected && tab.path === source.path && !tab.closed)))) return reply.code(400).send();
     if (data.view.file && data.view.source?.kind !== 'file') return reply.code(400).send();
     if (data.view.source?.kind === 'history' && !safePath(data.view.source.path)) return reply.code(400).send();
     if (data.view.expandedFolders.some(path => !safePath(path))) return reply.code(400).send();

@@ -2,12 +2,12 @@ import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useRef, useStat
 import { create } from 'zustand';
 import {
   Activity, ClipboardCheck, Files, GitBranch, Info,
-  LayoutGrid, Logs, PanelBottom, PanelLeft, PanelRight, Terminal,
+  LayoutGrid, Logs, PanelBottom, PanelLeft, PanelRight, Terminal, X,
 } from 'lucide-react';
 import { defaultLayout } from '@twist/core';
 import { useProjectAction } from '@twist/client';
 import { useLocale } from '@twist/i18n';
-import type { ClientKind, DiffPosition, EditorPosition, FileDraft, Layout, Panel, WorkspaceSnapshot, WorkspaceView } from '@twist/types';
+import type { ClientKind, DiffPosition, Layout, Panel, WorkspaceSnapshot, WorkspaceView } from '@twist/types';
 import { ClientSwitch } from './client-switch';
 import { UpdateButton } from './update-button';
 import { IconButton, Loading, Modal, Pane, ResizeHandle, SelectMenu, ToggleMenu } from '@twist/ui';
@@ -19,6 +19,7 @@ import { useReview } from './review-panel';
 import { GitPanel, resolveDiff, useGit } from './git-panel';
 import { HistoryTree } from './history-tree';
 import { FileView, useFilePanel } from './file-panel';
+import { FileTabs, closeTab, fileTab, openTab, pinTab, rememberedPins, rememberPins, snapshotTab, type FileTab } from './file-tabs';
 import './source.css';
 
 declare const TWIST_VERSION: string;
@@ -72,15 +73,36 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
   const [filter, setFilter] = useState('');
   const [expanded, setExpanded] = useState<number[]>([]);
   const [visit, setVisit] = useState(0);
-  const draft = useRef<FileDraft | undefined>(undefined);
-  const editing = useRef(false);
-  const editor = useRef<EditorPosition | undefined>(undefined);
+  const [tabs, setTabs] = useState<FileTab[]>([]);
+  const restoredPins = useRef(new Set<number>());
+  useEffect(() => {
+    if (!current || restoredPins.current.has(current.id)) return;
+    restoredPins.current.add(current.id);
+    const pins = rememberedPins(current.id, current.path);
+    if (pins.length) setTabs(all => {
+      const next = [...all];
+      for (const pin of pins) {
+        const index = next.findIndex(item => item.project === pin.project && item.path === pin.path);
+        if (index < 0) next.push(pin);
+        else next[index] = { ...next[index]!, pinned: true, preview: false };
+      }
+      return next;
+    });
+  }, [current, visit]);
+  const local = tabs.filter(item => item.project === selected);
+  const path = source?.kind === 'file' ? source.path : undefined;
+  const active = local.find(item => item.path === path && !item.closed);
   const position = useRef<DiffPosition>({});
   const [wrapped, setWrapped] = useState(false);
   const [pending, setPending] = useState<{ run: () => void }>();
   const [transferring, setTransferring] = useState(false);
-  const [{ dirty, saving }, setDraft] = useState({ dirty: false, saving: false });
-  const report = useCallback((dirty: boolean, saving: boolean) => setDraft({ dirty, saving }), []);
+  const [saving, setSaving] = useState(false);
+  const dirty = tabs.some(item => item.draft.current);
+  const report = useCallback((_dirty: boolean, saving: boolean, editing: boolean) => {
+    setSaving(saving);
+    // Re-render the dirty indicators after the editor has updated its own draft ref.
+    setTabs(all => all.map(item => item === active && editing && item.preview ? { ...item, preview: false } : item));
+  }, [active]);
   const git = useGit(current?.branch || current?.commit ? current : undefined, (leftVisible && tab === 'git') || source?.kind === 'diff');
   const diff = source?.kind === 'diff' && git.status ? resolveDiff(git.status, source) : undefined;
   const historical = source?.kind === 'history' ? source : undefined;
@@ -101,16 +123,13 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
     return {
       selected, tab, right, expandedFolders: [...expandedFolders], filter, expanded, source, wrapped, review: review.choice,
       bottom: output.panel, terminal: output.selected, log: output.log,
-      logPosition: output.logPosition.current, editing: editing.current,
-      file: source?.kind === 'file' ? draft.current : undefined,
-      editor: source?.kind === 'file' ? editor.current : undefined,
+      logPosition: output.logPosition.current, tabs: tabs.map(snapshotTab),
       diff: source?.kind === 'diff' || historical ? position.current : undefined,
       commit: git.status && git.message ? { draft: git.status.draft, message: git.message } : undefined,
     };
   }
   function resume(view: WorkspaceView) {
     function run() {
-      report(false, false);
       setPending(undefined);
       setSelected(view.selected);
       setExpandedFolders(new Set(view.expandedFolders));
@@ -121,36 +140,57 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
       output.restore(view.bottom, view.terminal, view.log, view.logPosition);
       if (view.review.revision === state?.review.revision) review.restore(view.review);
       if (view.commit) git.restore(view.commit.draft, view.commit.message);
-      editing.current = !!view.editing;
-      draft.current = view.file;
-      editor.current = view.editor;
+      restoredPins.current.clear();
+      setTabs(restored);
       position.current = view.diff ?? {};
       setSource(view.source);
       setVisit(n => n + 1);
     }
-    const sameDraft = view.selected === selected && source?.kind === 'file' && view.source?.kind === 'file' &&
-      view.source.path === source.path && view.file && view.file.base.version === draft.current?.base.version &&
-      view.file.text === draft.current.text;
-    if (dirty && !sameDraft) setPending({ run });
-    else run();
-  }
-  function navigate(next?: Source, id = selected, after?: () => void) {
-    if (saving || (id === selected && next?.kind === 'file' && source?.kind === 'file' && source.path === next.path)) return;
-    function run() {
-      report(false, false);
-      if (id !== selected) setExpandedFolders(new Set());
-      editing.current = false;
-      draft.current = undefined;
-      editor.current = undefined;
-      position.current = {};
-      setSelected(id);
-      setSource(next);
-      setPending(undefined);
-      after?.();
+    const restored = (view.tabs ?? []).map(fileTab);
+    const { selected: id, source: next } = view;
+    if (id && next?.kind === 'file' && !restored.some(item => item.project === id && item.path === next.path && !item.closed)) {
+      restored.push(fileTab({ project: id, path: next.path, file: view.file, editing: view.editing, editor: view.editor }));
     }
-    if (dirty) setPending({ run });
+    const losesDraft = tabs.some(item => item.draft.current && !restored.some(other =>
+      item.project === other.project && item.path === other.path &&
+      other.draft.current?.base.version === item.draft.current?.base.version && other.draft.current?.text === item.draft.current?.text));
+    if (losesDraft) setPending({ run });
     else run();
   }
+  function navigate(next?: Source, id = selected, after?: () => void, permanent = false) {
+    if (saving || pending) return;
+    if (id && next?.kind === 'file') {
+      setTabs(all => openTab(all, id, next.path, permanent));
+    }
+    if (id !== selected) setExpandedFolders(new Set());
+    position.current = {};
+    setSelected(id);
+    setSource(next);
+    after?.();
+  }
+  function close(item: FileTab) {
+    if (saving || pending) return;
+    function run() {
+      setTabs(all => closeTab(all, item));
+      if (active === item) {
+        const others = local.filter(tab => !tab.closed && tab !== item);
+        const next = others.at(-1);
+        setSource(next ? { kind: 'file', path: next.path } : undefined);
+      }
+      setPending(undefined);
+    }
+    if (item.draft.current) setPending({ run });
+    else run();
+  }
+  function open(path: string, permanent = false) {
+    navigate({ kind: 'file', path }, selected, undefined, permanent);
+  }
+  const fileTabs = { tabs: local, path, open, saving, close, home: () => navigate(),
+    pin: (item: FileTab) => {
+      const next = pinTab(tabs, item);
+      if (current) rememberPins(next, current.id, current.path);
+      setTabs(next);
+    } };
   function select(id: number, panel?: Layout['leftTab']) {
     if (saving || !state) return;
     function reveal() {
@@ -166,7 +206,7 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
   const files = useFilePanel({
     id: leftVisible && tab === 'files' ? current?.id : undefined, expandedFolders, setExpandedFolders,
     selected: source?.kind === 'file' ? source.path : undefined,
-    open: path => navigate({ kind: 'file', path }),
+    open,
   });
   const picker = projects.length > 0 && <div className="source-picker">
     <SelectMenu label={t('projects')} options={projects.map(p => ({
@@ -259,7 +299,7 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
             { id: 'files', label: t('files'), icon: Files, content: <>{picker}{files.content || empty(t('noFiles'))}</> },
             { id: 'git', label: t('git'), icon: GitBranch, content: <>{picker}
               {current && (current.branch || current.commit) ? <GitPanel key={current.id} git={git}
-                editingPath={source?.kind === 'file' && (dirty || saving) ? source.path : undefined}
+                editingPaths={local.filter(item => item.draft.current || (saving && active === item)).map(item => item.path)}
                 openFile={path => navigate({ kind: 'file', path })}
                 selected={source?.kind === 'diff' ? source : undefined} open={next => navigate(next)} /> :
                 <div className="git-changes custom-scrollbar">{empty(t('noRepository'))}</div>}
@@ -270,9 +310,11 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
         </aside>
         <div className="center" style={{ minWidth: sizes.centerMinWidth }}>
           <main className="custom-scrollbar">
-            {source?.kind === 'file' && selected && <FileView key={JSON.stringify([visit, selected, source.path])}
-              draft={draft} position={editor} editing={editing}
-              id={selected} path={source.path} connected={!!current && current.state !== 'missing'} paused={!!pending} report={report} {...viewer} />}
+            <FileTabs {...fileTabs} />
+            {active && <FileView key={JSON.stringify([visit, active.project, active.path])}
+              draft={active.draft} position={active.position} editing={active.editing}
+              id={active.project} path={active.path} connected={!!current && current.state !== 'missing'}
+              paused={!!pending} report={report} {...viewer} close={() => close(active)} />}
             {diff && selected && <Suspense fallback={<Loading label={t('loading')} />}>
               <DiffView key={JSON.stringify([visit, selected, diff.file.path])} id={selected} position={position} {...diff} {...viewer} />
             </Suspense>}
@@ -293,7 +335,11 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
           </main>
           <section id="bottom" {...peek.panel('bottom')} aria-label={t('bottom')} style={{ height: sizes.bottom.value }}>
             {handle('bottom')}
-            <Pane label={t('bottom')} value={output.panel} onChange={output.setPanel} tabs={[
+            <Pane label={t('bottom')} value={output.panel} onChange={output.setPanel}
+              tools={<IconButton label={t('collapseConsole')} disabled={disabled} onClick={() => {
+                if (peek.floating === 'bottom') peek.dismiss();
+                else save({ bottomOpen: false });
+              }}><X size={15} /></IconButton>} tabs={[
               { id: 'terminal', label: t('terminal'), icon: Terminal, content: bottomVisible && output.terminal },
               { id: 'logs', label: t('logs'), icon: Logs, content: bottomVisible && output.logs },
               { id: 'tasks', label: t('tasks'), icon: Activity, content: tasks.length ?
@@ -307,6 +353,7 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
           <Pane label={t('right')} value={right} onChange={setRight} tabs={[
             { id: 'details', label: t('details'), icon: Info, content: <ProjectDetails project={current} mutation={projectAction} /> },
             { id: 'review', label: t('review'), icon: ClipboardCheck, content: review.panel },
+            { id: 'files', label: t('files'), icon: Files, content: <FileTabs {...fileTabs} sidebar /> },
           ]} />
         </aside>
       </div>

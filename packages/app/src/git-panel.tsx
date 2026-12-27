@@ -25,6 +25,14 @@ export function resolveDiff(status: GitStatus, selection: DiffSelection) {
 const gitKey = (id?: number) => ['git', id];
 
 const writes = ['git-write'];
+
+export function useRemoteWrites() {
+  const pending = useMutationState({
+    filters: { mutationKey: writes, status: 'pending' },
+    select: item => item.state.variables as Write,
+  });
+  return new Set(pending.filter(item => 'remote' in item.action).map(item => item.id));
+}
 interface Write { id: number; family: number; action: GitAction; draft: string; sync: boolean }
 
 function gitQuery(client: QueryClient, id: number) {
@@ -58,9 +66,9 @@ export function useGit(project: Project | undefined, visible: boolean) {
   const [errors, setErrors] = useState<Record<number, string>>({});
   const mutation = useMutation({
     mutationKey: writes, networkMode: 'always', retry: false, gcTime: 0,
-    mutationFn: async ({ id, action }: Write) => {
+    mutationFn: async ({ id, action, sync }: Write) => {
       await client.cancelQueries({ queryKey: gitKey(id) });
-      await workspaceRequest(routes.git, id, action);
+      await workspaceRequest(routes.git, id, sync ? { ...action, sync: '1' } : action);
     },
     onSuccess: (_, { action, draft }) => {
       if (action.action === 'commitStaged') {
@@ -167,10 +175,10 @@ export function PublishConfirmation({ branch, remote, project, allowed, dismiss,
 
 interface PanelProps {
   git: Git; selected?: DiffSelection; open: (diff: DiffSelection) => void;
-  openFile: (path: string) => void; editingPath?: string;
+  openFile: (path: string) => void; editingPaths?: string[];
 }
 
-export function GitPanel({ git, selected, open, openFile, editingPath }: PanelProps) {
+export function GitPanel({ git, selected, open, openFile, editingPaths }: PanelProps) {
   const history = useCommitHistory(git.project?.id, git.status?.history, git.enabled && !git.busy && !git.stale);
   const { t } = useLocale();
   const [remote, setRemote] = useState('');
@@ -178,9 +186,11 @@ export function GitPanel({ git, selected, open, openFile, editingPath }: PanelPr
   const [restore, setRestore] = useState<Change>();
   const { status, run, error, busy, operation, stale } = git;
   const action = operation?.action;
+  const remoteWrite = action && 'remote' in action ? { ...action, sync: operation?.sync } : git.project?.gitRemote;
   const committing = action?.action === 'commitStaged';
   const targets = status?.remote?.targets ?? [];
   const target = targets.find(r => r.name === remote) ?? targets.find(r => r.upstream) ?? targets[0];
+  const syncing = remoteWrite?.sync && remoteWrite.remote === target?.name && !!target.upstream;
   const actions: RemoteAction['action'][] = !target?.version ? [] :
     target.upstream ? ['fetchRemote', 'pullBranch', 'pushBranch'] :
     status?.remote?.unpublished && target.publish ? ['publishBranch'] : ['fetchRemote'];
@@ -205,11 +215,12 @@ export function GitPanel({ git, selected, open, openFile, editingPath }: PanelPr
     request.version === target.version;
   const input = useCommitMessage(history, git.message, git.edit);
   const canCommit = !disabled && !input.loading && status?.commit && input.value.trim();
-  const canRestore = restore && !disabled && restore.path !== editingPath && status?.files.some(file =>
+  const canRestore = restore && !disabled && !editingPaths?.includes(restore.path) && status?.files.some(file =>
     file.id === restore.id && file.restorable && file.version === restore.version);
   return <div className="source-panel git-changes custom-scrollbar">
     <div className="source-tools">
       <strong className="flex min-w-0 items-center gap-1">
+        {remoteWrite && (remoteWrite.remote !== target?.name || (syncing && !!status?.files.length)) && <Spinner size={13} />}
         <span className="truncate" title={status?.head}>{status?.head}</span>
         {pending && target && <span className="shrink-0 font-normal" title={target.name + '/' + target.upstream}>
           {incoming} {outgoing}
@@ -229,7 +240,7 @@ export function GitPanel({ git, selected, open, openFile, editingPath }: PanelPr
         {actions.map(name => {
           const Icon = remoteIcons[name];
           return <IconButton key={name} label={t(name)} disabled={blocked(name)} onClick={() => runRemote(name)}
-            loading={!operation?.sync && action?.action === name && 'remote' in action && action.remote === target.name}>
+            loading={!syncing && remoteWrite?.action === name && remoteWrite.remote === target.name}>
             <Icon size={15} aria-hidden />
           </IconButton>;
         })}
@@ -243,22 +254,22 @@ export function GitPanel({ git, selected, open, openFile, editingPath }: PanelPr
           rows={2} {...input.props} />
         {input.loading && <Loading label={t('loading')} compact />}
         {history.query.error && <p role="alert" className="error">{t(history.query.error.message)}</p>}
-        {pending && !status.files.length ?
+        {(pending || syncing) && !status.files.length ?
           <button type="button" className="action primary" disabled={!syncAction || blocked(syncAction)}
-            aria-busy={operation?.sync} onClick={() => syncAction && runRemote(syncAction, true)}>
-            {operation?.sync ? <Spinner size={14} /> : <RefreshCw size={14} aria-hidden />}
-            {t('syncChanges', { changes: [pending.behind && incoming, pending.ahead && outgoing].filter(Boolean).join(' ') })}
+            aria-busy={syncing} onClick={() => syncAction && runRemote(syncAction, true)}>
+            {syncing ? <Spinner size={14} /> : <RefreshCw size={14} aria-hidden />}
+            {t('syncChanges', { changes: [pending?.behind && incoming, pending?.ahead && outgoing].filter(Boolean).join(' ') })}
           </button> :
           <button type="submit" className="action primary" disabled={!canCommit} aria-busy={committing}>
             {committing ? <Spinner size={14} /> : <Check size={14} />}{t('commitStaged')}
           </button>}
       </form>
       {(['conflict', 'staged', 'changes'] as const).map(side => <Group key={side} side={side}
-        tree={git.tree} editingPath={editingPath} openFile={openFile} restore={setRestore} pending={action}
+        tree={git.tree} editingPaths={editingPaths} openFile={openFile} restore={setRestore} pending={action}
         status={status} disabled={disabled} selected={selected} open={open} run={run} />)}
       {restore && <Modal title={t('restoreFile')} description={t('restoreFileHint', { path: restore.path })}
         closeLabel={t('close')} onDismiss={() => setRestore(undefined)}>
-        {!canRestore && <p className="error mb-3 text-sm">{t(restore.path === editingPath ? 'saveBeforeRestore' : 'staleGit')}</p>}
+        {!canRestore && <p className="error mb-3 text-sm">{t(editingPaths?.includes(restore.path) ? 'saveBeforeRestore' : 'staleGit')}</p>}
         <button className="action primary" disabled={!canRestore} onClick={() => {
           if (!canRestore || !restore.version) return;
           setRestore(undefined);

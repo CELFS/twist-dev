@@ -4,7 +4,12 @@ export interface EditorPosition { lineNumber: number; column: number; top: numbe
 export interface DiffPosition { row?: number; within?: number; left?: number; bottom?: boolean }
 export interface FileDraft { base: FileContent; text: string }
 export interface LogPosition { id: number; query: string; follow: boolean; top: number }
+export interface OpenFile {
+  project: number; path: string; preview: boolean; pinned: boolean; closed: boolean;
+  editing: boolean; file?: FileDraft; editor?: EditorPosition;
+}
 export interface WorkspaceView {
+  tabs?: OpenFile[];
   selected?: number;
   tab: string;
   right: string;
@@ -74,6 +79,7 @@ export interface Project {
   changeCounts?: { staged: number; changes: number };
   fetchedAt?: number;
   gitBusy?: boolean;
+  gitRemote?: { action: Extract<GitAction, { remote: string }>['action']; remote: string; sync: boolean };
   tracking?: { upstream: string; ahead: number; behind: number };
   needsInstall: boolean;
   installVersion: string;

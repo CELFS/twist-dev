@@ -270,5 +270,10 @@
   "restartSessions": "请在底部「终端」检查会话，完成任务后再安全结束会话，或断开终端和日志查看后重试。",
   "restartBusy": "仍在保存、下载、切换服务或处理其他操作，请稍后从「关于 Twist Dev」重试。",
   "restartFailed": "无法安全重启。请核查本地服务后从「关于 Twist Dev」重试。",
-  "localLaunchFailed": "无法打开已验证的 Twist Dev 本地构建。请重新打包后再试。"
+  "localLaunchFailed": "无法打开已验证的 Twist Dev 本地构建。请重新打包后再试。",
+  "pinFile": "置顶文件",
+  "unpinFile": "取消置顶文件",
+  "openFiles": "已打开的文件",
+  "noOpenFiles": "暂无打开或置顶的文件。",
+  "collapseConsole": "收起底部面板"
 }

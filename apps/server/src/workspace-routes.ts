@@ -69,11 +69,15 @@ export function workspaceRoutes(app: FastifyInstance, registry: () => ReturnType
       }
       const write = git ? !['viewChanges', 'viewDiff', 'viewHistory', 'viewHistoryRefs',
         'viewHistoryFiles', 'viewHistoryDiff'].includes(action) : action === 'save';
+      const remote = git && data.remote && (action === 'fetchRemote' || action === 'pullBranch' ||
+        action === 'pushBranch' || action === 'publishBranch') ?
+        { action, remote: data.remote, sync: data.sync === '1' } as const : undefined;
+      if (remote?.sync && (action === 'pullBranch' || action === 'pushBranch')) delete data.sync;
       const controller = new AbortController();
       if (!write) reply.raw.once('close', () => controller.abort());
       try {
         return await registry().access(id, git && write ? 'git' : write, async project => {
-          if (git) return projectChanges(project, request.body, controller.signal, repo => {
+          if (git) return projectChanges(project, { ...data, id: raw }, controller.signal, repo => {
             observe(id, project.path, process.platform === 'darwin');
             observe(id, repo.gitDir);
             if (repo.common !== repo.gitDir) observe(id, repo.common);
@@ -84,7 +88,7 @@ export function workspaceRoutes(app: FastifyInstance, registry: () => ReturnType
             observe(id, action === 'list' ? path : dirname(path));
           }
           return result;
-        });
+        }, remote);
       } catch (error) {
         const code = error instanceof ProjectError || error instanceof ChangeError ? error.message : git ? 'gitFailed' : 'fileFailed';
         return reply.code(409).send({ error: code });
