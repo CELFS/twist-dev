@@ -1,14 +1,19 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { connectStream, type StreamWrite } from '@twist/client';
 import { useLocale } from '@twist/i18n';
 import '@xterm/xterm/css/xterm.css';
 
-export default function TerminalView({ session }: { session: string }) {
+export default function TerminalView({ session, floating }: { session: string; floating: boolean }) {
   const { t } = useLocale();
   const container = useRef<HTMLDivElement>(null);
   const [status, setStatus] = useState('connecting');
+  const isFloating = useEffectEvent(() => floating);
+  const fitPanel = useRef<() => void>(undefined);
+  useEffect(() => {
+    if (!floating) fitPanel.current?.();
+  }, [floating]);
   useEffect(() => {
     const host = container.current!;
     const fit = new FitAddon();
@@ -19,13 +24,13 @@ export default function TerminalView({ session }: { session: string }) {
     });
     terminal.loadAddon(fit);
     terminal.open(host);
-    if (document.activeElement === document.body || document.activeElement?.closest('.session-tabs')) terminal.focus();
+    if (!isFloating() && (document.activeElement === document.body || document.activeElement?.closest('.session-tabs'))) terminal.focus();
     let send: StreamWrite | undefined;
     let last = '';
     let ready = false;
     let disposed = false;
     function measure() {
-      if (!send || !host.clientHeight || !host.clientWidth) return;
+      if (isFloating() || !send || !host.clientHeight || !host.clientWidth) return;
       const size = fit.proposeDimensions();
       if (!size || !Number.isFinite(size.cols) || !Number.isFinite(size.rows)) return;
       const cols = Math.min(size.cols, 600), rows = Math.min(size.rows, 300);
@@ -34,6 +39,7 @@ export default function TerminalView({ session }: { session: string }) {
       last = signature;
       send(['resize', cols, rows]);
     }
+    fitPanel.current = measure;
     const observer = new ResizeObserver(measure);
     observer.observe(host);
     const stop = connectStream({ kind: 'terminal', session }, (frame, transmit) => {
@@ -66,6 +72,7 @@ export default function TerminalView({ session }: { session: string }) {
     });
     return () => {
       disposed = true;
+      fitPanel.current = undefined;
       stop();
       observer.disconnect();
       input.dispose();

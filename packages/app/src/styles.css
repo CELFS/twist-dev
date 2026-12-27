@@ -54,7 +54,7 @@ input, textarea, [contenteditable]:not([contenteditable="false"]),
   grid-template-rows: 48px minmax(0, 1fr) 28px;
   grid-template-columns: minmax(0, 1fr);
 }
-.work-area, .center { display: flex; min-width: 0; min-height: 0; }
+.work-area, .center { display: flex; min-width: 0; min-height: 0; position: relative; }
 .work-area { overflow: clip; }
 .center { flex: 1; flex-direction: column; }
 .center main { flex: 1; min-height: 0; overflow: auto; }
@@ -67,6 +67,14 @@ input, textarea, [contenteditable]:not([contenteditable="false"]),
 #left { border-right: 1px solid var(--line); }
 #right { border-left: 1px solid var(--line); }
 #bottom { border-top: 1px solid var(--line); }
+#left[data-floating], #right[data-floating], #bottom[data-floating] {
+  position: absolute;
+  z-index: 10;
+  box-shadow: 0 6px 22px #0003;
+}
+#left[data-floating] { inset: 0 auto 0 0; border-radius: 0 10px 10px 0; }
+#right[data-floating] { inset: 0 0 0 auto; border-radius: 10px 0 0 10px; }
+#bottom[data-floating] { inset: auto 0 0; border-radius: 10px 10px 0 0; }
 #left .resize-handle { right: -5px; }
 #right .resize-handle { left: -5px; }
 #bottom .resize-handle { top: -5px; }

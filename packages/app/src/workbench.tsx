@@ -11,6 +11,7 @@ import type { ClientKind, DiffPosition, EditorPosition, FileDraft, Layout, Panel
 import { ClientSwitch } from './client-switch';
 import { IconButton, Modal, Pane, ResizeHandle, SelectMenu, ToggleMenu } from '@twist/ui';
 import { fitLayout, panelKeys, shortcutPanel, shortcuts, visibility } from './layout';
+import { usePanelPreview } from './panel-preview';
 import { useConsole } from './console-panel';
 import { ProjectDetails, ProjectList } from './project-list';
 import { useReview } from './review-panel';
@@ -43,23 +44,27 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
   const sizes = fitLayout({ ...layout, ...preview }, width, height);
   const mac = navigator.platform.startsWith('Mac');
   const disabled = !state;
+  const peek = usePanelPreview(layout, disabled);
+  const leftVisible = layout.leftOpen || peek.floating === 'left';
+  const bottomVisible = layout.bottomOpen || peek.floating === 'bottom';
+  const rightVisible = layout.rightOpen || peek.floating === 'right';
   const projects = state?.projects ?? [];
   const [selected, setSelected] = useState<number>();
   const current = projects.find(p => p.id === selected);
   const projectAction = useProjectAction();
   const output = useConsole(state, current, () => {
-    if (!layout.bottomOpen) save({ bottomOpen: true });
-  });
+    if (!bottomVisible) save({ bottomOpen: true });
+  }, peek.floating === 'bottom');
   const tasks = projects.filter(p => p.state === 'installing' || p.task);
   const [right, setRight] = useState('details');
   const review = useReview(state, () => {
     setRight('review');
-    if (!layout.rightOpen) save({ rightOpen: true });
+    if (!rightVisible) save({ rightOpen: true });
   });
 
   const [tab, setTab] = useState('files');
   const [source, setSource] = useState<Source>();
-  const [folder, setFolder] = useState('');
+  const [expandedFolders, setExpandedFolders] = useState<Set<string>>(() => new Set());
   const [filter, setFilter] = useState('');
   const [expanded, setExpanded] = useState<number[]>([]);
   const [visit, setVisit] = useState(0);
@@ -71,7 +76,7 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
   const [pending, setPending] = useState<{ run: () => void }>();
   const [{ dirty, saving }, setDraft] = useState({ dirty: false, saving: false });
   const report = useCallback((dirty: boolean, saving: boolean) => setDraft({ dirty, saving }), []);
-  const git = useGit(current?.branch || current?.commit ? current : undefined, (layout.leftOpen && tab === 'git') || source?.kind === 'diff');
+  const git = useGit(current?.branch || current?.commit ? current : undefined, (leftVisible && tab === 'git') || source?.kind === 'diff');
   const diff = source?.kind === 'diff' && git.status ? resolveDiff(git.status, source) : undefined;
   useEffect(() => {
     if (source?.kind !== 'diff' || !state || !projects.length) return;
@@ -87,7 +92,7 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
 
   function capture(): WorkspaceView {
     return {
-      selected, tab, right, folder, filter, expanded, source, wrapped, review: review.choice,
+      selected, tab, right, expandedFolders: [...expandedFolders], filter, expanded, source, wrapped, review: review.choice,
       bottom: output.panel, terminal: output.selected, log: output.log,
       logPosition: output.logPosition.current, editing: editing.current,
       file: source?.kind === 'file' ? draft.current : undefined,
@@ -101,7 +106,7 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
       report(false, false);
       setPending(undefined);
       setSelected(view.selected);
-      setFolder(view.folder);
+      setExpandedFolders(new Set(view.expandedFolders));
       setFilter(view.filter);
       setExpanded(view.expanded);
       setTab(view.tab);
@@ -127,7 +132,7 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
     if (saving || (id === selected && next?.kind === 'file' && source?.kind === 'file' && source.path === next.path)) return;
     function run() {
       report(false, false);
-      if (id !== selected) setFolder('');
+      if (id !== selected) setExpandedFolders(new Set());
       editing.current = false;
       draft.current = undefined;
       editor.current = undefined;
@@ -142,7 +147,7 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
   function select(id: number, panel?: string) {
     if (id !== selected) navigate(undefined, id);
     if (panel) setTab(panel);
-    if (!layout.leftOpen) save({ leftOpen: true });
+    if (!leftVisible) save({ leftOpen: true });
   }
   const viewer = { close: () => navigate(), wrapped, toggle: () => setWrapped(v => !v) };
   const picker = projects.length > 0 && <div className="source-picker">
@@ -152,6 +157,7 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
   </div>;
 
   function toggle(panel: Panel) {
+    peek.cancelOpening();
     const field = visibility(panel);
     save({ [field]: !layout[field] });
   }
@@ -215,7 +221,7 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
             const item = items[i]!;
             return (
               <IconButton key={panel} label={item.label} hint={item.hint} aria-pressed={item.checked}
-                aria-controls={panel} onClick={item.toggle} disabled={disabled}>
+                aria-controls={panel} {...peek.trigger(panel)} onClick={item.toggle} disabled={disabled}>
                 <Icon size={17} aria-hidden />
               </IconButton>
             );
@@ -226,10 +232,11 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
         <div className="border-l pl-2">{settings}</div>
       </header>
       <div className="work-area custom-scrollbar">
-        <aside id="left" hidden={!layout.leftOpen} style={{ width: sizes.left.value }} aria-label={t('left')}>
-          <Pane label={t('left')} value={tab} onChange={setTab} tabs={[
+        <aside id="left" {...peek.panel('left')} style={{ width: sizes.left.value }} aria-label={t('left')}>
+          <Pane iconsOnly label={t('left')} value={tab} onChange={setTab} tabs={[
             { id: 'files', label: t('files'), icon: Files, content: <>{picker}
-              {layout.leftOpen && current ? <FilePanel key={current.id} id={current.id} path={folder} setPath={setFolder}
+              {leftVisible && current ? <FilePanel key={current.id} id={current.id}
+                expandedFolders={expandedFolders} setExpandedFolders={setExpandedFolders}
                 selected={source?.kind === 'file' ? source.path : undefined}
                 open={path => navigate({ kind: 'file', path })} /> : empty(t('noFiles'))}</> },
             { id: 'git', label: t('git'), icon: GitBranch, content: <>{picker}
@@ -255,22 +262,22 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
             <div className="overview" hidden={source?.kind === 'file' || !!diff}>
               <ProjectList mutation={projectAction} projects={projects} selected={selected} select={select} connected={!disabled}
                 expanded={expanded} setExpanded={setExpanded} filter={filter} setFilter={setFilter}
-                review={review} reviewing={layout.rightOpen && right === 'review'}
+                review={review} reviewing={rightVisible && right === 'review'}
                 terminal={output.openTerminal} logs={output.openLogs} />
             </div>
           </main>
-          <section id="bottom" hidden={!layout.bottomOpen} aria-label={t('bottom')} style={{ height: sizes.bottom.value }}>
+          <section id="bottom" {...peek.panel('bottom')} aria-label={t('bottom')} style={{ height: sizes.bottom.value }}>
             {handle('bottom')}
             <Pane label={t('bottom')} value={output.panel} onChange={output.setPanel} tabs={[
-              { id: 'terminal', label: t('terminal'), icon: Terminal, content: layout.bottomOpen && output.terminal },
-              { id: 'logs', label: t('logs'), icon: Logs, content: layout.bottomOpen && output.logs },
+              { id: 'terminal', label: t('terminal'), icon: Terminal, content: bottomVisible && output.terminal },
+              { id: 'logs', label: t('logs'), icon: Logs, content: bottomVisible && output.logs },
               { id: 'tasks', label: t('tasks'), icon: Activity, content: tasks.length ?
                 <ul className="empty">{tasks.map(p => <li key={p.id}>{p.name} · {t(p.task ?? p.state)}</li>)}</ul> :
                 empty(t('noTasks')) },
             ]} />
           </section>
         </div>
-        <aside id="right" hidden={!layout.rightOpen} style={{ width: sizes.right.value }} aria-label={t('right')}>
+        <aside id="right" {...peek.panel('right')} style={{ width: sizes.right.value }} aria-label={t('right')}>
           {handle('right')}
           <Pane label={t('right')} value={right} onChange={setRight} tabs={[
             { id: 'details', label: t('details'), icon: Info, content: <ProjectDetails project={current} mutation={projectAction} /> },

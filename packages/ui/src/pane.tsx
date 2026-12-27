@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import * as Tabs from '@radix-ui/react-tabs';
+import { IconButton } from './controls';
 
 interface PaneTab {
   id: string;
@@ -9,13 +10,18 @@ interface PaneTab {
   content: ReactNode;
 }
 
-export function Pane({ label, tabs, value, onChange }: {
+export function Pane({ label, tabs, value, onChange, iconsOnly }: {
   label: string; tabs: [PaneTab, ...PaneTab[]]; value?: string; onChange?: (id: string) => void;
+  iconsOnly?: boolean;
 }) {
   return (
     <Tabs.Root className="pane" defaultValue={tabs[0].id} value={value} onValueChange={onChange}>
       <Tabs.List className="pane-tabs custom-scrollbar" aria-label={label}>
-        {tabs.map(({ id, label, icon: Icon }) => (
+        {tabs.map(({ id, label, icon: Icon }) => iconsOnly ? (
+          <Tabs.Trigger key={id} value={id} asChild>
+            <IconButton label={label} className="pane-tab justify-center w-7"><Icon size={16} aria-hidden /></IconButton>
+          </Tabs.Trigger>
+        ) : (
           <Tabs.Trigger key={id} value={id} className="pane-tab">
             <Icon size={15} aria-hidden />{label}
           </Tabs.Trigger>

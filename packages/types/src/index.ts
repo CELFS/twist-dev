@@ -13,7 +13,7 @@ export interface WorkspaceView {
   log?: number;
   logPosition?: LogPosition;
   editing?: boolean;
-  folder: string;
+  expandedFolders: string[];
   filter: string;
   expanded: number[];
   wrapped: boolean;

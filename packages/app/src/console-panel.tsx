@@ -15,7 +15,7 @@ function remembered() {
   try { return sessionStorage.getItem('twist.terminal') ?? ''; } catch { return ''; }
 }
 
-export function useConsole(state: WorkspaceSnapshot | undefined, current: Project | undefined, reveal: () => void) {
+export function useConsole(state: WorkspaceSnapshot | undefined, current: Project | undefined, reveal: () => void, floating: boolean) {
   const { t } = useLocale();
   const [panel, setPanel] = useState('terminal');
   const [selected, setSelected] = useState(remembered);
@@ -128,7 +128,7 @@ export function useConsole(state: WorkspaceSnapshot | undefined, current: Projec
         </IconButton>}
       </div>
       {active ? <Suspense fallback={<p className="empty">{t('loading')}</p>}>
-        <TerminalView key={active.id} session={active.id} />
+        <TerminalView key={active.id} session={active.id} floating={floating} />
       </Suspense> : <p className="empty">{t(sessions.length ? 'selectTerminal' : 'noTerminal')}</p>}
     </div>,
     logs: <LogPanel key={visit} projects={projects} position={logPosition} selected={log ?? current?.id} select={setLog} cleared={cleared} />,

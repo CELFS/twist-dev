@@ -7,6 +7,7 @@ import { clients, routes, serviceOrigin, webOrigin } from '@twist/core';
 import type { ClientKind, WorkspaceView } from '@twist/types';
 import { packaged, root } from './control.ts';
 import { run } from './directories.ts';
+import { safePath } from './git/changes.mjs';
 
 const text = { type: 'string' };
 const number = { type: 'number', minimum: 0 };
@@ -17,7 +18,8 @@ const fields = (properties: Record<string, unknown>, required = Object.keys(prop
   ({ type: 'object', properties, required, additionalProperties: false });
 const view = fields({
   selected: id, tab: { enum: ['files', 'git'] }, right: { enum: ['details', 'review'] },
-  bottom: { enum: ['terminal', 'logs', 'tasks'] }, terminal: text, log: id, folder: text,
+  bottom: { enum: ['terminal', 'logs', 'tasks'] }, terminal: text, log: id,
+  expandedFolders: { type: 'array', items: text, uniqueItems: true },
   filter: text, expanded: ids, wrapped: flag, editing: flag,
   logPosition: fields({ id, query: text, follow: flag, top: number }),
   source: { oneOf: [
@@ -30,7 +32,7 @@ const view = fields({
   commit: fields({ draft: text, message: text }),
   review: fields({ revision: number, language: text, page: text, custom: text, ids,
     done: { type: 'array', items: text } }),
-}, ['tab', 'right', 'bottom', 'terminal', 'folder', 'filter', 'expanded', 'wrapped', 'review']);
+}, ['tab', 'right', 'bottom', 'terminal', 'expandedFolders', 'filter', 'expanded', 'wrapped', 'review']);
 
 async function launch(target: ClientKind, ticket: string, dev: boolean) {
   // Only the local workspace and this installation can be opened. No caller-supplied URLs or paths.
@@ -76,6 +78,7 @@ export function switchClients(app: FastifyInstance, dev: boolean, connections: M
       return entry.view;
     }
     if (data.view.file && data.view.source?.kind !== 'file') return reply.code(400).send();
+    if (data.view.expandedFolders.some(path => !safePath(path))) return reply.code(400).send();
     const ticket = randomBytes(24).toString('hex');
     clear(target);
     pending.set(target, { ticket, view: data.view, timer: setTimeout(() => clear(target), 30000).unref() });

@@ -1,51 +1,34 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ArrowUp, FileText, Folder, Pencil, RefreshCw, Save, WrapText, X } from 'lucide-react';
+import { Pencil, RefreshCw, Save, WrapText, X } from 'lucide-react';
 import { workspaceRequest } from '@twist/client';
 import { routes } from '@twist/core';
 import { useLocale } from '@twist/i18n';
-import type { DirectoryItem, EditorPosition, FileContent, FileDraft } from '@twist/types';
+import type { EditorPosition, FileContent, FileDraft } from '@twist/types';
 import { IconButton } from '@twist/ui';
+import { FileTree } from './file-tree';
 import { useLiveRead } from './live';
 
 const CodeEditor = lazy(() => import('./code-editor'));
 
-export function FilePanel({ id, selected, open, path, setPath }: {
-  id: number; selected?: string; open: (path: string) => void; path: string; setPath: (path: string) => void;
+export function FilePanel({ id, selected, open, expandedFolders, setExpandedFolders }: {
+  id: number; selected?: string; open: (path: string) => void;
+  expandedFolders: Set<string>; setExpandedFolders: React.Dispatch<React.SetStateAction<Set<string>>>;
 }) {
   const { t } = useLocale();
-  const [entries, setEntries] = useState<DirectoryItem[]>();
-  const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
-  useLiveRead(id, JSON.stringify([path, retry]), async signal => {
-    try {
-      const next = await workspaceRequest<DirectoryItem[]>(routes.files, id, { action: 'list', path }, signal);
-      if (!signal.aborted) { setEntries(next); setError(''); }
-    } catch (err) {
-      if (!signal.aborted) setError((err as Error).message);
-    }
-  });
-  function enter(value: string) {
-    setEntries(undefined);
-    setError('');
-    setPath(value);
+  function toggle(path: string) {
+    setExpandedFolders(current => {
+      const next = new Set(current);
+      if (next.has(path)) next.delete(path);
+      else next.add(path);
+      return next;
+    });
   }
   return <div className="source-panel">
-    <div className="source-tools">
-      <IconButton label={t('upFolder')} disabled={!path} onClick={() => enter(path.split('/').slice(0, -1).join('/'))}>
-        <ArrowUp size={15} />
-      </IconButton>
-      <strong className="truncate" title={path}>/{path}</strong>
+    <div className="source-tools justify-end">
       <IconButton label={t('refresh')} onClick={() => setRetry(n => n + 1)}><RefreshCw size={14} /></IconButton>
     </div>
-    {error ? <p className="error" role="alert">{t(error)}</p> : !entries?.length ?
-      <p className="empty">{t(entries ? 'emptyFolder' : 'loading')}</p> : entries.map(item => {
-        const Icon = item.directory ? Folder : FileText;
-        const full = path ? path + '/' + item.name : item.name;
-        return <button key={full} className="file-entry" title={full} aria-pressed={full === selected}
-          onClick={() => item.directory ? enter(full) : open(full)}>
-          <Icon size={15} className={item.directory ? 'accent' : 'muted'} /><span className="truncate">{item.name}</span>
-        </button>;
-      })}
+    <FileTree id={id} path="" selected={selected} open={open} expandedFolders={expandedFolders} toggle={toggle} retry={retry} />
   </div>;
 }
 

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, ChevronDown, FolderTree, List, Minus, Plus, RefreshCw } from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, ChevronDown, CloudUpload, FolderTree, List, Minus, Plus, RefreshCw } from 'lucide-react';
 import { workspaceRequest } from '@twist/client';
 import { routes } from '@twist/core';
 import { useLocale } from '@twist/i18n';
@@ -58,11 +58,11 @@ export function useGit(project: Project | undefined, visible: boolean) {
   const status = query.data;
   const draft = status?.draft;
   return {
-    status, busy, refresh, tree, setTree,
+    status, busy, tree, setTree,
     restore(key: string, message: string) {
       setDrafts(old => old[key] ? old : { ...old, [key]: message });
     },
-    loading: query.isFetching, stale: query.isError,
+    stale: query.isError,
     error: query.error?.message ?? (mutation.variables?.id === id ? mutation.error?.message : undefined),
     message: draft ? drafts[draft] ?? '' : '',
     edit: (message: string) => { if (draft) setDrafts(old => ({ ...old, [draft]: message })); },
@@ -103,18 +103,28 @@ function Group({ side, status, selected, open, ...actions }: ChangeActions & {
   </section>;
 }
 
+type RemoteAction = Extract<GitAction, { remote: string }>;
+const remoteIcons = { fetchRemote: RefreshCw, pullBranch: ArrowDown, pushBranch: ArrowUp, publishBranch: CloudUpload };
+
 export function GitPanel({ git, selected, open, openFile, editingPath }: {
   git: Git; selected?: DiffSelection; open: (diff: DiffSelection) => void;
   openFile: (path: string) => void; editingPath?: string;
 }) {
   const { t } = useLocale();
   const [remote, setRemote] = useState('');
-  const [confirm, setConfirm] = useState<Extract<GitAction, { remote: string }>>();
+  const [confirm, setConfirm] = useState<RemoteAction>();
   const [restore, setRestore] = useState<Change>();
   const { status, run, error, busy, stale } = git;
   const targets = status?.remote?.targets ?? [];
   const target = targets.find(r => r.name === remote) ?? targets.find(r => r.upstream) ?? targets[0];
+  const actions: RemoteAction['action'][] = !target?.version ? [] :
+    target.upstream ? ['fetchRemote', 'pullBranch', 'pushBranch'] :
+    status?.remote?.unpublished && target.publish ? ['publishBranch'] : ['fetchRemote'];
   const disabled = busy || stale;
+  function blocked(action: RemoteAction['action']) {
+    return disabled || !actions.includes(action) || (action === 'pullBranch' && !!status?.files.length) ||
+      (action === 'pushBranch' && !target?.push);
+  }
   const canCommit = !disabled && status?.commit && git.message.trim();
   const canRestore = restore && !disabled && restore.path !== editingPath && status?.files.some(file =>
     file.id === restore.id && file.restorable && file.version === restore.version);
@@ -125,23 +135,21 @@ export function GitPanel({ git, selected, open, openFile, editingPath }: {
       <IconButton label={t(git.tree ? 'showChangeList' : 'showChangeTree')} onClick={() => git.setTree(!git.tree)}>
         {git.tree ? <List size={15} /> : <FolderTree size={15} />}
       </IconButton>
-      <IconButton label={t('refresh')} disabled={busy || git.loading} onClick={git.refresh}><RefreshCw size={14} /></IconButton>
     </div>
     {error && <p role="alert" className="error">{t(error)}</p>}
     {status && <>
       {target && <div className="remote-tools">
         <SelectMenu label={t('remote')} value={target.name} disabled={disabled} onChange={setRemote}
           options={targets.map(r => ({ label: r.name, value: r.name }))} />
-        {(['fetchRemote', 'pullBranch', 'pushBranch', 'publishBranch'] as const).map(action => {
-          if (action === 'publishBranch' && !status.remote?.unpublished) return null;
-          const allowed = action === 'fetchRemote' || (action === 'publishBranch' ? target.publish :
-            target.upstream && (action === 'pullBranch' ? !status.files.length : target.push));
-          return <button key={action} className="action" disabled={disabled || !target.version || !allowed}
+        {actions.map(action => {
+          const Icon = remoteIcons[action];
+          return <IconButton key={action} label={t(action)} disabled={blocked(action)}
             onClick={() => {
-              const request = { action, remote: target.name, version: target.version! };
+              if (!target.version || blocked(action)) return;
+              const request = { action, remote: target.name, version: target.version };
               if (action === 'pushBranch' || action === 'publishBranch') setConfirm(request);
               else run(request);
-            }}>{t(action)}</button>;
+            }}><Icon size={15} aria-hidden /></IconButton>;
         })}
       </div>}
       <form onSubmit={e => {
@@ -166,7 +174,7 @@ export function GitPanel({ git, selected, open, openFile, editingPath }: {
       </Modal>}
       {confirm && <Modal title={t(confirm.action)} description={t('pushHint', { branch: status.head, remote: confirm.remote })}
         closeLabel={t('close')} onDismiss={() => setConfirm(undefined)}>
-        <button className="action primary" disabled={disabled || confirm.version !== target?.version}
+        <button className="action primary" disabled={blocked(confirm.action) || confirm.remote !== target?.name || confirm.version !== target.version}
           onClick={() => { setConfirm(undefined); run(confirm); }}>{t(confirm.action)}</button>
       </Modal>}
     </>}

@@ -1,0 +1,100 @@
+import { useEffect, useRef, useState } from 'react';
+import type { Layout, Panel } from '@twist/types';
+import { visibility } from './layout';
+
+const popup = () => document.querySelector('[role="dialog"], [role="menu"]');
+
+export function usePanelPreview(layout: Layout, disabled: boolean) {
+  const [active, setActive] = useState<Panel>();
+  const opening = useRef<number>(undefined);
+  const closing = useRef<number>(undefined);
+  const distance = useRef<number>(undefined);
+  const floating = active && !disabled && !layout[visibility(active)] ? active : undefined;
+
+  function cancel() {
+    window.clearTimeout(opening.current);
+    window.clearTimeout(closing.current);
+    distance.current = undefined;
+  }
+  function dismiss() {
+    cancel();
+    setActive(undefined);
+  }
+  function editing() {
+    const focus = document.activeElement;
+    return focus?.closest('[data-floating]') && focus.matches('input, textarea, select, [contenteditable]');
+  }
+  function leave(delay: number) {
+    window.clearTimeout(closing.current);
+    closing.current = window.setTimeout(() => {
+      if (popup() || editing()) leave(200);
+      else dismiss();
+    }, delay);
+  }
+
+  useEffect(() => {
+    window.clearTimeout(opening.current);
+    if (!floating && active) dismiss();
+  }, [disabled, active, floating, layout.leftOpen, layout.bottomOpen, layout.rightOpen]);
+
+  useEffect(() => {
+    function escape(event: KeyboardEvent) {
+      if (event.key !== 'Escape' || event.isComposing || popup()) return;
+      if (floating) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+      dismiss();
+    }
+    function travel(event: PointerEvent) {
+      if (!floating || distance.current === undefined) return;
+      // Keep the path from the toolbar open while the pointer approaches the panel.
+      const rect = document.getElementById(floating)?.getBoundingClientRect();
+      if (!rect) return;
+      const next = Math.hypot(Math.max(rect.left - event.clientX, 0, event.clientX - rect.right),
+        Math.max(rect.top - event.clientY, 0, event.clientY - rect.bottom));
+      if (next < distance.current) {
+        distance.current = next;
+        leave(550);
+      }
+    }
+    window.addEventListener('keydown', escape, { capture: true });
+    window.addEventListener('pointermove', travel);
+    window.addEventListener('blur', dismiss);
+    return () => {
+      cancel();
+      window.removeEventListener('keydown', escape, { capture: true });
+      window.removeEventListener('pointermove', travel);
+      window.removeEventListener('blur', dismiss);
+    };
+  }, [floating]);
+
+  function trigger(panel: Panel) {
+    return {
+      onPointerEnter(event: React.PointerEvent) {
+        if (event.pointerType === 'touch' || event.buttons || disabled || layout[visibility(panel)]) return;
+        if (floating === panel) return cancel();
+        window.clearTimeout(opening.current);
+        opening.current = window.setTimeout(() => {
+          if (!popup() && !editing()) setActive(panel);
+        }, 220);
+      },
+      onPointerLeave() {
+        window.clearTimeout(opening.current);
+        if (floating === panel) {
+          distance.current = Infinity;
+          leave(550);
+        }
+      },
+    };
+  }
+  function panel(id: Panel) {
+    return {
+      hidden: !layout[visibility(id)] && floating !== id,
+      'data-floating': floating === id || undefined,
+      onPointerEnter: floating === id ? cancel : undefined,
+      onPointerLeave: floating === id ? () => leave(180) : undefined,
+    };
+  }
+  return { floating, trigger, panel, cancelOpening: () => window.clearTimeout(opening.current) };
+}
