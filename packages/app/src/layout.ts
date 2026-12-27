@@ -11,7 +11,7 @@ export function fitLayout(layout: Layout, width: number, height: number) {
   const gap = panelGap(width);
   const sides = Number(layout.leftOpen) + Number(layout.rightOpen);
   const maxSide = Math.max(196, Math.floor((width - minCenter) / Math.max(1, sides)) - 2 * gap);
-  const maxBottom = Math.max(112, height - 76 - 180 - 2 * gap);
+  const maxBottom = Math.max(112, height - 39 - 28 - 180 - 3 * gap);
   const fit = (size: number, min: number, max: number) => ({
     min, max, value: Math.max(min, Math.min(size, max)),
   });
