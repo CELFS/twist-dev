@@ -43,6 +43,7 @@ export interface WorkspaceSnapshot {
   terminals: TerminalSession[];
   terminalDirectory: { path: string; version: string };
   preferences: Preferences;
+  preferencesRevision: number;
   clients: Record<ClientKind, number>;
   runtime: {
     platform: string;

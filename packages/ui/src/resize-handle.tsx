@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 
 export function ResizeHandle({ label, target, axis, reverse, value, min, max, disabled, onPreview, onCommit }: {
   label: string;
@@ -12,7 +12,12 @@ export function ResizeHandle({ label, target, axis, reverse, value, min, max, di
   onPreview: (size: number | null) => void;
   onCommit: (size: number) => void;
 }) {
-  const drag = useRef<{ id: number; origin: number; size: number } | null>(null);
+  const drag = useRef<{ id: number; origin: number; size: number; next: number; shown: number; frame?: number } | null>(null);
+  function clearDrag() {
+    if (drag.current?.frame !== undefined) cancelAnimationFrame(drag.current.frame);
+    drag.current = null;
+  }
+  useEffect(() => clearDrag, [disabled]);
   const direction = reverse ? -1 : 1;
   const clamp = (n: number) => Math.max(min, Math.min(max, Math.round(n)));
   function measure(event: React.PointerEvent) {
@@ -21,7 +26,7 @@ export function ResizeHandle({ label, target, axis, reverse, value, min, max, di
     return clamp(start.size + (position - start.origin) * direction);
   }
   function cancel() {
-    drag.current = null;
+    clearDrag();
     onPreview(null);
   }
   return (
@@ -34,10 +39,20 @@ export function ResizeHandle({ label, target, axis, reverse, value, min, max, di
         event.preventDefault();
         event.currentTarget.focus({ preventScroll: true });
         event.currentTarget.setPointerCapture(event.pointerId);
-        drag.current = { id: event.pointerId, origin: axis === 'x' ? event.clientX : event.clientY, size: value };
+        drag.current = { id: event.pointerId, origin: axis === 'x' ? event.clientX : event.clientY,
+          size: value, next: value, shown: value };
       }}
       onPointerMove={event => {
-        if (drag.current?.id === event.pointerId) onPreview(measure(event));
+        const current = drag.current;
+        if (!current || current.id !== event.pointerId) return;
+        current.next = measure(event);
+        if (current.frame !== undefined || current.next === current.shown) return;
+        current.frame = requestAnimationFrame(() => {
+          current.frame = undefined;
+          if (drag.current !== current || current.next === current.shown) return;
+          current.shown = current.next;
+          onPreview(current.shown);
+        });
       }}
       onPointerUp={event => {
         if (drag.current?.id !== event.pointerId) return;

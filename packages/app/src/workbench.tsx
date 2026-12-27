@@ -27,8 +27,7 @@ const icons = { left: PanelLeft, right: PanelRight, bottom: PanelBottom };
 const useView = create<{
   width: number;
   height: number;
-  preview: Partial<Record<Panel, number>>;
-}>(() => ({ width: window.innerWidth, height: window.innerHeight, preview: {} }));
+}>(() => ({ width: window.innerWidth, height: window.innerHeight }));
 
 interface WorkbenchProps {
   state?: WorkspaceSnapshot;
@@ -42,7 +41,8 @@ interface WorkbenchProps {
 
 export function Workbench({ state, layout, client, ticket, settings, status, save }: WorkbenchProps) {
   const { t } = useLocale();
-  const { width, height, preview } = useView();
+  const { width, height } = useView();
+  const [preview, setPreview] = useState<Partial<Record<Panel, number>>>({});
   const sizes = fitLayout({ ...layout, ...preview }, width, height);
   const mac = navigator.platform.startsWith('Mac');
   const disabled = !state;
@@ -188,7 +188,7 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
 
   useEffect(() => {
     // A window can switch layouts or another client can close the panel mid-drag.
-    useView.setState({ preview: {} });
+    setPreview({});
   }, [disabled, layout.leftOpen, layout.rightOpen, layout.bottomOpen]);
 
   const handleShortcut = useEffectEvent((event: KeyboardEvent) => {
@@ -209,7 +209,7 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
     if (!layout[visibility(panel)]) return null;
     return <ResizeHandle label={t('resize', { panel: t(panel) })} target={panel} {...sizes[panel]}
       axis={panel === 'bottom' ? 'y' : 'x'} reverse={panel !== 'left'} disabled={disabled}
-      onPreview={size => useView.setState({ preview: size === null ? {} : { [panel]: size } })}
+      onPreview={size => setPreview(size === null ? {} : { [panel]: size })}
       onCommit={size => save({ [panel]: size })} />;
   }
 

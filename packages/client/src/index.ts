@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
-import { useMutation, useMutationState } from '@tanstack/react-query';
+import { useEffect, useRef, useState } from 'react';
+import { useMutation } from '@tanstack/react-query';
 import { routes } from '@twist/core';
-import type { ClientKind, PreferenceChange, ProjectAction, Selection, WorkspaceSnapshot } from '@twist/types';
+import type { ClientKind, Layout, PreferenceChange, ProjectAction, Selection, WorkspaceSnapshot } from '@twist/types';
 import { subscribeWorkspace } from './connection.ts';
 
 export function useProjectAction() {
@@ -39,19 +39,22 @@ export function useWorkspace(client: ClientKind) {
     return () => window.removeEventListener('hashchange', check);
   }, [client]);
   const [connection, setConnection] = useState<'connecting' | 'connected' | 'disconnected'>('connecting');
+  const observed = useRef(0);
+  const [layouts, setLayouts] = useState<{ patch: Partial<Layout>; revision?: number }[]>([]);
 
   useEffect(() => subscribeWorkspace(client, snapshot => {
+    if (observed.current !== snapshot.preferencesRevision) {
+      observed.current = snapshot.preferencesRevision;
+      setLayouts(queue => queue.filter(item => !item.revision || item.revision > snapshot.preferencesRevision));
+    }
     setState(snapshot);
     setConnection('connected');
-  }, () => setConnection('disconnected'), setTicket), [client]);
+  }, () => {
+    observed.current = 0;
+    setLayouts([]);
+    setConnection('disconnected');
+  }, setTicket), [client]);
 
-  const pendingLayouts = useMutationState({
-    filters: { mutationKey: ['preferences'], status: 'pending' },
-    select: item => {
-      const change = item.state.variables as PreferenceChange;
-      return 'layout' in change ? change.layout : undefined;
-    },
-  });
   const update = useMutation({
     mutationKey: ['preferences'],
     scope: { id: 'preferences' },
@@ -64,12 +67,23 @@ export function useWorkspace(client: ClientKind) {
         redirect: 'error',
       });
       if (!result.ok) throw new Error(String(result.status));
+      return Number(result.headers.get('X-Twist-Revision'));
     },
     retry: false,
     networkMode: 'always',
   });
 
-  return { state, connection, update, ticket, pendingLayouts };
+  // The PATCH response and the corresponding WebSocket snapshot can arrive in either order.
+  function saveLayout(change: Partial<Layout>) {
+    const patch = { ...change };
+    setLayouts(queue => [...queue, { patch }]);
+    void update.mutateAsync({ layout: patch }).catch(() => 0).then(revision => {
+      const waiting = revision > observed.current;
+      setLayouts(queue => waiting ? queue.map(item => item.patch === patch ? { patch, revision } : item)
+        : queue.filter(item => item.patch !== patch));
+    });
+  }
+  return { state, connection, update, ticket, saveLayout, pendingLayouts: layouts.map(item => item.patch) };
 }
 
 export { consoleAction, connectStream, type StreamWrite } from './console.ts';

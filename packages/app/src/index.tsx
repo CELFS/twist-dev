@@ -22,7 +22,7 @@ export function App({ client }: { client: ClientKind }) {
 }
 
 function Workspace({ client }: { client: ClientKind }) {
-  const { state, connection, update, ticket, pendingLayouts } = useWorkspace(client);
+  const { state, connection, update, ticket, pendingLayouts, saveLayout } = useWorkspace(client);
   const { t } = useLocale();
   const { language = 'en', theme = 'dark' } = state?.preferences ?? {};
   const connected = connection === 'connected';
@@ -58,7 +58,7 @@ function Workspace({ client }: { client: ClientKind }) {
     <TooltipProvider delayDuration={350}>
       <Workbench client={client} ticket={ticket} state={connected ? state : undefined}
         layout={pendingLayouts.reduce<Layout>((next, patch) => ({ ...next, ...patch }), layout)}
-        save={change => update.mutate({ layout: change })} settings={settings}
+        save={saveLayout} settings={settings}
         status={<>
           {update.isError && <span className="error truncate" role="alert">{t('saveFailed')}</span>}
           <ServicePanel client={client} state={connected ? state : undefined} status={t(connection)} />

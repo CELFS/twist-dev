@@ -31,6 +31,7 @@ export async function createService(database: string, dev: boolean, clientsChang
 
   let shuttingDown = false;
   let requests = 0;
+  let preferencesRevision = 0;
   // A client can leave while its last save, Git operation or process launch is still pending.
   app.addHook('onRoute', route => {
     if (route.method !== 'POST' && route.method !== 'PATCH') return;
@@ -99,6 +100,7 @@ export async function createService(database: string, dev: boolean, clientsChang
     const snapshot: WorkspaceSnapshot = {
       ...consoleState,
       preferences: openStorage().read(),
+      preferencesRevision,
       review: openStorage().review(),
       previews: projects!.previews.read(),
       projects: projects!.snapshot(),
@@ -188,6 +190,7 @@ export async function createService(database: string, dev: boolean, clientsChang
       return reply.code(403).send();
     }
     openStorage().update(request.body);
+    reply.header('X-Twist-Revision', ++preferencesRevision);
     broadcast();
     return reply.code(204).send();
   });
