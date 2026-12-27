@@ -17,7 +17,7 @@ export interface WorkspaceView {
   filter: string;
   expanded: number[];
   wrapped: boolean;
-  source?: { kind: 'diff'; draft: string; side: ChangeSide; path: string } | { kind: 'file'; path: string };
+  source?: { kind: 'diff'; draft: string; side: ChangeSide; path: string } | { kind: 'file'; path: string } | HistorySelection;
   file?: FileDraft;
   editor?: EditorPosition;
   diff?: DiffPosition;
@@ -71,6 +71,7 @@ export interface Project {
   automatic: boolean;
   changed: boolean;
   changeCounts?: { staged: number; changes: number };
+  fetchedAt?: number;
   gitBusy?: boolean;
   tracking?: { upstream: string; ahead: number; behind: number };
   needsInstall: boolean;
@@ -158,16 +159,28 @@ export interface GitStatus {
 }
 export interface HistoryEntry {
   oid: string;
+  target: string;
   subject: string;
   message: string;
   author: string;
   time: number;
   singleParent: boolean;
+  root: boolean;
 }
 export interface HistoryPage {
   entries: HistoryEntry[];
   more: boolean;
   pending: boolean;
+}
+export interface HistoryRefs {
+  labels: Record<string, string[]>;
+  bases: { name: string; remote: string; target: string }[];
+  upstream?: string;
+}
+export interface HistoryFile { id: string; path: string; state: string; blocked: boolean }
+export interface HistorySelection {
+  kind: 'history'; project: number; history: string; target: string; logPage: string;
+  file: string; path: string; label: string;
 }
 export interface DiffPage {
   version: string;

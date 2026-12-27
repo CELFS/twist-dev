@@ -8,7 +8,7 @@ import type { Change, ChangeSide, GitAction, GitStatus, Project } from '@twist/t
 import { IconButton, Loading, Modal, SelectMenu, Spinner } from '@twist/ui';
 import { useLiveRead } from './live';
 import { ChangeFiles, type ChangeActions } from './change-files';
-import { CommitHistory, useCommitHistory } from './git-history';
+import { useCommitHistory } from './git-history';
 import { useCommitMessage } from './commit-message';
 
 export interface DiffSelection { kind: 'diff'; draft: string; side: ChangeSide; path: string }
@@ -91,6 +91,11 @@ export function useGit(project: Project | undefined, visible: boolean) {
   const draft = status?.draft;
   return {
     project, enabled, status, busy, operation, tree, setTree,
+    refresh: () => {
+      if (!enabled || busy || writing()) return;
+      setErrors(old => ({ ...old, [id]: '' }));
+      return query.refetch();
+    },
     restore(key: string, message: string) {
       setDrafts(old => old[key] ? old : { ...old, [key]: message });
     },
@@ -107,7 +112,7 @@ export function useGit(project: Project | undefined, visible: boolean) {
 }
 
 export const sideLabel = { conflict: 'conflicts', staged: 'stagedChanges', changes: 'changes' } as const;
-type Git = ReturnType<typeof useGit>;
+export type Git = ReturnType<typeof useGit>;
 
 function Group({ side, status, selected, open, ...actions }: ChangeActions & {
   side: ChangeSide; status: GitStatus; selected?: DiffSelection;
@@ -141,24 +146,28 @@ function Group({ side, status, selected, open, ...actions }: ChangeActions & {
 type RemoteAction = Extract<GitAction, { remote: string }>;
 const remoteIcons = { fetchRemote: RefreshCw, pullBranch: ArrowDown, pushBranch: ArrowUp, publishBranch: CloudUpload };
 
+export function PublishConfirmation({ branch, remote, project, allowed, dismiss, publish }: {
+  branch: string; remote: string; project?: Project; allowed: boolean; dismiss: () => void; publish: () => void;
+}) {
+  const { t } = useLocale();
+  return <Modal title={t('publishBranch')} description={t('pushHint', { branch, remote })}
+    closeLabel={t('close')} onDismiss={dismiss}>
+    {project && <p className="mb-3 break-words text-sm">{project.name} · {project.path}</p>}
+    <button className="action primary" disabled={!allowed} onClick={() => {
+      if (!allowed) return;
+      dismiss();
+      publish();
+    }}>{t('publishBranch')}</button>
+  </Modal>;
+}
+
 interface PanelProps {
   git: Git; selected?: DiffSelection; open: (diff: DiffSelection) => void;
   openFile: (path: string) => void; editingPath?: string;
 }
 
-export function GitPanel(props: PanelProps) {
-  const { git, editingPath } = props;
+export function GitPanel({ git, selected, open, openFile, editingPath }: PanelProps) {
   const history = useCommitHistory(git.project?.id, git.status?.history, git.enabled && !git.busy && !git.stale);
-  return <>
-    <GitChanges {...props} history={history} />
-    {git.project && <CommitHistory history={history} project={git.project} status={git.status}
-      editing={!!editingPath} pending={git.operation?.action} run={git.run} />}
-  </>;
-}
-
-function GitChanges({ git, selected, open, openFile, editingPath, history }: PanelProps & {
-  history: ReturnType<typeof useCommitHistory>;
-}) {
   const { t } = useLocale();
   const [remote, setRemote] = useState('');
   const [request, setConfirm] = useState<RemoteAction>();
@@ -229,7 +238,7 @@ function GitChanges({ git, selected, open, openFile, editingPath, history }: Pan
         <textarea className="custom-scrollbar" aria-label={t('commitMessage')} placeholder={t('commitMessage')}
           rows={2} {...input.props} />
         {input.loading && <Loading label={t('loading')} compact />}
-        {!history.expanded && history.query.error && <p role="alert" className="error">{t(history.query.error.message)}</p>}
+        {history.query.error && <p role="alert" className="error">{t(history.query.error.message)}</p>}
         {pending && !status.files.length ?
           <button type="button" className="action primary" disabled={!syncAction || blocked(syncAction)}
             aria-busy={operation?.sync} onClick={() => syncAction && runRemote(syncAction, true)}>
@@ -252,14 +261,8 @@ function GitChanges({ git, selected, open, openFile, editingPath, history }: Pan
           run({ action: 'restoreFile', file: restore.id, side: 'changes', version: restore.version });
         }}>{t('restoreFile')}</button>
       </Modal>}
-      {request && <Modal title={t(request.action)} description={t('pushHint', { branch: status.head, remote: request.remote })}
-        closeLabel={t('close')} onDismiss={() => setConfirm(undefined)}>
-        <button className="action primary" disabled={!canConfirm} onClick={() => {
-          if (!canConfirm) return;
-          setConfirm(undefined);
-          run(request);
-        }}>{t(request.action)}</button>
-      </Modal>}
+      {request && <PublishConfirmation branch={status.head} remote={request.remote} allowed={!!canConfirm}
+        dismiss={() => setConfirm(undefined)} publish={() => run(request)} />}
     </>}
   </div>;
 }

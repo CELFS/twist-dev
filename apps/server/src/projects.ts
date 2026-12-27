@@ -1,4 +1,4 @@
-import { projectCounts, type Checkout, type GitSummary } from './git/changes.mjs';
+import { lastFetch, projectCounts, type Checkout, type GitSummary } from './git/changes.mjs';
 import { watch, type FSWatcher } from 'node:fs';
 import { basename, join } from 'node:path';
 import { servicePort, webPort } from '@twist/core';
@@ -266,6 +266,7 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
         id, name, path, parent, port, manager, script, group, version, automatic: !!info?.automatic, changed,
         changeCounts: same ? prior.changeCounts : undefined,
         tracking: same ? prior.tracking : undefined,
+        fetchedAt: repo ? await lastFetch(repo) : undefined,
         scripts: info?.names ?? [], branch: repo?.branch ?? '', commit: repo?.commit ?? '',
         needsInstall: !!info?.needsInstall && automatic, installVersion: parent && automatic ? info?.installVersion ?? '' : '',
         canCopyEnv: !!source, pid: undefined, memory: undefined, url: undefined, task: undefined,

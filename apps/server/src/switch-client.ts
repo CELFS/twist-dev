@@ -14,6 +14,7 @@ const number = { type: 'number', minimum: 0 };
 const id = { type: 'integer', minimum: 1, maximum: Number.MAX_SAFE_INTEGER };
 const ids = { type: 'array', items: id };
 const flag = { type: 'boolean' };
+const digest = { type: 'string', pattern: '^[0-9a-f]{64}$' };
 const fields = (properties: Record<string, unknown>, required = Object.keys(properties)) =>
   ({ type: 'object', properties, required, additionalProperties: false });
 const view = fields({
@@ -25,6 +26,8 @@ const view = fields({
   source: { oneOf: [
     fields({ kind: { const: 'file' }, path: text }),
     fields({ kind: { const: 'diff' }, path: text, draft: text, side: { enum: ['changes', 'staged', 'conflict'] } }),
+    fields({ kind: { const: 'history' }, project: id, history: digest, target: digest, file: digest,
+      logPage: { type: 'string', pattern: '^(|0|[1-9][0-9]{0,5})$' }, path: text, label: text }),
   ] },
   file: fields({ base: fields({ text, version: text }), text }),
   editor: fields({ lineNumber: id, column: id, top: number, left: number }),
@@ -78,6 +81,7 @@ export function switchClients(app: FastifyInstance, dev: boolean, connections: M
       return entry.view;
     }
     if (data.view.file && data.view.source?.kind !== 'file') return reply.code(400).send();
+    if (data.view.source?.kind === 'history' && !safePath(data.view.source.path)) return reply.code(400).send();
     if (data.view.expandedFolders.some(path => !safePath(path))) return reply.code(400).send();
     const ticket = randomBytes(24).toString('hex');
     clear(target);

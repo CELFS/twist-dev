@@ -8,6 +8,7 @@ export interface Checkout {
 export class ChangeError extends Error {}
 export function safePath(path: string): boolean;
 export function sensitive(path: string): boolean;
+export function lastFetch(tree: { gitDir: string; key: string }): Promise<number | undefined>;
 export function projectCounts(cwd: string): Promise<GitSummary>;
 export function projectChanges(project: Checkout, body: Record<string, string>, signal: AbortSignal,
   observe?: (repo: { gitDir: string; common: string }) => void): Promise<unknown>;

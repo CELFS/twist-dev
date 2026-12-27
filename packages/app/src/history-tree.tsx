@@ -1,0 +1,169 @@
+import { useEffect, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { ChevronDown, Cloud, CloudUpload, Database, Filter, FolderGit2, GitCompare, Minus, RefreshCw } from 'lucide-react';
+import { watchProject, workspaceRequest } from '@twist/client';
+import { routes } from '@twist/core';
+import { useLocale } from '@twist/i18n';
+import type { HistoryRefs, Project } from '@twist/types';
+import { IconButton, Loading, SelectMenu, Spinner, ToggleMenu } from '@twist/ui';
+import { PublishConfirmation, useGit, type Git } from './git-panel';
+import { HistoryError, HistoryFiles, HistoryList, useCommitHistory, type HistoryView } from './git-history';
+
+interface TreeProps extends HistoryView {
+  projects: Project[]; current: Git; editing: boolean; visible: boolean;
+}
+
+export function HistoryTree({ projects, ...props }: TreeProps) {
+  const { t } = useLocale();
+  const [expanded, expand] = useState(false);
+  const [selected, select] = useState<number>();
+  const [hidden, hide] = useState<number[]>([]);
+  const repos = projects.filter(p => p.state !== 'missing' && (p.branch || p.commit));
+  const count = repos.filter(p => !hidden.includes(p.id)).length;
+  const showAll = () => hide([]);
+  return <section className="git-history">
+    <button type="button" className="history-toggle" aria-expanded={expanded} onClick={() => expand(!expanded)}>
+      <ChevronDown size={14} aria-hidden />{t('commitHistory')}
+    </button>
+    {expanded && <div className="history-list custom-scrollbar">
+      <ToggleMenu disabled={!repos.length} trigger={
+        <button className="history-line history-filter">
+          <span>{t('historyCommits')}</span>
+          <span className="muted truncate">{t('historyCount', { count: count === repos.length ? count : count + '/' + repos.length })}</span>
+        </button>}
+        items={repos.map(p => ({
+          label: p.name + ': ' + (p.branch || p.commit), hint: '', id: p.id, checked: !hidden.includes(p.id),
+          toggle: () => hide(ids => ids.includes(p.id) ? ids.filter(id => id !== p.id) : [...ids, p.id]),
+        }))} action={{ label: t('allRepositories'), run: showAll }} />
+      {repos.map(project => <RepositoryRow key={project.id} {...props} project={project}
+        editing={props.editing && props.current.project?.id === project.id}
+        hidden={hidden.includes(project.id)} active={selected === project.id}
+        select={() => select(project.id)} isolate={() => hide(repos.filter(p => p !== project).map(p => p.id))} />)}
+    </div>}
+  </section>;
+}
+
+interface RowProps extends Omit<TreeProps, 'projects'> {
+  project: Project; hidden: boolean; active: boolean; select: () => void; isolate: () => void;
+}
+
+function fetchedTime(stamp: number, locale: string) {
+  const minutes = Math.floor((Date.now() - stamp) / 60000);
+  if (minutes >= 1440 || minutes < 0) return new Intl.DateTimeFormat(locale, { dateStyle: 'short' }).format(stamp);
+  return new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }).format(
+    minutes < 60 ? -minutes : -Math.floor(minutes / 60), minutes < 60 ? 'minute' : 'hour');
+}
+
+function RepositoryRow({ project, hidden, active, select, isolate, visible, current, editing, ...view }: RowProps) {
+  const { t, i18n } = useLocale();
+  const [expanded, expand] = useState(false);
+  const [compare, setCompare] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const live = expanded && visible && !hidden;
+  const own = project.id === current.project?.id;
+  const other = useGit(!own && live ? project : undefined, live);
+  const git = own ? current : other;
+  const { status } = git;
+  const history = useCommitHistory(project.id, status?.history, live && !git.stale && !git.busy, true);
+  const refs = useQuery({
+    queryKey: ['historyRefs', project.id, status?.history, status?.remote, project.tracking, project.fetchedAt],
+    enabled: history.ready, retry: false, gcTime: 0, networkMode: 'always',
+    queryFn: ({ signal }) => workspaceRequest<HistoryRefs>(routes.git, project.id,
+      { action: 'viewHistoryRefs', history: status!.history }, signal),
+  });
+  const { refetch } = refs;
+  useEffect(() => {
+    if (history.ready) return watchProject(project.id, () => void refetch());
+  }, [history.ready, project.id, refetch]);
+  async function refresh() {
+    select();
+    expand(true);
+    if (!live) return;
+    setRefreshing(true);
+    try {
+      await Promise.all([git.refresh(), history.ready && history.query.refetch(), history.ready && refs.refetch()]);
+    } finally { setRefreshing(false); }
+  }
+  const Icon = project.parent ? FolderGit2 : Database;
+  const branch = project.branch || project.commit;
+  const fetched = project.fetchedAt && t('historyFetched', { time: fetchedTime(project.fetchedAt, i18n.language) });
+  const name = project.name + ': ' + branch;
+  return <div hidden={hidden}>
+    <div className="history-line history-repo" data-active={active}>
+      <button className="history-summary" aria-expanded={expanded} title={[name, project.path, fetched].filter(Boolean).join('\n')}
+        onClick={() => { select(); expand(!expanded); }}>
+        <ChevronDown size={13} aria-hidden /><Icon size={15} aria-hidden />
+        <span className="history-name truncate">{name}</span>
+        {fetched && <span className="muted truncate">{fetched}</span>}
+      </button>
+      <span className="history-tools">
+        <IconButton label={t('onlyRepository', { name })} onClick={isolate}><Filter size={14} /></IconButton>
+        <IconButton label={t('refreshHistory')} loading={refreshing} disabled={git.busy}
+          onClick={refresh}><RefreshCw size={14} /></IconButton>
+        {!!refs.data?.bases.length && <IconButton label={t('branchComparison')} aria-pressed={compare}
+          onClick={() => { select(); setCompare(!compare); }}><GitCompare size={15} /></IconButton>}
+      </span>
+    </div>
+    {expanded && !hidden && <div className="history-children" key={status?.history}>
+      {git.error && <HistoryError message={git.error} retry={refresh} />}
+      {!status && !git.error && <Loading compact label={t('loading')} />}
+      {status && <>
+        {refs.error && <HistoryError message={refs.error.message} retry={() => refs.refetch()} />}
+        {refs.data && !refs.error && <BranchState {...view} refs={refs.data} git={git} project={project}
+          ready={history.ready} compare={compare} toggle={() => setCompare(!compare)} />}
+        <div className="history-line history-branch muted">
+          <Minus size={14} aria-hidden />
+          <span className="truncate">{[t('historyBranch', { branch }), fetched].filter(Boolean).join(' · ')}</span>
+        </div>
+        <HistoryList {...view} history={history} refs={refs.error ? undefined : refs.data}
+          git={git} project={project} editing={editing} />
+      </>}
+    </div>}
+  </div>;
+}
+
+interface BranchProps extends HistoryView {
+  project: Project; git: Git; refs: HistoryRefs; ready: boolean; compare: boolean; toggle: () => void;
+}
+
+function BranchState({ project, git, refs, ready, compare, toggle, ...view }: BranchProps) {
+  const { t } = useLocale();
+  const [remote, choose] = useState('');
+  const [request, confirm] = useState<{ remote: string; version: string }>();
+  const { head, remote: config, history } = git.status!;
+  const targets = config?.targets ?? [];
+  const target = targets.find(item => item.upstream) ?? targets.find(item => item.name === remote) ??
+    targets.find(item => item.publish && refs.bases.some(base => base.remote === item.name)) ??
+    targets.find(item => item.publish) ?? targets[0];
+  const base = refs.bases.find(item => !item.remote || item.remote === target?.name);
+  const tracked = refs.upstream;
+  const counts = target?.counts ?? (project.tracking?.upstream === tracked ? project.tracking : undefined);
+  const alreadyExists = target && Object.values(refs.labels).some(names => names.includes(target.name + '/' + head));
+  const publish = !tracked && config?.unpublished && target?.publish && target.version && !alreadyExists;
+  const allowed = ready && publish && request && request.version === target.version && request.remote === target.name;
+  const label = base && t('compareBranches', { branch: head, base: base.name });
+  const busy = git.operation?.action.action === 'publishBranch';
+  if (!project.branch || !git.status?.hash) return null;
+  return <>
+    {!tracked && config?.unpublished && targets.length > 1 && target &&
+      <SelectMenu label={t('remote')} value={target.name} disabled={!ready} onChange={choose}
+        options={targets.map(item => ({ label: item.name, value: item.name }))} />}
+    {publish && <button className="history-line history-publish" disabled={!ready} aria-busy={busy}
+      onClick={() => confirm({ remote: target.name, version: target.version! })}>
+      {busy ? <Spinner size={14} /> : <CloudUpload size={15} className="accent" aria-hidden />}
+      <span className="truncate">{t('publishTo', { branch: head, remote: target.name })}</span>
+    </button>}
+    {tracked && <div className="history-line history-cloud">
+      <Cloud size={15} aria-hidden />
+      <span className="truncate">{counts && !counts.ahead && !counts.behind ? t('historySynced', { upstream: tracked }) :
+        [tracked, counts && t('incomingCommits', { count: counts.behind }), counts && t('outgoingCommits', { count: counts.ahead })].filter(Boolean).join(' ')}</span>
+    </div>}
+    {base && <button className="history-line history-compare" title={label} aria-expanded={compare} onClick={toggle}>
+      <ChevronDown size={13} aria-hidden /><GitCompare size={15} aria-hidden /><span className="truncate">{label}</span>
+    </button>}
+    {base && compare && <HistoryFiles {...view} id={project.id} history={history} enabled={ready}
+      label={label!} target={base.target} logPage="" />}
+    {request && <PublishConfirmation branch={head} remote={request.remote} project={project} allowed={!!allowed}
+      dismiss={() => confirm(undefined)} publish={() => git.run({ action: 'publishBranch', ...request })} />}
+  </>;
+}

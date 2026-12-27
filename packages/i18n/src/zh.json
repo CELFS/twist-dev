@@ -230,5 +230,18 @@
   "revertDirty": "请先保存编辑草稿，并提交或清理所有更改后再回退。",
   "revertParent": "仅支持回退有一个父提交的记录。",
   "revertUnsafe": "涉及的文件已有后续更改或无法安全回退。",
-  "revertFailed": "回退未完成，请检查 Git 状态并处理可能的冲突后再继续。"
+  "revertFailed": "回退未完成，请检查 Git 状态并处理可能的冲突后再继续。",
+  "historyCommits": "提交",
+  "historyCount": "显示 {{count}} 个仓库及工作树，点击筛选",
+  "allRepositories": "显示全部仓库和工作树",
+  "onlyRepository": "仅显示 {{name}}",
+  "historyFetched": "上次获取于{{time}}",
+  "refreshHistory": "刷新本地历史",
+  "branchComparison": "展开或收起分支比较",
+  "compareBranches": "比较 {{branch}} 与 {{base}}",
+  "publishTo": "将 {{branch}} 发布到 {{remote}}",
+  "historySynced": "已与 {{upstream}} 同步",
+  "historyBranch": "分支 {{branch}}",
+  "firstParentDiff": "与第一个父提交比较",
+  "loadMoreCommits": "加载更多"
 }

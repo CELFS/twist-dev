@@ -15,13 +15,14 @@ import { usePanelPreview } from './panel-preview';
 import { useConsole } from './console-panel';
 import { ProjectDetails, ProjectList } from './project-list';
 import { useReview } from './review-panel';
-import { GitPanel, resolveDiff, useGit, type DiffSelection } from './git-panel';
+import { GitPanel, resolveDiff, useGit } from './git-panel';
+import { HistoryTree } from './history-tree';
 import { FilePanel, FileView } from './file-panel';
 import './source.css';
 
 declare const TWIST_VERSION: string;
 const DiffView = lazy(() => import('./diff-view').then(module => ({ default: module.DiffView })));
-type Source = DiffSelection | { kind: 'file'; path: string };
+type Source = NonNullable<WorkspaceView['source']>;
 const icons = { left: PanelLeft, right: PanelRight, bottom: PanelBottom };
 const useView = create<{
   width: number;
@@ -79,6 +80,8 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
   const report = useCallback((dirty: boolean, saving: boolean) => setDraft({ dirty, saving }), []);
   const git = useGit(current?.branch || current?.commit ? current : undefined, (leftVisible && tab === 'git') || source?.kind === 'diff');
   const diff = source?.kind === 'diff' && git.status ? resolveDiff(git.status, source) : undefined;
+  const historical = source?.kind === 'history' ? source : undefined;
+  const owner = historical && projects.find(p => p.id === historical.project && p.state !== 'missing');
   useEffect(() => {
     if (source?.kind !== 'diff' || !state || !projects.length) return;
     if (!current || current.state === 'missing' || (!current.branch && !current.commit) || (git.status && !diff)) setSource(undefined);
@@ -98,7 +101,7 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
       logPosition: output.logPosition.current, editing: editing.current,
       file: source?.kind === 'file' ? draft.current : undefined,
       editor: source?.kind === 'file' ? editor.current : undefined,
-      diff: source?.kind === 'diff' ? position.current : undefined,
+      diff: source?.kind === 'diff' || historical ? position.current : undefined,
       commit: git.status && git.message ? { draft: git.status.draft, message: git.message } : undefined,
     };
   }
@@ -252,7 +255,10 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
               {current && (current.branch || current.commit) ? <GitPanel key={current.id} git={git}
                 editingPath={source?.kind === 'file' && (dirty || saving) ? source.path : undefined}
                 openFile={path => navigate({ kind: 'file', path })}
-                selected={source?.kind === 'diff' ? source : undefined} open={next => navigate(next)} /> : empty(t('noRepository'))}</> },
+                selected={source?.kind === 'diff' ? source : undefined} open={next => navigate(next)} /> :
+                <div className="git-changes custom-scrollbar">{empty(t('noRepository'))}</div>}
+              <HistoryTree projects={projects} current={git} visible={leftVisible && tab === 'git'}
+                editing={dirty || saving} selected={historical} open={next => navigate(next)} /></> },
           ]} />
           {handle('left')}
         </aside>
@@ -264,11 +270,15 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
             {diff && selected && <Suspense fallback={<Loading label={t('loading')} />}>
               <DiffView key={JSON.stringify([visit, selected, diff.file.path])} id={selected} position={position} {...diff} {...viewer} />
             </Suspense>}
+            {historical && owner && <Suspense fallback={<Loading label={t('loading')} />}>
+              <DiffView key={JSON.stringify([visit, owner.id, historical.file])} id={owner.id} position={position}
+                history={historical} name={owner.name} {...viewer} />
+            </Suspense>}
             {pending && <Modal title={t('discardDraft')} description={t('discardHint')} closeLabel={t('close')}
               onDismiss={() => setPending(undefined)}>
               <button disabled={saving || disabled} className="action" onClick={pending.run}>{t('discardDraft')}</button>
             </Modal>}
-            <div className="overview" hidden={source?.kind === 'file' || !!diff}>
+            <div className="overview" hidden={source?.kind === 'file' || !!diff || !!owner}>
               <ProjectList mutation={projectAction} projects={projects} selected={selected} select={select} connected={!disabled}
                 expanded={expanded} setExpanded={setExpanded} filter={filter} setFilter={setFilter}
                 review={review} reviewing={rightVisible && right === 'review'}

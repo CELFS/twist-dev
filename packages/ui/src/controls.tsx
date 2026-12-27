@@ -97,7 +97,7 @@ export function SelectMenu({ label, options, value, onChange, disabled }: {
 
 export function ToggleMenu({ trigger, items, action, disabled }: {
   trigger: ReactElement;
-  items: { label: string; checked: boolean; hint: string; toggle: () => void }[];
+  items: { id?: number; label: string; checked: boolean; hint: string; toggle: () => void }[];
   action: { label: string; run: () => void };
   disabled: boolean;
 }) {
@@ -105,12 +105,12 @@ export function ToggleMenu({ trigger, items, action, disabled }: {
     <Menu.Root>
       <Menu.Trigger asChild>{trigger}</Menu.Trigger>
       <Menu.Portal>
-        <Menu.Content className="popup panel" align="end" sideOffset={7} collisionPadding={8}>
+        <Menu.Content className="popup panel custom-scrollbar" align="end" sideOffset={7} collisionPadding={8}>
           {items.map(item => (
-            <Menu.CheckboxItem key={item.label} className="menu-item" disabled={disabled}
+            <Menu.CheckboxItem key={item.id ?? item.label} className="menu-item" disabled={disabled}
               checked={item.checked} onCheckedChange={item.toggle} onSelect={event => event.preventDefault()}>
               <span className="w-4"><Menu.ItemIndicator><Check size={14} aria-hidden /></Menu.ItemIndicator></span>
-              {item.label}<kbd>{item.hint}</kbd>
+              <span className="truncate" title={item.label}>{item.label}</span>{item.hint && <kbd>{item.hint}</kbd>}
             </Menu.CheckboxItem>
           ))}
           <Menu.Separator className="my-1 border-t" />

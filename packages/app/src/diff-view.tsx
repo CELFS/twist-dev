@@ -3,22 +3,25 @@ import { RefreshCw, WrapText, X } from 'lucide-react';
 import { routes } from '@twist/core';
 import { workspaceRequest } from '@twist/client';
 import { useLocale } from '@twist/i18n';
-import type { Change, ChangeSide, DiffPage, DiffPosition } from '@twist/types';
+import type { Change, ChangeSide, DiffPage, DiffPosition, HistorySelection } from '@twist/types';
 import { IconButton, Loading } from '@twist/ui';
 import { showDiff } from './diff-window.js';
 import { sideLabel } from './git-panel';
 
-export function DiffView({ id, file, side, close, wrapped, toggle, position }: {
+export function DiffView({ id, file, side, history, name, close, wrapped, toggle, position }: {
   position: React.RefObject<DiffPosition>;
-  id: number; file: Change; side: ChangeSide; close: () => void; wrapped: boolean; toggle: () => void;
-}) {
+  id: number; close: () => void; wrapped: boolean; toggle: () => void;
+} & ({ file: Change; side: ChangeSide; history?: never; name?: never } |
+  { history: HistorySelection; name: string; file?: never; side?: never })) {
   const { t } = useLocale();
   const output = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [retry, setRetry] = useState(0);
-  const { id: fileId, stamp = '' } = file;
+  const fileId = history ? history.file : file.id;
+  const stamp = file?.stamp ?? '';
+  const path = history ? history.path : file.path;
   const noDiff = t('noDiff');
   const emptyFile = t('emptyFile');
   useEffect(() => {
@@ -34,18 +37,21 @@ export function DiffView({ id, file, side, close, wrapped, toggle, position }: {
     setLoading(true);
     setError('');
     void showDiff(target, controller.signal, (page, version, signal) => workspaceRequest<DiffPage>(
-      routes.git, id, { action: 'viewDiff', file: fileId, side, page: String(page), version, stamp }, signal,
+      routes.git, id, history ? {
+        action: 'viewHistoryDiff', file: fileId, history: history.history, target: history.target,
+        logPage: history.logPage, page: String(page), version,
+      } : { action: 'viewDiff', file: fileId, side, page: String(page), version, stamp }, signal,
     ), position.current, fail, button.current!, { emptyFile, noDiff })
       .then(() => { if (!controller.signal.aborted) setLoading(false); }, fail);
     return () => {
       controller.abort();
       target.replaceChildren();
     };
-  }, [id, fileId, stamp, side, retry, noDiff, emptyFile]);
+  }, [id, fileId, stamp, side, history, retry, noDiff, emptyFile]);
   return <div className="editor-panel">
     <div className="editor-bar">
-      <strong className="accent">{t(sideLabel[side])}</strong>
-      <span className="truncate" title={file.path}>{file.path}</span>
+      <strong className="accent max-w-1/2 truncate">{history ? name + ' · ' + history.label : t(sideLabel[side])}</strong>
+      <span className="truncate" title={path}>{path}</span>
       <IconButton label={t('wordWrap')} ref={button} aria-pressed={wrapped}
         className={'icon-button' + (wrapped ? ' active' : '')} onClick={toggle}><WrapText size={16} /></IconButton>
       <IconButton label={t('close')} onClick={close}><X size={16} /></IconButton>

@@ -1,14 +1,15 @@
-import { useMemo, useState } from 'react';
-import { useInfiniteQuery } from '@tanstack/react-query';
-import { ChevronDown, RefreshCw, Undo2 } from 'lucide-react';
+import { Fragment, useMemo, useState } from 'react';
+import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { ChevronDown, CircleUserRound, RefreshCw, Undo2 } from 'lucide-react';
 import { workspaceRequest } from '@twist/client';
 import { routes } from '@twist/core';
 import { useLocale } from '@twist/i18n';
-import type { GitAction, GitStatus, HistoryEntry, HistoryPage, Project } from '@twist/types';
+import type { HistoryEntry, HistoryFile, HistoryPage, HistoryRefs, HistorySelection, Project } from '@twist/types';
 import { IconButton, Loading, Modal, Spinner } from '@twist/ui';
+import { ChangeIcon } from './change-icon';
+import type { Git } from './git-panel';
 
-export function useCommitHistory(id: number | undefined, version: string | undefined, enabled: boolean) {
-  const [expanded, expand] = useState(false);
+export function useCommitHistory(id: number | undefined, version: string | undefined, enabled: boolean, expanded = false) {
   const ready = !!id && !!version && enabled;
   const query = useInfiniteQuery({
     queryKey: ['history', id, version], initialPageParam: 0,
@@ -19,73 +20,98 @@ export function useCommitHistory(id: number | undefined, version: string | undef
     getNextPageParam: (page, pages) => page.more ? pages.length : undefined,
   });
   const entries = useMemo(() => query.data?.pages.flatMap(page => page.entries) ?? [], [query.data]);
-  return { ready, expanded, expand, version, query, entries };
+  return { ready, version, query, entries };
 }
 
 export type History = ReturnType<typeof useCommitHistory>;
-interface HistoryProps {
-  history: History; project: Project; status?: GitStatus; editing: boolean;
-  pending?: GitAction; run: (action: GitAction) => void;
+export interface HistoryView {
+  selected?: HistorySelection;
+  open: (next: HistorySelection) => void;
+}
+interface FileProps extends HistoryView {
+  id: number; history: string; target: string; logPage: string; label: string; enabled: boolean;
 }
 
-export function CommitHistory(props: HistoryProps) {
+export function HistoryFiles({ id, history, target, logPage, label, enabled, open, selected }: FileProps) {
   const { t } = useLocale();
-  const { expanded, expand, version } = props.history;
-  return <section className="git-history">
-    <button type="button" className="history-toggle" aria-expanded={expanded} onClick={() => expand(!expanded)}>
-      <ChevronDown size={14} aria-hidden />{t('commitHistory')}
-    </button>
-    {expanded && props.status && (version ? <HistoryList key={version} {...props} status={props.status} /> :
-      <p className="error px-3" role="alert">{t('gitFailed')}</p>)}
-  </section>;
+  const query = useQuery({
+    queryKey: ['historyFiles', id, history, target, logPage], enabled,
+    retry: false, gcTime: 0, networkMode: 'always', staleTime: Infinity,
+    queryFn: ({ signal }) => workspaceRequest<HistoryFile[]>(routes.git, id,
+      { action: 'viewHistoryFiles', history, target, logPage }, signal),
+  });
+  if (query.error) return <HistoryError message={query.error.message} retry={() => query.refetch()} />;
+  if (!query.data) return <Loading compact label={t('loading')} />;
+  if (!query.data.length) return <p className="history-note">{t('noDiff')}</p>;
+  return <div className="history-children">
+    {query.data.map(file => <button key={file.id} className="history-line history-file" disabled={file.blocked}
+      aria-pressed={selected?.project === id && selected.file === file.id}
+      title={file.blocked ? t('protectedFile') : file.path}
+      onClick={() => open({ kind: 'history', project: id, history, target, logPage, label, file: file.id, path: file.path })}>
+      <ChangeIcon name={file.path.split('/').at(-1)!} /><span className="truncate flex-1">{file.path}</span>
+      <span className="change-state" data-state={file.state}>{file.state}</span>
+    </button>)}
+  </div>;
 }
 
-function HistoryList({ history, project, status, editing, pending, run }: HistoryProps & { status: GitStatus }) {
+export function HistoryError({ message, retry }: { message: string; retry: () => void }) {
+  const { t } = useLocale();
+  return <div role="alert" className="error flex items-center justify-between px-2">
+    {t(message)}<IconButton label={t('refresh')} onClick={retry}><RefreshCw size={14} /></IconButton>
+  </div>;
+}
+
+interface ListProps extends HistoryView {
+  history: History; git: Git; project: Project; refs?: HistoryRefs; editing: boolean;
+}
+
+export function HistoryList({ history, project, git, refs, editing, ...view }: ListProps) {
   const { t, i18n } = useLocale();
   const { query, ready, entries } = history;
+  const { status, run } = git;
+  const pending = git.operation?.action;
   const [target, confirm] = useState<{ entry: HistoryEntry; page: number }>();
   const date = useMemo(() => new Intl.DateTimeFormat(i18n.language, {
     dateStyle: 'short', timeStyle: 'short',
   }), [i18n.language]);
+  const day = useMemo(() => new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium' }), [i18n.language]);
+  if (!status) return null;
   const inProgress = query.data?.pages.at(-1)?.pending;
   const reason = status.head === '(detached)' ? 'detached' :
     editing || status.files.length ? 'revertDirty' : inProgress ? 'operationPending' :
     !ready || query.isError ? 'staleGit' : undefined;
   const canRevert = target && !reason && target.entry.singleParent &&
     query.data?.pages[target.page]?.entries.some(entry => entry.oid === target.entry.oid);
-  return <div className="history-list custom-scrollbar">
+  return <>
     {query.isPending && ready && <Loading label={t('loading')} />}
-    {query.isSuccess && !entries.length && <p className="muted p-1">{t('noCommits')}</p>}
-    {query.data?.pages.map((page, index) => page.entries.map(entry => {
+    {query.isSuccess && !entries.length && <p className="history-note">{t('noCommits')}</p>}
+    {query.data?.pages.map((page, index, pages) => page.entries.map((entry, pos) => {
+      const previous = pos ? page.entries[pos - 1] : pages[index - 1]?.entries.at(-1);
       const hash = entry.oid.slice(0, 7);
       const blocked = !entry.singleParent ? 'revertParent' : reason;
-      return <div key={entry.oid} className="history-entry">
-        <div className="flex items-center gap-1">
-          <span className="flex-1 truncate" title={entry.message}>{entry.subject}</span>
-          <IconButton label={t('revertTarget', { hash })} disabled={!!blocked}
-            title={blocked && t(blocked)} loading={pending?.action === 'revertCommit' && pending.oid === entry.oid}
-            onClick={() => confirm({ entry, page: index })}><Undo2 size={14} aria-hidden /></IconButton>
+      const labels = refs?.labels[entry.oid]?.join(', ');
+      const detail = [entry.message, entry.author, date.format(entry.time), entry.oid, labels].filter(Boolean).join('\n');
+      return <Fragment key={entry.oid}>
+        {previous && day.format(previous.time) !== day.format(entry.time) &&
+          <div className="history-note">{day.format(entry.time)}</div>}
+        <div className="history-row">
+          <CommitLine entry={entry} labels={labels} detail={detail}
+            action={<IconButton label={t('revertTarget', { hash })} disabled={!!blocked}
+              title={blocked && t(blocked)} loading={pending?.action === 'revertCommit' && pending.oid === entry.oid}
+              onClick={() => confirm({ entry, page: index })}><Undo2 size={14} aria-hidden /></IconButton>}>
+            {!entry.root && !entry.singleParent && <p className="history-note">{t('firstParentDiff')}</p>}
+            <HistoryFiles {...view} id={project.id} history={status.history} target={entry.target}
+              logPage={String(index)} label={hash} enabled={ready} />
+          </CommitLine>
         </div>
-        <div className="history-meta flex items-center gap-2">
-          <code title={entry.oid}>{hash}</code>
-          <span className="flex-1 truncate" title={entry.author}>{entry.author}</span>
-          <time dateTime={new Date(entry.time).toISOString()}>{date.format(entry.time)}</time>
-        </div>
-      </div>;
+      </Fragment>;
     }))}
-    {query.error && <p role="alert" className="error">{t(query.error.message)}</p>}
-    {inProgress && <div className="flex items-center justify-between gap-1">
-      <p role="status" className="muted">{t('operationPending')}</p>
-      {!query.isError && <IconButton label={t('refresh')} disabled={!ready || query.isFetching}
-        loading={query.isRefetching} onClick={() => void query.refetch()}><RefreshCw size={14} aria-hidden /></IconButton>}
-    </div>}
-    {(query.isError || query.hasNextPage) && <button className="action" disabled={!ready || query.isFetching}
-      aria-busy={query.isFetching} onClick={() => {
-        if (query.isError && !query.isFetchNextPageError) void query.refetch();
-        else void query.fetchNextPage({ cancelRefetch: false });
-      }}>
-      {(query.isFetchingNextPage || query.isError && query.isFetching) && <Spinner size={14} />}
-      {t(query.isError ? 'refresh' : 'olderCommits')}
+    {query.error && <HistoryError message={query.error.message} retry={() => query.isFetchNextPageError ?
+      query.fetchNextPage({ cancelRefetch: false }) : query.refetch()} />}
+    {inProgress && <p role="status" className="history-note">{t('operationPending')}</p>}
+    {!query.error && query.hasNextPage && <button className="history-line history-more" disabled={!ready || query.isFetching}
+      aria-busy={query.isFetching} onClick={() => query.fetchNextPage({ cancelRefetch: false })}>
+      {query.isFetchingNextPage && <Spinner size={14} />}{t('loadMoreCommits')}
     </button>}
     {target && <Modal title={t('revertTarget', { hash: target.entry.oid.slice(0, 7) })}
       description={t('revertHint', { project: project.name, branch: status.head })}
@@ -98,5 +124,24 @@ function HistoryList({ history, project, status, editing, pending, run }: Histor
         run({ action: 'revertCommit', oid: target.entry.oid, page: String(target.page), version: status.history });
       }}>{t('revertCommit')}</button>
     </Modal>}
-  </div>;
+  </>;
+}
+
+function CommitLine({ entry, labels, detail, action, children }: {
+  entry: HistoryEntry; labels?: string; detail: string; action: React.ReactNode; children: React.ReactNode;
+}) {
+  const [expanded, expand] = useState(false);
+  return <>
+    <div className="history-line">
+      <button className="history-summary" title={detail} aria-label={detail} aria-expanded={expanded}
+        onClick={() => expand(!expanded)}>
+        <ChevronDown size={13} aria-hidden />
+        <CircleUserRound size={13} className="file-purple" aria-hidden />
+        {labels && <span className="history-ref truncate">{labels}</span>}
+        <span className="truncate">{entry.subject || entry.oid.slice(0, 7)}</span>
+      </button>
+      <span className="history-tools">{action}</span>
+    </div>
+    {expanded && children}
+  </>;
 }

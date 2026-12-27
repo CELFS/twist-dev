@@ -59,7 +59,7 @@ export async function worktree(project, signal) {
   const repo = await repository(cwd);
   signal?.throwIfAborted();
   const key = digest(project.id, cwd, repo.key, repo.gitDir, repo.common);
-  return { ...repo, cwd, key };
+  return { ...repo, cwd, key, repoKey:repo.key };
 }
 
 // 各工作树的索引独立，但远端引用和部分钩子共用同一个 Git 目录。
@@ -296,22 +296,26 @@ async function preview(tree, file, request, signal) {
   }
   const patch = createHash('sha256');
   if (!added) {
-    const { argv, env } = gitCommand(['diff', ...flags, '--no-ext-diff', '--no-textconv', '--no-color', '--', ...paths]);
-    const decoder = new TextDecoder('utf-8', { fatal:true });
-    let tail = '\n';
-    await streamDiff(cwd, argv, env, signal, data => {
-      patch.update(data);
-      const text = decoder.decode(data, { stream:true });
-      const joined = tail + text;
-      check(!text.includes('\0') && !/[\r\n\u2028\u2029]Binary files /.test(joined), 'binaryFile');
-      tail = joined.slice(-14);
-      pages?.write(text);
-    });
-    decoder.decode();
+    const command = gitCommand(['diff', ...flags, '--no-ext-diff', '--no-textconv', '--no-color', '--', ...paths]);
+    await readPatch(cwd, command, signal, patch, pages);
   }
   const revision = digest(file.id, side, current, patch.digest('hex'));
   if (version) check(revision === version);
   return { version:revision, pages, key };
+}
+
+async function readPatch(cwd, { argv, env }, signal, patch, pages) {
+  const decoder = new TextDecoder('utf-8', { fatal:true });
+  let tail = '\n';
+  await streamDiff(cwd, argv, env, signal, data => {
+    patch.update(data);
+    const text = decoder.decode(data, { stream:true });
+    const joined = tail + text;
+    check(!text.includes('\0') && !/[\r\n\u2028\u2029]Binary files /.test(joined), 'binaryFile');
+    tail = joined.slice(-14);
+    pages?.write(text);
+  });
+  decoder.decode();
 }
 
 async function selection(tree, request, signal) {
@@ -530,10 +534,13 @@ changeActions.add('commitStaged');
 changeActions.add('stageDirectory');
 changeActions.add('unstageDirectory');
 changeActions.add('viewHistory');
+changeActions.add('viewHistoryRefs');
+changeActions.add('viewHistoryFiles');
+changeActions.add('viewHistoryDiff');
 changeActions.add('revertCommit');
 for (const action of remoteActions) changeActions.add(action);
 
-const historySize = 30;
+const historySize = 10;
 const objectId = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 const historyVersion = (tree, state) => digest(tree.key, state.head, state.oid);
 const historyGit = (tree, args, signal) => git(tree.cwd, args, undefined, { localOnly:true, signal, timeout:15000 });
@@ -553,13 +560,20 @@ async function historyPage(tree, state, page, signal) {
     const time = Number(stamp) * 1000;
     check(objectId.test(oid) && Number.isFinite(new Date(time).getTime()));
     const message = body.replace(/\r\n/g, '\n').replace(/\n$/, '');
-    entries.push({ oid, subject, message, author, time, singleParent:objectId.test(parents) });
+    const target = digest(historyVersion(tree, state), page, oid);
+    entries.push({ oid, target, subject, message, author, time, root:!parents, singleParent:objectId.test(parents) });
   }
   return { entries, more:fields.length > historySize * 6 };
 }
 
+async function historyHead(tree, signal) {
+  const raw = await historyGit(tree, ['status', '--porcelain=v2', '--branch', '--no-ahead-behind',
+    '-z', '-uno', '--ignore-submodules=all'], signal);
+  return parseStatus(raw, tree.key);
+}
+
 async function viewHistory(project, tree, request, signal) {
-  const state = await status(tree, signal, undefined, true);
+  const state = await historyHead(tree, signal);
   check(historyVersion(tree, state) === request.version);
   const page = await historyPage(tree, state, Number(request.page), signal);
   const pending = await checkOperation(tree, revertMarkers).then(() => false, () => true);
@@ -568,6 +582,95 @@ async function viewHistory(project, tree, request, signal) {
     check((await historyGit(tree, ['rev-parse', '--verify', 'HEAD'], signal)).trim() === state.oid);
   }
   return { ...page, pending };
+}
+
+async function historyRefs(tree, state, signal) {
+  const branch = 'refs/heads/' + state.head;
+  const prefix = 'refs/remotes/';
+  const raw = await historyGit(tree, ['for-each-ref', '--format=%(refname)%00%(objectname)%00%(symref)%00%(upstream)',
+    prefix, branch], signal);
+  const labels = {}, refs = new Map(), defaults = new Map();
+  let tracked;
+  for (const row of raw.split('\n')) {
+    const [name, oid, link, upstream] = row.split('\0');
+    if (name === branch && state.head !== '(detached)') tracked = upstream;
+    if (!name.startsWith(prefix) || !objectId.test(oid)) continue;
+    if (link) {
+      if (name.endsWith('/HEAD')) defaults.set(name.slice(prefix.length, -5), link);
+      continue;
+    }
+    refs.set(name, oid);
+    (labels[oid] ??= []).push(name.slice(prefix.length));
+  }
+  const bases = [];
+  function add(name, remote) {
+    const oid = refs.get(name);
+    if (oid) bases.push({ name:name.slice(prefix.length), remote, oid,
+      target:digest(historyVersion(tree, state), name, oid) });
+  }
+  if (tracked) add(tracked, '');
+  else if (state.head !== '(detached)' && state.oid !== '(initial)') {
+    const names = (await historyGit(tree, ['remote'], signal)).split('\n');
+    for (const [remote, name] of defaults) {
+      if (names.includes(remote) && name.startsWith(prefix + remote + '/')) add(name, remote);
+    }
+  }
+  return { labels, bases, upstream:tracked && refs.has(tracked) ? tracked.slice(prefix.length) : undefined };
+}
+
+async function historyRange(tree, state, request, signal) {
+  if (request.logPage === '') {
+    const { bases } = await historyRefs(tree, state, signal);
+    const base = bases.find(item => item.target === request.target);
+    check(base && state.oid !== '(initial)');
+    return [base.oid, state.oid];
+  }
+  const { entries } = await historyPage(tree, state, Number(request.logPage), signal);
+  const entry = entries.find(item => item.target === request.target);
+  check(entry);
+  return entry.root ? ['--root', entry.oid] : [entry.oid + '^1', entry.oid];
+}
+
+async function historyDetail(project, request, signal) {
+  const tree = await worktree(project, signal);
+  const state = await historyHead(tree, signal);
+  check(historyVersion(tree, state) === request.history);
+  if (request.action === 'viewHistoryRefs') {
+    const result = await historyRefs(tree, state, signal);
+    await project.verify();
+    return result;
+  }
+  // Only server-resolved commits and exact file IDs are valid, never caller-supplied refs or paths.
+  const range = await historyRange(tree, state, request, signal);
+  const args = ['diff-tree', '--no-commit-id', '--no-renames', '--no-ext-diff', '--no-textconv',
+    '--no-color', '--ignore-submodules=none', '-r'];
+  const raw = await historyGit(tree, [...args, '--raw', '-z', ...range, '--'], signal);
+  const fields = raw.split('\0');
+  check(fields.pop() === '' && fields.length % 2 === 0);
+  const files = [];
+  for (let i = 0; i < fields.length; i += 2) {
+    const path = fields[i + 1], record = fields[i];
+    const blocked = !safePath(path) || sensitive(path) || !/^:(000000|100644|100755) (000000|100644|100755) /.test(record);
+    files.push({ id:digest(request.target, record, path), path, state:record.split(' ').at(-1), blocked });
+  }
+  await project.verify();
+  if (request.action === 'viewHistoryFiles') return files;
+  const file = files.find(item => item.id === request.file);
+  check(file);
+  check(!file.blocked && !files.some(item => item.path.startsWith(file.path + '/')), restricted);
+  check(!(await filteredPaths(tree.cwd, [file.path], signal, true)).size, restricted);
+  const page = Number(request.page);
+  const hit = request.version && cachedPage(file.id, request.version, page);
+  if (hit) return hit;
+  const command = gitCommand([...args, '-p', ...range, '--', file.path]);
+  command.env.GIT_ALLOW_PROTOCOL = '';
+  command.env.GIT_NO_REPLACE_OBJECTS = '1';
+  const patch = createHash('sha256'), pages = diffPages(page, false);
+  await readPatch(tree.cwd, command, signal, patch, pages);
+  const version = digest(file.id, patch.digest('hex'));
+  check(!request.version || request.version === version);
+  await project.verify();
+  return pages.finish(file.id, version, page);
 }
 
 async function verifyRevert(project, tree, version) {
@@ -629,10 +732,23 @@ async function revertCommit(project, tree, { version, oid, page }) {
   }
 }
 
+// App fetches deliberately leave FETCH_HEAD untouched. Keep their successful completion
+// time scoped to this checkout, alongside the timestamp from an external Git fetch.
+const fetchTimes = new Map();
+export async function lastFetch(tree) {
+  const info = await lstat(join(tree.gitDir, 'FETCH_HEAD')).catch(() => null);
+  const disk = info?.isFile() && info.size ? info.mtimeMs : 0;
+  return Math.max(disk, fetchTimes.get(tree.key) ?? 0) || undefined;
+}
+
 async function remoteOperation(project, tree, request) {
   const release = lockRepository(tree);
   try {
-    await runRemote(request, args => git(tree.cwd, args, undefined, { timeout:30000 }), async () => {
+    await runRemote(request, async args => {
+      const result = await git(tree.cwd, args, undefined, { timeout:30000 });
+      if (args[0] === 'fetch') fetchTimes.set(tree.repoKey, Date.now());
+      return result;
+    }, async () => {
       const current = await worktree(project);
       check(tree.key === current.key);
       if (request.action !== 'fetchRemote') await checkOperation(current);
@@ -687,6 +803,25 @@ export async function projectChanges(project, request, signal = new AbortControl
         keys.push('oid');
         check(objectId.test(request.oid), 'invalidRequest');
       }
+    }
+    if (['viewHistoryRefs', 'viewHistoryFiles', 'viewHistoryDiff'].includes(action)) {
+      keys.push('history');
+      check(/^[0-9a-f]{64}$/.test(request.history), 'invalidRequest');
+      if (action !== 'viewHistoryRefs') {
+        keys.push('target', 'logPage');
+        check(/^[0-9a-f]{64}$/.test(request.target) && /^(|0|[1-9]\d{0,5})$/.test(request.logPage), 'invalidRequest');
+      }
+      if (action === 'viewHistoryDiff') {
+        keys.push('file', 'version', 'page');
+        check(/^[0-9a-f]{64}$/.test(request.file) && /^(0|[1-9]\d{0,8})$/.test(request.page) &&
+          (request.version ? /^[0-9a-f]{64}$/.test(request.version) : request.page === '0'), 'invalidRequest');
+      }
+      check(Object.keys(request).length === keys.length && keys.every(k => typeof request[k] === 'string'), 'invalidRequest');
+      if (action !== 'viewHistoryDiff') return await historyDetail(project, request, signal);
+      check(previews < 4, 'previewBusy');
+      previews++;
+      try { return await historyDetail(project, request, signal); }
+      finally { previews--; }
     }
     if (action === 'viewDiff') keys.push('file', 'side', 'stamp', 'version', 'page');
     if (['stageFile', 'unstageFile', 'restoreFile'].includes(action)) keys.push('file', 'side', 'version');

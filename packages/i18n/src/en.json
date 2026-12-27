@@ -230,5 +230,18 @@
   "revertDirty": "Save any open edits and commit or clear all changes before reverting.",
   "revertParent": "Only commits with one parent can be reverted here.",
   "revertUnsafe": "The affected files have changed or cannot be safely reverted.",
-  "revertFailed": "Revert did not complete. Check Git status and resolve any conflicts before continuing."
+  "revertFailed": "Revert did not complete. Check Git status and resolve any conflicts before continuing.",
+  "historyCommits": "Commits",
+  "historyCount": "Showing {{count}} repos / worktrees — click to filter",
+  "allRepositories": "Show all repositories and worktrees",
+  "onlyRepository": "Show only {{name}}",
+  "historyFetched": "Last fetched {{time}}",
+  "refreshHistory": "Refresh local history",
+  "branchComparison": "Toggle branch comparison",
+  "compareBranches": "Compare {{branch}} with {{base}}",
+  "publishTo": "Publish {{branch}} to {{remote}}",
+  "historySynced": "Up to date with {{upstream}}",
+  "historyBranch": "On {{branch}}",
+  "firstParentDiff": "Compared with the first parent",
+  "loadMoreCommits": "Load more"
 }

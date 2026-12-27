@@ -67,7 +67,8 @@ export function workspaceRoutes(app: FastifyInstance, registry: () => ReturnType
         const keys = actions[action as keyof typeof actions];
         if (Object.keys(data).length !== keys.length + 1 || keys.some(k => !Object.hasOwn(data, k))) return reply.code(400).send();
       }
-      const write = git ? !['viewChanges', 'viewDiff', 'viewHistory'].includes(action) : action === 'save';
+      const write = git ? !['viewChanges', 'viewDiff', 'viewHistory', 'viewHistoryRefs',
+        'viewHistoryFiles', 'viewHistoryDiff'].includes(action) : action === 'save';
       const controller = new AbortController();
       if (!write) reply.raw.once('close', () => controller.abort());
       try {
