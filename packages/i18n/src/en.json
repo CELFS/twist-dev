@@ -269,5 +269,6 @@
   "restartIdle": "Only detached idle shells remain. Ending them loses shell state and any unsubmitted input. End these sessions and restart Twist Dev?",
   "restartSessions": "Open the bottom Terminal panel to check active sessions and finish any tasks. End sessions when safe or disconnect from the terminal and logs before retrying.",
   "restartBusy": "A save, download, service change or other operation is still pending. Wait for it to finish and retry from About Twist Dev.",
-  "restartFailed": "Could not restart safely. Check the local service and retry from About Twist Dev."
+  "restartFailed": "Could not restart safely. Check the local service and retry from About Twist Dev.",
+  "localLaunchFailed": "Could not open a verified local build of Twist Dev. Rebuild the app and try again."
 }

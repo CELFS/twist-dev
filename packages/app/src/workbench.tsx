@@ -44,8 +44,9 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
   const { t } = useLocale();
   const { width, height } = useView();
   const [preview, setPreview] = useState<Partial<Record<Panel, number>>>({});
-  const sizes = fitLayout({ ...layout, ...preview }, width, height);
   const mac = navigator.platform.startsWith('Mac');
+  const native = client === 'desktop' && mac;
+  const sizes = fitLayout({ ...layout, ...preview }, width, height, native);
   const disabled = !state;
   const peek = usePanelPreview(layout, disabled);
   const leftVisible = layout.leftOpen || peek.floating === 'left';
@@ -228,7 +229,7 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
     } as React.CSSProperties}>
       {output.modal}
       {review.dialog}
-      <header className="topbar flex items-center gap-2" data-native={client === 'desktop' && mac || undefined}>
+      <header className="topbar flex items-center gap-2" data-native={native || undefined}>
         <img src="/twist-dev.svg" width="24" height="24" alt="" className="shrink-0" />
         <strong className="whitespace-nowrap text-sm">Twist Dev</strong>
         <span className="muted ml-2 hidden border-l pl-4 text-xs sm:block">{t('workspace')}</span>
@@ -248,7 +249,7 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
           <ToggleMenu items={items} disabled={disabled} action={{ label: t('resetLayout'), run: () => save(defaultLayout) }}
             trigger={<IconButton label={t('layout')}><LayoutGrid size={16} aria-hidden /></IconButton>} />
         </div>
-        <div className="border-l pl-2">{settings}</div>
+        <div className="toolbar-settings flex border-l pl-2">{settings}</div>
       </header>
       <div className="work-area custom-scrollbar">
         <aside id="left" {...peek.panel('left')} style={{ width: sizes.left.value }} aria-label={t('left')}>

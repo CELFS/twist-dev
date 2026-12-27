@@ -9,12 +9,13 @@ import { constants } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { build as bundle } from 'esbuild';
 import { bundleVersion, releaseBuild, releaseName } from '../../../packages/core/src/update.ts';
+import { publishLocal } from './local-build.mjs';
 
 if (process.platform !== 'darwin') throw new Error('Run the macOS build on macOS.');
 const desktop = resolve(import.meta.dirname, '..');
 const root = resolve(desktop, '../..');
 const server = join(root, 'apps/server');
-const output = join(root, 'dist');
+const dist = join(root, 'dist');
 const electron = join(desktop, 'node_modules/electron/dist');
 const metadata = JSON.parse(await readFile(join(desktop, 'package.json'), 'utf8'));
 const version = JSON.parse(await readFile(join(root, 'package.json'), 'utf8')).version;
@@ -123,8 +124,9 @@ async function prepare(app, runtime) {
   await writeFile(join(runtime, 'package.json'), JSON.stringify({ type: 'module', build: hash.digest('hex'), release }));
 }
 
-await mkdir(output, { recursive: true });
-const stage = await mkdtemp(join(output, '.mac-'));
+await mkdir(dist, { recursive: true });
+const stage = await mkdtemp(join(dist, '.mac-'));
+const output = release ? dist : join(stage, 'product');
 try {
   const app = join(stage, 'shell');
   const runtime = join(stage, 'runtime');
@@ -173,7 +175,8 @@ try {
     const sha256 = createHash('sha256').update(await readFile(archive)).digest('hex');
     await writeFile(join(output, name + '.json'), JSON.stringify({ ...release, sha256 }));
   }
-  console.log(product, archive);
+  if (release) console.log(product, archive);
+  else await publishLocal(stage, product, archive, version);
 } finally {
   await rm(stage, { recursive: true, force: true });
 }

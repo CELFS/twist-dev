@@ -1,20 +1,23 @@
 // Run pnpm dev:desktop after pnpm dev, or pnpm start:desktop after pnpm build.
 import { app, BrowserWindow, dialog, session } from 'electron';
 import { execFile } from 'node:child_process';
+import { realpathSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { panelGap, routes, serviceOrigin, webOrigin } from '@twist/core';
+import { panelSpacing, routes, serviceOrigin, webOrigin } from '@twist/core';
 import zh from '../../../packages/i18n/src/zh.json';
 import en from '../../../packages/i18n/src/en.json';
 import { enableUpdates } from './updates';
 import { blockers, setupAbout } from './about';
 
 const origin = !app.isPackaged && process.argv.includes('--dev') ? webOrigin : serviceOrigin;
+// Resolve the version shortcut once, before another build can replace it.
+const resources = realpathSync(process.resourcesPath);
 let opening = false;
 
 async function serviceCommand(command: 'start' | 'prepare-update' | 'confirm-restart') {
-  const runtime = join(process.resourcesPath, 'runtime');
+  const runtime = join(resources, 'runtime');
   const bin = join(runtime, 'bin');
   const cli = join(runtime, 'apps', 'server', 'dist', 'cli.js');
   // Finder launches do not inherit a shell's search path.
@@ -27,7 +30,7 @@ async function serviceCommand(command: 'start' | 'prepare-update' | 'confirm-res
 }
 
 async function startPackagedService() {
-  const { build } = JSON.parse(await readFile(join(process.resourcesPath, 'runtime/package.json'), 'utf8'));
+  const { build } = JSON.parse(await readFile(join(resources, 'runtime/package.json'), 'utf8'));
   if (!/^[0-9a-f]{64}$/.test(build)) throw new Error('Invalid runtime build');
   const languages = new Map([['zh', zh], ['en', en]]);
   const labels = languages.get(new Intl.Locale(app.getLocale()).language);
@@ -83,7 +86,7 @@ async function openWorkbench() {
     const window = new BrowserWindow({
       width,
       titleBarStyle: integrated ? 'hidden' : 'default',
-      trafficLightPosition: integrated ? { x: panelGap(width), y: 17 } : undefined,
+      trafficLightPosition: integrated ? { x: panelSpacing(width, true).gap, y: 17 } : undefined,
       height: 820,
       minWidth: 360,
       minHeight: 520,
@@ -91,12 +94,12 @@ async function openWorkbench() {
       backgroundColor: '#0d1015',
       webPreferences: {
         nodeIntegration: false, contextIsolation: true, sandbox: true,
-        preload: integrated && app.isPackaged ? join(__dirname, 'preload.cjs') : undefined,
+        preload: integrated && app.isPackaged ? join(resources, 'app.asar', 'preload.cjs') : undefined,
       },
     });
     if (integrated) {
       function alignButtons() {
-        if (!window.isFullScreen()) window.setWindowButtonPosition({ x: panelGap(window.getContentBounds().width), y: 17 });
+        if (!window.isFullScreen()) window.setWindowButtonPosition({ x: panelSpacing(window.getContentBounds().width, true).gap, y: 17 });
       }
       window.on('resize', alignButtons);
       window.on('leave-full-screen', alignButtons);
@@ -105,7 +108,7 @@ async function openWorkbench() {
     window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     window.webContents.on('will-navigate', event => event.preventDefault());
     window.webContents.on('will-redirect', event => event.preventDefault());
-    const restart = integrated && app.isPackaged ? setupAbout(window, serviceCommand, startPackagedService) : undefined;
+    const restart = integrated && app.isPackaged ? setupAbout(window, serviceCommand, startPackagedService, resources) : undefined;
     await window.loadURL(origin);
     window.show();
     if (restart) {

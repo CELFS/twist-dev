@@ -7,7 +7,12 @@ export const servicePort = 4311;
 export const webPort = 4312;
 export const serviceOrigin = `http://${loopback}:${servicePort}`;
 export const webOrigin = `http://${loopback}:${webPort}`;
-export const panelGap = (width: number) => Math.max(10, Math.min(20, Math.round(width * 0.012)));
+export function panelSpacing(width: number, framed: boolean) {
+  const inset = (Math.max(10, Math.min(20, Math.round(width * 0.012))) - 1) / 2;
+  const innerGap = Math.floor(inset);
+  // The window outline occupies one pixel of the outer inset.
+  return { gap: innerGap + Number(framed), innerGap, topGap: Math.round(inset) };
+}
 
 export const themes = ['dark', 'light', 'system'] as const satisfies readonly Theme[];
 export const languages = ['en', 'zh'] as const satisfies readonly Language[];
