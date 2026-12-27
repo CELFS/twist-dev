@@ -128,8 +128,9 @@ function Group({ side, status, selected, open, ...actions }: ChangeActions & {
   if (side === 'conflict' && !files.length) return null;
   return <section className="change-group">
     <div className="change-title">
-      <button aria-expanded={expanded} onClick={() => expand(!expanded)}>
-        <ChevronDown size={14} />{t(sideLabel[side])}<span>{files.length}</span>
+      <button type="button" aria-expanded={expanded} onClick={() => expand(!expanded)}>
+        <ChevronDown size={14} aria-hidden /><span className="truncate">{t(sideLabel[side])}</span>
+        <span className="change-group-count">{files.length}</span>
       </button>
       {side !== 'conflict' && <IconButton label={t(stage ? 'stageAll' : 'unstageAll', { count })}
         loading={actions.pending?.action === (stage ? 'stageGroup' : 'unstageGroup')}
@@ -137,9 +138,11 @@ function Group({ side, status, selected, open, ...actions }: ChangeActions & {
           action: stage ? 'stageGroup' : 'unstageGroup', side, version: status.version,
         })}><Icon size={15} /></IconButton>}
     </div>
-    {expanded && <ChangeFiles {...actions} files={files} side={side} version={status.version}
-      selected={selected?.side === side ? selected.path : undefined}
-      open={path => open({ kind: 'diff', draft: status.draft, side, path })} />}
+    <div hidden={!expanded} className={actions.tree && side !== 'conflict' ? 'change-tree' : undefined}>
+      <ChangeFiles {...actions} files={files} side={side} version={status.version}
+        selected={selected?.side === side ? selected.path : undefined}
+        open={path => open({ kind: 'diff', draft: status.draft, side, path })} />
+    </div>
   </section>;
 }
 
