@@ -119,6 +119,11 @@ export async function status(tree, signal, index) {
   return state;
 }
 
+export async function changeCount(cwd) {
+  const { files } = await status({ cwd, key:cwd });
+  return new Set(files.map(file => file.path)).size;
+}
+
 function editable(file) {
   return !file.blocked && !file.conflict && !file.old &&
     ['.M', '.D', '.?', '.A', 'M.', 'D.', 'A.', 'MM', 'AM', 'MD', 'AD'].includes(file.xy);
@@ -172,7 +177,11 @@ async function changeSnapshot(tree, state, signal) {
       const current = await fileVersion(tree, file, state.index).catch(() => null);
       if (current) {
         item.stamp = current.stamp;
-        if (writable) item.version = current.version;
+        if (writable) {
+          item.version = current.version;
+          if (['.M', '.D', 'MM', 'MD', 'AM', 'AD'].includes(file.xy) && /^[0-9a-f]{40,64}$/.test(blobs[1]) &&
+              !/^0+$/.test(blobs[1])) item.restorable = true;
+        }
       } else if (writable) item.blocked = true;
     }
     files.push(item);
@@ -389,7 +398,49 @@ async function changeIndex(project, tree, request, signal) {
   }
 }
 
-export const changeActions = new Set(['viewChanges', 'viewDiff', 'stageFile', 'unstageFile', 'stageGroup', 'unstageGroup']);
+async function restoreFile(project, tree, request, signal) {
+  check(request.side === 'changes', 'invalidRequest');
+  const release = lockRepository(tree);
+  try {
+    const index = join(tree.gitDir, 'index');
+    const lock = index + '.lock';
+    const handle = await open(lock, 'wx', 0o600);
+    try {
+      await handle.close();
+      const stat = await indexStat(index);
+      check(stat);
+      // Hold the real index stable. Any index refresh by restore stays in the disposable copy.
+      await copyFile(index, lock);
+      const current = await worktree(project, signal);
+      check(tree.key === current.key);
+      await checkOperation(current);
+      const state = await status(current, signal, lock);
+      const entry = state.files.find(file => file.id === request.file);
+      check(entry && !entry.conflict && !entry.old && !entry.blocked && entry.changes);
+      const snapshot = await changeSnapshot(current, { ...state, files:[entry] }, signal);
+      const file = snapshot.files[0];
+      check(file.restorable && file.version === request.version);
+      // A removed file may also have missing parents. Never replace a link or a non-directory.
+      let parent = current.cwd;
+      for (const part of file.path.split('/').slice(0, -1)) {
+        parent = join(parent, part);
+        const dir = await lstat(parent).catch(error => { if (error.code !== 'ENOENT') throw error; });
+        check(!dir || dir.isDirectory(), restricted);
+      }
+      await project.verify();
+      const latest = await indexStat(index);
+      check(stat.ino === latest?.ino && stat.ctimeNs === latest.ctimeNs);
+      check((await fileVersion(current, file, state.index)).version === request.version);
+      await git(current.cwd, ['restore', '--worktree', '--no-recurse-submodules', '--', file.path], lock, { signal });
+    } finally {
+      await unlink(lock);
+    }
+  } finally {
+    release();
+  }
+}
+
+export const changeActions = new Set(['viewChanges', 'viewDiff', 'stageFile', 'unstageFile', 'stageGroup', 'unstageGroup', 'restoreFile']);
 
 function commitVersion(tree, { head, oid, files }) {
   const staged = files.filter(file => file.staged);
@@ -491,9 +542,8 @@ export async function projectChanges(project, request, signal = new AbortControl
     if (action === 'viewChanges' && Object.hasOwn(request, 'version')) keys.push('version');
     if (remoteActions.has(action)) keys.push('remote', 'version');
     if (action === 'commitStaged') keys.push('message', 'version');
-    if (['viewDiff', 'stageFile', 'unstageFile'].includes(action)) keys.push('file', 'side');
-    if (action === 'viewDiff') keys.push('stamp', 'version', 'page');
-    if (action === 'stageFile' || action === 'unstageFile') keys.push('version');
+    if (action === 'viewDiff') keys.push('file', 'side', 'stamp', 'version', 'page');
+    if (['stageFile', 'unstageFile', 'restoreFile'].includes(action)) keys.push('file', 'side', 'version');
     if (action === 'stageGroup' || action === 'unstageGroup') keys.push('side', 'version');
     check(Object.keys(request).length === keys.length && keys.every(k => typeof request[k] === 'string'), 'invalidRequest');
     if (action === 'viewDiff') return await viewDiff(project, request, signal);
@@ -517,7 +567,8 @@ export async function projectChanges(project, request, signal = new AbortControl
       if (polling) check(!writing.has(tree.common));
       return { ...result, hash:state.oid === '(initial)' ? '' : state.oid.slice(0, 7) };
     }
-    await changeIndex(project, tree, request, signal);
+    if (action === 'restoreFile') await restoreFile(project, tree, request, signal);
+    else await changeIndex(project, tree, request, signal);
     return {};
   } catch (error) {
     if (error instanceof ChangeError) throw error;

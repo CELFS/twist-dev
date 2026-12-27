@@ -128,6 +128,7 @@ export async function createService(database: string, dev: boolean, clientsChang
   const switching = switchClients(app, dev, connections);
   projectRoutes(app, registry, openStorage, broadcast);
   workspaceRoutes(app, registry, id => {
+    registry().refreshCounts([id]);
     const event = JSON.stringify({ invalidate: id });
     for (const socket of connections.keys()) if (socket.readyState === socket.OPEN) socket.send(event);
   });
@@ -143,7 +144,10 @@ export async function createService(database: string, dev: boolean, clientsChang
     connections.set(socket, request.query.client);
     clientsChanged?.(connections.size);
     if (request.query.samples === '1') incremental.add(socket);
-    if (connections.size === 1) projects?.refresh();
+    if (connections.size === 1) {
+      projects?.refresh();
+      projects?.refreshCounts(projects.snapshot().map(p => p.id));
+    }
     socket.on('pong', () => pendingPongs.delete(socket));
     socket.on('close', () => {
       pendingPongs.delete(socket);

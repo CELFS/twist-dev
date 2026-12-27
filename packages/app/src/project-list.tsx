@@ -3,7 +3,7 @@ import {
   Check, ChevronDown, ClipboardCheck, Copy, ExternalLink, Folder, FolderOpen, GitBranch,
   GripVertical, Logs, Terminal, Play, Plus, RotateCw, Settings, Square,
 } from 'lucide-react';
-import { useProjectAction } from '@twist/client';
+import type { useProjectAction } from '@twist/client';
 import { useLocale } from '@twist/i18n';
 import type { Project, ProjectAction, Selection } from '@twist/types';
 import { IconButton, SelectMenu } from '@twist/ui';
@@ -31,11 +31,13 @@ interface RowProps extends OutputActions {
   onDrag?: (event: React.DragEvent) => void;
 }
 
-export function ProjectDetails({ project }: { project?: Project }) {
+type ProjectMutation = ReturnType<typeof useProjectAction>;
+
+export function ProjectDetails({ project, mutation }: { project?: Project; mutation: ProjectMutation }) {
   const { t } = useLocale();
   if (!project) return <p className="empty">{t('noDetails')}</p>;
   const details = [
-    [t('directory'), project.path], [t('branch'), [project.branch, project.commit].filter(Boolean).join(' · ')],
+    [t('branch'), [project.branch, project.commit].filter(Boolean).join(' · ')],
     [t('service'), t(project.state)], [t('port'), project.port],
     [t('startScript'), project.script ? project.manager + ' run ' + project.script : project.automatic && project.port ? 'next dev' : null],
     [t('memory'), project.memory !== undefined ? project.memory + ' MiB' : null],
@@ -43,6 +45,13 @@ export function ProjectDetails({ project }: { project?: Project }) {
   return (
     <div className="project-details">
       <h2>{project.name}</h2>
+      <div><span>{t('directory')}</span>
+        <IconButton label={t('openFolder')} aria-label={t('openFolder') + ' · ' + project.path} className="detail-directory"
+          disabled={mutation.isPending || project.state === 'missing'}
+          onClick={() => mutation.mutate({ action: 'reveal', id: project.id })}>
+          <Folder size={13} aria-hidden />{project.path}
+        </IconButton>
+      </div>
       {details.map(([label, value]) => value ? <div key={label}><span>{label}</span>{value}</div> : null)}
     </div>
   );
@@ -113,6 +122,9 @@ function ProjectRow({ project: p, selected, select, disabled, send, edit, termin
           <button className="branch-link" onClick={() => select('git')} disabled={unavailable}>
             <GitBranch size={13} aria-hidden /><span className="truncate">{p.branch || p.commit}</span>
             <span className="accent">{t('git')}</span>
+            {!!p.changeCount && <span className="change-count" title={t('changedFiles', { count: p.changeCount })}>
+              {p.changeCount}
+            </span>}
           </button>
         </div>}
         <div className="service-line" data-state={p.state}>
@@ -153,13 +165,12 @@ function ProjectRow({ project: p, selected, select, disabled, send, edit, termin
   );
 }
 
-export function ProjectList({ projects, selected, select, connected, terminal, logs, review, reviewing,
+export function ProjectList({ mutation, projects, selected, select, connected, terminal, logs, review, reviewing,
   expanded, setExpanded, filter, setFilter }: OutputActions & {
   expanded: number[]; setExpanded: (ids: number[]) => void; filter: string; setFilter: (value: string) => void;
-  projects: Project[]; selected?: number; select: (id: number, tab?: 'files' | 'git') => void; connected: boolean;
+  mutation: ProjectMutation; projects: Project[]; selected?: number; select: (id: number, tab?: 'files' | 'git') => void; connected: boolean;
 }) {
   const { t } = useLocale();
-  const mutation = useProjectAction();
   const [dialog, setDialog] = useState<DialogState>();
   const dragging = useRef<number | null>(null);
   const [drop, setDrop] = useState<{ id: number; after: boolean }>();

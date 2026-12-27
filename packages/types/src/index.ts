@@ -70,6 +70,7 @@ export interface Project {
   scripts: string[];
   automatic: boolean;
   changed: boolean;
+  changeCount?: number;
   needsInstall: boolean;
   installVersion: string;
   canCopyEnv: boolean;
@@ -133,6 +134,7 @@ export interface Change {
   conflict: boolean;
   partial?: boolean;
   blocked?: boolean;
+  restorable?: boolean;
   version?: string;
   stamp?: string;
 }
@@ -156,6 +158,7 @@ export interface DiffPage {
   rows: [string, string][];
 }
 export type GitAction =
+  | { action: 'restoreFile'; file: string; side: 'changes'; version: string }
   | { action: 'stageFile' | 'unstageFile'; file: string; side: ChangeSide; version: string }
   | { action: 'stageGroup' | 'unstageGroup'; side: ChangeSide; version: string }
   | { action: 'commitStaged'; message: string; version: string }

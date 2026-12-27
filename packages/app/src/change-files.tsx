@@ -1,0 +1,103 @@
+import { useMemo, useState, type ReactNode } from 'react';
+import { ChevronDown, FileSymlink, Minus, Plus, Undo2 } from 'lucide-react';
+import { useLocale } from '@twist/i18n';
+import type { Change, ChangeSide, GitAction } from '@twist/types';
+import { IconButton } from '@twist/ui';
+import { ChangeIcon } from './change-icon';
+
+interface Directory {
+  path: string;
+  directories: Map<string, Directory>;
+  files: Change[];
+}
+
+const names = new Intl.Collator(undefined, { numeric: true });
+
+function organize(files: Change[], tree: boolean) {
+  const root: Directory = { path: '', directories: new Map(), files: [] };
+  for (const file of [...files].sort((a, b) => names.compare(a.path, b.path))) {
+    let dir = root;
+    const folders = tree ? file.path.split('/').slice(0, -1) : [];
+    for (const name of folders) {
+      let next = dir.directories.get(name);
+      if (!next) {
+        next = { path: dir.path ? dir.path + '/' + name : name, directories: new Map(), files: [] };
+        dir.directories.set(name, next);
+      }
+      dir = next;
+    }
+    dir.files.push(file);
+  }
+  return root;
+}
+
+function DirectoryRows({ dir, row }: { dir: Directory; row: (file: Change) => ReactNode }) {
+  const [closed, setClosed] = useState<Set<string>>(() => new Set());
+  return <>
+    {[...dir.directories.values()].map(child => {
+      while (!child.files.length && child.directories.size === 1) child = child.directories.values().next().value!;
+      const path = child.path;
+      const expanded = !closed.has(path);
+      return <div key={path}>
+        <button className="file-entry change-folder" aria-expanded={expanded} title={path} onClick={() => {
+          const next = new Set(closed);
+          if (expanded) next.add(path);
+          else next.delete(path);
+          setClosed(next);
+        }}>
+          <ChevronDown size={13} aria-hidden /><span className="truncate">{path.slice(dir.path ? dir.path.length + 1 : 0)}</span>
+        </button>
+        {expanded && <div className="change-children"><DirectoryRows dir={child} row={row} /></div>}
+      </div>;
+    })}
+    {dir.files.map(row)}
+  </>;
+}
+
+export interface ChangeActions {
+  tree: boolean;
+  disabled: boolean;
+  editingPath?: string;
+  openFile: (path: string) => void;
+  restore: (file: Change) => void;
+  run: (action: GitAction) => void;
+}
+
+export function ChangeFiles({ files, tree, side, selected, disabled, editingPath, open, openFile, restore, run }: ChangeActions & {
+  files: Change[]; side: ChangeSide; selected?: string; open: (path: string) => void;
+}) {
+  const { t } = useLocale();
+  const dir = useMemo(() => organize(files, tree), [files, tree]);
+  const stage = side === 'changes';
+  const Icon = stage ? Plus : Minus;
+  function row(file: Change) {
+    const { id, path, version, xy } = file;
+    const name = path.split('/').at(-1)!;
+    const state = file.conflict ? xy : xy[stage ? 1 : 0];
+    const editing = path === editingPath;
+    const readable = !file.blocked && !['D.', 'DD'].includes(xy) && (file.conflict || !xy.endsWith('D'));
+    return <div className="change-row" key={id}>
+      <button className="file-entry" title={file.old ? file.old + ' → ' + path : path}
+        aria-pressed={selected === path} onClick={() => open(path)}>
+        <ChangeIcon name={name} />
+        <span className="truncate">{name}</span>
+        {!tree && path !== name && <small className="truncate muted">{path.slice(0, -name.length - 1)}</small>}
+      </button>
+      <div className="change-actions">
+        {readable && <IconButton label={t('openChangedFile', { path })} onClick={() => openFile(path)}>
+          <FileSymlink size={14} />
+        </IconButton>}
+        {stage && file.restorable && version &&
+          <IconButton label={t(editing ? 'saveBeforeRestore' : 'restoreFile')} disabled={disabled || editing}
+            onClick={() => restore(file)}><Undo2 size={15} /></IconButton>}
+        {version && !file.conflict &&
+          <IconButton label={t(stage ? 'stageFile' : 'unstageFile', { path })} disabled={disabled}
+            onClick={() => run({ action: stage ? 'stageFile' : 'unstageFile', side, file: id, version })}>
+            <Icon size={15} />
+          </IconButton>}
+      </div>
+      <b className="change-state" data-state={state} title={!version ? t('readOnly') : undefined}>{state}</b>
+    </div>;
+  }
+  return <DirectoryRows dir={dir} row={row} />;
+}

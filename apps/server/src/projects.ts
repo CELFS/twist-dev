@@ -1,4 +1,4 @@
-import type { Checkout } from './git/changes.mjs';
+import { changeCount, type Checkout } from './git/changes.mjs';
 import { watch, type FSWatcher } from 'node:fs';
 import { basename, join } from 'node:path';
 import { servicePort, webPort } from '@twist/core';
@@ -24,6 +24,8 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
   let scanning = false;
   let rescan = false;
   let sampling = false;
+  const pendingCounts = new Set<number>();
+  let counting = false;
 
   function serial<T>(action: () => Promise<T>) {
     const job = queue.then(async () => {
@@ -62,6 +64,40 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
       previews.retain(ids);
       snapshot = next;
       broadcast();
+    }
+  }
+
+  // Both clients share these counts. Slow repositories must not block service operations.
+  function refreshCounts(ids: number[]) {
+    for (const id of ids) pendingCounts.add(id);
+    if (counting || closing || !observed() || !pendingCounts.size) return;
+    counting = true;
+    void readCounts().catch(() => {}).finally(() => { counting = false; });
+  }
+
+  async function readCounts() {
+    while (!closing && observed() && pendingCounts.size) {
+      const batch = [...pendingCounts].slice(0, 3);
+      const entries = new Map(store.entries().map(e => [e.id, e]));
+      const results = new Map<number, { project: Project; count?: number }>();
+      await Promise.all(batch.map(async id => {
+        pendingCounts.delete(id);
+        const project = snapshot.find(p => p.id === id);
+        if (!project || (!project.branch && !project.commit) || project.state === 'missing') return;
+        const entry = entries.get(id);
+        if (!entry) return;
+        const key = await identity(entry.path).catch(() => null);
+        const count = key === entry.identity.split('/')[0] ? await changeCount(entry.path).catch(() => undefined) : undefined;
+        results.set(id, { project, count });
+      }));
+      await serial(async () => {
+        publish(snapshot.map(p => {
+          const result = results.get(p.id);
+          if (!result || pendingCounts.has(p.id) || p.version !== result.project.version ||
+              p.commit !== result.project.commit || p.changeCount === result.count) return p;
+          return { ...p, changeCount: result.count };
+        }));
+      });
     }
   }
 
@@ -172,6 +208,8 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
     }
     const rows = store.entries();
     const next: Project[] = [];
+    const previous = new Map(snapshot.map(p => [p.id, p]));
+    const recount: number[] = [];
     sources.clear();
     for (const entry of rows) {
       if (closing) return;
@@ -188,8 +226,12 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
       const status = live ? await runner.status(entry) : { state: 'missing' as const };
       const version = digest([entry.identity, name, group, port, manager, script, info?.signature,
         info?.installVersion, repo?.branch, repo?.key, source]);
+      const prior = previous.get(id);
+      const same = repo && prior?.version === version && prior.commit === repo.commit;
+      if (repo && !same) recount.push(id);
       next.push({
         id, name, path, parent, port, manager, script, group, version, automatic: !!info?.automatic, changed,
+        changeCount: same ? prior.changeCount : undefined,
         scripts: info?.names ?? [], branch: repo?.branch ?? '', commit: repo?.commit ?? '',
         needsInstall: !!info?.needsInstall && automatic, installVersion: parent && automatic ? info?.installVersion ?? '' : '',
         canCopyEnv: !!source, pid: undefined, memory: undefined, url: undefined, task: undefined,
@@ -199,6 +241,7 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
     if (closing) return;
     syncWatches(watchPaths);
     publish(next);
+    refreshCounts(recount);
   }
 
   async function verify(entry: Entry, project: Project) {
@@ -322,7 +365,12 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
     if (entry && runner.active(id) && (await runner.status(entry)).state !== 'installing') await runner.stop(id);
   }));
 
-  const interval = setInterval(() => { if (observed() && snapshot.length) refresh(); }, 12000).unref();
+  const interval = setInterval(() => {
+    if (observed() && snapshot.length) {
+      refresh();
+      refreshCounts(snapshot.map(p => p.id));
+    }
+  }, 12000).unref();
   const probe = setInterval(() => {
     if (!observed() || sampling || scanning || !snapshot.some(p => p.port)) return;
     sampling = true;
@@ -362,6 +410,7 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
       }
     },
     refresh,
+    refreshCounts,
     async execute(action: Exclude<ProjectAction, ReviewAction>) {
       if (action.action === 'choose') return picker.select(action.source, new Set(snapshot.map(p => p.path)));
       if ('id' in action && action.action !== 'reveal' && action.action !== 'open' && action.action !== 'move') {

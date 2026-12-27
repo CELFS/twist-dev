@@ -210,5 +210,12 @@
   "queued": "排队中",
   "openSiteHint": "在浏览器中打开",
   "switchClient": "切换到{{target}}",
-  "openFolder": "打开文件夹"
+  "openFolder": "打开文件夹",
+  "changedFiles": "{{count}} 个文件有变更",
+  "showChangeTree": "按目录显示变更",
+  "showChangeList": "平铺显示变更",
+  "openChangedFile": "打开文件 {{path}}",
+  "restoreFile": "放弃未暂存的更改",
+  "restoreFileHint": "将 {{path}} 恢复到暂存区版本？此文件未暂存的更改将丢失，已暂存的内容会保留。",
+  "saveBeforeRestore": "请先保存或放弃此文件的编辑草稿。"
 }

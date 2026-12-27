@@ -63,15 +63,15 @@ export function SelectMenu({ label, options, value, onChange, disabled }: {
     <Menu.Root>
       <Menu.Trigger className="select-menu" disabled={disabled} aria-label={label}>
         <span className="truncate">{options.find(o => o.value === value)?.label ?? value}</span>
-        <ChevronDown size={14} aria-hidden />
+        <ChevronDown size={14} className="shrink-0" aria-hidden />
       </Menu.Trigger>
       <Menu.Portal>
         <Menu.Content className="popup panel custom-scrollbar" align="start" sideOffset={5} collisionPadding={8}>
           <Menu.RadioGroup value={value} onValueChange={onChange}>
             {options.map(option => (
               <Menu.RadioItem key={option.value} value={option.value} className="menu-item">
-                <span className="w-4"><Menu.ItemIndicator><Check size={14} aria-hidden /></Menu.ItemIndicator></span>
-                <span className="truncate">{option.label}</span>
+                <span className="min-w-0 flex-1 truncate">{option.label}</span>
+                <Menu.ItemIndicator className="shrink-0"><Check size={14} aria-hidden /></Menu.ItemIndicator>
               </Menu.RadioItem>
             ))}
           </Menu.RadioGroup>

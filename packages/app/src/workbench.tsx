@@ -5,6 +5,7 @@ import {
   LayoutGrid, Logs, PanelBottom, PanelLeft, PanelRight, Terminal,
 } from 'lucide-react';
 import { defaultLayout } from '@twist/core';
+import { useProjectAction } from '@twist/client';
 import { useLocale } from '@twist/i18n';
 import type { ClientKind, DiffPosition, EditorPosition, FileDraft, Layout, Panel, WorkspaceSnapshot, WorkspaceView } from '@twist/types';
 import { ClientSwitch } from './client-switch';
@@ -45,6 +46,7 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
   const projects = state?.projects ?? [];
   const [selected, setSelected] = useState<number>();
   const current = projects.find(p => p.id === selected);
+  const projectAction = useProjectAction();
   const output = useConsole(state, current, () => {
     if (!layout.bottomOpen) save({ bottomOpen: true });
   });
@@ -232,6 +234,8 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
                 open={path => navigate({ kind: 'file', path })} /> : empty(t('noFiles'))}</> },
             { id: 'git', label: t('git'), icon: GitBranch, content: <>{picker}
               {current && (current.branch || current.commit) ? <GitPanel key={current.id} git={git}
+                editingPath={source?.kind === 'file' && (dirty || saving) ? source.path : undefined}
+                openFile={path => navigate({ kind: 'file', path })}
                 selected={source?.kind === 'diff' ? source : undefined} open={next => navigate(next)} /> : empty(t('noRepository'))}</> },
           ]} />
           {handle('left')}
@@ -249,7 +253,7 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
               <button disabled={saving} className="action" onClick={pending.run}>{t('discardDraft')}</button>
             </Modal>}
             <div className="overview" hidden={source?.kind === 'file' || !!diff}>
-              <ProjectList projects={projects} selected={selected} select={select} connected={!disabled}
+              <ProjectList mutation={projectAction} projects={projects} selected={selected} select={select} connected={!disabled}
                 expanded={expanded} setExpanded={setExpanded} filter={filter} setFilter={setFilter}
                 review={review} reviewing={layout.rightOpen && right === 'review'}
                 terminal={output.openTerminal} logs={output.openLogs} />
@@ -269,7 +273,7 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
         <aside id="right" hidden={!layout.rightOpen} style={{ width: sizes.right.value }} aria-label={t('right')}>
           {handle('right')}
           <Pane label={t('right')} value={right} onChange={setRight} tabs={[
-            { id: 'details', label: t('details'), icon: Info, content: <ProjectDetails project={current} /> },
+            { id: 'details', label: t('details'), icon: Info, content: <ProjectDetails project={current} mutation={projectAction} /> },
             { id: 'review', label: t('review'), icon: ClipboardCheck, content: review.panel },
           ]} />
         </aside>

@@ -1,12 +1,13 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, ChevronDown, Minus, Plus, RefreshCw } from 'lucide-react';
+import { Check, ChevronDown, FolderTree, List, Minus, Plus, RefreshCw } from 'lucide-react';
 import { workspaceRequest } from '@twist/client';
 import { routes } from '@twist/core';
 import { useLocale } from '@twist/i18n';
 import type { Change, ChangeSide, GitAction, GitStatus, Project } from '@twist/types';
 import { IconButton, Modal, SelectMenu } from '@twist/ui';
 import { useLiveRead } from './live';
+import { ChangeFiles, type ChangeActions } from './change-files';
 
 export interface DiffSelection { kind: 'diff'; draft: string; side: ChangeSide; path: string }
 
@@ -26,6 +27,7 @@ export function useGit(project: Project | undefined, visible: boolean) {
   const id = project?.id;
   const key = gitKey(id);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [tree, setTree] = useState(true);
   const mutation = useMutation({
     networkMode: 'always', retry: false,
     mutationFn: async ({ id, action }: { id: number; action: GitAction; draft: string }) => {
@@ -56,7 +58,7 @@ export function useGit(project: Project | undefined, visible: boolean) {
   const status = query.data;
   const draft = status?.draft;
   return {
-    status, busy, refresh,
+    status, busy, refresh, tree, setTree,
     restore(key: string, message: string) {
       setDrafts(old => old[key] ? old : { ...old, [key]: message });
     },
@@ -73,13 +75,14 @@ export function useGit(project: Project | undefined, visible: boolean) {
 export const sideLabel = { conflict: 'conflicts', staged: 'stagedChanges', changes: 'changes' } as const;
 type Git = ReturnType<typeof useGit>;
 
-function Group({ side, status, disabled, selected, open, run }: {
-  side: ChangeSide; status: GitStatus; disabled: boolean; selected?: DiffSelection;
-  open: (diff: DiffSelection) => void; run: Git['run'];
+function Group({ side, status, selected, open, ...actions }: ChangeActions & {
+  side: ChangeSide; status: GitStatus; selected?: DiffSelection;
+  open: (diff: DiffSelection) => void;
 }) {
   const { t } = useLocale();
+  const { disabled, run } = actions;
   const [expanded, expand] = useState(true);
-  const files = status.files.filter(f => f[side]);
+  const files = useMemo(() => status.files.filter(f => f[side]), [status.files, side]);
   const count = files.filter(f => f.version).length;
   const stage = side === 'changes';
   const Icon = stage ? Plus : Minus;
@@ -94,37 +97,34 @@ function Group({ side, status, disabled, selected, open, run }: {
           action: stage ? 'stageGroup' : 'unstageGroup', side, version: status.version,
         })}><Icon size={15} /></IconButton>}
     </div>
-    {expanded && files.map(file => <div className="change-row" key={file.id}>
-      <button className="file-entry" title={file.old ? file.old + ' → ' + file.path : file.path}
-        aria-pressed={selected?.path === file.path && selected.side === side}
-        onClick={() => open({ kind: 'diff', draft: status.draft, side, path: file.path })}>
-        <b className={stage ? 'modified' : 'accent'}>{file.xy[stage ? 1 : 0]}</b>
-        <span className="truncate">{file.path.split('/').at(-1)}</span>
-        <small className="truncate muted">{file.path.split('/').slice(0, -1).join('/')}</small>
-      </button>
-      {file.version ? <IconButton label={t(stage ? 'stageFile' : 'unstageFile', { path: file.path })} disabled={disabled}
-        onClick={() => run({ action: stage ? 'stageFile' : 'unstageFile', side, file: file.id, version: file.version! })}>
-        <Icon size={15} />
-      </IconButton> : <small className="muted">{t('readOnly')}</small>}
-    </div>)}
+    {expanded && <ChangeFiles {...actions} files={files} side={side}
+      selected={selected?.side === side ? selected.path : undefined}
+      open={path => open({ kind: 'diff', draft: status.draft, side, path })} />}
   </section>;
 }
 
-export function GitPanel({ git, selected, open }: {
+export function GitPanel({ git, selected, open, openFile, editingPath }: {
   git: Git; selected?: DiffSelection; open: (diff: DiffSelection) => void;
+  openFile: (path: string) => void; editingPath?: string;
 }) {
   const { t } = useLocale();
   const [remote, setRemote] = useState('');
   const [confirm, setConfirm] = useState<Extract<GitAction, { remote: string }>>();
+  const [restore, setRestore] = useState<Change>();
   const { status, run, error, busy, stale } = git;
   const targets = status?.remote?.targets ?? [];
   const target = targets.find(r => r.name === remote) ?? targets.find(r => r.upstream) ?? targets[0];
   const disabled = busy || stale;
   const canCommit = !disabled && status?.commit && git.message.trim();
+  const canRestore = restore && !disabled && restore.path !== editingPath && status?.files.some(file =>
+    file.id === restore.id && file.restorable && file.version === restore.version);
   return <div className="source-panel">
     <div className="source-tools">
       <strong className="truncate" title={status?.head}>{status?.head}</strong>
       <small className="muted">{status?.hash}</small>
+      <IconButton label={t(git.tree ? 'showChangeList' : 'showChangeTree')} onClick={() => git.setTree(!git.tree)}>
+        {git.tree ? <List size={15} /> : <FolderTree size={15} />}
+      </IconButton>
       <IconButton label={t('refresh')} disabled={busy || git.loading} onClick={git.refresh}><RefreshCw size={14} /></IconButton>
     </div>
     {error && <p role="alert" className="error">{t(error)}</p>}
@@ -153,7 +153,17 @@ export function GitPanel({ git, selected, open }: {
         <button type="submit" className="action primary" disabled={!canCommit}><Check size={14} />{t('commitStaged')}</button>
       </form>
       {(['conflict', 'staged', 'changes'] as const).map(side => <Group key={side} side={side}
+        tree={git.tree} editingPath={editingPath} openFile={openFile} restore={setRestore}
         status={status} disabled={disabled} selected={selected} open={open} run={run} />)}
+      {restore && <Modal title={t('restoreFile')} description={t('restoreFileHint', { path: restore.path })}
+        closeLabel={t('close')} onDismiss={() => setRestore(undefined)}>
+        {!canRestore && <p className="error mb-3 text-sm">{t(restore.path === editingPath ? 'saveBeforeRestore' : 'staleGit')}</p>}
+        <button className="action primary" disabled={!canRestore} onClick={() => {
+          if (!canRestore || !restore.version) return;
+          setRestore(undefined);
+          run({ action: 'restoreFile', file: restore.id, side: 'changes', version: restore.version });
+        }}>{t('restoreFile')}</button>
+      </Modal>}
       {confirm && <Modal title={t(confirm.action)} description={t('pushHint', { branch: status.head, remote: confirm.remote })}
         closeLabel={t('close')} onDismiss={() => setConfirm(undefined)}>
         <button className="action primary" disabled={disabled || confirm.version !== target?.version}

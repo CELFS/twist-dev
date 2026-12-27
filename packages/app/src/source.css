@@ -36,10 +36,27 @@
 .change-row, .file-entry { border-radius: 5px; }
 .file-entry { flex: 1; width: 100%; padding: 5px 6px; text-align: left; }
 .file-entry svg, .editor-bar .icon-button { flex-shrink: 0; }
-.change-row .file-entry { font-family: ui-monospace, monospace; }
-.change-row .file-entry span { flex-shrink: 0; max-width: 85%; }
-.change-row .modified { color: light-dark(#954a04, #ffc174); }
-.change-row .icon-button { color: var(--accent); }
+.change-folder { gap: 3px; padding-block: 3px; }
+.change-folder[aria-expanded="false"] svg { transform: rotate(-90deg); }
+.change-children { margin-left: 11px; padding-left: 4px; border-left: 1px solid var(--line); }
+.change-children .change-children .change-children .change-children { margin-left: 2px; padding-left: 1px; }
+.change-row { gap: 0; padding-right: 4px; }
+.change-row .file-entry { padding: 4px; gap: 5px; }
+.change-row .file-entry small { max-width: 45%; }
+.change-actions { display: flex; width: 0; overflow: hidden; pointer-events: none; }
+.change-row:is(:hover, :focus-within) .change-actions { width: auto; flex-shrink: 0; pointer-events: auto; }
+.change-actions .icon-button { width: 20px; height: 22px; color: var(--ink); }
+.change-actions .icon-button:enabled:hover { color: var(--accent); background: var(--surface); }
+.change-state { min-width: 18px; flex-shrink: 0; color: var(--accent); text-align: right; font: 600 11px ui-monospace, monospace; }
+.change-state[data-state="M"] { color: light-dark(#954a04, #ffc174); }
+.change-state:is([data-state="D"], [data-state*="U"], [data-state="AA"], [data-state="DD"]) { color: light-dark(#b42437, #ffa0a8); }
+.file-yellow { color: light-dark(#826800, #ebd955); }
+.file-blue { color: light-dark(#145d99, #65afff); }
+.file-react { color: light-dark(#007a93, #58cee9); }
+.file-orange { color: light-dark(#a4471d, #f29b71); }
+.file-purple { color: light-dark(#7742a2, #caa3f7); }
+.file-green { color: var(--accent); }
+.file-default { color: var(--muted); }
 .change-row:hover, .file-entry:hover { background: var(--hover); }
 .file-entry[aria-pressed="true"] { background: var(--selected); color: var(--accent); }
 .editor-panel { display: flex; flex-direction: column; height: 100%; min-height: 260px; }
