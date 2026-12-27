@@ -223,7 +223,9 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
   }));
   const empty = (message: string) => <p className="empty">{message}</p>;
   return (
-    <div className="workbench" style={{ '--panel-gap': sizes.gap + 'px' } as React.CSSProperties}>
+    <div className="workbench" style={{
+      '--panel-gap': sizes.gap + 'px', '--inner-gap': sizes.innerGap + 'px', '--top-gap': sizes.topGap + 'px',
+    } as React.CSSProperties}>
       {output.modal}
       {review.dialog}
       <header className="topbar flex items-center gap-2" data-native={client === 'desktop' && mac || undefined}>

@@ -9,18 +9,24 @@ export const visibility = (panel: Panel) => `${panel}Open` as const;
 export function fitLayout(layout: Layout, width: number, height: number) {
   const minCenter = 360;
   const gap = panelGap(width);
+  // The window outline occupies one pixel of the outer inset.
+  const innerGap = gap - 1;
+  const topGap = Math.round(innerGap / 2);
+  const sideGaps = gap + innerGap;
   const sides = Number(layout.leftOpen) + Number(layout.rightOpen);
-  const maxSide = Math.max(196, Math.floor((width - minCenter) / Math.max(1, sides)) - 2 * gap);
-  const maxBottom = Math.max(112, height - 39 - 28 - 180 - 3 * gap);
+  const maxSide = Math.max(196, Math.floor((width - minCenter) / Math.max(1, sides)) - sideGaps);
+  const maxBottom = Math.max(112, height - 39 - 28 - 180 - topGap - 2 * innerGap);
   const fit = (size: number, min: number, max: number) => ({
     min, max, value: Math.max(min, Math.min(size, max)),
   });
   const left = fit(layout.left, 196, maxSide);
-  const available = width - (layout.leftOpen ? left.value + 2 * gap : 0);
+  const available = width - (layout.leftOpen ? left.value + sideGaps : 0);
   return {
     gap,
+    innerGap,
+    topGap,
     left,
-    centerMinWidth: Math.max(0, Math.min(minCenter - sides * 2 * gap, available)),
+    centerMinWidth: Math.max(0, Math.min(minCenter - sides * sideGaps, available)),
     right: fit(layout.right, 196, maxSide),
     bottom: fit(layout.bottom, 112, maxBottom),
   };

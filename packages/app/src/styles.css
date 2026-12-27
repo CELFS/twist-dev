@@ -65,18 +65,21 @@ body:has([role="dialog"], [role="menu"]) .topbar[data-native] { -webkit-app-regi
 .work-area, .center { display: flex; min-width: 0; min-height: 0; position: relative; }
 .work-area {
   overflow: clip;
-  --handle-offset: calc(-5.5px - var(--panel-gap) / 2);
+  --handle-offset: calc(-5.5px - var(--inner-gap) / 2);
 }
 .center { flex: 1; flex-direction: column; }
 .center main { flex: 1; min-height: 0; overflow: auto; }
 .overview { margin: 0 auto; padding: 12px; max-width: 1080px; }
 .work-area > aside, .center > main, #bottom {
-  margin: var(--panel-gap);
+  margin: var(--top-gap) var(--panel-gap) var(--inner-gap);
   border: 1px solid var(--line);
   border-radius: 10px;
   background: var(--panel);
 }
 .work-area > aside, #bottom { position: relative; flex-shrink: 0; }
+#left { margin-right: var(--inner-gap); }
+#right { margin-left: var(--inner-gap); }
+#bottom { margin-top: var(--inner-gap); }
 .work-area > aside > .pane, #bottom > .pane { border-radius: 9px; }
 .work-area:has(> #left:not([hidden], [data-floating])) .center > :is(main, #bottom) { margin-left: 0; }
 .work-area:has(> #right:not([hidden], [data-floating])) .center > :is(main, #bottom) { margin-right: 0; }
