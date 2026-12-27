@@ -65,7 +65,9 @@ body:has([role="dialog"], [role="menu"]) .topbar[data-native] { -webkit-app-regi
 .work-area, .center { display: flex; min-width: 0; min-height: 0; position: relative; }
 .work-area {
   overflow: clip;
-  --handle-offset: calc(-5.5px - var(--inner-gap) / 2);
+  /* Keep the hit area within the gap and the two adjacent 1px borders. */
+  --handle-size: calc(var(--inner-gap) + 2px);
+  --handle-offset: calc(-1 * var(--handle-size));
 }
 .center { flex: 1; flex-direction: column; }
 .center main { flex: 1; min-height: 0; overflow: auto; }

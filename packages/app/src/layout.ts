@@ -10,8 +10,9 @@ export function fitLayout(layout: Layout, width: number, height: number) {
   const minCenter = 360;
   const gap = panelGap(width);
   // The window outline occupies one pixel of the outer inset.
-  const innerGap = gap - 1;
-  const topGap = Math.round(innerGap / 2);
+  const visibleInset = gap - 1;
+  const innerGap = Math.floor(visibleInset / 2);
+  const topGap = Math.round(visibleInset / 2);
   const sideGaps = gap + innerGap;
   const sides = Number(layout.leftOpen) + Number(layout.rightOpen);
   const maxSide = Math.max(196, Math.floor((width - minCenter) / Math.max(1, sides)) - sideGaps);

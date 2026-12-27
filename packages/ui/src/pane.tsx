@@ -21,7 +21,15 @@ export function Pane({ label, tabs, value, onChange, iconsOnly, tools }: {
         <Tabs.List className="pane-tabs custom-scrollbar" aria-label={label}>
           {tabs.map(({ id, label, icon: Icon }) => iconsOnly ? (
             <Tabs.Trigger key={id} value={id} asChild>
-              <IconButton label={label} className="pane-tab justify-center w-7"><Icon size={16} aria-hidden /></IconButton>
+              <IconButton label={label} className="pane-tab justify-center w-7"
+                onMouseDownCapture={event => {
+                  // Radix focuses the trigger during mousedown, before the browser's default focus action.
+                  if (event.button === 0 && !event.ctrlKey) event.currentTarget.dataset.pointerFocus = '';
+                }}
+                onKeyDownCapture={event => { delete event.currentTarget.dataset.pointerFocus; }}
+                onBlur={event => { delete event.currentTarget.dataset.pointerFocus; }}>
+                <Icon size={16} aria-hidden />
+              </IconButton>
             </Tabs.Trigger>
           ) : (
             <Tabs.Trigger key={id} value={id} className="pane-tab">
