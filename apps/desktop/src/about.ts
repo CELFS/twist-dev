@@ -1,4 +1,4 @@
-import { app, dialog, Menu, MenuItem, type BrowserWindow } from 'electron';
+import { app, dialog, Menu, MenuItem, nativeImage, type BrowserWindow } from 'electron';
 import { execFile } from 'node:child_process';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
@@ -35,11 +35,13 @@ export function setupAbout(window: BrowserWindow, command: (action: 'prepare-upd
     try {
       const plist = join(process.resourcesPath, '../Info.plist');
       const field = async (name: string) => (await promisify(execFile)('/usr/bin/plutil', ['-extract', name, 'raw', plist])).stdout.trim();
-      const [copyright, version, icon] = await Promise.all([field('NSHumanReadableCopyright'), field('CFBundleVersion'),
-        app.getFileIcon(join(process.resourcesPath, '../..'), { size: 'large' })]);
+      const [copyright, version] = await Promise.all([field('NSHumanReadableCopyright'), field('CFBundleVersion')]);
+      // Read the running app's icon directly. The macOS file icon loader traps on the large size.
+      const icon = nativeImage.createFromNamedImage('NSImageNameApplicationIcon');
       const restart = t('restartApp');
       const { response } = await dialog.showMessageBox(window, {
-        type: 'none', icon, message: app.getName(), detail: t('appVersion') + ' ' + app.getVersion() + ' (' + version + ')\n' + copyright,
+        type: 'none', icon: icon.isEmpty() ? undefined : icon, message: app.getName(),
+        detail: t('appVersion') + ' ' + app.getVersion() + ' (' + version + ')\n' + copyright,
         buttons: [t('close'), restart], defaultId: 0, cancelId: 0,
       });
       if (response !== 1) return;
