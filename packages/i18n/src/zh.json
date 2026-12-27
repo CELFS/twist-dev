@@ -386,5 +386,7 @@
   "checkGroupHeader": "分组标题",
   "checkGroupHeaderNote": "折叠箭头靠右，编辑按钮紧邻组名。",
   "checkGroupHeaderSteps": "悬停组名并移到铅笔图标，再用 Tab 聚焦。改名后点击右侧箭头。",
-  "checkGroupHeaderExpected": "编辑图标可点击，数量位置稳定，改名不触发折叠。"
+  "checkGroupHeaderExpected": "编辑图标可点击，数量位置稳定，改名不触发折叠。",
+  "historyBehind": "↓{{count}}",
+  "historyAhead": "↑{{count}}"
 }

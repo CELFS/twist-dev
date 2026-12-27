@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronDown, Cloud, CloudUpload, Database, Filter, FolderGit2, GitCompare, Minus, RefreshCw } from 'lucide-react';
 import { watchProject, workspaceRequest } from '@twist/client';
@@ -10,42 +10,66 @@ import { PublishConfirmation, useGit, type Git } from './git-panel';
 import { HistoryError, HistoryFiles, HistoryList, useCommitHistory, type HistoryView } from './git-history';
 
 interface TreeProps extends HistoryView {
-  projects: Project[]; current: Git; editingProjects: Set<number>; visible: boolean;
+  currentId?: number; projects: Project[]; current: Git; editingProjects: Set<number>; visible: boolean;
 }
 
-export function HistoryTree({ projects, editingProjects, ...props }: TreeProps) {
+export function HistoryTree({ currentId, projects, editingProjects, ...props }: TreeProps) {
   const { t } = useLocale();
   const [expanded, expand] = useState(false);
   const [selected, select] = useState<number>();
+  const scope = useId();
+  const [allProjects, setAllProjects] = useState(false);
+  const all = allProjects || currentId === undefined;
   const [hidden, hide] = useState<number[]>([]);
   const repos = projects.filter(p => p.state !== 'missing' && (p.branch || p.commit));
-  const count = repos.filter(p => !hidden.includes(p.id)).length;
-  const showAll = () => hide([]);
+  const included = (p: Project) => all ? !hidden.includes(p.id) : p.id === currentId;
+  const count = repos.filter(included).length;
+  const total = count === repos.length ? count : count + '/' + repos.length;
+  function showAll() {
+    setAllProjects(true);
+    hide([]);
+  }
   return <section className="git-history">
-    <button type="button" className="history-toggle" aria-expanded={expanded} onClick={() => expand(!expanded)}>
-      <ChevronDown size={14} aria-hidden />{t('commitHistory')}
-    </button>
-    {expanded && <div className="history-list custom-scrollbar">
-      <ToggleMenu disabled={!repos.length} trigger={
-        <button className="history-line history-filter">
-          <span>{t('historyCommits')}</span>
-          <span className="muted truncate">{t('historyCount', { count: count === repos.length ? count : count + '/' + repos.length })}</span>
+    <div className="history-heading">
+      <button type="button" className="history-toggle" aria-expanded={expanded} onClick={() => expand(!expanded)}>
+        <ChevronDown size={14} aria-hidden />{t('commitHistory')}
+      </button>
+      {expanded && all && !!repos.length && <ToggleMenu disabled={false} trigger={
+        <button type="button" className="history-filter" aria-label={t('historyCount', { count: total })}
+          title={t('historyCount', { count: total })}>
+          <Filter size={12} aria-hidden />{total}
         </button>}
         items={repos.map(p => ({
           label: p.name + ': ' + (p.branch || p.commit), hint: '', id: p.id, checked: !hidden.includes(p.id),
           toggle: () => hide(ids => ids.includes(p.id) ? ids.filter(id => id !== p.id) : [...ids, p.id]),
-        }))} action={{ label: t('allRepositories'), run: showAll }} />
-      {repos.map(project => <RepositoryRow key={project.id} {...props} project={project}
-        editing={editingProjects.has(project.id)}
-        hidden={hidden.includes(project.id)} active={selected === project.id}
-        select={() => select(project.id)} isolate={() => hide(repos.filter(p => p !== project).map(p => p.id))} />)}
-    </div>}
+        }))} action={{ label: t('allRepositories'), run: showAll }} />}
+    </div>
+    {expanded && <>
+      <div className="search-scope history-scope" role="radiogroup" aria-label={t('commitHistory')}>
+        <label>
+          <input className="sr-only" type="radio" name={scope} checked={!all} disabled={currentId === undefined}
+            onChange={() => { setAllProjects(false); hide([]); }} />
+          {t('currentProject')}
+        </label>
+        <label>
+          <input className="sr-only" type="radio" name={scope} checked={all} onChange={showAll} onClick={() => { if (all) showAll(); }} />
+          {t('allProjects')}
+        </label>
+      </div>
+      <div className="history-list custom-scrollbar">
+        {!count && <p className="history-note">{t('noRepository')}</p>}
+        {repos.map(project => <RepositoryRow key={project.id} {...props} project={project}
+          editing={editingProjects.has(project.id)} hidden={!included(project)} active={selected === project.id}
+          select={() => select(project.id)}
+          isolate={all ? () => hide(repos.filter(p => p !== project).map(p => p.id)) : undefined} />)}
+      </div>
+    </>}
   </section>;
 }
 
-interface RowProps extends Omit<TreeProps, 'projects' | 'editingProjects'> {
+interface RowProps extends Omit<TreeProps, 'currentId' | 'projects' | 'editingProjects'> {
   editing: boolean;
-  project: Project; hidden: boolean; active: boolean; select: () => void; isolate: () => void;
+  project: Project; hidden: boolean; active: boolean; select: () => void; isolate?: () => void;
 }
 
 function fetchedTime(stamp: number, locale: string) {
@@ -85,27 +109,34 @@ function RepositoryRow({ project, hidden, active, select, isolate, visible, curr
       await Promise.all([git.refresh(), history.ready && history.query.refetch(), history.ready && refs.refetch()]);
     } finally { setRefreshing(false); }
   }
+  if (hidden) return null;
   const Icon = project.parent ? FolderGit2 : Database;
   const branch = project.branch || project.commit;
   const fetched = project.fetchedAt && t('historyFetched', { time: fetchedTime(project.fetchedAt, i18n.language) });
+  const tracking = project.branch && project.tracking;
+  const pending = tracking && [
+    tracking.behind > 0 && t('historyBehind', { count: tracking.behind }),
+    tracking.ahead > 0 && t('historyAhead', { count: tracking.ahead }),
+  ].filter(Boolean).join(' ');
   const name = project.name + ': ' + branch;
-  return <div hidden={hidden}>
+  return <div>
     <div className="history-line history-repo" data-active={active}>
       <button className="history-summary" aria-expanded={expanded} title={[name, project.path, fetched].filter(Boolean).join('\n')}
         onClick={() => { select(); expand(!expanded); }}>
         <ChevronDown size={13} aria-hidden /><Icon size={15} aria-hidden />
         <span className="history-name truncate">{name}</span>
+        {pending && <span className="history-counts accent" title={project.tracking?.upstream}>{pending}</span>}
         {fetched && <span className="muted truncate">{fetched}</span>}
       </button>
       <span className="history-tools">
-        <IconButton label={t('onlyRepository', { name })} onClick={isolate}><Filter size={14} /></IconButton>
+        {isolate && <IconButton label={t('onlyRepository', { name })} onClick={isolate}><Filter size={14} /></IconButton>}
         <IconButton label={t('refreshHistory')} loading={refreshing} disabled={git.busy}
           onClick={refresh}><RefreshCw size={14} /></IconButton>
         {!!refs.data?.bases.length && <IconButton label={t('branchComparison')} aria-pressed={compare}
           onClick={() => { select(); setCompare(!compare); }}><GitCompare size={15} /></IconButton>}
       </span>
     </div>
-    {expanded && !hidden && <div className="history-children" key={status?.history}>
+    {expanded && <div className="history-children" key={status?.history}>
       {git.error && <HistoryError message={git.error} retry={refresh} />}
       {!status && !git.error && <Loading compact label={t('loading')} />}
       {status && <>

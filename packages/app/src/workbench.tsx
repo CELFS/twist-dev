@@ -350,7 +350,7 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
                 openFile={path => navigate({ kind: 'file', path })}
                 selected={source?.kind === 'diff' ? source : undefined} open={next => navigate(next)} /> :
                 <div className="git-changes custom-scrollbar">{empty(t('noRepository'))}</div>}
-              <HistoryTree projects={projects} current={git} visible={leftVisible && tab === 'git'}
+              <HistoryTree currentId={current?.id} projects={projects} current={git} visible={leftVisible && tab === 'git'}
                 editingProjects={new Set(tabs.filter(item => item.draft.current || (saving && active === item)).map(item => item.project))}
                 selected={historical} open={next => navigate(next)} /></> },
           ]} />

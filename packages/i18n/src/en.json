@@ -386,5 +386,7 @@
   "checkGroupHeader": "Group headers",
   "checkGroupHeaderNote": "The arrow is on the right and the rename button is beside the group name.",
   "checkGroupHeaderSteps": "Hover the group name, move to the pencil, then use Tab to focus it. Rename and toggle the group.",
-  "checkGroupHeaderExpected": "The pencil stays clickable without moving the count. Only the toggle changes the collapsed state."
+  "checkGroupHeaderExpected": "The pencil stays clickable without moving the count. Only the toggle changes the collapsed state.",
+  "historyBehind": "↓{{count}}",
+  "historyAhead": "↑{{count}}"
 }

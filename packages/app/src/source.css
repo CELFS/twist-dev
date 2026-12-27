@@ -17,27 +17,32 @@
   display: flex; flex-direction: column; flex-shrink: 0;
   border-top: 1px solid var(--line); font-size: 12px;
 }
-.git-history:has(> [aria-expanded="true"]) { flex-basis: 54%; min-height: 24px; }
+.git-history:has(.history-toggle[aria-expanded="true"]) { flex-basis: 54%; min-height: 24px; }
+.history-heading, .history-filter { display: flex; align-items: center; gap: 4px; }
+.history-filter { color: var(--muted); height: 23px; padding: 0 6px; }
+.history-filter:hover { color: var(--accent); }
 .history-toggle {
+  flex: 1;
   display: flex; gap: 3px; align-items: center; font-weight: 600; cursor: pointer;
   padding: 0 4px; height: 23px; flex-shrink: 0;
 }
-.git-history [aria-expanded="false"] > svg:first-child { transform: rotate(-90deg); }
+.git-history [aria-expanded="false"]:not(.history-filter) > svg:first-child { transform: rotate(-90deg); }
 .history-list { min-height: 0; overflow: auto; overflow-x: hidden; font-size: 13px; }
 .history-line, .history-summary, .history-tools {
   display: flex; align-items: center; gap: 6px; min-width: 0; height: 22px;
   text-align: left; white-space: nowrap;
 }
 .history-line { width: 100%; padding: 0 6px 0 8px; }
-.history-line svg, .history-filter > :first-child { flex-shrink: 0; }
+.history-line svg { flex-shrink: 0; }
 .history-summary { flex: 1; }
 .git-history button:enabled { cursor: pointer; }
 .history-toggle:hover, .history-line:is(button, :has(.history-summary)):is(:hover, :focus-within) { background: var(--hover); }
 .git-history .history-line:is([data-active="true"], [aria-pressed="true"]) { background: var(--selected); }
-.history-filter { padding-left: 33px; text-transform: uppercase; }
-.history-filter .muted { text-transform: none; }
+.history-scope { flex-shrink: 0; padding-inline: 6px; }
+.history-scope label:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
 .history-list .muted, .history-note { font-size: 12px; }
-.history-name { flex-shrink: 0; max-width: calc(100% - 40px); }
+.history-repo .history-summary .muted { flex: 1 0 0; }
+.history-counts { flex: none; font-size: 12px; font-variant-numeric: tabular-nums; }
 .history-tools { width: 0; gap: 0; overflow: hidden; }
 .history-line:is(:hover, :focus-within, [data-active="true"]) > .history-tools,
 .history-tools:has([aria-busy="true"]) { flex-shrink: 0; width: auto; }
@@ -215,8 +220,8 @@
 .quick-files input { background: transparent; border: none; outline: none; }
 .quick-files:focus-within { border-color: var(--accent); }
 .search-scope { display: flex; gap: 8px; border-bottom: 1px solid var(--line); }
-.search-scope button { color: var(--muted); padding: 4px 2px; cursor: pointer; }
-.search-scope button:disabled { opacity: .5; cursor: default; }
-.search-scope [aria-pressed="true"] { color: var(--accent); box-shadow: inset 0 -2px var(--accent); }
+.search-scope :is(button, label) { color: var(--muted); padding: 4px 2px; cursor: pointer; }
+.search-scope button:disabled, .history-scope label:has(:disabled) { opacity: .5; cursor: default; }
+.search-scope [aria-pressed="true"], .history-scope label:has(:checked) { color: var(--accent); box-shadow: inset 0 -2px var(--accent); }
 .search-results .match-name { flex-shrink: 0; max-width: 60%; }
 .search-results svg { flex-shrink: 0; }
