@@ -100,6 +100,7 @@ export function useGit(project: Project | undefined, visible: boolean) {
       setDrafts(old => old[key] ? old : { ...old, [key]: message });
     },
     stale: query.isError,
+    hasDrafts: Object.values(drafts).some(Boolean),
     error: query.error?.message ?? (id && errors[id]),
     message: draft ? drafts[draft] ?? '' : '',
     edit: (message: string) => { if (draft) setDrafts(old => ({ ...old, [draft]: message })); },

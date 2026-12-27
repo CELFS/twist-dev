@@ -16,7 +16,7 @@ async function start() {
   const managed = mode === 'background' && !!buildId;
   let idle: NodeJS.Timeout | undefined;
   let launching = false;
-  const { app, openStorage, busy } = await createService(join(storage, 'twist.sqlite'), dev, count => {
+  const { app, openStorage, busy, prepareUpdate } = await createService(join(storage, 'twist.sqlite'), dev, count => {
     if (!managed || closing) return;
     launching = false;
     clearTimeout(idle);
@@ -53,6 +53,7 @@ async function start() {
       root: assets,
       preCompressed: true,
       setHeaders(reply, path) {
+        if (managed) reply.header('X-Twist-Build', buildId);
         // Only content-addressed assets survive an upgrade. Always revalidate the entry page.
         reply.header('Cache-Control', /\/assets\/[^/]+-[\w-]{8}\.(?:js|css|ttf)(?:\.br|\.gz)?$/.test(path)
           ? 'public, max-age=31536000, immutable' : 'no-cache');
@@ -61,7 +62,8 @@ async function start() {
     await app.listen({ host: loopback, port: servicePort });
     // Only the process that owns the listening port initializes the database.
     openStorage();
-    controller = await listenForControl(mode, shutdown, managed ? activate : undefined);
+    controller = await listenForControl(mode, shutdown, managed ? activate : undefined,
+      managed ? async confirmed => launching ? 'busy' : prepareUpdate(confirmed, () => launching) : undefined);
     if (managed && buildId) activate(buildId);
     for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {
       process.once(signal, () => void shutdown());

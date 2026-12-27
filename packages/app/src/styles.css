@@ -93,6 +93,7 @@ body:has([role="dialog"], [role="menu"]) .topbar[data-native] { -webkit-app-regi
 #right .resize-handle { left: var(--handle-offset); }
 #bottom .resize-handle { top: var(--handle-offset); }
 .statusbar { background: var(--panel); white-space: nowrap; overflow: hidden; }
+.statusbar > .icon-button { width: 24px; height: 24px; color: var(--accent); }
 .service-trigger { color: var(--muted); cursor: pointer; }
 .service-trigger [aria-current="true"] { color: var(--accent); }
 .service-trigger:hover, .service-trigger:has(+ :popover-open) { color: var(--ink); background: var(--hover); }

@@ -45,6 +45,9 @@ function createSession(info: TerminalSession, changed: () => void, remove: () =>
   let ending: Promise<void> | undefined;
   let buffered = 0;
   let paused = false;
+  let receivedInput = false;
+  // A builtin can run without a child process. Never infer an interactive shell is idle from ps alone.
+  const untouched = () => !receivedInput && !ending && !exited && !viewers.size && !buffered && !paused;
   function emit(frame: ConsoleFrame) {
     for (const send of viewers.keys()) send(frame);
   }
@@ -82,6 +85,24 @@ function createSession(info: TerminalSession, changed: () => void, remove: () =>
 
   return {
     info,
+    untouched,
+    async idle() {
+      const tty = (shell as IPty & { ptsName?: string }).ptsName?.match(/^\/dev\/(ttys\d+)$/)?.[1];
+      if (!tty || !untouched()) return false;
+      const result = await run('/bin/ps', ['-t', tty, '-o', 'pid=,ppid=,pgid=,tpgid=,state=,comm='],
+        { timeout: 1000 }).catch(() => null);
+      const fields = result?.stdout.trim().split(/\s+/);
+      if (!fields || fields.length !== 6 || Number(fields[0]) !== shell.pid || Number(fields[1]) !== process.pid ||
+        Number(fields[2]) !== shell.pid || Number(fields[3]) !== shell.pid || !/^[SI]/.test(fields[4]!) ||
+        !/^(\/bin\/)?zsh$/.test(fields[5]!)) return false;
+      const noChildren = await run('/usr/bin/pgrep', ['-P', String(shell.pid)], { timeout: 1000 })
+        .then(() => false, error => error.code === 1 && !error.killed);
+      return noChildren && untouched();
+    },
+    requestExit() {
+      if (!untouched()) return;
+      try { shell.kill('SIGHUP'); } catch { /* A concurrent exit is checked by the session owner. */ }
+    },
     async verify() {
       // The native spawn helper may still be changing directories when spawn returns.
       for (const delay of [0, 30, 80, 160]) {
@@ -106,7 +127,10 @@ function createSession(info: TerminalSession, changed: () => void, remove: () =>
       });
       return {
         input(text: string) {
-          if (viewers.has(send) && !ending && !exited) shell.write(text);
+          if (viewers.has(send) && !ending && !exited) {
+            receivedInput = true;
+            shell.write(text);
+          }
         },
         fit(cols: number, rows: number) {
           if (!viewers.has(send)) return;
@@ -142,6 +166,22 @@ export function createTerminals(changed: () => void) {
   return {
     list: () => [...sessions.values()].map(s => s.info),
     busy: () => sessions.size > 0 || starting.size > 0,
+    async idleSessions() {
+      const list = [...sessions.values()];
+      if (starting.size || !list.length || !(await Promise.all(list.map(s => s.idle()))).every(Boolean)) return;
+      const valid = () => sessions.size === list.length && !starting.size &&
+        list.every(s => sessions.get(s.info.id) === s && s.untouched());
+      if (!valid()) return;
+      return {
+        ids: list.map(s => s.info.id).join(','),
+        async close() {
+          if (!valid()) return false;
+          for (const session of list) session.requestExit();
+          for (let attempt = 0; sessions.size && attempt < 30; attempt++) await wait(50);
+          return !sessions.size && !starting.size;
+        },
+      };
+    },
     get,
     async start(project: number | null, path: string, verify: () => Promise<void>) {
       await verify();

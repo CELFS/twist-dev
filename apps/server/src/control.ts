@@ -29,18 +29,20 @@ async function hasControlSocket() {
   return true;
 }
 
-type Result = RunMode | 'stopped' | 'busy' | 'legacy';
-export async function control(action: 'status' | 'stop' | 'activate'): Promise<Result> {
-  if (!await hasControlSocket()) return 'stopped';
+type RestartResult = 'busy' | 'sessions' | 'idle' | 'clients' | 'handoff' | 'work';
+type Result = RunMode | 'stopped' | 'legacy' | RestartResult;
+type Command = 'status' | 'stop' | 'activate' | 'prepare-update' | 'confirm-restart';
+export async function control(action: Command): Promise<Result> {
+  if (!await hasControlSocket()) return action === 'prepare-update' || action === 'confirm-restart' ? 'busy' : 'stopped';
   return sendCommand(action);
 }
 
-function sendCommand(action: 'status' | 'stop' | 'activate'): Promise<Result> {
+function sendCommand(action: Command): Promise<Result> {
   return new Promise((resolve, reject) => {
     const req = request({
       socketPath,
       method: action === 'status' ? 'GET' : 'POST',
-      headers: action === 'activate' && buildId ? { 'X-Twist-Build': buildId } : {},
+      headers: action !== 'status' && action !== 'stop' && buildId ? { 'X-Twist-Build': buildId } : {},
       path: '/' + action,
       agent: false,
       signal: AbortSignal.timeout(5000),
@@ -54,8 +56,11 @@ function sendCommand(action: 'status' | 'stop' | 'activate'): Promise<Result> {
           resolve('legacy');
         } else if (response.headers['x-twist-dev'] !== '1' || response.statusCode !== 200) {
           reject(new Error('Unexpected response from the local control socket.'));
+        } else if ((action === 'prepare-update' || action === 'confirm-restart') &&
+          (result === 'idle' || result === 'sessions' || result === 'clients' || result === 'work' || result === 'handoff')) {
+          resolve(result);
         } else if (result === 'foreground' || result === 'background' || result === 'development' ||
-          result === 'stopped' || (action === 'activate' && result === 'busy')) {
+          result === 'stopped' || result === 'busy') {
           resolve(result);
         } else {
           reject(new Error('Unknown local service state.'));
@@ -63,8 +68,9 @@ function sendCommand(action: 'status' | 'stop' | 'activate'): Promise<Result> {
       });
     });
     req.on('error', (error: NodeJS.ErrnoException) => {
-      if (error.code === 'ENOENT' || error.code === 'ECONNREFUSED') resolve('stopped');
-      else reject(error);
+      if (error.code === 'ENOENT' || error.code === 'ECONNREFUSED') {
+        resolve(action === 'prepare-update' || action === 'confirm-restart' ? 'busy' : 'stopped');
+      } else reject(error);
     });
     req.end();
   });
@@ -72,7 +78,8 @@ function sendCommand(action: 'status' | 'stop' | 'activate'): Promise<Result> {
 
 // The public listener must own the service port before it can reclaim a stale socket.
 export async function listenForControl(mode: RunMode, shutdown: () => Promise<void>,
-  activate?: (build: string) => 'reuse' | 'busy' | 'replace') {
+  activate?: (build: string) => 'reuse' | 'busy' | 'replace',
+  prepareUpdate?: (confirmed: boolean) => Promise<RestartResult | 'ready'>) {
   if (await hasControlSocket()) {
     if (await sendCommand('status') !== 'stopped') {
       throw new Error('The local control path is already in use.');
@@ -85,6 +92,15 @@ export async function listenForControl(mode: RunMode, shutdown: () => Promise<vo
     res.setHeader('X-Twist-Dev', '1');
     res.setHeader('Connection', 'close');
     if (req.method === 'GET' && req.url === '/status') return res.end(mode);
+    if (req.method === 'POST' && (req.url === '/prepare-update' || req.url === '/confirm-restart') && prepareUpdate) {
+      if (!buildId || req.headers['x-twist-build'] !== buildId) return res.end('busy');
+      void prepareUpdate(req.url === '/confirm-restart').then(async result => {
+        if (result !== 'ready') return res.end(result);
+        await shutdown();
+        res.end('stopped');
+      }).catch(() => res.writeHead(500).end());
+      return;
+    }
     if (req.method === 'POST' && req.url === '/activate' && activate) {
       const id = req.headers['x-twist-build'];
       if (typeof id !== 'string' || !/^[a-f0-9]{64}$/.test(id)) return res.writeHead(400).end();

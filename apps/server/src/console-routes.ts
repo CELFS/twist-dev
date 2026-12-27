@@ -189,5 +189,10 @@ export function consoleRoutes(app: FastifyInstance, storage: () => ReturnType<ty
     for (const socket of streams.keys()) socket.terminate();
     await terminals.close();
   });
-  return { snapshot, busy: () => choosing || streams.size > 0 || terminals.busy() };
+  return {
+    snapshot,
+    streaming: () => choosing || streams.size > 0,
+    idleSessions: terminals.idleSessions,
+    busy: () => choosing || streams.size > 0 || terminals.busy(),
+  };
 }

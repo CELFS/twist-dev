@@ -1,5 +1,6 @@
 import type { ClientKind, Language, Layout, Theme } from '@twist/types';
 export * from './review.ts';
+export * from './update.ts';
 
 export const loopback = '127.0.0.1';
 export const servicePort = 4311;

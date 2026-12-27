@@ -1,16 +1,19 @@
 // Run pnpm dev:desktop after pnpm dev, or pnpm start:desktop after pnpm build.
 import { app, BrowserWindow, dialog, session } from 'electron';
 import { execFile } from 'node:child_process';
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { panelGap, routes, serviceOrigin, webOrigin } from '@twist/core';
 import zh from '../../../packages/i18n/src/zh.json';
 import en from '../../../packages/i18n/src/en.json';
+import { enableUpdates } from './updates';
+import { blockers, setupAbout } from './about';
 
 const origin = !app.isPackaged && process.argv.includes('--dev') ? webOrigin : serviceOrigin;
 let opening = false;
 
-async function startPackagedService() {
+async function serviceCommand(command: 'start' | 'prepare-update' | 'confirm-restart') {
   const runtime = join(process.resourcesPath, 'runtime');
   const bin = join(runtime, 'bin');
   const cli = join(runtime, 'apps', 'server', 'dist', 'cli.js');
@@ -19,17 +22,35 @@ async function startPackagedService() {
   delete env.NODE_OPTIONS;
   delete env.NODE_PATH;
   env.PATH = [bin, env.PATH, '/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/bin'].filter(Boolean).join(':');
-  const { stdout } = await promisify(execFile)(join(bin, 'node'), [cli, 'start'], { cwd: runtime, env, timeout: 20000 });
-  if (stdout.trim() === 'update-pending') {
-    const languages = new Map([['zh', zh], ['en', en]]);
-    const labels = languages.get(new Intl.Locale(app.getLocale()).language);
-    const t = (key: 'local' | 'restart' | 'busy') => labels?.[key] ?? key;
-    await dialog.showMessageBox({
-      type: 'info', message: t('local') + ' · ' + t('restart'), detail: t('busy'),
+  const { stdout } = await promisify(execFile)(join(bin, 'node'), [cli, command], { cwd: runtime, env, timeout: 20000 });
+  return stdout.trim();
+}
+
+async function startPackagedService() {
+  const { build } = JSON.parse(await readFile(join(process.resourcesPath, 'runtime/package.json'), 'utf8'));
+  if (!/^[0-9a-f]{64}$/.test(build)) throw new Error('Invalid runtime build');
+  const languages = new Map([['zh', zh], ['en', en]]);
+  const labels = languages.get(new Intl.Locale(app.getLocale()).language);
+  const t = (key: keyof typeof en) => labels?.[key] ?? key;
+  for (;;) {
+    let reason: keyof typeof en = 'updatePort';
+    try {
+      const result = await serviceCommand('start');
+      const health = await fetch(serviceOrigin + routes.health, { redirect: 'error', signal: AbortSignal.timeout(5000) });
+      const info = health.ok && await health.json();
+      if (info?.service === 'twist-dev') {
+        if (result !== 'update-pending' && info.build === build) return build as string;
+        reason = Object.hasOwn(blockers, info.blocker) ? blockers[info.blocker as keyof typeof blockers] : 'updateMismatch';
+      }
+    } catch {
+      // An independent listener or a racing launcher must never be treated as our own service.
+    }
+    const { response } = await dialog.showMessageBox({
+      type: 'warning', message: t('local') + ' · ' + t('restart'), detail: t(reason),
+      buttons: [t('updateRetry'), t('close')], defaultId: 0, cancelId: 1,
     });
-    return false;
+    if (response !== 0) return;
   }
-  return true;
 }
 
 async function openWorkbench() {
@@ -42,13 +63,22 @@ async function openWorkbench() {
   if (opening) return;
   opening = true;
   try {
-    const currentBuild = !app.isPackaged || await startPackagedService();
-    const health = await fetch(origin + routes.health, { redirect: 'error', signal: AbortSignal.timeout(5000) });
-    if (!health.ok || (await health.json()).service !== 'twist-dev') {
-      throw new Error(`Unexpected local service at ${origin}`);
+    const build = app.isPackaged ? await startPackagedService() : undefined;
+    if (app.isPackaged && !build) return app.quit();
+    if (!app.isPackaged) {
+      const health = await fetch(origin + routes.health, { redirect: 'error', signal: AbortSignal.timeout(5000) });
+      if (!health.ok || (await health.json()).service !== 'twist-dev') {
+        throw new Error(`Unexpected local service at ${origin}`);
+      }
     }
     // An older service may still be serving a toolbar without room for the window buttons.
-    const integrated = currentBuild && process.platform === 'darwin';
+    const integrated = process.platform === 'darwin';
+    if (build) {
+      session.defaultSession.webRequest.onHeadersReceived({ urls: [origin + '/*'] }, (details, done) => {
+        const header = Object.entries(details.responseHeaders ?? {}).find(([key]) => key.toLowerCase() === 'x-twist-build');
+        done({ cancel: details.resourceType === 'mainFrame' && header?.[1][0] !== build });
+      });
+    }
     const width = 1280;
     const window = new BrowserWindow({
       width,
@@ -59,7 +89,10 @@ async function openWorkbench() {
       minHeight: 520,
       show: false,
       backgroundColor: '#0d1015',
-      webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true },
+      webPreferences: {
+        nodeIntegration: false, contextIsolation: true, sandbox: true,
+        preload: integrated && app.isPackaged ? join(__dirname, 'preload.cjs') : undefined,
+      },
     });
     if (integrated) {
       function alignButtons() {
@@ -72,8 +105,13 @@ async function openWorkbench() {
     window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     window.webContents.on('will-navigate', event => event.preventDefault());
     window.webContents.on('will-redirect', event => event.preventDefault());
+    const restart = integrated && app.isPackaged ? setupAbout(window, serviceCommand, startPackagedService) : undefined;
     await window.loadURL(origin);
     window.show();
+    if (restart) {
+      void enableUpdates(window, restart, async () => await serviceCommand('prepare-update') === 'stopped',
+        startPackagedService).catch(error => console.error('Update initialization failed', error));
+    }
   } catch (error) {
     console.error(`Unable to open Twist Dev at ${origin}`, error);
     if (app.isPackaged) dialog.showErrorBox('Twist Dev', error instanceof Error ? error.message : String(error));

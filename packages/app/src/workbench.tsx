@@ -9,6 +9,7 @@ import { useProjectAction } from '@twist/client';
 import { useLocale } from '@twist/i18n';
 import type { ClientKind, DiffPosition, EditorPosition, FileDraft, Layout, Panel, WorkspaceSnapshot, WorkspaceView } from '@twist/types';
 import { ClientSwitch } from './client-switch';
+import { UpdateButton } from './update-button';
 import { IconButton, Loading, Modal, Pane, ResizeHandle, SelectMenu, ToggleMenu } from '@twist/ui';
 import { fitLayout, panelKeys, shortcutPanel, shortcuts, visibility } from './layout';
 import { usePanelPreview } from './panel-preview';
@@ -76,6 +77,7 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
   const position = useRef<DiffPosition>({});
   const [wrapped, setWrapped] = useState(false);
   const [pending, setPending] = useState<{ run: () => void }>();
+  const [transferring, setTransferring] = useState(false);
   const [{ dirty, saving }, setDraft] = useState({ dirty: false, saving: false });
   const report = useCallback((dirty: boolean, saving: boolean) => setDraft({ dirty, saving }), []);
   const git = useGit(current?.branch || current?.commit ? current : undefined, (leftVisible && tab === 'git') || source?.kind === 'diff');
@@ -229,7 +231,7 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
         <strong className="whitespace-nowrap text-sm">Twist Dev</strong>
         <span className="muted ml-2 hidden border-l pl-4 text-xs sm:block">{t('workspace')}</span>
         <ClientSwitch client={client} ticket={ticket} connected={!disabled} saving={saving}
-          capture={capture} resume={resume} />
+          capture={capture} resume={resume} onBusy={setTransferring} />
         <div role="group" aria-label={t('layout')} className="flex items-center gap-1">
           {panelKeys.map((panel, i) => {
             const Icon = icons[panel];
@@ -307,6 +309,8 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
       </div>
       <footer className="statusbar flex items-center gap-3 border-t px-3 text-xs">
         <span className="muted truncate tabular-nums">v{TWIST_VERSION}</span>
+        {client === 'desktop' && <UpdateButton drafts={dirty || git.hasDrafts}
+          busy={disabled || saving || !!pending} transferring={transferring} terminals={!!state?.terminals.length || !!state?.clients.web} />}
         {status}
       </footer>
     </div>

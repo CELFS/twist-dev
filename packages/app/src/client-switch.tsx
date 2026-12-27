@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { AppWindow, ArrowRightLeft, Globe } from 'lucide-react';
 import { routes } from '@twist/core';
 import { useLocale } from '@twist/i18n';
@@ -17,9 +17,10 @@ async function transfer(target: ClientKind, data: { ticket: string } | { view: W
   return response;
 }
 
-export function ClientSwitch({ client, ticket, connected, saving, capture, resume }: {
+export function ClientSwitch({ client, ticket, connected, saving, capture, resume, onBusy }: {
   client: ClientKind; ticket?: string; connected: boolean; saving: boolean;
   capture: () => WorkspaceView; resume: (view: WorkspaceView) => void;
+  onBusy: (busy: boolean) => void;
 }) {
   const { t } = useLocale();
   const target = client === 'desktop' ? 'web' : 'desktop';
@@ -28,6 +29,9 @@ export function ClientSwitch({ client, ticket, connected, saving, capture, resum
   const [opening, setOpening] = useState(false);
   const [failed, setFailed] = useState(false);
   const [incoming, setIncoming] = useState<WorkspaceView>();
+  const [received, setReceived] = useState<string>();
+  const transferring = opening || !!incoming || (!!ticket && ticket !== received);
+  useLayoutEffect(() => onBusy(transferring), [onBusy, transferring]);
   const apply = useEffectEvent(resume);
   useEffect(() => {
     if (!connected || !ticket || claimed.current === ticket) return;
@@ -35,7 +39,8 @@ export function ClientSwitch({ client, ticket, connected, saving, capture, resum
     setFailed(false);
     void transfer(client, { ticket }).then(response => response.json()).then(view => {
       if (claimed.current === ticket) setIncoming(view);
-    }).catch(() => { if (claimed.current === ticket) setFailed(true); });
+    }).catch(() => { if (claimed.current === ticket) setFailed(true); })
+      .finally(() => { if (claimed.current === ticket) setReceived(ticket); });
   }, [client, connected, ticket]);
   useEffect(() => {
     if (!incoming || !connected || saving) return;

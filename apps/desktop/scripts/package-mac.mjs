@@ -1,11 +1,14 @@
 // Build a local macOS app and ZIP for the current architecture.
 // Run from the workspace root with: pnpm package:mac
+// With a configured Developer ID and notarization, run from a clean checkout:
+// TWIST_TEAM_ID=<team> TWIST_BUILD=<sequence> node apps/desktop/scripts/package-mac.mjs --release
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { access, copyFile, cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { constants } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { build as bundle } from 'esbuild';
+import { bundleVersion, releaseBuild, releaseName } from '../../../packages/core/src/update.ts';
 
 if (process.platform !== 'darwin') throw new Error('Run the macOS build on macOS.');
 const desktop = resolve(import.meta.dirname, '..');
@@ -17,6 +20,7 @@ const metadata = JSON.parse(await readFile(join(desktop, 'package.json'), 'utf8'
 const version = JSON.parse(await readFile(join(root, 'package.json'), 'utf8')).version;
 const productName = 'Twist Dev';
 const arch = process.arch;
+const distribution = process.argv.includes('--release');
 if (version !== metadata.version || metadata.devDependencies.electron !== (await readFile(join(electron, 'version'), 'utf8')).trim()) {
   throw new Error('Check the desktop, workspace and installed Electron versions.');
 }
@@ -40,10 +44,39 @@ async function buildIcon(stage) {
   return icon;
 }
 
+function releaseIdentity() {
+  const git = (...args) => execFileSync('git', ['--no-optional-locks', ...args], {
+    cwd: root, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024,
+  });
+  if (git('status', '--porcelain')) throw new Error('Release builds require a clean checkout.');
+  const source = createHash('sha256');
+  for (const line of git('ls-files', '--stage', '-z').split('\0')) {
+    if (!line) continue;
+    const path = line.slice(line.indexOf('\t') + 1);
+    if (path === 'CHANGELOG.md') continue;
+    if (path === 'package.json' || path === 'apps/desktop/package.json') {
+      // Ignore only the release version, even when a commit also changes scripts or dependencies.
+      const { version, ...manifest } = JSON.parse(git('show', 'HEAD:' + path));
+      source.update(line.slice(0, 6) + path + JSON.stringify(manifest));
+    } else source.update(line);
+    source.update('\0');
+  }
+  const identity = {
+    version, arch, build: Number(process.env.TWIST_BUILD), team: process.env.TWIST_TEAM_ID,
+    commit: git('rev-parse', 'HEAD').trim(), source: source.digest('hex'),
+  };
+  if (!releaseBuild(identity)) throw new Error('Check the version, signing team and release build number.');
+  return identity;
+}
+
+const release = distribution ? releaseIdentity() : undefined;
+if (release) execFileSync('pnpm', ['build'], { cwd: root, stdio: 'inherit' });
+
 async function prepare(app, runtime) {
   // Stage only runtime files. The shell has no workspace dependencies after bundling.
   await mkdir(app);
   await copyFile(join(desktop, 'dist/main.cjs'), join(app, 'main.cjs'));
+  await copyFile(join(desktop, 'dist/preload.cjs'), join(app, 'preload.cjs'));
   await writeFile(join(app, 'package.json'), JSON.stringify({
     name: 'twist-dev', productName, version, main: 'main.cjs', private: true,
     description: 'A local development workspace for browser and desktop.',
@@ -87,7 +120,7 @@ async function prepare(app, runtime) {
   for (const file of files.filter(entry => entry.isFile()).map(entry => join(entry.parentPath, entry.name)).sort()) {
     hash.update(file.slice(runtime.length)).update(await readFile(file));
   }
-  await writeFile(join(runtime, 'package.json'), JSON.stringify({ type: 'module', build: hash.digest('hex') }));
+  await writeFile(join(runtime, 'package.json'), JSON.stringify({ type: 'module', build: hash.digest('hex'), release }));
 }
 
 await mkdir(output, { recursive: true });
@@ -97,7 +130,7 @@ try {
   const runtime = join(stage, 'runtime');
   await prepare(app, runtime);
   process.env.TMPDIR = stage;
-  process.env.CSC_IDENTITY_AUTO_DISCOVERY = 'false';
+  if (!release) process.env.CSC_IDENTITY_AUTO_DISCOVERY = 'false';
   const { build, Platform, Arch } = await import('electron-builder');
   await build({
     projectDir: desktop,
@@ -109,19 +142,37 @@ try {
       directories: { app, output },
       electronVersion: metadata.devDependencies.electron,
       electronDist: electron,
-      files: ['package.json', 'main.cjs'],
+      files: ['package.json', 'main.cjs', 'preload.cjs'],
       extraResources: [{ from: runtime, to: 'runtime' }],
       npmRebuild: false,
       mac: {
         icon: await buildIcon(stage),
-        category: 'public.app-category.developer-tools', identity: '-', hardenedRuntime: false, notarize: false,
+        category: 'public.app-category.developer-tools',
+        identity: release ? release.team : '-', hardenedRuntime: !!release, notarize: !!release,
+        ...(release && {
+          bundleVersion: bundleVersion(release),
+          extendInfo: { ElectronSquirrelPreventDowngrades: true },
+          binaries: ['bin/node', 'apps/server/dist/prebuilds/darwin-' + arch + '/pty.node',
+            'apps/server/dist/prebuilds/darwin-' + arch + '/spawn-helper'].map(file => 'Contents/Resources/runtime/' + file),
+        }),
       },
     },
   });
   const product = join(output, arch === 'x64' ? 'mac' : 'mac-' + arch, productName + '.app');
   execFileSync('/usr/bin/codesign', ['--verify', '--deep', '--strict', product]);
-  const archive = join(output, 'Twist-Dev-' + version + '-mac-' + arch + '.zip');
+  if (release) {
+    if (JSON.stringify(releaseIdentity()) !== JSON.stringify(release)) throw new Error('Release source changed.');
+    execFileSync('/usr/bin/codesign', ['--verify', '-R=anchor apple generic and certificate leaf[subject.OU] = "' +
+      release.team + '" and certificate leaf[field.1.2.840.113635.100.6.1.13] exists', product]);
+    execFileSync('/usr/bin/xcrun', ['stapler', 'validate', product]);
+  }
+  const name = release ? releaseName(release) : 'Twist-Dev-' + version + '-mac-' + arch;
+  const archive = join(output, name + '.zip');
   execFileSync('/usr/bin/ditto', ['-c', '-k', '--keepParent', product, archive]);
+  if (release) {
+    const sha256 = createHash('sha256').update(await readFile(archive)).digest('hex');
+    await writeFile(join(output, name + '.json'), JSON.stringify({ ...release, sha256 }));
+  }
   console.log(product, archive);
 } finally {
   await rm(stage, { recursive: true, force: true });

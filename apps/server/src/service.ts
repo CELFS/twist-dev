@@ -9,6 +9,7 @@ import type { ClientKind, PreferenceChange, ServiceSample, WorkspaceSnapshot } f
 import { openPreferences } from './preferences.ts';
 import { createProjects } from './projects.ts';
 import { projectRoutes } from './project-routes.ts';
+import { buildId } from './control.ts';
 
 const panelSize = { type: 'integer', minimum: 1, maximum: Number.MAX_SAFE_INTEGER };
 
@@ -30,6 +31,7 @@ export async function createService(database: string, dev: boolean, clientsChang
   }
 
   let shuttingDown = false;
+  let restarting = false;
   let requests = 0;
   let preferencesRevision = 0;
   // A client can leave while its last save, Git operation or process launch is still pending.
@@ -71,6 +73,7 @@ export async function createService(database: string, dev: boolean, clientsChang
     preferences?.close();
   });
   app.addHook('onRequest', async (request, reply) => {
+    if (shuttingDown || restarting) return reply.code(503).send();
     const { host, origin } = request.headers;
     if (!host || !hosts.has(host) || (origin && !origins.has(origin))) {
       return reply.code(403).send();
@@ -134,7 +137,11 @@ export async function createService(database: string, dev: boolean, clientsChang
     const event = JSON.stringify({ invalidate: id });
     for (const socket of connections.keys()) if (socket.readyState === socket.OPEN) socket.send(event);
   });
-  app.get(routes.health, async () => ({ service: 'twist-dev' }));
+  app.get(routes.health, async () => ({
+    service: 'twist-dev', build: buildId,
+    blocker: connections.size ? 'clients' : sessions.busy() ? 'sessions' :
+      switching.busy() ? 'handoff' : busy() ? 'work' : undefined,
+  }));
   app.get<{ Querystring: { client: ClientKind; samples?: string } }>(routes.events, {
     websocket: true,
     preValidation: async (request, reply) => {
@@ -195,8 +202,45 @@ export async function createService(database: string, dev: boolean, clientsChang
     return reply.code(204).send();
   });
   function busy() {
-    return shuttingDown || connections.size > 0 || requests > 0 || switching.busy() ||
+    return shuttingDown || restarting || connections.size > 0 || requests > 0 || switching.busy() ||
       sessions.busy() || !!projects?.busy();
   }
-  return { app, openStorage, busy };
+  let consent: { ids: string; until: number; client: WebSocket } | undefined;
+  let checking = false;
+  async function prepareUpdate(confirmed: boolean, launching: () => boolean) {
+    const client = connections.keys().next().value;
+    function blocker() {
+      if (shuttingDown || launching()) return 'busy';
+      if (connections.size !== 1 || !client || connections.get(client) !== 'desktop') return 'clients';
+      if (switching.busy()) return 'handoff';
+      if (requests || projects?.busy()) return 'work';
+      if (sessions.streaming()) return 'sessions';
+    }
+    if (checking || restarting || !client) return 'busy' as const;
+    checking = true;
+    const prior = consent;
+    consent = undefined;
+    try {
+      const reason = blocker();
+      if (reason) return reason;
+      if (sessions.busy()) {
+        const idle = await sessions.idleSessions();
+        if (!idle || blocker()) return 'sessions' as const;
+        if (!confirmed) {
+          consent = { ids: idle.ids, client, until: Date.now() + 60000 };
+          return 'idle' as const;
+        }
+        if (prior?.client !== client || prior.ids !== idle.ids || prior.until < Date.now()) return 'busy' as const;
+        // Recheck the same detached sessions immediately before requesting a graceful exit.
+        restarting = true;
+        if (!await idle.close() || sessions.busy() || blocker()) return 'busy' as const;
+      }
+      shuttingDown = true;
+      return 'ready' as const;
+    } finally {
+      restarting = false;
+      checking = false;
+    }
+  }
+  return { app, openStorage, busy, prepareUpdate };
 }

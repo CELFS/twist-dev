@@ -30,6 +30,10 @@ async function start() {
 }
 
 async function run(command: string | undefined) {
+  if ((command === 'prepare-update' || command === 'confirm-restart') && buildId) {
+    console.log(await control(command));
+    return;
+  }
   if (command !== 'start' && command !== 'stop' && command !== 'status') {
     throw new Error('Expected start, status or stop.');
   }
