@@ -10,12 +10,13 @@ import { useLiveRead } from './live';
 
 const CodeEditor = lazy(() => import('./code-editor'));
 
-export function FilePanel({ id, selected, open, expandedFolders, setExpandedFolders }: {
-  id: number; selected?: string; open: (path: string) => void;
+export function useFilePanel({ id, selected, open, expandedFolders, setExpandedFolders }: {
+  id?: number; selected?: string; open: (path: string) => void;
   expandedFolders: Set<string>; setExpandedFolders: React.Dispatch<React.SetStateAction<Set<string>>>;
 }) {
   const { t } = useLocale();
   const [retry, setRetry] = useState(0);
+  const [pending, setPending] = useState(0);
   function toggle(path: string) {
     setExpandedFolders(current => {
       const next = new Set(current);
@@ -24,12 +25,14 @@ export function FilePanel({ id, selected, open, expandedFolders, setExpandedFold
       return next;
     });
   }
-  return <div className="source-panel">
-    <div className="source-tools justify-end">
-      <IconButton label={t('refresh')} onClick={() => setRetry(n => n + 1)}><RefreshCw size={14} /></IconButton>
-    </div>
-    <FileTree id={id} path="" selected={selected} open={open} expandedFolders={expandedFolders} toggle={toggle} retry={retry} />
-  </div>;
+  return {
+    tools: id !== undefined && <IconButton label={t('refresh')} loading={pending > 0}
+      onClick={() => setRetry(n => n + 1)}><RefreshCw size={14} /></IconButton>,
+    content: id !== undefined && <div className="source-panel">
+      <FileTree key={id} id={id} path="" selected={selected} open={open} expandedFolders={expandedFolders}
+        toggle={toggle} retry={retry} setPending={setPending} />
+    </div>,
+  };
 }
 
 export function FileView({ id, path, connected, paused, close, report, wrapped, toggle, draft, position, editing }: {

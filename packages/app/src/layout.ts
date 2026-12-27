@@ -7,17 +7,19 @@ export const visibility = (panel: Panel) => `${panel}Open` as const;
 // Keep room for the editor. Fitting a smaller window never changes the stored sizes.
 export function fitLayout(layout: Layout, width: number, height: number) {
   const minCenter = 360;
+  const gap = Math.max(10, Math.min(20, Math.round(width * 0.012)));
   const sides = Number(layout.leftOpen) + Number(layout.rightOpen);
-  const maxSide = Math.max(196, Math.floor((width - minCenter) / Math.max(1, sides)));
-  const maxBottom = Math.max(112, height - 76 - 180);
+  const maxSide = Math.max(196, Math.floor((width - minCenter) / Math.max(1, sides)) - 2 * gap);
+  const maxBottom = Math.max(112, height - 76 - 180 - 2 * gap);
   const fit = (size: number, min: number, max: number) => ({
     min, max, value: Math.max(min, Math.min(size, max)),
   });
   const left = fit(layout.left, 196, maxSide);
-  const available = width - (layout.leftOpen ? left.value : 0);
+  const available = width - (layout.leftOpen ? left.value + 2 * gap : 0);
   return {
+    gap,
     left,
-    centerMinWidth: Math.max(0, Math.min(minCenter, available)),
+    centerMinWidth: Math.max(0, Math.min(minCenter - sides * 2 * gap, available)),
     right: fit(layout.right, 196, maxSide),
     bottom: fit(layout.bottom, 112, maxBottom),
   };

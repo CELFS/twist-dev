@@ -17,7 +17,7 @@ import { ProjectDetails, ProjectList } from './project-list';
 import { useReview } from './review-panel';
 import { GitPanel, resolveDiff, useGit } from './git-panel';
 import { HistoryTree } from './history-tree';
-import { FilePanel, FileView } from './file-panel';
+import { FileView, useFilePanel } from './file-panel';
 import './source.css';
 
 declare const TWIST_VERSION: string;
@@ -160,6 +160,11 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
     else reveal();
   }
   const viewer = { close: () => navigate(), wrapped, toggle: () => setWrapped(v => !v) };
+  const files = useFilePanel({
+    id: leftVisible && tab === 'files' ? current?.id : undefined, expandedFolders, setExpandedFolders,
+    selected: source?.kind === 'file' ? source.path : undefined,
+    open: path => navigate({ kind: 'file', path }),
+  });
   const picker = projects.length > 0 && <div className="source-picker">
     <SelectMenu label={t('projects')} options={projects.map(p => ({
       value: String(p.id), label: [p.name, p.branch || p.commit].filter(Boolean).join(' · '),
@@ -241,16 +246,12 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
         </div>
         <div className="border-l pl-2">{settings}</div>
       </header>
-      <div className="work-area custom-scrollbar">
+      <div className="work-area custom-scrollbar" style={{ '--panel-gap': sizes.gap + 'px' } as React.CSSProperties}>
         <aside id="left" {...peek.panel('left')} style={{ width: sizes.left.value }} aria-label={t('left')}>
-          <Pane iconsOnly label={t('left')} value={tab} onChange={value => {
+          <Pane iconsOnly label={t('left')} value={tab} tools={files.tools} onChange={value => {
             if (state && !saving && value !== tab && (value === 'files' || value === 'git')) save({ leftTab: value });
           }} tabs={[
-            { id: 'files', label: t('files'), icon: Files, content: <>{picker}
-              {leftVisible && current ? <FilePanel key={current.id} id={current.id}
-                expandedFolders={expandedFolders} setExpandedFolders={setExpandedFolders}
-                selected={source?.kind === 'file' ? source.path : undefined}
-                open={path => navigate({ kind: 'file', path })} /> : empty(t('noFiles'))}</> },
+            { id: 'files', label: t('files'), icon: Files, content: <>{picker}{files.content || empty(t('noFiles'))}</> },
             { id: 'git', label: t('git'), icon: GitBranch, content: <>{picker}
               {current && (current.branch || current.commit) ? <GitPanel key={current.id} git={git}
                 editingPath={source?.kind === 'file' && (dirty || saving) ? source.path : undefined}

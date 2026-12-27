@@ -10,23 +10,27 @@ interface PaneTab {
   content: ReactNode;
 }
 
-export function Pane({ label, tabs, value, onChange, iconsOnly }: {
+export function Pane({ label, tabs, value, onChange, iconsOnly, tools }: {
   label: string; tabs: [PaneTab, ...PaneTab[]]; value?: string; onChange?: (id: string) => void;
   iconsOnly?: boolean;
+  tools?: ReactNode;
 }) {
   return (
     <Tabs.Root className="pane" defaultValue={tabs[0].id} value={value} onValueChange={onChange}>
-      <Tabs.List className="pane-tabs custom-scrollbar" aria-label={label}>
-        {tabs.map(({ id, label, icon: Icon }) => iconsOnly ? (
-          <Tabs.Trigger key={id} value={id} asChild>
-            <IconButton label={label} className="pane-tab justify-center w-7"><Icon size={16} aria-hidden /></IconButton>
-          </Tabs.Trigger>
-        ) : (
-          <Tabs.Trigger key={id} value={id} className="pane-tab">
-            <Icon size={15} aria-hidden />{label}
-          </Tabs.Trigger>
-        ))}
-      </Tabs.List>
+      <div className="pane-header">
+        <Tabs.List className="pane-tabs custom-scrollbar" aria-label={label}>
+          {tabs.map(({ id, label, icon: Icon }) => iconsOnly ? (
+            <Tabs.Trigger key={id} value={id} asChild>
+              <IconButton label={label} className="pane-tab justify-center w-7"><Icon size={16} aria-hidden /></IconButton>
+            </Tabs.Trigger>
+          ) : (
+            <Tabs.Trigger key={id} value={id} className="pane-tab">
+              <Icon size={15} aria-hidden />{label}
+            </Tabs.Trigger>
+          ))}
+        </Tabs.List>
+        {tools && <div className="pane-tools">{tools}</div>}
+      </div>
       {tabs.map(({ id, content }) => (
         <Tabs.Content key={id} value={id} className="pane-content custom-scrollbar">{content}</Tabs.Content>
       ))}

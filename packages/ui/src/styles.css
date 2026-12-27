@@ -82,14 +82,20 @@
 .tip { z-index: 40; font-size: 12px; background: var(--panel); }
 .menu-item kbd, .tip kbd { margin-left: auto; padding-left: 8px; color: var(--muted); font-size: 11px; }
 .pane { display: flex; flex-direction: column; height: 100%; overflow: hidden; }
+.pane-header {
+  display: flex;
+  min-height: 40px;
+  border-bottom: 1px solid var(--line);
+  flex-shrink: 0;
+}
+.pane-tools { align-self: center; padding-right: 12px; }
 .pane-tabs {
   display: flex;
+  flex: 1;
+  min-width: 0;
   gap: 14px;
-  min-height: 40px;
   padding: 0 12px;
-  border-bottom: 1px solid var(--line);
   overflow-x: auto;
-  flex-shrink: 0;
 }
 .pane-tab {
   display: inline-flex;
