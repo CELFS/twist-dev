@@ -1,4 +1,4 @@
-import { changeCount, type Checkout } from './git/changes.mjs';
+import { projectCounts, type Checkout } from './git/changes.mjs';
 import { watch, type FSWatcher } from 'node:fs';
 import { basename, join } from 'node:path';
 import { servicePort, webPort } from '@twist/core';
@@ -79,7 +79,7 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
     while (!closing && observed() && pendingCounts.size) {
       const batch = [...pendingCounts].slice(0, 3);
       const entries = new Map(store.entries().map(e => [e.id, e]));
-      const results = new Map<number, { project: Project; count?: number }>();
+      const results = new Map<number, { project: Project; counts?: Awaited<ReturnType<typeof projectCounts>> }>();
       await Promise.all(batch.map(async id => {
         pendingCounts.delete(id);
         const project = snapshot.find(p => p.id === id);
@@ -87,15 +87,15 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
         const entry = entries.get(id);
         if (!entry) return;
         const key = await identity(entry.path).catch(() => null);
-        const count = key === entry.identity.split('/')[0] ? await changeCount(entry.path).catch(() => undefined) : undefined;
-        results.set(id, { project, count });
+        const counts = key === entry.identity.split('/')[0] ? await projectCounts(entry.path, project).catch(() => undefined) : undefined;
+        results.set(id, { project, counts });
       }));
       await serial(async () => {
         publish(snapshot.map(p => {
           const result = results.get(p.id);
           if (!result || pendingCounts.has(p.id) || p.version !== result.project.version ||
-              p.commit !== result.project.commit || p.changeCount === result.count) return p;
-          return { ...p, changeCount: result.count };
+              p.commit !== result.project.commit) return p;
+          return { ...p, changeCount: result.counts?.changeCount, tracking: result.counts?.tracking };
         }));
       });
     }
@@ -232,6 +232,7 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
       next.push({
         id, name, path, parent, port, manager, script, group, version, automatic: !!info?.automatic, changed,
         changeCount: same ? prior.changeCount : undefined,
+        tracking: same ? prior.tracking : undefined,
         scripts: info?.names ?? [], branch: repo?.branch ?? '', commit: repo?.commit ?? '',
         needsInstall: !!info?.needsInstall && automatic, installVersion: parent && automatic ? info?.installVersion ?? '' : '',
         canCopyEnv: !!source, pid: undefined, memory: undefined, url: undefined, task: undefined,

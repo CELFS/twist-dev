@@ -128,9 +128,12 @@ export async function status(tree, signal, index) {
   return state;
 }
 
-export async function changeCount(cwd) {
-  const { files } = await status({ cwd, key:cwd });
-  return new Set(files.map(file => file.path)).size;
+export async function projectCounts(cwd, { branch, commit }) {
+  const { files, head, oid, upstream, counts } = await status({ cwd, key:cwd });
+  const changeCount = new Set(files.map(file => file.path)).size;
+  const tracking = branch && head === branch && commit && oid.startsWith(commit) && upstream && counts
+    ? { upstream, ...counts } : undefined;
+  return { changeCount, tracking };
 }
 
 function editable(file) {

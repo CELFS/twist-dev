@@ -71,6 +71,7 @@ export interface Project {
   automatic: boolean;
   changed: boolean;
   changeCount?: number;
+  tracking?: { upstream: string; ahead: number; behind: number };
   needsInstall: boolean;
   installVersion: string;
   canCopyEnv: boolean;

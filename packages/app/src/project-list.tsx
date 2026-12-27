@@ -22,6 +22,7 @@ interface OutputActions {
 
 interface RowProps extends OutputActions {
   project: Project;
+  connected: boolean;
   selected: boolean;
   select: (tab?: 'files' | 'git') => void;
   disabled: boolean;
@@ -90,9 +91,10 @@ function ProjectTitle({ project, disabled, send, children }: Pick<RowProps, 'pro
   );
 }
 
-function ProjectRow({ project: p, selected, select, disabled, send, edit, terminal, logs, children, onDrag, review, reviewing }: RowProps) {
+function ProjectRow({ project: p, connected, selected, select, disabled, send, edit, terminal, logs, children, onDrag, review, reviewing }: RowProps) {
   const { t } = useLocale();
   const unavailable = disabled || p.state === 'missing';
+  const tracking = connected && p.state !== 'missing' && p.branch && p.tracking;
   const canStart = p.port && !p.changed && !p.needsInstall && !unavailable;
   const row = { id: p.id, version: p.version };
   const task = review.tasks.find(item => item.id === p.id);
@@ -121,6 +123,9 @@ function ProjectRow({ project: p, selected, select, disabled, send, edit, termin
         {(p.branch || p.commit) && <div title={p.branch || p.commit}>
           <button className="branch-link" onClick={() => select('git')} disabled={unavailable}>
             <GitBranch size={13} aria-hidden /><span className="truncate">{p.branch || p.commit}</span>
+            {tracking && !!(tracking.ahead || tracking.behind) && <span className="shrink-0" title={tracking.upstream}>
+              {t('incomingCommits', { count: tracking.behind })} {t('outgoingCommits', { count: tracking.ahead })}
+            </span>}
             <span className="accent">{t('git')}</span>
             {!!p.changeCount && <span className="change-count" title={t('changedFiles', { count: p.changeCount })}>
               {p.changeCount}
@@ -194,7 +199,7 @@ export function ProjectList({ mutation, projects, selected, select, connected, t
     const rect = event.currentTarget.getBoundingClientRect();
     return event.clientY > rect.top + rect.height / 2;
   }
-  const common = { send, disabled, edit, terminal, logs, review, reviewing };
+  const common = { send, connected, disabled, edit, terminal, logs, review, reviewing };
   return (
     <section className="project-list">
       <div className="project-heading">
