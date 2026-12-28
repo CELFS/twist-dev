@@ -215,6 +215,7 @@ function ProjectRow({ project: p, notify, gitWrites, drafts, deselect, connected
           {onDrag && <span className="grip" draggable={!disabled} title={t('moveProject')} onDragStart={onDrag}>
             <GripVertical size={16} />
           </span>}
+          {!!p.parent && <GitBranch className="tree-branch muted" size={14} aria-hidden />}
           <div className="project-info">
             <ProjectTitle project={p} notify={notify} disabled={disabled} send={send} select={select} selected={selected}>
               {children}
