@@ -104,7 +104,7 @@ async function prepare(app, runtime) {
     alias: { 'jsonc-parser': join(parser, module) },
     define: { TWIST_PACKAGED: 'true' },
     banner: {
-      js: "import { createRequire } from 'node:module'; const require = createRequire(import.meta.url), __dirname = import.meta.dirname, __filename = import.meta.filename;",
+      js: "const require = process.getBuiltinModule('node:module').createRequire(import.meta.url), __dirname = import.meta.dirname, __filename = import.meta.filename;",
     },
   });
   // The native binding and its launch helper must remain executable outside the ASAR.
@@ -116,6 +116,10 @@ async function prepare(app, runtime) {
     await copyFile(join(server, 'dist', native, file), join(outdir, native, file));
   }
   await access(join(outdir, native, 'spawn-helper'), constants.X_OK);
+  // esbuild inserts the banner outside its name resolution. Check the final entry points with the staged Node.
+  for (const entry of ['cli.js', 'main.js', 'search-worker.js', 'pty.cjs']) {
+    execFileSync(node, ['--check', join(outdir, entry)]);
+  }
   await copyFile(join(pty, 'LICENSE'), join(runtime, 'LICENSE.node-pty'));
 
   // Local rebuilds can share a version number while serving different user interfaces.
