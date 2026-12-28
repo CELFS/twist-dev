@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.30
+
+- Review active sessions and tasks when quitting or restarting. Confirm idle shells together, keep shared sessions safe and leave read-only logs and exited screens out of the check.
+- Switch sessions from the right side of Terminal. Split two sessions, resize their panes and close a view without stopping the session. Use the trash button to end a session or remove an exited screen.
+- See the current directory in the shell prompt, interrupt a focused command with Ctrl+C and start a terminal in the directory of an exited service.
+
 ## 0.1.29
 
 - Open the current worktree file from a commit’s file list or the history toolbar. Keep the read-only history tab available when editing the source.

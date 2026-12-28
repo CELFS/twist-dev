@@ -824,5 +824,22 @@
   "removeServiceHint": "停止所有窗口中的这项服务并移除终端画面吗？服务日志仍可查看。",
   "splitTerminal": "拆分终端",
   "detachTerminal": "关闭分屏并保留会话",
-  "exitPending": "Shell 未退出，请检查后再结束会话。"
+  "exitPending": "Shell 未退出，请检查后再结束会话。",
+  "releaseSummary30": "退出前核对任务，分屏使用终端并清理已退出的会话。",
+  "checkSafeQuit": "安全退出与重启",
+  "checkSafeQuitNote": "在示例工作区中保留空闲终端、已退出的服务及其日志。",
+  "checkSafeQuitSteps": "执行命令并等待完成。分别测试关闭窗口、退出和重启，先取消，再确认。保留草稿、运行命令或连接网页端后重试。",
+  "checkSafeQuitExpected": "空闲终端可以一起结束，日志和已退出服务不会阻止重启。活动任务可辨认，共享会话保持可用。",
+  "checkSplitPanes": "终端列表与分屏",
+  "checkSplitPanesNote": "准备两个命名会话和一个用于切换的会话。",
+  "checkSplitPanesSteps": "从右侧列表分屏打开两个会话，依次聚焦并调整分屏大小，切换客户端并缩窄面板。关闭其中一个分屏，再收起并重新打开终端。",
+  "checkSplitPanesExpected": "切换只影响聚焦的分屏。关闭视图或收起面板后两个会话均保留，列表位于终端内部。",
+  "checkSessionRemoval": "结束会话与清理退出记录",
+  "checkSessionRemovalNote": "使用可随时停止的示例服务和独立终端。",
+  "checkSessionRemovalSteps": "停止服务，从退出画面打开终端，再用垃圾桶清理退出记录。对运行中的会话先取消移除，再确认。",
+  "checkSessionRemovalExpected": "新终端位于服务目录，已退出记录可直接清理。运行中的会话需要确认后才结束，其他分屏不受影响。",
+  "checkShellPrompt": "当前目录与 Ctrl+C",
+  "checkShellPromptNote": "分别打开项目终端和工作树终端。",
+  "checkShellPromptSteps": "使用 cd 切换目录。执行 sleep 30，不选中文字按 Ctrl+C。再选择文字并使用系统复制快捷键。",
+  "checkShellPromptExpected": "提示符显示主机名和当前目录。只有聚焦终端的命令被中断，随后恢复提示符，复制仍可使用。"
 }

@@ -824,5 +824,22 @@
   "removeServiceHint": "Stop this service for all connected windows and remove its terminal screen? The service log will remain available.",
   "splitTerminal": "Split terminal",
   "detachTerminal": "Close pane and keep the session",
-  "exitPending": "Shell did not exit. Check it before ending the session."
+  "exitPending": "Shell did not exit. Check it before ending the session.",
+  "releaseSummary30": "Review tasks before quitting, split terminal sessions and remove exited screens.",
+  "checkSafeQuit": "Quit and restart safely",
+  "checkSafeQuitNote": "Use a sample workspace with an idle shell, an exited service and its logs open.",
+  "checkSafeQuitSteps": "Run a command and let it finish. Try closing the window, quitting and restarting. Cancel first, then confirm. Repeat with a draft, a running command and a browser connected.",
+  "checkSafeQuitExpected": "Idle shells can close together. Logs and exited services do not block a restart. Active work is identified and shared sessions remain available.",
+  "checkSplitPanes": "Terminal list and split panes",
+  "checkSplitPanesNote": "Use two named sessions and a third session for switching.",
+  "checkSplitPanesSteps": "Split two sessions from the right list. Focus each pane, resize it, switch clients and narrow the panel. Close one pane, then hide and reopen Terminal.",
+  "checkSplitPanesExpected": "Only the focused pane switches. Both sessions survive closing a view or hiding the panel. The list stays inside Terminal.",
+  "checkSessionRemoval": "End a session or clear its screen",
+  "checkSessionRemovalNote": "Use a disposable service and a separate shell.",
+  "checkSessionRemovalSteps": "Stop the service. Start a shell from its exited screen, then trash that screen. Cancel and confirm removal of a running session in turn.",
+  "checkSessionRemovalExpected": "The new shell opens in the service directory. The exited screen clears directly. Ending a live session requires confirmation and leaves other panes intact.",
+  "checkShellPrompt": "Current directory and Ctrl+C",
+  "checkShellPromptNote": "Open a project terminal and a worktree terminal.",
+  "checkShellPromptSteps": "Change directories with cd. Run sleep 30 and press Ctrl+C without selecting text. Select text and use the platform copy shortcut.",
+  "checkShellPromptExpected": "The prompt shows the host and current directory. Only the focused command stops, the shell returns to its prompt and copying still works."
 }
