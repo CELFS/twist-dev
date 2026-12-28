@@ -97,7 +97,11 @@ function FileGroup({ lists, list, path, graph, comparison, sidebar, saving, open
   const item = menu && visible.find(tab => tab.path === menu.path);
   const drag = useFileDrag(visible, !sidebar, saving, next => lists.reorder(list, next));
   const active = useRef<HTMLDivElement>(null);
+  const previous = useRef(path);
   useLayoutEffect(() => {
+    if (!sidebar && previous.current && path && !visible.some(tab => tab.path === previous.current) &&
+      document.activeElement === document.body) active.current?.querySelector('button')?.focus({ preventScroll: true });
+    previous.current = path;
     active.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, [path, sidebar, comparison?.path, comparison?.label, list]);
   const marker = comparison?.side === 'changes' ? t('unstagedChanges') :
@@ -135,6 +139,15 @@ function FileGroup({ lists, list, path, graph, comparison, sidebar, saving, open
       return <div key={name} ref={name === path && (list !== 'opened' || !pinned) ? active : undefined}
         data-file={name} data-selected={name === path} data-preview={preview}
         data-drop={drag.edge?.path === name ? drag.edge.after ? 'after' : 'before' : undefined}
+        onMouseDown={event => {
+          if (!sidebar && event.button === 1) event.preventDefault();
+        }}
+        onAuxClick={event => {
+          if (sidebar || event.button !== 1) return;
+          event.preventDefault();
+          event.stopPropagation();
+          if (!saving) close(tab);
+        }}
         onContextMenu={event => {
           event.preventDefault();
           const target = event.currentTarget.querySelector('button')!;

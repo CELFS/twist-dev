@@ -167,7 +167,7 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
   const metrics = useRef<ReportMetrics | null>(null);
   const position = useRef<DiffPosition>({});
   const [wrapped, setWrapped] = useState(false);
-  const [pending, setPending] = useState<{ run: () => void; files?: string[] }>();
+  const [pending, setPending] = useState<{ run: () => void; files?: string[]; file?: string }>();
   const [fileSaving, setSaving] = useState(false);
   const [replacing, setReplacing] = useState(false);
   const saving = fileSaving || replacing;
@@ -276,7 +276,7 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
       }
       setPending(undefined);
     }
-    if (drafts.length) setPending({ run, files: unpinned ? drafts : undefined });
+    if (drafts.length) setPending({ run, files: unpinned ? drafts : undefined, file: unpinned ? undefined : item.path });
     else run();
   }
   function open(path: string, permanent = false) {
@@ -555,6 +555,7 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
             </Suspense>}
             {pending && <Modal title={t(pending.files ? 'closeUnpinnedFiles' : 'discardDraft')} description={t('discardHint')} closeLabel={t('close')}
               onDismiss={() => setPending(undefined)}>
+              {pending.file && <p className="mb-3 break-all text-sm">{pending.file}</p>}
               {pending.files && <ul className="custom-scrollbar mb-3 max-h-[35dvh] overflow-auto text-sm">
                 {pending.files.map(file => <li key={file}>{file}</li>)}
               </ul>}
