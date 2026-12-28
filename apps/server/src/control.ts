@@ -68,7 +68,7 @@ function sendCommand(action: Command): Promise<Result> {
       } : {},
       path: '/' + action,
       agent: false,
-      signal: AbortSignal.timeout(closing ? 28000 :
+      signal: AbortSignal.timeout(closing || action === 'stop' ? 28000 :
         restarting ? restartTimeout : 5000),
     }, response => {
       let result = '';
@@ -106,6 +106,7 @@ function sendCommand(action: Command): Promise<Result> {
 
 // The public listener must own the service port before it can reclaim a stale socket.
 export async function listenForControl(mode: RunMode, shutdown: () => Promise<void>,
+  requestStop: () => Promise<boolean>,
   activate?: (build: string, desktop?: number) => 'reuse' | 'busy' | 'replace',
   prepareUpdate?: (confirmed: boolean) => Promise<RestartResult | 'ready'>,
   selectDropped?: (paths: unknown) => Promise<unknown>,
@@ -171,7 +172,8 @@ export async function listenForControl(mode: RunMode, shutdown: () => Promise<vo
       return;
     }
     if (req.method === 'POST' && req.url === '/stop') {
-      void shutdown().then(() => res.end('stopped'), () => res.writeHead(500).end());
+      req.setTimeout(28000);
+      void requestStop().then(stopped => res.end(stopped ? 'stopped' : 'busy'), () => res.writeHead(500).end());
       return;
     }
     res.writeHead(404).end();

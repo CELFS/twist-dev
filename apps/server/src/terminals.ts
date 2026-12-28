@@ -12,29 +12,34 @@ type Screen = Extract<ConsoleFrame, { type: 'screen' }>;
 type Send = (frame: ConsoleFrame) => void;
 type Size = { cols: number; rows: number };
 
-async function stopShell(shell: IPty, exited: () => boolean, children?: Set<number>) {
+async function stopShell(shell: IPty, exited: () => boolean, children: Set<number>) {
   if (exited()) return;
   shell.resume();
   // Interactive shells can put foreground jobs in a separate process group.
   const tty = (shell as IPty & { ptsName?: string }).ptsName?.match(/^\/dev\/(ttys\d+)$/)?.[1];
   if (tty) {
-    const result = await run('/bin/ps', ['-t', tty, '-o', 'pid=,ppid=,comm='], { timeout: 1000 }).catch(() => null);
+    const result = await run('/bin/ps', ['-ww', '-t', tty, '-o', 'pid=,ppid=,comm='], { timeout: 1000 }).catch(() => null);
     if (exited()) return;
-    const rows = result?.stdout.trim().split('\n').map(line => line.trim().split(/\s+/)) ?? [];
-    if (children && !rows.some(([pid]) => Number(pid) === shell.pid)) throw new ProjectError('terminalStillRunning');
+    const rows = result?.stdout.trim().split('\n').map(line => {
+      // macOS comm includes the entire executable path, including spaces.
+      const match = /^\s*(\d+)\s+(\d+)\s+(.+)$/.exec(line);
+      if (!match) throw new ProjectError('terminalStillRunning');
+      return { pid: Number(match[1]), parent: Number(match[2]), file: match[3]! };
+    }) ?? [];
+    if (!rows.some(row => row.pid === shell.pid && row.parent === process.pid)) throw new ProjectError('terminalStillRunning');
     const owned = new Set([shell.pid]);
     for (let size = 0; size !== owned.size;) {
       size = owned.size;
-      for (const [pid, parent] of rows) if (owned.has(Number(parent))) owned.add(Number(pid));
+      for (const { pid, parent } of rows) if (owned.has(parent)) owned.add(pid);
     }
-    if (children && rows.some(([pid, , file]) => owned.has(Number(pid)) &&
-      /(^|\/)(git(?:-.+)?|npm|pnpm|yarn|bun|pip3?)$/.test(file ?? ''))) throw new ProjectError('busy');
+    if (rows.some(({ pid, file }) => owned.has(pid) &&
+      /(^|\/)(git(?:-.+)?|npm|pnpm|yarn|bun|pip3?)$/.test(file))) throw new ProjectError('busy');
     for (const pid of owned) {
       if (pid <= 1 || pid === shell.pid || pid === process.pid) continue;
-      children?.add(pid);
+      children.add(pid);
       try { process.kill(pid, 'SIGHUP'); } catch {}
     }
-  } else if (children) throw new ProjectError('terminalStillRunning');
+  } else throw new ProjectError('terminalStillRunning');
   if (exited()) return;
   shell.kill('SIGHUP');
   for (let attempt = 0; !exited() && attempt < 40; attempt++) await wait(50);
@@ -200,7 +205,7 @@ function createSession(info: TerminalSession, changed: () => void, remove: (fina
         },
       };
     },
-    end(children?: Set<number>) {
+    end(children = new Set<number>()) {
       if (service) throw new ProjectError('outdated');
       ending ??= stopShell(shell, () => exited, children).finally(() => { ending = undefined; });
       return ending;
@@ -214,8 +219,8 @@ export function createTerminals(changed: () => void) {
   const finished = new Map<string, { info: TerminalSession; screen: Promise<Screen> }>();
   const starting = new Set<ReturnType<typeof createSession>>();
   // A retry may need to wait for children whose original shell is already gone.
-  const children = new Set<number>();
-  function childrenAlive(group = children) {
+  const children = new Map<number, TerminalSession>();
+  function childrenAlive(group = new Set(children.keys())) {
     for (const pid of group) {
       try { process.kill(pid, 0); }
       catch (error) { if ((error as NodeJS.ErrnoException).code === 'ESRCH') { group.delete(pid); children.delete(pid); } }
@@ -268,8 +273,11 @@ export function createTerminals(changed: () => void) {
     },
     async endShell(id: string) {
       const owned = new Set<number>();
-      await get(id).end(owned);
-      for (const pid of owned) children.add(pid);
+      const session = get(id);
+      try { await session.end(owned); }
+      finally {
+        for (const pid of owned) children.set(pid, session.info);
+      }
       for (let i = 0; i < 40 && childrenAlive(owned); i++) await wait(50);
       if (childrenAlive(owned)) throw new ProjectError('terminalStillRunning');
     },
@@ -283,18 +291,29 @@ export function createTerminals(changed: () => void) {
     async inspect() {
       const list = [...sessions.values()];
       const ids = () => list.map(s => s.token()).join(',');
-      const before = ids();
+      const tokens = list.map(s => s.token());
+      const before = tokens.join(',');
       const checks = await Promise.all(list.map(s => s.idle()));
       const valid = () => ids() === before && sessions.size === list.length && !starting.size && !childrenAlive() &&
         list.every(s => sessions.get(s.info.id) === s);
-      if (!valid()) return;
+      childrenAlive();
+      const waiting = [...new Set(children.values())];
       const idle = () => valid() && list.every((s, i) => checks[i] && s.idleCandidate());
       return {
         ids: before, idle,
-        items: list.map((s, i) => ({
-          id: s.info.id, number: s.info.number, project: s.info.project, name: s.info.name,
-          service: !!s.info.service, status: s.info.service ? 'running' : checks[i] ? 'idleTerminal' : s.status(),
-        } as const)),
+        items: [
+          ...list.flatMap((s, i) => sessions.get(s.info.id) !== s ? [] : [{
+            id: s.info.id, number: s.info.number, project: s.info.project, name: s.info.name,
+            service: !!s.info.service, status: s.info.service ? 'running' :
+              tokens[i] !== s.token() ? 'busyTerminal' : checks[i] ? 'idleTerminal' : s.status(),
+          } as const]),
+          ...[...starting].map(({ info }) => ({
+            number: info.number, project: info.project, name: info.name, status: 'starting' as const,
+          })),
+          ...waiting.map(info => ({
+            number: info.number, project: info.project, name: info.name, status: 'waitingChild' as const,
+          })),
+        ],
         async close() {
           if (!idle()) return false;
           for (const session of list) session.requestExit();

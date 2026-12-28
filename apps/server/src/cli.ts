@@ -62,6 +62,9 @@ async function run(command: string | undefined) {
   if (command === 'start' && mode === 'development') {
     throw new Error('Development mode is active. Use pnpm dev:desktop to connect to it.');
   }
+  if (command === 'stop' && mode === 'busy') {
+    throw new Error('Close connected clients and finish active work before stopping the service.');
+  }
   if (mode === 'busy' || mode === 'legacy') {
     console.log('update-pending');
     return;

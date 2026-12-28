@@ -63,6 +63,11 @@ async function start() {
   }
   let controller: Awaited<ReturnType<typeof listenForControl>> | undefined;
   let closing: Promise<void> | undefined;
+  async function requestStop() {
+    if (await retire(true) !== 'ready') return false;
+    await shutdown();
+    return true;
+  }
   function shutdown() {
     if (!closing) {
       clearTimeout(idle);
@@ -86,13 +91,15 @@ async function start() {
     await app.listen({ host: loopback, port: servicePort });
     // Only the process that owns the listening port initializes the database.
     openStorage();
-    controller = await listenForControl(mode, shutdown, managed ? activate : undefined,
+    controller = await listenForControl(mode, shutdown, requestStop, managed ? activate : undefined,
       managed ? async confirmed => launching ? 'busy' : prepareUpdate(confirmed, () => launching) : undefined,
       managed ? selectDropped : undefined,
       owned ? async (desktop, confirmed) => desktop === owner ? retire(false, confirmed) : 'busy' : undefined);
     if (managed && buildId) activate(buildId);
     for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {
-      process.once(signal, () => void shutdown());
+      process.on(signal, () => {
+        void requestStop().catch(error => console.error(error.message));
+      });
     }
     console.log(`Twist Dev  ${dev ? webOrigin : serviceOrigin}`);
     process.send?.('ready');

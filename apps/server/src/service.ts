@@ -278,12 +278,11 @@ export async function createService(database: string, dev: boolean, clientsChang
       const inspection = await sessions.terminals.inspect();
       const reason = blocker();
       if (reason) return reason;
-      if (!inspection) return 'busy' as const;
       const names = new Map(projects?.snapshot().map(p => [p.id, p]));
       const items: StopItem[] = inspection.items.map(item => {
         const p = item.project && names.get(item.project);
         return { ...item, project: p ? p.name : item.project ? '#' + item.project : undefined,
-          status: item.service && (p && (p.state === 'starting' || p.state === 'stopping')) ? p.state : item.status };
+          status: 'service' in item && item.service && (p && (p.state === 'starting' || p.state === 'stopping')) ? p.state : item.status };
       });
       for (const task of projects?.pendingWork() ?? []) {
         items.push({ project: names.get(task.id)?.name ?? '#' + task.id, status: task.state });

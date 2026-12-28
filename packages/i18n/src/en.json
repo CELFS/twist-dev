@@ -841,5 +841,7 @@
   "checkShellPrompt": "Current directory and Ctrl+C",
   "checkShellPromptNote": "Open a project terminal and a worktree terminal.",
   "checkShellPromptSteps": "Change directories with cd. Run sleep 30 and press Ctrl+C without selecting text. Select text and use the platform copy shortcut.",
-  "checkShellPromptExpected": "The prompt shows the host and current directory. Only the focused command stops, the shell returns to its prompt and copying still works."
+  "checkShellPromptExpected": "The prompt shows the host and current directory. Only the focused command stops, the shell returns to its prompt and copying still works.",
+  "waitingChild": "Waiting for a child process to exit",
+  "serviceStopping": "Waiting for service processes to exit"
 }

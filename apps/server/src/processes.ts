@@ -75,9 +75,9 @@ export function processes(changed: () => void, terminals: ReturnType<typeof crea
   const jobs = new Map<number, Job>();
   const failed = new Set<number>();
   // A PTY leader may exit before the service listening in its process group.
-  const retiring = new Set<number>();
+  const retiring = new Map<number, number>();
   function groupsAlive() {
-    for (const group of retiring) {
+    for (const group of retiring.keys()) {
       try { process.kill(-group, 0); }
       catch (error) { if ((error as NodeJS.ErrnoException).code === 'ESRCH') retiring.delete(group); }
     }
@@ -159,7 +159,7 @@ export function processes(changed: () => void, terminals: ReturnType<typeof crea
       }
     }
     try {
-      if (!job.install) retiring.add(pid);
+      if (!job.install) retiring.set(pid, id);
       signal('SIGTERM');
       for (let i = 0; i < 40 && jobs.get(id) === job; i++) await wait(50);
       if (jobs.get(id) === job) throw new ProjectError('terminalStillRunning');
@@ -176,6 +176,10 @@ export function processes(changed: () => void, terminals: ReturnType<typeof crea
     installing: (id: number) => !!jobs.get(id)?.install,
     active: (id: number) => jobs.has(id),
     busy: () => jobs.size > 0 || groupsAlive(),
+    retiringProjects() {
+      groupsAlive();
+      return [...new Set(retiring.values())].filter(id => !jobs.get(id)?.stopping);
+    },
     installingAny: () => [...jobs.values()].some(job => job.install),
     async drain() {
       if ([...jobs.values()].some(job => job.install)) throw new ProjectError('busy');

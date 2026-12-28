@@ -439,7 +439,8 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
     previews,
     writing: () => writing.size > 0 || runner.installingAny(),
     pendingWork() {
-      const tasks: { id: number; state: 'queued' | 'starting' | 'stopping' | 'installing' | 'pendingWrite' }[] = [];
+      const tasks: { id: number; state: 'queued' | 'starting' | 'stopping' | 'installing' | 'pendingWrite' | 'serviceStopping' }[] = [];
+      for (const id of runner.retiringProjects()) tasks.push({ id, state: 'serviceStopping' });
       for (const { id, state } of previews.read()) if (state !== 'failed') tasks.push({ id, state });
       for (const p of snapshot) {
         if (runner.installing(p.id)) tasks.push({ id: p.id, state: 'installing' });
