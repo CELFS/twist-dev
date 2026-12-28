@@ -44,9 +44,11 @@ export function rememberTerminals(choices: TerminalChoices, layout: TerminalLayo
 }
 
 export function resolveTerminals(view: Selection, sessions: TerminalSession[]): Selection {
-  const resolve = (id: string) => id.startsWith('service:')
-    ? sessions.find(s => s.service && 'service:' + s.project === id)?.id ?? id
-    : sessions.find(s => s.id === id)?.id;
+  function resolve(id: string) {
+    if (!id.startsWith('service:')) return sessions.find(s => s.id === id)?.id;
+    const [, project, previous] = id.split(':');
+    return sessions.find(s => s.service && String(s.project) === project && s.id !== previous)?.id ?? id;
+  }
   const split = view.split?.map(resolve).filter((id): id is string => !!id);
   const selected = resolve(view.selected) ?? split?.[0] ?? '';
   if (split?.length === 2 && split[0] !== split[1] && split.includes(selected)) return { selected, split };

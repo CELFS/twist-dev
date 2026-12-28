@@ -26,6 +26,7 @@ export function createPreviews(snapshot: () => Project[], broadcast: () => void,
   const waiting: { task: PreviewTask; target: Target; path: string }[] = [];
   let active = 0;
   let closed = false;
+  const lifetime = new AbortController();
 
   function finish(task: PreviewTask, error?: unknown) {
     if (tasks.get(task.id) !== task) return;
@@ -47,7 +48,7 @@ export function createPreviews(snapshot: () => Project[], broadcast: () => void,
         if (await step(target, path, first, current)) break;
         first = false;
         if (Date.now() >= deadline) throw new ProjectError('previewTimeout');
-        await wait(500);
+        await wait(500, undefined, { signal: lifetime.signal });
       }
       finish(task);
     } catch (error) { finish(task, error); }
@@ -113,6 +114,7 @@ export function createPreviews(snapshot: () => Project[], broadcast: () => void,
     },
     close() {
       closed = true;
+      lifetime.abort();
       tasks.clear();
       waiting.length = 0;
     },

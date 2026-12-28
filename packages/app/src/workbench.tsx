@@ -62,7 +62,7 @@ interface WorkbenchProps {
   client: ClientKind;
   ticket?: string;
   settings: React.ReactNode;
-  status: React.ReactNode;
+  status: (showOutput: ReturnType<typeof useConsole>['showOutput']) => React.ReactNode;
   save: (change: Partial<Layout>) => void;
 }
 
@@ -115,7 +115,7 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
   const notices = useProjectNotices(projects, !disabled);
   const output = useConsole(state, current, () => {
     if (!bottomVisible) save({ bottomOpen: true });
-  }, peek.floating === 'bottom');
+  }, peek.floating === 'bottom', registered);
   const locateWork = useEffectEvent((session?: string) => {
     if (!state) return;
     if (session) {
@@ -125,10 +125,14 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
     if (!layout.bottomOpen) save({ bottomOpen: true });
   });
   useEffect(() => window.twistUpdate?.locate(id => locateWork(id)), []);
-  const tasks = projects.flatMap(p => {
-    const task = state?.previews.find(task => task.id === p.id && task.state !== 'failed');
-    const activity = p.state === 'installing' ? p.state : task?.state;
-    return activity || p.task ? [{ id: p.id, name: p.name, label: t(activity ?? p.task!), active: !!activity }] : [];
+  const shells = state?.terminals.filter(s => !s.service && !s.exit) ?? [];
+  const tasks = registered.flatMap(project => {
+    const task = state?.previews.find(task => task.id === project.id);
+    const install = project.state === 'installing';
+    const activity = install ? project.state : task?.error ?? task?.state ?? project.task;
+    if (!activity) return [];
+    return [{ project, label: [t(install || !task ? 'install' : 'previewTask'), t(activity)].join(' · '),
+      active: install || !!task && task.state !== 'failed' }];
   });
   const running = tasks.filter(task => task.active);
   const [right, setRight] = useState('details');
@@ -793,7 +797,7 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
                 added={space ? setAwaiting : undefined} deselect={() => navigate(undefined, null)} mutation={projectAction} projects={projects} selected={selected} select={select} connected={!disabled}
                 expanded={expanded} setExpanded={setExpanded} filter={filter} setFilter={setFilter}
                 openReview={project => navigate(undefined, project.id, review.show)}
-                review={review} openService={output.openService} stopService={output.stopService}
+                review={review} openService={output.openService} showOutput={output.showOutput} stopService={output.stopService}
                 terminal={output.openTerminal} logs={output.openLogs} />
             </div>
           </main>
@@ -806,8 +810,12 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
               }}><X size={15} /></IconButton></>} tabs={[
               { id: 'terminal', label: t('terminal'), icon: Terminal, content: bottomVisible && output.terminal },
               { id: 'logs', label: t('logs'), icon: Logs, content: bottomVisible && output.logs },
-              { id: 'tasks', label: t('tasks'), icon: Activity, content: tasks.length ?
-                <ul className="empty">{tasks.map(p => <li key={p.id}>{p.name} · {p.label}</li>)}</ul> :
+              { id: 'tasks', label: t('runTasks'), icon: Activity, content: tasks.length ?
+                <ul className="empty custom-scrollbar overflow-auto">{tasks.map(({ project, label }) => <li key={project.id}>
+                  <button type="button" className="status-action" title={t('showOutput')} onClick={() => output.openLogs(project)}>
+                    {project.name} · {label}
+                  </button>
+                </li>)}</ul> :
                 empty(t('noTasks')) },
             ]} />
           </section>
@@ -835,18 +843,23 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
         {git.project && <BranchStatus key={git.project.id} git={git} drafts={blocked(git.project.id)}
           projects={projects} jump={search.disabled || replacing ? undefined : id => select(id, undefined, true)}
           openGit={() => select(git.project!.id, 'git')} graph={fileTabs.saving || check ? undefined : showGraph} />}
+        {shells.length > 0 && <button type="button" className="status-action shrink-0" aria-label={t('activeShells', { count: shells.length })}
+          title={t('activeShells', { count: shells.length })} onClick={() => output.activate(
+            (shells.find(s => s.id === output.selected) ?? shells.find(s => s.project === selected) ?? shells[0]!).id
+          )}><Terminal size={14} aria-hidden />{shells.length}</button>}
         {running.length > 0 && <button type="button" className="status-action shrink-0"
           aria-label={t('activeTasks', { count: running.length })}
-          title={running.map(task => task.name + ' · ' + task.label).join('\n')}
+          title={running.map(task => task.project.name + ' · ' + task.label).join('\n')}
           onClick={() => {
+            if (running.length === 1) return output.openLogs(running[0]!.project);
             output.setPanel('tasks');
             if (!layout.bottomOpen) save({ bottomOpen: true });
           }}><Activity size={14} aria-hidden />{running.length}</button>}
         {active && <EditorStatus key={JSON.stringify([visit, active.project, active.path])} report={metrics} />}
         {client === 'desktop' && <UpdateButton drafts={dirty || git.hasDrafts}
-          offline={disabled} busy={saving || !!pending} transferring={transferring} />}
+          offline={disabled} busy={saving || !!pending || !!check || output.busy} transferring={transferring} />}
         {notices.bell}
-        {status}
+        {status(output.showOutput)}
       </footer>
     </div>
   );

@@ -41,7 +41,8 @@ export function projectRoutes(app: FastifyInstance, projects: () => ReturnType<t
       }),
       command(['stop', 'reveal', 'open'], { id }),
       command(['openHomepage'], { id, version, homepage: { type: 'string', maxLength: 262 } }),
-      command(['start', 'restart', 'remove', 'syncEnv', 'install'], { id, version }),
+      command(['start', 'remove', 'syncEnv', 'install'], { id, version }),
+      command(['restart'], { id, version, session: { type: 'string', pattern: '^[0-9a-f]{48}$' } }),
       command(['organize'], { before: groups, groups }),
       command(['move'], { id, target: id, after: { type: 'boolean' } }),
       command(['save'], {

@@ -3,11 +3,13 @@ import { useId, useRef } from 'react';
 import { AppWindow, Globe, Server } from 'lucide-react';
 import { clients, loopback } from '@twist/core';
 import { useLocale } from '@twist/i18n';
-import type { ClientKind, WorkspaceSnapshot } from '@twist/types';
+import type { ClientKind, Project, WorkspaceSnapshot } from '@twist/types';
 
 const icons = { web: Globe, desktop: AppWindow };
 
-export function ServicePanel({ client, state, status }: { client: ClientKind; state?: WorkspaceSnapshot; status: string }) {
+export function ServicePanel({ client, state, status, showOutput }: {
+  client: ClientKind; state?: WorkspaceSnapshot; status: string; showOutput: (project: Project) => void;
+}) {
   const { t } = useLocale();
   const id = useId();
   const runtime = state?.runtime;
@@ -39,7 +41,8 @@ export function ServicePanel({ client, state, status }: { client: ClientKind; st
           {services.map(p => <div key={p.id} className="flex items-center gap-2 py-1" title={p.path}>
             <span className="truncate">{p.name}</span>
             <span className="ml-auto muted shrink-0">{p.port && ':' + (p.url ? new URL(p.url).port || p.port : p.port)}</span>
-            <span className={p.state === 'running' || p.state === 'external' ? 'accent' : 'muted'}>{t(p.state)}</span>
+            <button type="button" className={'status-action ' + (p.state === 'running' || p.state === 'external' ? 'accent' : 'muted')}
+              title={t('showOutput')} onClick={() => { overview.current?.hidePopover(); showOutput(p); }}>{t(p.state)}</button>
           </div>)}
         </section>
       </div>

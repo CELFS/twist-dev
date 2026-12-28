@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.49
+
+- Open output from service, terminal and task status indicators. Check startup details and revisit the end of the previous run after a restart.
+- Search and copy terminal output, copy filtered logs and split a shell in its current directory.
+- Keep focus on the selected pane and avoid duplicate quit prompts while protecting active work.
+
 ## 0.1.48
 
 - Create, rename, move and copy files from the project tree. Copy names and paths or reveal items in Finder.

@@ -47,7 +47,10 @@ export function subscribeWorkspace(
     const previous = socket;
     socket = undefined;
     respond = undefined;
-    previous?.close();
+    if (previous) {
+      previous.onmessage = previous.onclose = null;
+      previous.close();
+    }
     changes.dispatchEvent(new Event('usage'));
   }
 
@@ -66,8 +69,6 @@ export function subscribeWorkspace(
     firstSnapshot = window.setTimeout(reconnect, 5000);
     current.onmessage = event => {
       if (current !== socket) return;
-      window.clearTimeout(firstSnapshot);
-      delay = 500;
       const message = JSON.parse(event.data) as EventFrame | { switchTicket: string };
       if ('usage' in message) {
         changes.dispatchEvent(new CustomEvent('usage', { detail: message.usage }));
@@ -98,6 +99,8 @@ export function subscribeWorkspace(
         if (!review) return reconnect();
         last = { ...message, review };
       }
+      window.clearTimeout(firstSnapshot);
+      delay = 500;
       respond = (token, ready) => {
         if (current === socket && last?.branchCheck?.token === token && current.readyState === WebSocket.OPEN)
           current.send(token + (ready ? ':ready' : ':blocked'));

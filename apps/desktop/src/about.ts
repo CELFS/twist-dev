@@ -59,12 +59,7 @@ export function setupAbout(window: BrowserWindow, command: (action: 'prepare-upd
     if (active || installing || quitting) return;
     active = true;
     try {
-      const quit = t('quitCompletely');
-      const { response } = await dialog.showMessageBox(window, {
-        type: 'warning', message: quit, detail: t('quitCompletelyDetail'),
-        buttons: [t('restartCancel'), quit], defaultId: 0, cancelId: 0,
-      });
-      if (response === 1 && !window.isDestroyed()) await closeWorkbench(true);
+      if (!window.isDestroyed()) await closeWorkbench(true);
     } finally {
       if (!quitting) active = false;
     }
@@ -100,7 +95,7 @@ export function setupAbout(window: BrowserWindow, command: (action: 'prepare-upd
       const locate = !!target || items.some(item => !item.number && !item.id &&
         ['queued', 'starting', 'stopping', 'installing'].includes(item.status));
       const buttons = [t(locate ? 'restartCancel' : 'close')];
-      if (locate) buttons.push(t(target ? 'locateTerminal' : 'tasks'));
+      if (locate) buttons.push(t(target ? 'locateTerminal' : 'runTasks'));
       if (idle && !step) buttons.push(t(close ? 'closeIdle' : 'restartEnd'));
       const hint = idle ? (step ? 'outdated' : 'restartIdle') : (locate ? 'restartSessions' : 'waitForWork');
       const { response } = await dialog.showMessageBox(window, {
@@ -108,7 +103,7 @@ export function setupAbout(window: BrowserWindow, command: (action: 'prepare-upd
         buttons, defaultId: 0, cancelId: 0,
       });
       if (locate && response === 1) contents.send('locate-work', target?.id);
-      if (step || !idle || response !== 2) return mode === 'update' && locate ? 'cancelled' : false;
+      if (step || !idle || response !== 2) return mode === 'update' ? 'cancelled' : false;
       result = await check(true);
     }
     // Ordinary quit can leave a shared backend running. Complete quit needs a verified stop.

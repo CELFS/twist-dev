@@ -73,6 +73,17 @@ export function consoleRoutes(app: FastifyInstance, storage: () => ReturnType<ty
           return {};
         } finally { choosing = false; }
       }
+      case 'split': {
+        const source = terminals.get(data.session);
+        const { cwd, project } = source.info;
+        if (!cwd || cwd !== data.cwd || source.info.service) throw new ProjectError('outdated');
+        // The path comes from the live shell. The request only confirms what the user saw.
+        const split = (verify?: () => Promise<void>) => terminals.start(project, cwd, async () => {
+          await verify?.();
+          if (terminals.get(data.session) !== source || source.info.cwd !== cwd) throw new ProjectError('outdated');
+        });
+        return project === null ? split() : projects().access(project, false, checkout => split(checkout.verify));
+      }
       case 'template':
       case 'start': {
         if (data.project === null) {
@@ -125,7 +136,7 @@ export function consoleRoutes(app: FastifyInstance, storage: () => ReturnType<ty
   }
 
   app.post<{ Body: ConsoleAction }>(routes.console, {
-    bodyLimit: 1024,
+    bodyLimit: 16384,
     onRequest: async (request, reply) => {
       if (!sameOrigin(request) || request.headers['x-twist-dev'] !== '1') return reply.code(403).send();
     },
@@ -135,6 +146,7 @@ export function consoleRoutes(app: FastifyInstance, storage: () => ReturnType<ty
         relative: { type: 'string', maxLength: 512 }, name: { type: 'string', maxLength: 60, pattern: '^[^\\x00-\\x1f\\x7f]*$' } }),
       command(['start'], { project: { anyOf: [project, { type: 'null' }] }, version: { type: 'string', pattern: '^[0-9a-f]{64}$' } }),
       command(['end'], { session }),
+      command(['split'], { session, cwd: { type: 'string', minLength: 1, maxLength: 4096 } }),
       command(['removeTerminal'], { session, clients: { type: 'integer', minimum: 0 },
         joins: { type: 'integer', minimum: 0 }, exited: { type: 'boolean' } }),
       command(['rename'], { session, name: { type: 'string', minLength: 1, maxLength: 60 } }),

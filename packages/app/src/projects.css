@@ -132,6 +132,7 @@
   white-space: nowrap;
 }
 .service-state { color: inherit; }
+.service-state:enabled:hover { cursor: pointer; text-decoration: underline; }
 .service-state svg { flex: none; }
 .project-port { flex: none; padding-inline: 3px; min-height: 26px; color: var(--ink); border-radius: 4px; }
 .project-port:enabled:hover { background: var(--hover); color: var(--accent); }

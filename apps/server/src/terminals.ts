@@ -122,7 +122,7 @@ function createSession(info: TerminalSession, changed: () => void, remove: (fina
       emit({ type: 'resize', cols, rows });
     } catch { /* The child may have exited before its exit event arrived. */ }
   }
-  shell.onData(text => {
+  const dataListener = shell.onData(text => {
     if (exited) return;
     buffered += text.length;
     if (buffered > 256 * 1024 && !paused) { shell.pause(); paused = true; }
@@ -137,8 +137,10 @@ function createSession(info: TerminalSession, changed: () => void, remove: (fina
       if (!exited && paused && buffered < 64 * 1024) { shell.resume(); paused = false; }
     });
   });
-  shell.onExit(({ exitCode, signal }) => {
+  const exitListener = shell.onExit(({ exitCode, signal }) => {
     exited = true;
+    dataListener.dispose();
+    exitListener.dispose();
     if (!service) {
       viewers.clear();
       screen.dispose();
@@ -373,14 +375,14 @@ export function createTerminals(changed: () => void) {
         await session.verify();
         await verify();
         if (key !== await identity(path) || closing || !starting.has(session)) throw new ProjectError('outdated');
+        starting.delete(session);
         sessions.set(id, session);
         changed();
         return { session: id };
       } catch (error) {
+        // Keep ownership visible if a launch fails and the shell cannot exit immediately.
         await session.end();
         throw error;
-      } finally {
-        starting.delete(session);
       }
     },
     async close() {

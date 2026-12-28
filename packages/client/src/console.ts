@@ -23,12 +23,16 @@ export function connectStream(target: StreamTarget, receive: (frame: ConsoleFram
   let controller: AbortController | undefined;
   let delay = 400;
   let suspended = false;
+  let finished = false;
 
   function release() {
     generation++;
     window.clearTimeout(timer);
     controller?.abort();
-    socket?.close();
+    if (socket) {
+      socket.onopen = socket.onmessage = socket.onclose = null;
+      socket.close();
+    }
     socket = undefined;
   }
 
@@ -64,12 +68,13 @@ export function connectStream(target: StreamTarget, receive: (frame: ConsoleFram
         const frame = JSON.parse(event.data) as ConsoleFrame;
         if (frame.type === 'screen' || frame.type === 'logs' && frame.reset) status('connected');
         receive(frame, send);
-        if (frame.type === 'exit') release();
+        if (frame.type === 'exit') { finished = true; release(); }
       };
       current.onclose = retry;
     } catch (error) {
       if (generation !== key) return;
       if ((error as Error).message === 'outdated') {
+        finished = true;
         release();
         status('consoleFailed');
       } else retry();
@@ -77,14 +82,17 @@ export function connectStream(target: StreamTarget, receive: (frame: ConsoleFram
   }
 
   function hide() { suspended = true; release(); }
-  function resume() { if (suspended) { suspended = false; void connect(); } }
+  function resume() { if (suspended && !finished) { suspended = false; void connect(); } }
+  function online() { if (!socket && !suspended && !finished) void connect(); }
   window.addEventListener('pagehide', hide);
   window.addEventListener('pageshow', resume);
+  window.addEventListener('online', online);
   status('connecting');
   void connect();
   return () => {
     hide();
     window.removeEventListener('pagehide', hide);
     window.removeEventListener('pageshow', resume);
+    window.removeEventListener('online', online);
   };
 }

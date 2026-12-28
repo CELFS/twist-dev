@@ -59,9 +59,9 @@ function Workspace({ client }: { client: ClientKind }) {
       <Workbench client={client} ticket={ticket} state={connected ? state : undefined}
         layout={pendingLayouts.reduce<Layout>((next, patch) => ({ ...next, ...patch }), layout)}
         save={saveLayout} settings={settings}
-        status={<>
+        status={showOutput => <>
           {update.isError && <span className="error truncate" role="alert">{t('saveFailed')}</span>}
-          <ServicePanel client={client} state={connected ? state : undefined} status={t(connection)} />
+          <ServicePanel client={client} state={connected ? state : undefined} status={t(connection)} showOutput={showOutput} />
         </>} />
     </TooltipProvider>
   );

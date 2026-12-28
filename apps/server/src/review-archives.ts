@@ -182,6 +182,11 @@ const included = [
   ['0.1.48', 'checkTreeProtection', 'files'],
   ['0.1.48', 'checkTreeSync', 'files'],
   ['0.1.48', 'checkTabRecovery', 'files'],
+  ['0.1.49', 'checkRunOutput', 'tasks'],
+  ['0.1.49', 'checkRunContext', 'logs'],
+  ['0.1.49', 'checkSplitFocus', 'terminal'],
+  ['0.1.49', 'checkRunProtection', 'terminal'],
+  ['0.1.49', 'checkRunCleanup', 'projects'],
 ] as const;
 
 export function archiveStore(db: DatabaseSync) {

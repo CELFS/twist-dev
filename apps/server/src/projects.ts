@@ -353,7 +353,9 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
       return;
     }
     if (action.action === 'restart') {
-      if (project.state === 'installing' || project.changed || project.needsInstall) throw new ProjectError('outdated');
+      if (!runner.owns(id, action.session) || project.state !== 'running' || project.changed || project.needsInstall) {
+        throw new ProjectError('outdated');
+      }
       await runner.stop(id);
     }
     if (runner.active(id)) throw new ProjectError('busy');
@@ -518,6 +520,7 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
     selectDropped: (paths: unknown) => picker.selectDropped(paths, new Set(snapshot.map(p => p.path))),
     async execute(action: ManagedAction) {
       if (action.action === 'choose') return picker.select(action.source, new Set(snapshot.map(p => p.path)));
+      if (action.action === 'restart' && !runner.owns(action.id, action.session)) throw new ProjectError('outdated');
       if ('id' in action && action.action !== 'stop' && action.action !== 'reveal' && action.action !== 'open' && action.action !== 'move') {
         previews.cancel(action.id);
       }

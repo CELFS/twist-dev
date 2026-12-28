@@ -5,13 +5,14 @@ import type { Project, TerminalLayout, TerminalSession } from '@twist/types';
 import { IconButton, Loading, ResizeHandle } from '@twist/ui';
 
 const TerminalView = lazy(() => import('./terminal-view'));
-export type TerminalControls = Map<string, { focus(): void; clear(): void }>;
+export type TerminalControls = Map<string, { focus(): void; clear(): void; search(): void; text(): string }>;
 
 export function TerminalPanes({ sessions, projects, panes, selected, floating, layout, resize, controls,
-  activate, detach, remove, start, busy }: {
+  activate, detach, remove, start, busy, focusRequest }: {
   sessions: TerminalSession[]; projects: Project[]; panes: TerminalSession[]; selected: string;
   floating: boolean; layout: TerminalLayout; resize: (change: Partial<TerminalLayout>) => void;
   controls: React.RefObject<TerminalControls>; busy: boolean;
+  focusRequest?: { id: string; complete(): void };
   activate: (id: string, split?: boolean) => void; detach: (id: string) => void;
   remove: (session: TerminalSession) => void; start: (project: Project) => void;
 }) {
@@ -41,7 +42,7 @@ export function TerminalPanes({ sessions, projects, panes, selected, floating, l
     bar.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, [selected, sessions.length, listed]);
   useEffect(() => {
-    if (selected && !floating && (document.activeElement === document.body ||
+    if (selected && !floating && !document.activeElement?.closest('.terminal-find') && (document.activeElement === document.body ||
       document.activeElement?.closest('.terminal-workspace'))) controls.current.get(selected)?.focus();
   }, [selected, panes.length, controls]);
   const stacked = size.width < 420;
@@ -76,7 +77,8 @@ export function TerminalPanes({ sessions, projects, panes, selected, floating, l
       {panes.map((s, index) => {
         const source = projects.find(p => p.id === s.project && p.path === s.path && p.state !== 'missing');
         const title = label(s);
-        const exit = s.exit && [t('failed'), s.exit.signal ?? s.exit.exitCode, t('readOnly')].join(' · ');
+        const exit = s.exit && [t('exitStatus', { code: s.exit.signal ?? s.exit.exitCode }), t('readOnly')].join(' · ');
+        const launching = !exit && s.service && source?.state === 'starting' && source.port;
         return <section key={s.id} className="terminal-pane" data-active={s.id === selected || undefined}
           id={'terminal-' + s.id} style={{ flex: index === 0 && panes.length === 2 ? '0 0 ' + value + 'px' : 1 }}>
           <div className="terminal-caption">
@@ -86,6 +88,7 @@ export function TerminalPanes({ sessions, projects, panes, selected, floating, l
                 <bdi dir="ltr">{s.cwd || t('terminalPathUnknown')}</bdi>
               </span>}
             </button>
+            {launching && <span className="truncate" title={t('waitingPort')}>{t('starting')} · :{launching}</span>}
             {exit && <>
               <span role="status" className="truncate" title={exit}>{exit}</span>
               <IconButton label={t('newTerminal') + ' · ' + s.path} disabled={!source || busy}
@@ -95,6 +98,7 @@ export function TerminalPanes({ sessions, projects, panes, selected, floating, l
           </div>
           <Suspense fallback={<Loading label={t('loading')} />}>
             <TerminalView session={s.id} exited={!!s.exit} floating={floating} selected={selected === s.id} controls={controls}
+              focusRequest={s.id === selected ? focusRequest : undefined}
               onFocus={() => { if (s.id !== selected) activate(s.id); }} />
           </Suspense>
           {!index && panes.length === 2 && <ResizeHandle label={t('resize', { panel: t('terminal') })}

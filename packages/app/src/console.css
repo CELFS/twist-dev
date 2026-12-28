@@ -91,6 +91,20 @@
 }
 .log-tools label:focus-within { outline: 1px solid var(--accent); }
 .log-tools input { min-width: 0; width: 145px; color: var(--ink); outline: none; }
+.terminal-find {
+  position: absolute;
+  right: 6px;
+  top: 4px;
+  max-width: calc(100% - 12px);
+  padding: 3px;
+  background: var(--surface);
+  border-radius: 5px;
+  white-space: nowrap;
+  z-index: 2;
+}
+.terminal-find label { min-width: 32px; }
+.run-detail { flex: none; min-width: 0; padding: 3px 8px; color: var(--muted); }
+.run-detail pre { max-height: 80px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
 .log-output {
   overflow: auto;
   line-height: 1.6;

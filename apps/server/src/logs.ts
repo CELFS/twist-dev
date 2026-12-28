@@ -28,13 +28,23 @@ export function processLogs() {
       if (captured.has(child)) return;
       captured.add(child);
       const append = this.writer(id);
-      for (const pipe of [child.stdout, child.stderr]) {
+      const pipes = [child.stdout, child.stderr];
+      const ignore = () => {};
+      for (const pipe of pipes) {
         pipe?.setEncoding('utf8');
         pipe?.on('data', append);
-        pipe?.on('error', () => {});
+        pipe?.on('error', ignore);
       }
-      child.once('error', (error: NodeJS.ErrnoException) => {
+      function failed(error: NodeJS.ErrnoException) {
         if (error.code) append(error.code + '\n');
+      }
+      child.once('error', failed);
+      child.once('close', () => {
+        child.off('error', failed);
+        for (const pipe of pipes) {
+          pipe?.off('data', append);
+          pipe?.off('error', ignore);
+        }
       });
     },
     subscribe: (id: number, send: Listener) => get(id).subscribe(send),
@@ -53,6 +63,8 @@ function createLog() {
   let source = randomBytes(12).toString('hex');
   let generation = 0;
   let history = '';
+  let runStart = 0;
+  let previous = '';
   let pending = '';
   let offset = 0;
   let timer: NodeJS.Timeout | undefined;
@@ -69,7 +81,13 @@ function createLog() {
   return {
     begin() {
       // A restart changes the writer, not the project's in-memory scrollback.
+      const tail = history.slice(Math.max(0, history.length - Math.min(16384, offset - runStart)));
+      if (tail.trim()) {
+        previous = tail;
+        for (const send of listeners) send({ type: 'logs', source, text: '', offset: offset - pending.length, reset: false, previous });
+      }
       if (history && !history.endsWith('\n')) this.append(generation, '\n');
+      runStart = offset;
       return ++generation;
     },
     append(writer: number, data: string) {
@@ -85,14 +103,21 @@ function createLog() {
       clearTimeout(timer);
       flush();
       listeners.add(send);
-      send({ type: 'logs', source, text: history, offset: offset - history.length, reset: true });
-      return () => { listeners.delete(send); };
+      send({ type: 'logs', source, text: history, offset: offset - history.length, reset: true, previous });
+      return () => {
+        listeners.delete(send);
+        if (!listeners.size) {
+          clearTimeout(timer);
+          timer = undefined;
+          pending = '';
+        }
+      };
     },
     dispose() {
       clearTimeout(timer);
       listeners.clear();
       generation++;
-      pending = history = source = '';
+      pending = history = previous = source = '';
     },
   };
 }

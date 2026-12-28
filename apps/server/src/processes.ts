@@ -123,13 +123,24 @@ export function processes(changed: () => void, terminals: ReturnType<typeof crea
       job.pid = child.pid;
       logs.capture(id, child);
       child.once('error', () => finish(false));
-      child.once('exit', code => finish(code === 0));
+      child.once('close', code => finish(code === 0));
     } else {
       // The service owns this PTY. The searchable log consumes the same output once.
-      const child = pty.spawn(tool, args, { cwd: path, cols: 100, rows: 24, name: 'xterm-256color' });
+      let child;
+      try { child = pty.spawn(tool, args, { cwd: path, cols: 100, rows: 24, name: 'xterm-256color' }); }
+      catch {
+        failed.add(id);
+        tasks.delete(id);
+        changed();
+        throw new ProjectError('serviceLaunchFailed');
+      }
       job.pid = child.pid;
-      child.onData(logs.writer(id));
-      child.onExit(({ exitCode }) => finish(exitCode === 0));
+      const data = child.onData(logs.writer(id));
+      const exit = child.onExit(({ exitCode }) => {
+        data.dispose();
+        exit.dispose();
+        finish(exitCode === 0);
+      });
       job.session = terminals.registerService(id, path, child);
     }
     tasks.delete(id);
@@ -139,7 +150,7 @@ export function processes(changed: () => void, terminals: ReturnType<typeof crea
       if (jobs.get(id) !== job) return;
       jobs.delete(id);
       // A service can also exit from Ctrl+C or on its own, without going through stop().
-      if (!install && job.pid && job.pid > 1) {
+      if (job.pid && job.pid > 1) {
         retiring.set(job.pid, id);
         groupsAlive();
       }
@@ -170,8 +181,8 @@ export function processes(changed: () => void, terminals: ReturnType<typeof crea
     try {
       if (!job.install) retiring.set(pid, id);
       signal('SIGTERM');
-      for (let i = 0; i < 40 && jobs.get(id) === job; i++) await wait(50);
-      if (jobs.get(id) === job) throw new ProjectError('terminalStillRunning');
+      for (let i = 0; i < 40 && (jobs.get(id) === job || retiringProject(id)); i++) await wait(50);
+      if (jobs.get(id) === job || retiringProject(id)) throw new ProjectError('terminalStillRunning');
     } finally {
       groupsAlive();
       job.stopping = false;
@@ -202,8 +213,8 @@ export function processes(changed: () => void, terminals: ReturnType<typeof crea
     },
     async close() {
       closing = true;
-      await Promise.all([...jobs.keys()].map(stop));
-      logs.retain(new Set());
+      try { await this.drain(); }
+      finally { logs.retain(new Set()); }
     },
   };
 }

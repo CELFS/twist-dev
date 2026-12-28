@@ -232,7 +232,8 @@ export type ProjectAction =
   | { action: 'organize'; before: ProjectGroup[]; groups: ProjectGroup[] }
   | { action: 'move'; id: number; target: number; after: boolean }
   | { action: 'save'; id: number; version: string; name: string; group: string | null; port: number | null; manager: Manager; script: string }
-  | { action: 'remove' | 'start' | 'restart' | 'install' | 'syncEnv'; id: number; version: string }
+  | { action: 'remove' | 'start' | 'install' | 'syncEnv'; id: number; version: string }
+  | { action: 'restart'; id: number; version: string; session: string }
   | { action: 'stop' | 'reveal' | 'open'; id: number };
 
 export type ChangeSide = 'changes' | 'staged' | 'conflict';
@@ -364,6 +365,7 @@ export interface TerminalSession {
 
 export type StreamTarget = { kind: 'terminal'; session: string } | { kind: 'logs'; project: number };
 export type ConsoleAction =
+  | { action: 'split'; session: string; cwd: string }
   | { action: 'template'; project: number; version: string; relative: string; name: string }
   | { action: 'start'; project: number | null; version: string }
   | { action: 'end'; session: string }
@@ -377,7 +379,7 @@ export type ConsoleFrame =
   | { type: 'screen'; text: string; cols: number; rows: number }
   | { type: 'resize'; cols: number; rows: number }
   | { type: 'output'; text: string }
-  | { type: 'logs'; text: string; offset: number; reset: boolean; source: string };
+  | { type: 'logs'; text: string; offset: number; reset: boolean; source: string; previous?: string };
 
 export type NoteBlock = { kind: 'text' | 'mark' | 'image' | 'task' | 'checked'; value: string };
 export interface WorkflowStep {

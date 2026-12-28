@@ -27,6 +27,7 @@ interface OutputActions {
   openReview: (project: Project) => void;
   review: Review;
   openService: (project: Project) => void;
+  showOutput: (project: Project) => void;
   stopService: ReturnType<typeof useServiceStop>;
   terminal: (project?: Project) => void;
   logs: (project: Project) => void;
@@ -149,7 +150,7 @@ function ProjectTitle({ project, disabled, send, notify, select, selected, child
   );
 }
 
-function ProjectService({ project, edit, disabled, task }: Pick<RowProps, 'project' | 'edit' | 'disabled'> & {
+function ProjectService({ project, edit, disabled, task, showOutput }: Pick<RowProps, 'project' | 'edit' | 'disabled' | 'showOutput'> & {
   task?: PreviewTask;
 }) {
   const { t } = useLocale();
@@ -163,10 +164,11 @@ function ProjectService({ project, edit, disabled, task }: Pick<RowProps, 'proje
   const label = [t('port') + ' ' + actual, actual !== port && t('projectSettings') + ' · ' + port,
     project.managed ? t('busy') : state === 'missing' ? t(state) : actual === port && t('projectSettings')].filter(Boolean).join(' · ');
   return <div className="service-line" data-state={state} title={detail}>
-    <span className="service-state" role="status">
+    <button type="button" className="service-state" title={t('showOutput') + ' · ' + detail}
+      disabled={disabled || !project.managed && !port && !task} onClick={() => showOutput(project)}>
       {task?.error ? <CircleAlert size={13} className="error" aria-hidden /> : pending ? <Spinner size={13} /> : <Icon size={13} aria-hidden />}
-      <span className="truncate">{progress || t(state)}</span>
-    </span>
+      <span className="truncate" role="status">{progress || t(state)}</span>
+    </button>
     {port && <button type="button" className="project-port" aria-label={label}
       title={[url, label].filter(Boolean).join(' · ')} disabled={disabled || project.managed || state === 'missing'}
       onClick={event => {
@@ -185,7 +187,7 @@ function ProjectTracking({ project, notify, drafts, disabled }: Pick<RowProps, '
   return <TrackingCounts git={git} drafts={drafts(project.id)} disabled={disabled} zeros />;
 }
 
-function ProjectRow({ project: p, notify, gitWrites, drafts, deselect, connected, selected, select, disabled, send, edit, terminal, logs, children, onDrag, openReview, review, openService, stopService }: RowProps) {
+function ProjectRow({ project: p, notify, gitWrites, drafts, deselect, connected, selected, select, disabled, send, edit, terminal, logs, children, onDrag, openReview, review, openService, showOutput, stopService }: RowProps) {
   const { t } = useLocale();
   const unavailable = disabled || p.state === 'missing';
   const tracking = connected && p.state !== 'missing' && p.branch && p.tracking;
@@ -234,10 +236,10 @@ function ProjectRow({ project: p, notify, gitWrites, drafts, deselect, connected
           </div>}
         </div>
       </div>
-      <ProjectService project={p} edit={edit} disabled={disabled} task={opening ? undefined : task} />
+      <ProjectService project={p} edit={edit} disabled={disabled} task={opening ? undefined : task} showOutput={showOutput} />
       <div className="project-notices">
         {p.changed && p.state !== 'missing' && <span className="error">{t('changedScript')}</span>}
-        {p.task && <span role="status">{t(p.task)}</span>}
+        {p.task && <button type="button" className="status-action" disabled={disabled} onClick={() => logs(p)}>{t(p.task)}</button>}
       </div>
       <div className="row-tools">
         <IconButton label={t('review') + ' · ' + p.name} disabled={disabled || review.busy}
@@ -246,8 +248,8 @@ function ProjectRow({ project: p, notify, gitWrites, drafts, deselect, connected
         <IconButton label={t('projectTerminal')} disabled={unavailable}
           onClick={() => terminal(p)}><Terminal size={15} /></IconButton>
         {p.managed ? <>
-          {p.state === 'running' && <IconButton label={t('restart')} disabled={disabled || service.busy || !canStart}
-            onClick={() => send({ action: 'restart', ...row }, () => openService(p))}><RotateCw size={15} /></IconButton>}
+          {p.state === 'running' && <IconButton label={t('restart')} disabled={disabled || service.busy || !canStart || !service.session}
+            onClick={() => service.session && send({ action: 'restart', ...row, session: service.session }, () => openService(p))}><RotateCw size={15} /></IconButton>}
           <button className="action error service-action" title={t('stop')} aria-label={t('stop')} disabled={disabled || service.busy || (!service.stop && p.state !== 'installing')}
             onClick={p.state === 'installing' ? () => send({ action: 'stop', id: p.id }) : async () => {
               const error = await service.stop?.();
@@ -277,7 +279,7 @@ function ProjectRow({ project: p, notify, gitWrites, drafts, deselect, connected
   );
 }
 
-export function ProjectList({ notify, mutation, projects, selected, select, drafts, connected, terminal, logs, openReview, review, openService, stopService,
+export function ProjectList({ notify, mutation, projects, selected, select, drafts, connected, terminal, logs, openReview, review, openService, showOutput, stopService,
   deselect, organize, added, groups: stored, expanded, setExpanded, filter, setFilter }: OutputActions & {
   drafts: (id: number) => boolean;
   deselect: () => void; groups?: ProjectGroup[]; organize?: (groups: ProjectGroup[]) => void; added?: (paths: string[]) => void;
@@ -353,7 +355,7 @@ export function ProjectList({ notify, mutation, projects, selected, select, draf
     if (!action || !mutation.error || !('id' in action) || dialog || organizer.modal) return;
     notify(mutation.error.message, projects.find(p => p.id === action.id)?.name ?? '', action.id);
   }, [mutation.error, notify]);
-  const common = { notify, deselect, gitWrites, drafts, send, connected, disabled, edit, terminal, logs, openReview, review, openService, stopService };
+  const common = { notify, deselect, gitWrites, drafts, send, connected, disabled, edit, terminal, logs, openReview, review, openService, showOutput, stopService };
   return (
     <section ref={list} className="project-list" {...drop.handlers} data-dragging={drop.over && !dialog || undefined}>
       {drop.over && !dialog && <span className="drop-hint">{t(typeof window !== 'undefined' && window.twistProjectDrop ? 'dropProject' : 'dropPickerOnly')}</span>}

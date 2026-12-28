@@ -130,8 +130,8 @@ export async function createService(database: string, dev: boolean, clientsChang
     }
     const consoleState = sessions.snapshot();
     if (!connections.size) return;
-    const counts = { web: 0, desktop: 0 };
-    for (const client of connections.values()) counts[client]++;
+    const audience = { web: new Set<WebSocket | string>(), desktop: new Set<WebSocket | string>() };
+    for (const [socket, client] of connections) audience[client].add(viewers.get(socket) ?? socket);
     const snapshot: WorkspaceSnapshot = {
       ...consoleState,
       branchCheck: branches.current(),
@@ -143,7 +143,7 @@ export async function createService(database: string, dev: boolean, clientsChang
       previews: projects!.previews.read(),
       groups: openStorage().projects.groups(),
       projects: projects!.snapshot(),
-      clients: counts,
+      clients: { web: audience.web.size, desktop: audience.desktop.size },
       runtime: { platform: process.platform, arch: process.arch, node: process.version, port: servicePort },
     };
     // Port and memory samples change often. Send the checklist once per revision and connection.
@@ -274,7 +274,7 @@ export async function createService(database: string, dev: boolean, clientsChang
       if (!orphan && !client && (!close || connections.size || sessions.busy() || projects?.busy() || requests)) {
         return close ? 'shared' as const : 'clients' as const;
       }
-      if ((!orphan && client && !connections.has(client)) || sessions.shared(owner) ||
+      if ((!orphan && client && ![...connections.keys()].some(socket => (viewers.get(socket) ?? socket) === identity)) || sessions.shared(owner) ||
         [...connections].some(([socket, kind]) => orphan || kind !== 'desktop' || (viewers.get(socket) ?? socket) !== identity)) {
         return close ? 'shared' as const : 'clients' as const;
       }

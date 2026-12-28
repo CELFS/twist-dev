@@ -2,11 +2,12 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowDownToLine, Eraser, History, Search } from 'lucide-react';
 import { connectStream } from '@twist/client';
 import { useLocale } from '@twist/i18n';
-import type { ConsoleFrame, LogPosition, Project } from '@twist/types';
+import type { ConsoleFrame, LogPosition, PreviewTask, Project, TerminalSession } from '@twist/types';
 import { IconButton, SelectMenu } from '@twist/ui';
+import { OutputCopy } from './output-copy';
 
 type Cursor = { source: string; offset: number };
-type HistoryState = Cursor & { text: string };
+type HistoryState = Cursor & { text: string; previous?: string };
 type LogFrame = Extract<ConsoleFrame, { type: 'logs' }>;
 type ViewState = LogPosition & { clear?: Cursor };
 
@@ -14,9 +15,10 @@ export function appendFrame(old: HistoryState, frame: LogFrame): HistoryState {
   const { source, offset, text } = frame;
   const end = offset + text.length;
   const reset = frame.reset || old.source !== source || offset > old.offset;
-  if (!reset && end <= old.offset) return old;
+  if (!reset && end <= old.offset) return frame.previous ? { ...old, previous: frame.previous } : old;
   const next = reset ? text : old.text + text.slice(old.offset - offset);
-  return { source, offset: end, text: next.slice(-512 * 1024) };
+  return { source, offset: end, text: next.slice(-512 * 1024),
+    previous: frame.previous ?? (old.source === source ? old.previous : undefined) };
 }
 
 export function visibleLog(history: HistoryState, clear?: Cursor) {
@@ -25,10 +27,11 @@ export function visibleLog(history: HistoryState, clear?: Cursor) {
 }
 
 export function useLogPanel(projects: Project[], selected: number | undefined, select: (id: number) => void,
-  position: React.RefObject<LogPosition | undefined>, visit: number) {
+  position: React.RefObject<LogPosition | undefined>, visit: number, sessions: TerminalSession[], previews?: PreviewTask[]) {
   const { t } = useLocale();
   const [views, setViews] = useState(() => new Map<number, ViewState>());
   const cursor = useRef<Cursor | undefined>(undefined);
+  const output = useRef<HTMLPreElement>(null);
   const current = projects.find(p => p.id === selected) ?? projects.find(p => p.managed) ?? projects[0];
   const tops = useRef(new Map<number, number>());
   const restored = useRef(visit);
@@ -43,6 +46,18 @@ export function useLogPanel(projects: Project[], selected: number | undefined, s
   }, [visit, incoming]);
   if (!current) return { content: <p className="empty">{t('noLogs')}</p> };
   const { id } = current;
+  const exit = sessions.find(s => s.service && s.project === id)?.exit;
+  const preview = previews?.find(task => task.id === id);
+  const task = current.state === 'installing' || current.task && ['off', 'stopped', 'failed'].includes(current.state);
+  const detail = [
+    t(current.state), current.task && t(current.task), preview && t(preview.error ?? preview.state),
+    !task && current.port && (current.script ? current.manager + ' run ' + current.script : current.automatic && t('automatic')),
+    !task && current.port && ':' + (current.url && new URL(current.url).port || current.port),
+    !task && current.state !== 'external' && exit && t('exitStatus', { code: exit.signal ?? exit.exitCode }),
+    current.state === 'occupied' && t('portBusy'), current.state === 'external' && t('externalLogs'),
+    current.state === 'starting' && t('waitingPort'),
+    current.changed && t('changedScript'), current.needsInstall && t('needsInstall'),
+  ].filter(Boolean).join(' · ');
   const state: ViewState = incoming?.id === id ? incoming : views.get(id) ?? { id, query: '', follow: true, top: 0 };
   function change(patch: Partial<ViewState>) {
     if (patch.top !== undefined) tops.current.set(id, patch.top);
@@ -60,21 +75,30 @@ export function useLogPanel(projects: Project[], selected: number | undefined, s
       {state.clear && <IconButton label={t('restoreLogs')} onClick={() => change({ clear: undefined })}>
         <History size={15} />
       </IconButton>}
+      <OutputCopy key={id} read={() => {
+        const selection = window.getSelection();
+        const node = output.current;
+        if (!node) return;
+        if (selection && !selection.isCollapsed && node.parentElement?.contains(selection.anchorNode) &&
+          node.parentElement.contains(selection.focusNode)) return selection.toString();
+        return node.firstChild?.nodeType === Node.TEXT_NODE ? node.textContent : undefined;
+      }} />
       <IconButton label={t('clearLogs')} onClick={() => change({ clear: cursor.current, top: 0 })}>
         <Eraser size={16} />
       </IconButton>
     </div>,
-    content: <LogView key={visit + ':' + id} project={current} state={state} tops={tops.current} cursor={cursor} position={position} change={change} />,
+    content: <LogView key={visit + ':' + id} project={current} state={state} tops={tops.current} cursor={cursor} position={position}
+      view={output} detail={detail} change={change} />,
   };
 }
 
-function LogView({ project, state, tops, cursor, position, change }: {
+function LogView({ project, state, tops, cursor, position, change, view, detail }: {
+  view: React.RefObject<HTMLPreElement | null>; detail: string;
   tops: Map<number, number>;
   project: Project; state: ViewState; position: React.RefObject<LogPosition | undefined>;
   cursor: React.RefObject<Cursor | undefined>; change: (patch: Partial<ViewState>) => void;
 }) {
   const { t } = useLocale();
-  const view = useRef<HTMLPreElement>(null);
   const [history, setHistory] = useState<HistoryState>({ source: '', offset: 0, text: '' });
   const { id, query, follow, clear } = state;
   const restore = useRef(tops.get(id) ?? state.top);
@@ -97,6 +121,10 @@ function LogView({ project, state, tops, cursor, position, change }: {
     position.current = { id, query, follow, top: node.scrollTop };
   }, [id, output, follow, query, position, cursor, history]);
   return <div className="console-panel">
+    {history.previous ? <details className="run-detail">
+      <summary className="truncate cursor-pointer" title={detail}>{t('previousOutput')} · {detail}</summary>
+      <pre className="custom-scrollbar">{history.previous}</pre>
+    </details> : <span className="run-detail truncate" title={detail}>{detail}</span>}
     {status !== 'connected' && <span className="muted px-3 text-xs" role="status">{t(status)}</span>}
     <pre ref={view} className="log-output custom-scrollbar" onScroll={e => {
       const node = e.currentTarget;
