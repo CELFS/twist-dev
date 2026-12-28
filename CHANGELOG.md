@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.40
+
+- Link review feedback to the original task locally and record verified fix commits from the matching checkout.
+- Browse earlier feedback and retests with the steps and expected results for each round.
+- Keep issues in progress until manual approval and protect newer feedback from stale or repeated submissions.
+
 ## 0.1.39
 
 - Group release checks by representative page using local Markdown and Git changes, with separate rows for independent risks.

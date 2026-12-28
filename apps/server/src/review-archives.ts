@@ -1,9 +1,29 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { FastifyInstance } from 'fastify';
 import { reviewTargetMatches, routes, validPreviewPath } from '@twist/core';
-import type { ReviewArchive, ReviewFeedback, ReviewItem, ReviewRun, ReviewStatus, ReviewTarget } from '@twist/types';
+import type { ReviewArchive, ReviewFeedback, ReviewItem, ReviewRound, ReviewRun, ReviewStatus, ReviewTarget } from '@twist/types';
 import { mergePage, reviewRuns, type PageInput } from './review-pages.ts';
 import type { openPreferences } from './preferences.ts';
+import type { Entry } from './project-store.ts';
+import { git, identity, repository } from './directories.ts';
+
+async function verifiedFix(entry: Entry, entries: Entry[], commit: string) {
+  const key = await identity(entry.path);
+  if (key !== entry.identity.split('/')[0]) return false;
+  const parent = entries.find(row => row.id === entry.parent);
+  if (entry.parent && (!parent || await identity(parent.path) !== parent.identity)) return false;
+  const common = parent && (await repository(parent.path)).common;
+  const tree = await repository(entry.path, common);
+  if (parent && entry.identity !== key + '/' + tree.key) return false;
+  const local = (...args: string[]) => git(entry.path, '--no-replace-objects', '-c', 'protocol.allow=never', ...args);
+  // Worktrees share objects. Check the exact commit and its reachability from the target checkout.
+  if ((await local('rev-parse', '--verify', commit + '^{commit}')).trim() !== commit) return false;
+  const head = await local('rev-parse', '--verify', 'HEAD');
+  await local('merge-base', '--is-ancestor', commit, head.trim());
+  if (parent && await identity(parent.path) !== parent.identity) return false;
+  return await identity(entry.path) === key && (await repository(entry.path, tree.common)).key === tree.key &&
+    await local('rev-parse', '--verify', 'HEAD') === head;
+}
 
 const pages = ['projects', 'review', 'terminal', 'logs', 'tasks', 'files', 'git', 'search'];
 const included = [
@@ -131,6 +151,8 @@ const included = [
   ['0.1.39', 'checkPageSamples', 'review'],
   ['0.1.39', 'checkReviewProofs', 'review'],
   ['0.1.39', 'checkReviewStates', 'review'],
+  ['0.1.40', 'checkReviewTask', 'review'],
+  ['0.1.40', 'checkReviewRounds', 'review'],
 ] as const;
 
 export function archiveStore(db: DatabaseSync) {
@@ -146,21 +168,39 @@ export function archiveStore(db: DatabaseSync) {
     scope TEXT NOT NULL, version TEXT NOT NULL, id TEXT NOT NULL, revision INTEGER NOT NULL,
     payload TEXT NOT NULL CHECK(json_valid(payload)), PRIMARY KEY(scope,version,id,revision)
   ) STRICT`);
-  const read = db.prepare(`SELECT i.*, (SELECT f.payload FROM review_feedback f
+  const read = db.prepare(`SELECT i.*, (SELECT json_remove(f.payload, '$.event') FROM review_feedback f
     WHERE f.scope=i.scope AND f.version=i.version AND f.id=i.id ORDER BY f.revision DESC LIMIT 1) AS feedback
     FROM review_items i WHERE i.scope=? AND i.version=? ORDER BY i.rowid`);
-  const trail = db.prepare('SELECT payload FROM review_feedback WHERE scope=? AND version=? AND id=? ORDER BY revision DESC LIMIT ?');
+  const trail = db.prepare(`SELECT revision,payload FROM review_feedback
+    WHERE scope=? AND version=? AND id=? AND revision<? ORDER BY revision DESC LIMIT ?`);
+  const context = db.prepare('SELECT payload,localized,revision FROM review_items WHERE scope=? AND version=? AND id=?');
+  const linked = db.prepare(`SELECT revision FROM review_feedback WHERE scope=? AND version=? AND id=?
+    AND json_extract(payload, '$.taskId')=? AND json_extract(payload, '$.event.fix')=?`);
   const record = db.prepare('INSERT INTO review_feedback VALUES (?,?,?,?,?)');
   const mark = db.prepare(`UPDATE review_items SET passed=?, revision=revision+1
     WHERE scope=? AND version=? AND id=? AND revision=?`);
-  function history(scope: string, version: string, id: string, count = 50): ReviewFeedback[] {
-    return trail.all(scope, version, id, count).map(row => JSON.parse(String(row.payload)));
+  const appendFix = db.prepare(`UPDATE review_items SET revision=revision+1
+    WHERE scope=? AND version=? AND id=? AND revision=? AND passed=0`);
+  function history(scope: string, version: string, id: string, count = 50, before = Number.MAX_SAFE_INTEGER): ReviewRound[] {
+    return trail.all(scope, version, id, before, count).map(row => ({
+      ...JSON.parse(String(row.payload)), revision: Number(row.revision),
+    }));
   }
-  function save(scope: string, version: string, id: string, current: number, passed: boolean, feedback?: ReviewFeedback) {
+  function save(scope: string, version: string, id: string, current: number, passed: boolean, feedback?: ReviewFeedback, fix?: string) {
     db.exec('BEGIN IMMEDIATE');
     try {
-      const changed = !!mark.run(Number(passed), scope, version, id, current).changes;
-      if (changed && feedback) record.run(scope, version, id, current + 1, JSON.stringify(feedback));
+      const changed = fix ? !!appendFix.run(scope, version, id, current).changes :
+        !!mark.run(Number(passed), scope, version, id, current).changes;
+      if (changed && feedback) {
+        // Keep the instructions seen in this round even if a later import changes the page.
+        const item = context.get(scope, version, id)!;
+        const { steps, expected } = JSON.parse(String(item.payload));
+        const { status, repro, actual, commits, taskId } = feedback;
+        record.run(scope, version, id, current + 1, JSON.stringify({
+          status, repro, actual, commits, taskId,
+          event: { at: Date.now(), steps, expected, localized: !!item.localized, fix },
+        }));
+      }
       db.exec('COMMIT');
       if (changed) revision++;
       return changed;
@@ -220,7 +260,21 @@ export function archiveStore(db: DatabaseSync) {
       });
     },
     history,
+    async fix(scope: string, version: string, id: string, current: number, taskId: string, commit: string,
+      verify: (item: ReviewItem & { pageInfo?: ReviewTarget }) => Promise<boolean>) {
+      const receipt = () => linked.get(scope, version, id, taskId, commit)?.revision;
+      const existing = receipt();
+      if (existing) return existing === current + 1 ? 'duplicate' : false;
+      const row = context.get(scope, version, id);
+      if (!row || row.revision !== current) return false;
+      const previous = history(scope, version, id, 1)[0];
+      if (!previous || previous.taskId !== taskId || previous.status === 'open' || previous.status === 'passed') return false;
+      if (!await verify(JSON.parse(String(row.payload)))) return false;
+      if (save(scope, version, id, current, false, previous, commit)) return 'recorded';
+      return receipt() === current + 1 ? 'duplicate' : false;
+    },
     feedback(scope: string, version: string, id: string, current: number, value: ReviewFeedback) {
+      if (value.taskId !== undefined && (!value.taskId || value.taskId !== value.taskId.trim())) return false;
       if (value.status === 'rework' && (!value.actual.trim() || !value.repro.trim())) return false;
       return save(scope, version, id, current, value.status === 'passed', value);
     },
@@ -254,7 +308,8 @@ export function archiveStore(db: DatabaseSync) {
 
 type Request = { action: 'list' } | ({ scope: string; version: string } & (
   { action: 'feedback'; id: string; revision: number; value: ReviewFeedback } |
-  { action: 'trail'; id: string } |
+  { action: 'trail'; id: string; before?: number } |
+  { action: 'fix'; id: string; revision: number; taskId: string; commit: string } |
   { action: 'status'; id: string; revision: number; status: ReviewStatus } |
   { action: 'prepare'; target: ReviewTarget; identity: string; tree: string } |
   { action: 'generate'; run: ReviewRun; identity: string; tree: string; revision: number; items: PageInput[] } |
@@ -265,8 +320,11 @@ type Request = { action: 'list' } | ({ scope: string; version: string } & (
 export function archiveRoutes(app: FastifyInstance, storage: () => ReturnType<typeof openPreferences>, broadcast: () => void, checkout?: string) {
   const text = { type: 'string', minLength: 1, maxLength: 4096 };
   const id = { type: 'string', pattern: '^[a-zA-Z0-9._-]{1,96}$' };
-  const fields = (properties: Record<string, unknown>) =>
-    ({ type: 'object', additionalProperties: false, required: Object.keys(properties), properties });
+  const fields = (properties: Record<string, unknown>, optional: Record<string, unknown> = {}) =>
+    ({ type: 'object', additionalProperties: false, required: Object.keys(properties), properties: { ...properties, ...optional } });
+  const taskId = { type: 'string', minLength: 1, maxLength: 256, pattern: '^[^\\x00-\\x1f\\x7f]+$' };
+  const commit = { type: 'string', pattern: '^(?:[a-f0-9]{40}|[a-f0-9]{64})$' };
+  const revision = { type: 'integer', minimum: 1, maximum: Number.MAX_SAFE_INTEGER };
   const key = { scope: text, version: { type: 'string', pattern: '^[0-9]+[.][0-9]+[.][0-9]+$', maxLength: 40 } };
   const optional = { type: 'string', maxLength: 4096 };
   const target = { project: { type: 'integer', minimum: 1 }, site: optional, language: optional };
@@ -278,7 +336,8 @@ export function archiveRoutes(app: FastifyInstance, storage: () => ReturnType<ty
     schema: { body: { oneOf: [
       fields({ action: { const: 'list' } }),
       fields({ action: { const: 'read' }, ...key }),
-      fields({ action: { const: 'trail' }, ...key, id }),
+      fields({ action: { const: 'trail' }, ...key, id }, { before: revision }),
+      fields({ action: { const: 'fix' }, ...key, id, revision, taskId, commit }),
       fields({ action: { const: 'status' }, ...key, id, revision: { type: 'integer', minimum: 1 },
         status: { enum: ['open', 'processing', 'passed'] } }),
       fields({ action: { const: 'prepare' }, ...key, identity: text, tree: optional, target: fields(target) }),
@@ -290,10 +349,10 @@ export function archiveRoutes(app: FastifyInstance, storage: () => ReturnType<ty
           note: optional, steps: optional, expected: optional, sources: { type: 'array', minItems: 1, maxItems: 100, items: text } }) } }),
       fields({ action: { const: 'feedback' }, ...key, id, revision: { type: 'integer', minimum: 1 },
         value: fields({
-          commits: { type: 'array', maxItems: 40, uniqueItems: true, items: { type: 'string', pattern: '^(?:[a-f0-9]{40}|[a-f0-9]{64})$' } },
+          commits: { type: 'array', maxItems: 40, uniqueItems: true, items: commit },
           status: { enum: ['open', 'processing', 'rework', 'retest', 'passed'] },
           actual: { type: 'string', maxLength: 4096 }, repro: { type: 'string', maxLength: 4096 },
-        }) }),
+        }, { taskId }) }),
       fields({ action: { const: 'mark' }, ...key, id, passed: { type: 'boolean' }, revision: { type: 'integer', minimum: 1 } }),
       fields({ action: { const: 'import' }, ...key, items: { type: 'array', minItems: 1, maxItems: 100,
         items: fields({ id, title: text, page: text, note: text, steps: text, expected: text }) } }),
@@ -301,7 +360,7 @@ export function archiveRoutes(app: FastifyInstance, storage: () => ReturnType<ty
   }, async (request, reply) => {
     const data = request.body;
     if (!request.headers.origin || request.headers['x-twist-dev'] !== '1' ||
-      (['import', 'prepare', 'generate'].includes(data.action) && (request.headers['x-twist-import'] !== '1' || request.headers['sec-fetch-site']))) {
+      (['import', 'prepare', 'generate', 'fix'].includes(data.action) && (request.headers['x-twist-import'] !== '1' || request.headers['sec-fetch-site']))) {
       return reply.code(403).send();
     }
     const store = storage();
@@ -318,7 +377,22 @@ export function archiveRoutes(app: FastifyInstance, storage: () => ReturnType<ty
     };
     const { scope, version } = data;
     if (data.action === 'read') return archives.read(scope, version);
-    if (data.action === 'trail') return archives.history(scope, version, data.id);
+    if (data.action === 'trail') return archives.history(scope, version, data.id, 50, data.before);
+    if (data.action === 'fix') {
+      if (!scopes.some(item => item.scope === scope)) return reply.code(400).send();
+      const result = await archives.fix(scope, version, data.id, data.revision, data.taskId, data.commit, async ({ pageInfo }) => {
+        const entry = entries.find(p => pageInfo ? p.id === pageInfo.project :
+          scope === 'app' ? p.id === appProject : scope === 'project:' + p.id);
+        if (!entry || (pageInfo && !reviewTargetMatches(store.review(), scope, pageInfo, entry.parent))) return false;
+        if (!await verifiedFix(entry, entries, data.commit).catch(() => false)) return false;
+        return store.projects.entries().some(p => p.id === entry.id && p.parent === entry.parent &&
+          p.identity === entry.identity && p.path === entry.path) &&
+          (!pageInfo || reviewTargetMatches(store.review(), scope, pageInfo, entry.parent));
+      });
+      if (!result) return reply.code(409).send();
+      if (result === 'recorded') broadcast();
+      return { revision: data.revision + 1 };
+    }
     if (data.action === 'feedback') {
       if (!archives.feedback(scope, version, data.id, data.revision, data.value)) return reply.code(409).send();
       broadcast();

@@ -151,6 +151,16 @@ Generation checks the upload list and exact URL references locally. Each run rep
 - Add `--run` only after reviewing the project, scripts, hooks and their permissions. This runs the configured scripts with the registered package manager. Scripts can change files or access the network. If the script signature changes, review and save the project settings again.
 - Add `--fetch` only to authorize requests to the configured public asset URLs found in the specified source files. Use direct HTTPS links without credentials, query strings or fragments. Requests do not follow redirects. Hash comparison reads up to 64 MiB per asset.
 
+#### Feedback and retests
+
+In **Focus review**, expand **Original task ID** to link a check to the task that introduced the change. Save the issue with its reproduction steps and actual result. Keep it in progress while work continues. Saving is local to this workspace. It does not send feedback or attachments, open a task or notify anyone.
+
+To record a fix, use `pnpm review:import --fix < fix.json` with the local service running. Supply a JSON object with the check’s `scope`, `version`, `id` and numeric `revision` shown under **Original task ID**, the saved `taskId` and the full Git object ID in `commit`. Use the revision the fix addresses.
+
+The importer links the fix to that task and check after confirming that the commit is reachable from the registered checkout’s HEAD. A group check needs a specific project or worktree. The importer does not infer fixes from commit messages. Retrying the same input returns the original receipt without adding a record. If the revision has changed, review the latest feedback before linking another fix.
+
+Expand **Feedback and retest history** to inspect earlier results and fixes. Save another result if the problem persists. Only mark the check complete after verifying the fix yourself.
+
 ### Preparing a worktree
 
 For automatic Next.js worktrees, review the target and branch before confirming either action.

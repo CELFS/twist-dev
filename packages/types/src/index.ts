@@ -94,10 +94,15 @@ export interface ReviewRun extends ReviewTarget {
   proofs: ReviewProof[];
 }
 export interface ReviewFeedback {
+  taskId?: string;
   commits: string[];
   repro: string;
   actual: string;
   status: ReviewStatus | 'rework' | 'retest';
+}
+export interface ReviewRound extends ReviewFeedback {
+  revision: number;
+  event?: { at: number; fix?: string; steps: string; expected: string; localized: boolean };
 }
 export interface ReviewArchive {
   summary?: string;

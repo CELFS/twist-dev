@@ -1053,5 +1053,21 @@
   "checkReviewStates": "人工结论与历史",
   "checkReviewStatesNote": "在两端打开同一版本，保留已有反馈和截图。",
   "checkReviewStatesSteps": "将未开展的条目直接标为已完成。另选一项记录问题并附截图，修复后复测。重新生成，切换版本，尝试保存旧修订，再由人工确认完成。",
-  "checkReviewStatesExpected": "返工和复测期间问题保持处理中。仅人工确认完成计入进度，两端均保留之前的反馈、关联截图和复测记录。"
+  "checkReviewStatesExpected": "返工和复测期间问题保持处理中。仅人工确认完成计入进度，两端均保留之前的反馈、关联截图和复测记录。",
+  "reviewTaskId": "原开发任务 ID",
+  "reviewLocalOnly": "仅在本地关联。保存不会发送反馈、创建返工任务或通知他人。",
+  "reviewRounds": "反馈与复测记录",
+  "reviewFix": "修复提交",
+  "reviewEarlier": "查看更早的记录",
+  "reviewRoundChanged": "验收项已更新。请先保留草稿内容，再放弃草稿并核对最新记录。",
+  "reviewSaveFailed": "未能确认保存结果。草稿已保留，请检查本地连接后重试。",
+  "releaseSummary40": "按原开发任务追踪问题、修复提交和历轮复测，复测通过后由人工确认完成。",
+  "checkReviewTask": "原任务与修复提交",
+  "checkReviewTaskNote": "在隔离工作区中注册 Git 项目，在不同项目和版本中准备同名验收项。",
+  "checkReviewTaskSteps": "在专注验收中为处理中的验收项保存原开发任务 ID 和反馈。连续两次导入对应的本地修复提交，再尝试使用无关提交、错误的任务 ID 和过期修订号。",
+  "checkReviewTaskExpected": "修复只记录一次，其他项目和版本不受影响。错误或过期的记录无法覆盖反馈，验收项仍为处理中。没有对外发送内容。",
+  "checkReviewRounds": "历轮复测与人工确认",
+  "checkReviewRoundsNote": "使用两扇窗口查看同一条处理中的验收项。",
+  "checkReviewRoundsSteps": "断开外网，补充复测反馈并保存。更新验收步骤，再从另一窗口提交旧反馈。展开历史记录，复测通过后手动标为已完成。",
+  "checkReviewRoundsExpected": "本地服务可用时仍可保存。历次反馈和当时的步骤、预期可回看，旧反馈无法覆盖新记录，只有人工确认后才计入已完成。"
 }

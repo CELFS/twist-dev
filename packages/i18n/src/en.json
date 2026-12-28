@@ -1053,5 +1053,21 @@
   "checkReviewStates": "Manual decisions and history",
   "checkReviewStatesNote": "Open the same version in two clients with earlier feedback and screenshots.",
   "checkReviewStatesSteps": "Move an untouched item to Completed. Record another issue, add a screenshot and revisit after a fix. Regenerate, switch versions, try a stale save and confirm the retest manually.",
-  "checkReviewStatesExpected": "Issues stay In progress through rework and retesting. Only manual completion advances progress. Previous feedback, linked screenshots and retests remain available across both clients."
+  "checkReviewStatesExpected": "Issues stay In progress through rework and retesting. Only manual completion advances progress. Previous feedback, linked screenshots and retests remain available across both clients.",
+  "reviewTaskId": "Original task ID",
+  "reviewLocalOnly": "This link stays local. Saving does not send feedback, create a rework task or notify anyone.",
+  "reviewRounds": "Feedback and retest history",
+  "reviewFix": "Fix commit",
+  "reviewEarlier": "Show earlier records",
+  "reviewRoundChanged": "This check has changed. Copy any draft text you need before discarding the draft to review the latest record.",
+  "reviewSaveFailed": "Could not confirm the save. Your draft is still here. Check the local connection and try again.",
+  "releaseSummary40": "Track feedback, fixes and retests by original task. Mark a check complete after verifying the fix.",
+  "checkReviewTask": "Original task and fix commits",
+  "checkReviewTaskNote": "Use registered Git checkouts in an isolated workspace with identically named checks in different projects and releases.",
+  "checkReviewTaskSteps": "In Focus review, save the original task ID and feedback on a check in progress. Import a local fix twice. Try an unrelated commit, an incorrect task ID and an outdated revision.",
+  "checkReviewTaskExpected": "The fix appears once. Other projects and releases stay unchanged. Incorrect or stale records cannot replace feedback. The check stays in progress and nothing is sent externally.",
+  "checkReviewRounds": "Retest history and manual approval",
+  "checkReviewRoundsNote": "Open the same check in progress in two windows.",
+  "checkReviewRoundsSteps": "Disconnect from the internet and save another retest result. Update the steps and submit older feedback from the other window. Expand the history, verify the fix and mark the check complete.",
+  "checkReviewRoundsExpected": "Saving works while the local service is available. Earlier feedback, steps and expectations remain visible. Stale results cannot overwrite newer records. Only manual approval counts toward completion."
 }

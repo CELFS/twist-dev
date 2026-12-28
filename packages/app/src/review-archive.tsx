@@ -32,7 +32,7 @@ export async function request<T>(data: object, signal?: AbortSignal): Promise<T>
     headers: { 'Content-Type': 'application/json', 'X-Twist-Dev': '1' },
     body: JSON.stringify(data),
   });
-  if (!result.ok) throw new Error('reviewChanged');
+  if (!result.ok) throw new Error(result.status === 409 ? 'reviewChanged' : 'reviewSaveFailed');
   return result.json();
 }
 
@@ -48,11 +48,11 @@ export function ReviewChecklist(props: Props) {
   const { revision, settings, current, projects, groups } = props;
   const { t } = useLocale();
   const catalog = useQuery<Catalog>({
-    queryKey: ['archives', revision, settings, projects.map(p => p.id)], gcTime: 0, retry: false,
+    queryKey: ['archives', revision, settings, projects.map(p => p.id)], gcTime: 0, retry: false, networkMode: 'always',
     placeholderData: previous => previous,
     queryFn: ({ signal }) => request<Catalog>({ action: 'list' }, signal),
   });
-  if (catalog.isError) return <button className="action" onClick={() => void catalog.refetch()}>{t('refresh')}</button>;
+  if (catalog.isError && !catalog.data) return <button className="action" onClick={() => void catalog.refetch()}>{t('refresh')}</button>;
   if (!catalog.data) return <Loading label={t('loading')} compact />;
   const data = catalog.data;
   const has = (scope: string) => data.archives.some(a => a.scope === scope);
@@ -136,14 +136,14 @@ function Version({ project, projects, focus, pin, revision, previews, owners, ve
   // Imported and built-in checks keep their original write keys, even in a shared version.
   const detail = useQuery<ReviewArchive[]>({
     placeholderData: previous => previous,
-    queryKey: ['archive', owners, version, revision], gcTime: 0, retry: false, enabled: !!owners.length,
+    queryKey: ['archive', owners, version, revision], gcTime: 0, retry: false, enabled: !!owners.length, networkMode: 'always',
     queryFn: ({ signal }) => Promise.all(owners.map(scope => request<ReviewArchive>({ action: 'read', scope, version }, signal))),
   });
   const mark = useMutation({
-    mutationFn: (data: object) => request({ ...data, action: 'status' }), retry: false,
+    mutationFn: (data: object) => request({ ...data, action: 'status' }), retry: false, networkMode: 'always',
     onSettled: () => { void detail.refetch(); },
   });
-  if (detail.isError) return <button className="action" onClick={() => void detail.refetch()}>{t('refresh')}</button>;
+  if (detail.isError && !detail.data) return <button className="action" onClick={() => void detail.refetch()}>{t('refresh')}</button>;
   if (owners.length && !detail.data) return <Loading label={t('loading')} compact />;
   const items = (detail.data ?? []).flatMap(a => a.items.map(item => ({ ...item, scope: a.scope })));
   const summary = detail.data?.find(a => a.summary)?.summary;
@@ -152,6 +152,7 @@ function Version({ project, projects, focus, pin, revision, previews, owners, ve
   const label = (value: string) => previews.includes(value) ? t('reviewPreviewVersion', { version: value }) : value;
   return <section className="check-version">
     <div className="review-options">
+      {detail.isError && <button className="action" onClick={() => void detail.refetch()}>{t('refresh')}</button>}
       {versions.length > 1 ? <SelectMenu label={t('reviewVersion')} value={version} onChange={select}
         options={versions.map(value => ({ value, label: label(value) }))} /> : <strong>{label(version)}</strong>}
       {items.length > 0 && <button className="action" onClick={() => pin(version)}>{t('reviewFocus')}</button>}

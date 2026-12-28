@@ -1,6 +1,8 @@
 // List local review scopes with: pnpm review:import --list
 // Import a Bot checklist with: pnpm review:import < checklist.json
 // Input: {scope, version, items: [{id, title, note, page, steps, expected}]}. Reuse stable IDs on each revision.
+// Link a fix locally with: pnpm review:import --fix < fix.json
+// Input: {scope, version, id, revision, taskId, commit}. Use the reviewed revision and a full commit ID.
 // Generate from a trusted local file: pnpm review:import --generate <config.json> [--run] [--fetch]
 // See README for the Markdown format and separate script and asset permissions.
 import { readFileSync } from 'node:fs';
@@ -41,9 +43,9 @@ async function generate(filename, flags) {
 }
 
 const [, , action, filename, ...flags] = process.argv;
-if (action !== undefined && action !== '--generate' && (action !== '--list' || filename !== undefined)) {
+if (action !== undefined && action !== '--generate' && (!['--list', '--fix'].includes(action) || filename !== undefined)) {
   throw new Error('invalidReview');
 }
 const result = action === '--generate' ? await generate(filename, flags) :
-  await post(action === '--list' ? { action: 'list' } : { ...JSON.parse(readFileSync(0, 'utf8')), action: 'import' });
+  await post(action === '--list' ? { action: 'list' } : { ...JSON.parse(readFileSync(0, 'utf8')), action: action === '--fix' ? 'fix' : 'import' });
 console.log(JSON.stringify(result, null, 2));

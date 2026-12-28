@@ -1,12 +1,13 @@
 import { lazy, Suspense, useRef, useState } from 'react';
-import { useMutation, useQuery } from '@tanstack/react-query';
-import { ExternalLink } from 'lucide-react';
+import { useMutation } from '@tanstack/react-query';
+import { ChevronDown, ExternalLink } from 'lucide-react';
 import { useLocale } from '@twist/i18n';
 import { Loading, Modal } from '@twist/ui';
 import type { DiffPosition, HistorySelection, Project, ReviewArchive, ReviewFeedback, ReviewRun, ReviewStatus, ReviewTarget } from '@twist/types';
 import { request } from './review-archive';
 import { pageTitle, ReviewInstructions, ReviewResults, ReviewState, statusKeys } from './review-results';
 import { useReviewDraft } from './review-draft';
+import { ReviewRounds } from './review-rounds';
 import { useGit } from './git-panel';
 import { HistoryFiles, useCommitHistory } from './git-history';
 
@@ -38,7 +39,6 @@ function ReviewCase({ runs, items, item, version, project, busy, visit, availabl
   const page = item.scope === 'app' ? t(item.page) : item.page;
   const [draft, edit] = useState<{ revision: number; value: Decision }>();
   const [copied, notify] = useState('');
-  const [showTrail, toggle] = useState(false);
   const [capture, showCapture] = useState(false);
   const feedback: Decision = draft?.value ?? {
     commits: [], repro: '', actual: '', ...item.feedback, status: item.status,
@@ -46,12 +46,12 @@ function ReviewCase({ runs, items, item, version, project, busy, visit, availabl
   const checks = runs.filter(run => run.project === item.pageInfo?.project &&
     run.site === item.pageInfo.site && run.language === item.pageInfo.language);
   const identity = { scope: item.scope, version, id: item.id };
-  const trail = useQuery({ queryKey: ['reviewTrail', identity, item.revision], enabled: showTrail, gcTime: 0,
-    queryFn: ({ signal }) => request<ReviewFeedback[]>({ ...identity, action: 'trail' }, signal) });
   const save = useMutation({
-    mutationFn: () => request({ ...identity, action: 'feedback', ...draft }),
+    mutationFn: () => request({ ...identity, action: 'feedback', revision: draft!.revision,
+      value: { ...feedback, taskId: feedback.taskId?.trim() || undefined } }),
     onSuccess: () => { edit(undefined); refresh(); },
-    onError: refresh, retry: false,
+    onError: error => { if (error.message === 'reviewChanged') refresh(); },
+    retry: false, networkMode: 'always',
   });
   const { leave, prompt } = useReviewDraft(!!draft, save.isPending);
   function update(change: Partial<Decision>) {
@@ -84,6 +84,14 @@ function ReviewCase({ runs, items, item, version, project, busy, visit, availabl
         <ReviewInstructions item={item} />
         {checks.length > 0 && <ReviewResults runs={checks} version={version} />}
         <fieldset disabled={save.isPending} className="review-section">
+          <details>
+            <summary><ChevronDown size={14} />{t('reviewTaskId')}
+              {feedback.taskId && <span className="truncate muted">{feedback.taskId}</span>}</summary>
+            <input className="review-path" aria-label={t('reviewTaskId')} value={feedback.taskId ?? ''} maxLength={256}
+              onChange={e => update({ taskId: e.target.value })} />
+            <p className="muted">{t('reviewLocalOnly')}</p>
+            <code>{item.scope} · {version} · {item.id} · #{item.revision}</code>
+          </details>
           {project && (project.branch || project.commit) && <CommitLinks project={project} commits={feedback.commits}
             change={commits => update({ commits })} />}
           {(['repro', 'actual'] as const).map(field =>
@@ -100,15 +108,10 @@ function ReviewCase({ runs, items, item, version, project, busy, visit, availabl
             <button className="action" onClick={copy}>{t('reviewCopy')}</button>
             <span role="status">{copied && t(copied)}</span>
           </div>
-          {(save.isError || draft && draft.revision !== item.revision) && <p role="alert" className="error">{t('reviewChanged')}</p>}
+          {draft && draft.revision !== item.revision ? <p role="alert" className="error">{t('reviewRoundChanged')}</p> :
+            save.isError && <p role="alert" className="error">{t('reviewSaveFailed')}</p>}
         </fieldset>
-        {item.feedback && <details onToggle={e => toggle(e.currentTarget.open)}>
-          <summary>{t('reviewTrail')}</summary>
-          {trail.isError && <p role="alert">{t('reviewChanged')}</p>}
-          {trail.data?.map((row, index) => <div className="review-section" key={index}>
-            <strong>{t(historyKeys[row.status])}</strong><p>{row.repro}</p><p>{row.actual}</p><code>{row.commits.join(' ')}</code>
-          </div>)}
-        </details>}
+        {item.feedback && <ReviewRounds identity={identity} revision={item.revision} outcome={status => t(historyKeys[status])} />}
       </section>
     </div>
     {capture && project && <Suspense fallback={<Loading compact label={t('loading')} />}>
