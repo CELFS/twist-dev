@@ -1,7 +1,8 @@
 export type ClientKind = 'web' | 'desktop';
 
 export interface EditorPosition { lineNumber: number; column: number; top: number; left: number }
-export interface DiffPosition { row?: number; within?: number; left?: number; bottom?: boolean }
+export type HistoryMode = 'hunks' | 'full';
+export interface DiffPosition { mode?: HistoryMode; row?: number; within?: number; left?: number; bottom?: boolean }
 export interface SearchOptions {
   directory: string; include: string; exclude: string; opened: boolean;
   caseSensitive: boolean; wholeWord: boolean; regex: boolean;
@@ -240,7 +241,8 @@ export interface DiffPage {
   pageSize: number;
   page: number;
   sourcePath?: string;
-  rows: [string, string, number?][];
+  oldPath?: string;
+  rows: [string, string, (number | null)?, (number | null)?][];
 }
 export interface LocalBranch { name: string; target: string; occupied: boolean; current: boolean }
 export type GitAction =

@@ -798,5 +798,9 @@
   "checkFileReveal": "目录树跟随当前文件",
   "checkFileRevealNote": "在桌面端和网页端分别使用不同目录和工作树中的多层同名文件。",
   "checkFileRevealSteps": "折叠父目录后点击预览区，编辑草稿时重复操作。快速切换标签，再分别在打开 Git、搜索和隐藏侧栏的状态下切换文件，最后返回文件树。",
-  "checkFileRevealExpected": "只展开当前文件的各级父目录，高亮文件行并按需滚入可见范围。其他目录、编辑焦点、草稿和面板可见性均保持不变。"
+  "checkFileRevealExpected": "只展开当前文件的各级父目录，高亮文件行并按需滚入可见范围。其他目录、编辑焦点、草稿和面板可见性均保持不变。",
+  "historyView": "历史视图",
+  "diffHunks": "分段",
+  "diffFullFile": "完整文件",
+  "diffNoNewline": "文件末尾没有换行符"
 }

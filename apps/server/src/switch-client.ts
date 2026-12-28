@@ -38,7 +38,7 @@ const view = fields({
       logPage: { type: 'string', pattern: '^(|g?(?:0|[1-9][0-9]{0,5}))$' }, path: text, label: text }),
   ] },
   file, editor,
-  diff: fields({ row: number, within: number, left: number, bottom: flag }, []),
+  diff: fields({ mode: { enum: ['hunks', 'full'] }, row: number, within: number, left: number, bottom: flag }, []),
   commit: fields({ draft: text, message: text }),
   review: fields({ revision: number, language: text, page: text, custom: text, ids,
     done: { type: 'array', items: text }, scope: text, release: text },

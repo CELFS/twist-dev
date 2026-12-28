@@ -324,14 +324,14 @@ async function preview(tree, file, request, signal) {
   return { version:revision, pages, key };
 }
 
-async function readPatch(cwd, { argv, env }, signal, patch, pages) {
-  const decoder = new TextDecoder('utf-8', { fatal:true });
+async function readPatch(cwd, { argv, env }, signal, patch, pages, blob = false) {
+  const decoder = new TextDecoder('utf-8', { fatal:true, ignoreBOM:blob });
   let tail = '\n';
   await streamDiff(cwd, argv, env, signal, data => {
     patch.update(data);
     const text = decoder.decode(data, { stream:true });
     const joined = tail + text;
-    check(!text.includes('\0') && !/[\r\n\u2028\u2029]Binary files /.test(joined), 'binaryFile');
+    check(!text.includes('\0') && (blob || !/[\r\n\u2028\u2029]Binary files /.test(joined)), 'binaryFile');
     tail = joined.slice(-14);
     pages?.write(text);
   });
@@ -750,6 +750,7 @@ async function historyDetail(project, request, signal) {
   const fields = raw.split('\0');
   check(fields.pop() === '');
   const files = [];
+  let unchangedBlob;
   for (let i = 0; i < fields.length;) {
     const record = fields[i++], state = record.split(' ').at(-1)[0];
     const old = state === 'R' ? fields[i++] : undefined;
@@ -757,14 +758,21 @@ async function historyDetail(project, request, signal) {
     check(path && (state !== 'R' || old));
     const blocked = [path, old].some(name => name && (!safePath(name) || sensitive(name))) ||
       !/^:(000000|100644|100755) (000000|100644|100755) /.test(record);
-    files.push({ id:digest(request.target, record, old, path), path, old, state, blocked });
+    const id = digest(request.target, record, old, path);
+    files.push({ id, path, old, state, blocked });
+    if (id === request.file) {
+      const [, , before, after] = record.split(' ');
+      check(objectId.test(before) && objectId.test(after));
+      if (before === after) unchangedBlob = after;
+    }
   }
   await project.verify();
   if (request.action === 'viewHistoryFiles') return files;
   const file = files.find(item => item.id === request.file);
   check(file);
   const paths = file.old ? [file.old, file.path] : [file.path];
-  check(!file.blocked && !paths.some(path => files.some(item => item.path.startsWith(path + '/'))), restricted);
+  check(!file.blocked && !paths.some(path => files.some(item => item !== file &&
+    [item.path, item.old].some(name => name === path || name?.startsWith(path + '/')))), restricted);
   check(!(await filteredPaths(tree.cwd, paths, signal, true)).size, restricted);
   const sourcePath = file.state === 'D' ? undefined : file.path;
   if (request.action === 'viewHistorySource') {
@@ -785,17 +793,25 @@ async function historyDetail(project, request, signal) {
     return { sourcePath };
   }
   const page = Number(request.page);
-  const hit = request.version && cachedPage(file.id, request.version, page);
-  if (hit) return { ...hit, sourcePath };
-  const command = gitCommand([...args, '-p', ...range, '--', ...paths]);
+  const mode = request.mode ?? 'hunks';
+  const key = digest(file.id, mode);
+  const info = { sourcePath, oldPath:file.old };
+  const hit = request.version && cachedPage(key, request.version, page);
+  if (hit) return { ...hit, ...info };
+  // Full context comes from the same commit range. Identical blobs (rename or mode only) have no patch.
+  const blob = mode === 'full' && unchangedBlob;
+  const command = gitCommand(blob ? ['cat-file', 'blob', blob] : ['-c', 'diff.suppressBlankEmpty=false',
+    ...args, '-p', ...(mode === 'full' ? ['--unified=1000000000'] : []), ...range, '--', ...paths]);
   command.env.GIT_ALLOW_PROTOCOL = '';
   command.env.GIT_NO_REPLACE_OBJECTS = '1';
-  const patch = createHash('sha256'), pages = diffPages(page, false);
-  await readPatch(tree.cwd, command, signal, patch, pages);
-  const version = digest(file.id, patch.digest('hex'));
+  command.env.LC_ALL = 'C';
+  const patch = createHash('sha256'), pages = diffPages(page, false, blob ? 'blob' : mode);
+  await readPatch(tree.cwd, command, signal, patch, pages, !!blob);
+  const version = digest(key, patch.digest('hex'));
   check(!request.version || request.version === version);
   await project.verify();
-  return { ...pages.finish(file.id, version, page), sourcePath };
+  check(historyVersion(tree, await historyHead(tree, signal)) === request.history);
+  return { ...pages.finish(key, version), ...info };
 }
 
 async function verifyRevert(project, tree, version) {
@@ -1002,6 +1018,10 @@ export async function projectChanges(project, request, signal = new AbortControl
       }
       if (action === 'viewHistoryDiff') {
         keys.push('file', 'version', 'page');
+        if (Object.hasOwn(request, 'mode')) {
+          keys.push('mode');
+          check(['hunks', 'full'].includes(request.mode), 'invalidRequest');
+        }
         check(/^[0-9a-f]{64}$/.test(request.file) && /^(0|[1-9]\d{0,8})$/.test(request.page) &&
           (request.version ? /^[0-9a-f]{64}$/.test(request.version) : request.page === '0'), 'invalidRequest');
       }

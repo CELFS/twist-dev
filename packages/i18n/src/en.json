@@ -798,5 +798,9 @@
   "checkFileReveal": "Follow the active file in the tree",
   "checkFileRevealNote": "Try nested files with the same name in different folders and worktrees on desktop and web.",
   "checkFileRevealSteps": "Collapse a parent folder and click in the preview. Repeat while editing a draft. Switch tabs quickly, then switch files with Git or Search open or the sidebar hidden. Return to Files.",
-  "checkFileRevealExpected": "Only the active file’s parents expand. Its row is highlighted and scrolls into view if needed. Other folders, editor focus, drafts and panel visibility are preserved."
+  "checkFileRevealExpected": "Only the active file’s parents expand. Its row is highlighted and scrolls into view if needed. Other folders, editor focus, drafts and panel visibility are preserved.",
+  "historyView": "History view",
+  "diffHunks": "Hunks",
+  "diffFullFile": "Full file",
+  "diffNoNewline": "No newline at end of file"
 }

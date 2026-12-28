@@ -126,8 +126,13 @@ export async function showDiff(output, signal, load, position, fail, wrapButton,
       const span = document.createElement('span');
       span.dataset.row = i;
       if (data[2]) span.dataset.line = data[2];
+      if (output.dataset.history && ['context', 'added', 'removed'].includes(data[0])) {
+        const number = line => String(line ?? '').padStart(6);
+        span.dataset.numbers = number(data[3]) + '  ' + number(data[2]);
+      }
       span.className = data[0];
-      span.textContent = data[0] === 'empty' ? labels.emptyFile : data[1];
+      span.textContent = data[0] === 'empty' ? labels.emptyFile :
+        data[0] === 'no-newline' ? labels.noNewline : data[1];
       fragment.append(span);
     }
     box.replaceChildren(fragment);

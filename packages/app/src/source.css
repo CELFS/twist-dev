@@ -175,6 +175,27 @@
 .git-diff .added { color: light-dark(#11623e, #93e2b5); background: light-dark(#e0f7e6, #112b22); }
 .git-diff .removed { color: light-dark(#9c2a29, #ffada4); background: light-dark(#ffe6e5, #371f24); }
 .git-diff .hunk { color: light-dark(#185898, #86bdff); background: light-dark(#e2f0ff, #142338); }
+.editor-bar[data-history="true"] { flex-wrap: wrap; gap: 5px; }
+.editor-bar[data-history="true"] > span { flex: 1 1 10ch; }
+.editor-bar[data-history="true"] .choice { flex: none; gap: 2px; padding: 2px; }
+.editor-bar[data-history="true"] .choice button { padding: 3px 7px; font-size: 12px; line-height: 18px; }
+.git-diff[data-history] [data-numbers] { padding-left: 17ch; padding-right: 1ch; }
+.git-diff[data-history] [data-numbers]::before {
+  content: attr(data-numbers); position: absolute; left: 0; width: 16ch;
+  text-align: right; white-space: pre; padding-right: 1ch; color: var(--muted);
+  border-right: 1px solid var(--line); user-select: none;
+}
+.git-diff[data-history] .no-newline { color: var(--muted); padding-left: 17ch; font-style: italic; }
+.git-diff[data-history="hunks"] { background: var(--surface); }
+.git-diff[data-history="hunks"] .context { background: var(--panel); }
+.git-diff[data-history="hunks"] span:not(.hunk-end) { border-inline: 1px solid var(--line); }
+.git-diff[data-history="hunks"] .hunk {
+  padding-inline: 10px; border-radius: 7px 7px 0 0; font-weight: 600; box-shadow: inset 0 1px var(--line);
+}
+.git-diff[data-history="hunks"] .hunk-end::before {
+  content: ''; display: block; height: 6px; background: var(--panel);
+  border: 1px solid var(--line); border-top: 0; border-radius: 0 0 7px 7px;
+}
 
 .open-files { padding: 6px; font-size: 12px; }
 .open-files + .open-files { border-top: 1px solid var(--line); }

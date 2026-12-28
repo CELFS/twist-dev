@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { RefreshCw, WrapText, X } from 'lucide-react';
 import { routes } from '@twist/core';
 import { workspaceRequest } from '@twist/client';
 import { useLocale } from '@twist/i18n';
-import type { Change, ChangeSide, DiffPage, DiffPosition, HistorySelection } from '@twist/types';
-import { IconButton, Loading } from '@twist/ui';
+import type { Change, ChangeSide, DiffPage, DiffPosition, HistoryMode, HistorySelection } from '@twist/types';
+import { Choice, IconButton, Loading } from '@twist/ui';
 import { WorktreeSource, type SourceLink } from './worktree-source';
 import { showDiff } from './diff-window.js';
 
@@ -38,9 +38,14 @@ export function DiffView({ id, file, side, history, name, close, wrapped, toggle
   const stamp = file?.stamp ?? '';
   const path = history ? history.path : file.path;
   const [available, allow] = useState(false);
+  const [oldPath, setOldPath] = useState<string>();
+  const [mode, choose] = useState<HistoryMode>(() => position.current.mode ?? 'hunks');
+  const positions = useRef<Partial<Record<HistoryMode, DiffPosition>>>({});
+  const title = oldPath ? oldPath + ' → ' + path : path;
+  const noNewline = t('diffNoNewline');
   const noDiff = t('noDiff');
   const emptyFile = t('emptyFile');
-  useEffect(() => {
+  useLayoutEffect(() => {
     const controller = new AbortController();
     const target = output.current!;
     const fail = (err: Error) => {
@@ -53,25 +58,36 @@ export function DiffView({ id, file, side, history, name, close, wrapped, toggle
     setLoading(true);
     allow(false);
     setError('');
+    setOldPath(undefined);
     void showDiff(target, controller.signal, (page, version, signal) => workspaceRequest<DiffPage>(
       routes.git, id, history ? {
         action: 'viewHistoryDiff', file: fileId, history: history.history, target: history.target,
-        logPage: history.logPage, page: String(page), version,
+        logPage: history.logPage, page: String(page), version, mode,
       } : { action: 'viewDiff', file: fileId, side, page: String(page), version, stamp }, signal,
     ).then(result => {
-      if (!page && !signal.aborted) allow(result.sourcePath === path);
+      if (!page && !signal.aborted) {
+        allow(result.sourcePath === path);
+        setOldPath(result.oldPath);
+      }
       return result;
-    }), position.current, fail, button.current!, { emptyFile, noDiff })
+    }), position.current, fail, button.current!, { emptyFile, noDiff, noNewline })
       .then(() => { if (!controller.signal.aborted) setLoading(false); }, fail);
     return () => {
       controller.abort();
       target.replaceChildren();
     };
-  }, [id, path, fileId, stamp, side, history, retry, noDiff, emptyFile]);
+  }, [id, path, fileId, stamp, side, history, retry, mode, noDiff, emptyFile, noNewline]);
   return <div className="editor-panel">
-    <div className="editor-bar">
+    <div className="editor-bar" data-history={!!history}>
       {history && <strong className="accent max-w-1/2 truncate" title={name + ' · ' + history.label}>{name} · {history.label}</strong>}
-      <span className="truncate" title={path}>{path}</span>
+      <span className="truncate" title={title}>{title}</span>
+      {history && <Choice<HistoryMode> label={t('historyView')} value={mode} disabled={false}
+        choices={[{ value: 'hunks', label: t('diffHunks') }, { value: 'full', label: t('diffFullFile') }]}
+        onChange={next => {
+          positions.current[mode] = position.current;
+          position.current = positions.current[next] ?? { mode: next };
+          choose(next);
+        }} />}
       {link && <WorktreeSource link={link} id={id} path={path} history={history} available={available && !loading && !error}
         point={() => visibleLine(output.current!)} />}
       <IconButton label={t('wordWrap')} ref={button} aria-pressed={wrapped}
@@ -81,6 +97,6 @@ export function DiffView({ id, file, side, history, name, close, wrapped, toggle
     {loading && <Loading label={t('loading')} />}
     {error && <p className="empty" role="alert">{t(error)}
       <IconButton label={t('refresh')} onClick={() => setRetry(n => n + 1)}><RefreshCw size={14} /></IconButton></p>}
-    <div ref={output} className="git-diff custom-scrollbar" />
+    <div ref={output} data-history={history && mode} className="git-diff custom-scrollbar" />
   </div>;
 }

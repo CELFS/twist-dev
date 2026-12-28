@@ -17,7 +17,59 @@ function result({ version, total, pages }, page) {
   return { version, total, pageSize, page, rows:JSON.parse(pages.get(page).toString()) };
 }
 
-export function diffPages(page, added) {
+// Keep hunk counters across stream chunks and page boundaries, including split long lines.
+function historyRows(mode, append) {
+  let before = 0, after = 0, left = 0, right = 0, inside = false, continued;
+  const range = (start, count) => count === 1 ? String(start) : count ? start + '–' + (start + count - 1) : start + ',0';
+  const cards = mode === 'hunks';
+  function end() {
+    if (left || right) throw Error();
+    if (inside && cards) append(['hunk-end', '']);
+  }
+  return {
+    emit(text, more) {
+      if (continued !== undefined) {
+        if (continued !== 'skip') append([continued, text]);
+        if (!more) continued = undefined;
+        return;
+      }
+      if (mode === 'blob') {
+        append(['context', ' ' + text, ++after, ++before]);
+        if (more) continued = 'context';
+        return;
+      }
+      const header = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/.exec(text);
+      if (header) {
+        if (!cards && (inside || Number(header[1]) > 1 || Number(header[3]) > 1)) throw Error();
+        end();
+        inside = true;
+        before = Number(header[1]);
+        left = Number(header[2] ?? 1);
+        after = Number(header[3]);
+        right = Number(header[4] ?? 1);
+        if (cards) append(['hunk', '−' + range(before, left) + '    +' + range(after, right)]);
+        if (more) continued = 'skip';
+        return;
+      }
+      if (!inside) {
+        if (more) continued = 'skip';
+        return;
+      }
+      if (text.startsWith('\\ ')) {
+        append(['no-newline', '']);
+        return;
+      }
+      const kind = text[0] === '+' ? 'added' : text[0] === '-' ? 'removed' : 'context';
+      const old = kind !== 'added', next = kind !== 'removed';
+      if ((old && --left < 0) || (next && --right < 0)) throw Error();
+      append([kind, text, next ? after++ : null, old ? before++ : null]);
+      if (more) continued = kind;
+    },
+    end,
+  };
+}
+
+export function diffPages(page, added, mode) {
   const pages = new Map();
   let bytes = 0, total = 0, rows = [], pending = '', continuation;
   let targetLine = added ? 1 : 0;
@@ -36,7 +88,13 @@ export function diffPages(page, added) {
     }
     rows = [];
   }
+  function append(row) {
+    if (bytes < budget) rows.push(row);
+    if (++total % pageSize === 0) flush();
+  }
+  const history = mode && historyRows(mode, append);
   function emit(text, more) {
+    if (history) return history.emit(text, more);
     if (added && continuation === undefined) text = '+' + text;
     const kind = continuation ?? (text.startsWith('+') ? 'added' : text.startsWith('-') ? 'removed' :
       text.startsWith('@@') ? 'hunk' : '');
@@ -46,9 +104,8 @@ export function diffPages(page, added) {
     if (header) targetLine = Number(header[1]);
     const source = first && targetLine && (added || text[0] === '+' || text[0] === ' ');
     continuation = more ? kind : undefined;
-    if (bytes < budget) rows.push(source ? [kind, text, targetLine] : [kind, text]);
+    append(source ? [kind, text, targetLine] : [kind, text]);
     if (source) targetLine++;
-    if (++total % pageSize === 0) flush();
   }
   return {
     write(chunk) {
@@ -72,7 +129,8 @@ export function diffPages(page, added) {
     },
     finish(key, version) {
       if (pending) emit(pending, false);
-      if (!total && added) {
+      history?.end();
+      if (!total && (added || mode === 'blob' || mode === 'full')) {
         rows.push(['empty', '']);
         total++;
       }
