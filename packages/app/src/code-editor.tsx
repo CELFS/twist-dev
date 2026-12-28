@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useRef } from 'react';
 import { editor, KeyCode, KeyMod, MarkerSeverity } from 'monaco-editor/editor';
+import 'monaco-editor/features/codicon/register.js';
 import 'monaco-editor/editor/contrib/folding/browser/folding.js';
 import { scriptFolding } from './script-folding';
 import { watchEditor, type ReportMetrics } from './editor-status';
