@@ -94,6 +94,7 @@ export function ChangeFiles({ files, tree, side, selected, disabled, editingPath
     const { id, path, version, xy } = file;
     const name = path.split('/').at(-1)!;
     const state = file.conflict ? xy : xy[stage ? 1 : 0];
+    const untracked = stage && !file.conflict && xy === '.?';
     const editing = editingPaths?.includes(path);
     const readable = !file.blocked && !['D.', 'DD'].includes(xy) && (file.conflict || !xy.endsWith('D'));
     return <div className="change-row" key={id}>
@@ -118,7 +119,9 @@ export function ChangeFiles({ files, tree, side, selected, disabled, editingPath
             <Icon size={15} />
           </IconButton>}
       </div>
-      <b className="change-state" data-state={state} title={!version ? t('readOnly') : undefined}>{state}</b>
+      <b className="change-state" data-state={state} title={!version ? t('readOnly') : undefined}>
+        {untracked ? 'U' : state}
+      </b>
     </div>;
   }
   return <DirectoryRows dir={dir} row={row} action={directoryAction} />;
