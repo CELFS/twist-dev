@@ -15,7 +15,7 @@ import type { DialogState } from './project-dialog';
 import type { useServiceStop } from './service-stop';
 import type { Review } from './review-panel';
 import { takeProjects, useFileDrop } from './project-drop';
-import { useProjectGroups } from './project-groups';
+import { regroup, useProjectGroups } from './project-groups';
 import { ChangeCounts, visibleChanges } from './project-changes';
 import { localEnvFile } from './file-tabs';
 import './projects.css';
@@ -316,6 +316,19 @@ export function ProjectList({ notify, mutation, projects, selected, select, draf
     if (disabled) return;
     drop.clearError();
     if (organize && action.action === 'organize') { organize(action.groups); success?.(null); return; }
+    if (organize && action.action === 'save') {
+      const name = action.group?.trim() ?? '';
+      const current = sections.find(g => g.ids.includes(action.id));
+      mutation.mutate({ ...action, group: null }, { onSuccess: result => {
+        if (current && name !== current.name) {
+          const next = sections.some(g => g.name === name) ? sections :
+            [...sections.slice(0, -1), { name, collapsed: false, ids: [] }, sections.at(-1)!];
+          organize(regroup(next, [action.id], name));
+        }
+        success?.(result);
+      } });
+      return;
+    }
     mutation.mutate(action, { onSuccess: result => {
       if (action.action === 'choose') chosen.current = result;
       if (action.action === 'import' && chosen.current?.token === action.token) {

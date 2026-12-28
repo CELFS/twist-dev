@@ -8,6 +8,10 @@ function read(key: string) {
 }
 
 export function lastWorkspace() {
+  try {
+    const name = sessionStorage.getItem(currentSpace);
+    if (name !== null) return name;
+  } catch {}
   return read(currentSpace) ?? '';
 }
 
@@ -62,6 +66,7 @@ function restore(project: number, data: string) {
 // Store only relative paths and presentation state. Reopen through the normal file reader.
 export function fileSession(name: string, projects: Project[], initial: FileTab[], selected?: number, path?: string, replace = false) {
   const workspace = record(currentSpace);
+  try { sessionStorage.setItem(currentSpace, name); } catch {}
   const selection = record('twist.files.selection:' + name);
   const records = new Map<number, { path: string; store: ReturnType<typeof record> }>();
   const tabs: FileTab[] = [];

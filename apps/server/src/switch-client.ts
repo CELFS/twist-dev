@@ -21,6 +21,7 @@ const file = fields({ base: fields({ text, version: text }), text });
 const editor = fields({ lineNumber: id, column: id, top: number, left: number });
 const view = fields({
   workspace: { type: 'string', maxLength: 100 },
+  workspaceProfile: fields({ ids: { ...ids, uniqueItems: true, maxItems: 500 }, profile: { type: 'string', maxLength: 1048576 } }),
   tabs: { type: 'array', items: fields({
     order: fields({ strip: id, opened: id, pinned: id }, []),
     project: id, path: text, preview: flag, pinned: flag, closed: flag, editing: flag, file, editor,

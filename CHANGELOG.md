@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.38
+
+- Restore panel layouts, project groups and file tabs when switching workspaces or continuing in another client.
+- Bind projects and their worktrees individually on import and reuse terminal templates without running commands.
+- Keep workspace groups separate from the default list and detect conflicting bindings or outdated saves.
+
 ## 0.1.37
 
 - Follow each shell’s current directory and check its starting directory in the pane and session list.

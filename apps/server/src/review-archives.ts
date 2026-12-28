@@ -123,6 +123,10 @@ const included = [
   ['0.1.37', 'checkExitedScreen', 'terminal'],
   ['0.1.37', 'checkPaneInput', 'terminal'],
   ['0.1.37', 'checkSharedRemoval', 'terminal'],
+  ['0.1.38', 'checkWorkspaceLayout', 'projects'],
+  ['0.1.38', 'checkWorkspaceBindings', 'files'],
+  ['0.1.38', 'checkWorkspaceGroups', 'projects'],
+  ['0.1.38', 'checkWorkspaceHandoff', 'projects'],
 ] as const;
 
 export function archiveStore(db: DatabaseSync) {

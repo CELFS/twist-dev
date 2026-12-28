@@ -25,8 +25,9 @@ import { HistoryTree } from './history-tree';
 import { FileHistory } from './file-history';
 import type { GraphFileState } from './graph-files';
 import { FileView, useFilePanel } from './file-panel';
-import { WorkspaceMenu, savedWorkspaces, type Resolved } from './workspace-menu';
-import { captureProfile, resolveProfile, type BoundProfile } from './workspace-profile';
+import { WorkspaceMenu, type Resolved } from './workspace-menu';
+import { captureProfile, resolveProfile, type WorkspacePanels } from './workspace-profile';
+import { defaultPanels, receiveWorkspace, rememberDefaultPanels, rememberWorkspace, savedWorkspaces } from './workspace-store';
 import { FileTabs, closeTab, fileTab, localEnvFile, openTab, pinTab, snapshotTab, fileLists, type FileTab } from './file-tabs';
 import { fileSession, lastWorkspace } from './file-session';
 import { EditorStatus, type ReportMetrics } from './editor-status';
@@ -56,14 +57,15 @@ interface WorkbenchProps {
 
 export function Workbench({ state: original, layout: shared, client, ticket, settings, status, save: saveShared }: WorkbenchProps) {
   const [space, setSpace] = useState<(Resolved & { name: string })>();
-  const home = useRef<BoundProfile | undefined>(undefined);
+  const home = useRef<WorkspacePanels | undefined>(undefined);
   const registered = original?.projects ?? [];
   const [awaiting, setAwaiting] = useState<string[]>();
   useEffect(() => {
     if (!awaiting || !space || !original) return;
     const roots = registered.filter(p => awaiting.includes(p.path));
     if (roots.length !== awaiting.length) return;
-    const next = registered.filter(p => roots.some(root => root.id === p.id || root.id === p.parent));
+    const next = registered.filter(p => !space.projects.some(slot => slot.id === p.id) &&
+      roots.some(root => root.id === p.id || root.id === p.parent));
     setAwaiting(undefined);
     setSpace({ ...space, projects: [...space.projects, ...next], groups: space.groups.map(g =>
       g.name ? g : { ...g, ids: [...g.ids, ...next.filter(p => !p.parent).map(p => p.id)] }) });
@@ -73,9 +75,9 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
     if (!space) saveShared(change);
     else setSpace(old => old && ({ ...old, layout: { ...old.layout, ...change } }));
   }
-  const state = original && space ? { ...original, groups: space.groups, projects: registered.flatMap(p => {
-    const saved = space.projects.find(slot => slot.path === p.path && slot.id === p.id);
-    return saved ? [{ ...p, group: space.groups.find(g => g.ids.includes(p.parent ?? p.id))?.name ?? '' }] : [];
+  const state = original && space ? { ...original, groups: space.groups, projects: space.projects.flatMap(slot => {
+    const p = registered.find(item => slot.path === item.path && slot.id === item.id && slot.parent === item.parent);
+    return p ? [{ ...p, group: space.groups.find(g => g.ids.includes(p.parent ?? p.id))?.name ?? '' }] : [];
   }) } : original;
   const { t } = useLocale();
   const { width, height } = useView();
@@ -142,16 +144,25 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
   function workspaceByName(name: string) {
     const saved = name && savedWorkspaces().find(row => row.profile.name === name);
     if (saved) {
-      try { return resolveProfile(saved, registered); } catch {}
+      try { return resolveProfile(saved, registered); }
+      catch { notices.notify('workspaceInvalid', name); }
     }
+  }
+  function panels() {
+    return { right, bottom: output.panel, expanded, filter };
+  }
+  function restorePanels(view?: WorkspacePanels) {
+    setRight(view?.right ?? 'details');
+    output.setPanel(view?.bottom ?? 'terminal');
+    setExpanded(view?.expanded ?? []);
+    setFilter(view?.filter ?? '');
+    peek.dismiss();
+    setPreview({});
+    setQuick(false);
   }
   function restoreFiles(name: string, target?: Resolved, replace = false) {
     keepHistory(undefined);
     const initial = (target?.tabs ?? []).map(fileTab);
-    if (replace) for (const item of initial) {
-      const old = tabs.find(t => t.project === item.project && t.path === item.path && t.pinned === item.pinned && t.closed === item.closed);
-      if (old) { item.order = old.order; item.preview = old.preview; }
-    }
     const { selected, file, tabs: next, save, connect } = fileSession(name, target?.projects ?? registered,
       initial, target?.selected, target?.file, replace);
     setSession({ save, connect });
@@ -160,10 +171,14 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
     setSource(file && file !== localEnvFile ? { kind: 'file', path: file } : undefined);
   }
   useLayoutEffect(() => {
-    if (!original?.projects.length || session) return;
+    if (!original || session || (!registered.length && original.groups.some(g => g.ids.length))) return;
     const name = lastWorkspace();
     const target = workspaceByName(name);
-    if (target) setSpace({ ...target, name });
+    home.current = defaultPanels(original.groups);
+    if (target) {
+      setSpace({ ...target, name });
+      restorePanels(target.panels);
+    } else if (home.current) restorePanels(home.current);
     restoreFiles(target ? name : '', target);
   }, [original, session]);
   const local = tabs.filter(item => item.project === selected);
@@ -172,7 +187,7 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
   const active = local.find(item => item.path === path && !item.closed);
   const membership = projects.map(p => p.id).join(',');
   useLayoutEffect(() => {
-    if (!session || !original || transferring || !projects.length) return;
+    if (!session || !original || transferring) return;
     const added = session.connect(projects);
     if (added.length) setTabs(all => [...all, ...added]);
     else session.save(tabs, selected, path);
@@ -222,7 +237,9 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
   }, [dirty, saving]);
 
   function capture(): WorkspaceView {
+    const snapshot = space && captureSpace(space.name, false);
     return {
+      workspaceProfile: snapshot && { ids: snapshot.ids!, profile: JSON.stringify(snapshot.profile) },
       workspace: space?.name, selected, tab, right, expandedFolders: [...expandedFolders], filter, expanded,
       source: path === localEnvFile ? undefined : source, wrapped, review: review.choice,
       bottom: output.panel, terminal: output.selected, terminalSplit: output.splitIds, terminalLayout: output.layout, log: output.log,
@@ -232,9 +249,23 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
     };
   }
   function resume(view: WorkspaceView) {
+    const name = view.workspace ?? '';
+    if (reviewDraft || ((space?.name ?? '') !== name && (dirty || git.hasDrafts))) {
+      notices.notify('workspaceBlocked', name);
+      return;
+    }
+    let target: Resolved | undefined;
+    try { target = receiveWorkspace(view, registered); }
+    catch (error) {
+      notices.notify(error instanceof Error && error.message === 'workspaceChanged' ? 'workspaceChanged' : 'workspaceInvalid', name);
+      return;
+    }
     function run() {
       setPending(undefined);
       keepHistory(undefined);
+      peek.dismiss();
+      setQuick(false);
+      setPreview({});
       setSelected(view.selected);
       setExpandedFolders(new Set(view.expandedFolders));
       setFilter(view.filter);
@@ -244,8 +275,6 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
       output.restore(view);
       if (view.review.revision === state?.review.revision) review.restore(view.review);
       if (view.commit) git.restore(view.commit.draft, view.commit.message, view.selected);
-      const name = view.workspace ?? '';
-      const target = workspaceByName(name);
       setSpace(target && { ...target, name });
       const { save, connect } = fileSession(name, target?.projects ?? registered, restored, view.selected, undefined, true);
       setSession({ save, connect });
@@ -477,8 +506,9 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
     checked: layout[visibility(panel)],
     toggle: () => toggle(panel),
   }));
-  function captureSpace(name: string) {
-    const saved = captureProfile(name, projects, state!.groups, tabs, layout, state!.terminals, selected, path);
+  function captureSpace(name: string, includeSessions = true) {
+    if (!state || (space && projects.length !== space.projects.length)) throw new Error('workspaceInvalid');
+    const saved = captureProfile(name, projects, state.groups, tabs, layout, includeSessions ? state.terminals : [], selected, path, panels());
     if (space) {
       const templates = space.shells.map(item => ({ ...item, project: projects.findIndex(p => p.id === item.project) }))
         .filter(item => item.project >= 0);
@@ -489,22 +519,30 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
     }
     return saved;
   }
-  function applySpace(name: string, resolved?: Resolved, saved = false) {
-    if (dirty || saving || pending || transferring || git.hasDrafts) return;
-    if (!space) home.current = captureSpace('');
-    let target = resolved;
-    if (!name && home.current) {
-      try { target = resolveProfile(home.current, registered); } catch {}
+  useLayoutEffect(() => {
+    if (!state || transferring || !session) return;
+    if (!space) {
+      home.current = panels();
+      rememberDefaultPanels(home.current);
+      return;
     }
+    if (dirty || saving) return;
+    try {
+      const row = captureSpace(space.name, false);
+      rememberWorkspace({ ...row, revision: space.revision });
+    } catch { notices.notify('workspaceInvalid', space.name); }
+  }, [space, session, disabled, transferring, right, output.panel, expanded, filter, dirty, saving, tabs, selected, path]);
+  const workspaceBlocked = disabled || !!pending || dirty || saving || transferring || !!check || git.hasDrafts ||
+    git.busy || projectAction.isPending || !!awaiting;
+  function applySpace(name: string, resolved?: Resolved, saved = false) {
+    if (workspaceBlocked) return;
     setAwaiting(undefined);
     setSpace(resolved && { ...resolved, name });
-    restoreFiles(name, target, saved);
+    restoreFiles(name, resolved, saved);
+    restorePanels(resolved ? resolved.panels : home.current);
     setJump(undefined);
     setVisit(v => v + 1);
     setExpandedFolders(new Set());
-    setFilter('');
-    setExpanded([]);
-    setQuick(false);
   }
   const empty = (message: string) => <p className="empty">{message}</p>;
   return (
@@ -524,7 +562,8 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
         </button>
         {quick && <FileSearch key={space?.name} {...search} dismiss={() => setQuick(false)} />}
         <div className="toolbar-actions ml-auto flex min-w-0 items-center">
-          <ClientSwitch client={client} ticket={ticket} connected={!disabled} saving={saving}
+          <ClientSwitch client={client} ticket={ticket} connected={!disabled && !!session}
+            saving={saving || !!check || projectAction.isPending || !!awaiting}
             privateDraft={tabs.find(item => item.path === localEnvFile && item.draft.current)?.path}
             capture={capture} resume={resume} onBusy={setTransferring} />
           <div role="group" aria-label={t('layout')} className="flex items-center">
@@ -543,10 +582,10 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
           </div>
           <div className="toolbar-settings flex border-l">
             <WorkspaceMenu registered={registered} capture={captureSpace} apply={applySpace}
-              blocked={disabled || !!pending || dirty || saving || transferring || !!check || git.hasDrafts}
+              blocked={workspaceBlocked} revision={space?.revision}
               name={space?.name ?? ''} shells={space?.shells ?? []} start={async shell => {
                 const project = projects.find(p => p.id === shell.project);
-                if (!project) throw new Error('unavailable');
+                if (!project || project.state === 'missing') throw new Error('unavailable');
                 const result = await consoleAction({ action: 'template', ...shell, version: project.version });
                 if (result.session) output.activate(result.session);
               }} />
@@ -609,7 +648,7 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
               <button disabled={saving || disabled} className="action" onClick={pending.run}>{t('discardDraft')}</button>
             </Modal>}
             <div className="overview" hidden={!!(graphActive && graph) || source?.kind === 'file' || !!diff || !!owner}>
-              <ProjectList notify={notices.notify} drafts={blocked} groups={state?.groups} organize={space ? groups => setSpace({ ...space, groups }) : undefined}
+              <ProjectList key={space?.name} notify={notices.notify} drafts={blocked} groups={state?.groups} organize={space ? groups => setSpace(old => old && ({ ...old, groups })) : undefined}
                 added={space ? setAwaiting : undefined} deselect={() => {
                 if (saving || pending) return;
                 setSelected(undefined);

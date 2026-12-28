@@ -363,7 +363,7 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
       if (!action.name.trim() || (port && (script ? !info.names.includes(script) : !info.automatic))) throw new ProjectError('invalidSettings');
       if (port && (port === servicePort || port === webPort || entries.some(e => e.port === port && e.id !== id) ||
         (port !== entry.port && await listening(port)))) throw new ProjectError('portBusy');
-      store.save({ ...entry, name: action.name.trim(), category: entry.parent ? '' : action.group.trim(),
+      store.save({ ...entry, name: action.name.trim(), category: entry.parent ? '' : action.group?.trim() ?? entry.category,
         port, manager, script: port ? script : '', signature: info.signature });
       return;
     }

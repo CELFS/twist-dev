@@ -29,6 +29,7 @@ export interface TerminalLayout {
 }
 export interface WorkspaceView {
   workspace?: string;
+  workspaceProfile?: { ids: number[]; profile: string };
   tabs?: OpenFile[];
   selected?: number;
   tab: string;
@@ -176,7 +177,7 @@ export type ProjectAction =
   | { action: 'import'; token: string; indexes: number[] }
   | { action: 'organize'; before: ProjectGroup[]; groups: ProjectGroup[] }
   | { action: 'move'; id: number; target: number; after: boolean }
-  | { action: 'save'; id: number; version: string; name: string; group: string; port: number | null; manager: Manager; script: string }
+  | { action: 'save'; id: number; version: string; name: string; group: string | null; port: number | null; manager: Manager; script: string }
   | { action: 'remove' | 'start' | 'restart' | 'install' | 'syncEnv'; id: number; version: string }
   | { action: 'stop' | 'reveal' | 'open'; id: number };
 

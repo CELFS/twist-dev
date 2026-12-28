@@ -45,7 +45,7 @@ export function projectRoutes(app: FastifyInstance, projects: () => ReturnType<t
       command(['organize'], { before: groups, groups }),
       command(['move'], { id, target: id, after: { type: 'boolean' } }),
       command(['save'], {
-        id, version, name: text, group: text, script: text, manager: { enum: ['pnpm', 'npm', 'yarn'] },
+        id, version, name: text, group: { anyOf: [text, { type: 'null' }] }, script: text, manager: { enum: ['pnpm', 'npm', 'yarn'] },
         port: { anyOf: [{ type: 'null' }, { type: 'integer', minimum: 1, maximum: 65535 }] },
       }),
     ] } },
