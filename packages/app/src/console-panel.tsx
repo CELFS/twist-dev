@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Eraser, FolderOpen, House, Plus, List, Pencil, Settings2, Square, Columns2 } from 'lucide-react';
+import { Eraser, FolderOpen, House, Plus, List, Pencil, Settings2, Square, Columns2, Trash2 } from 'lucide-react';
 import { consoleAction } from '@twist/client';
 import { useLocale } from '@twist/i18n';
 import type { ConsoleAction, LogPosition, Project, TerminalSession, WorkspaceSnapshot } from '@twist/types';
@@ -109,7 +109,7 @@ export function useConsole(state: WorkspaceSnapshot | undefined, current: Projec
     reveal();
   }
   function remove(session: TerminalSession) {
-    if (session.exit) void run({ action: 'removeTerminal', session: session.id, clients: 0, exited: true });
+    if (session.exit) void run({ action: 'removeTerminal', session: session.id, clients: 0, joins: session.joins, exited: true });
     else show({ kind: 'end', session });
   }
   async function run(request: ConsoleAction) {
@@ -131,6 +131,7 @@ export function useConsole(state: WorkspaceSnapshot | undefined, current: Projec
     } finally { sending.current = false; setBusy(false); }
   }
 
+  const removing = dialog?.kind === 'end' ? sessions.find(s => s.id === dialog.session.id && !s.exit) : undefined;
   const modal = dialog && <Modal title={t(action)} closeLabel={t('close')} onDismiss={() => { if (!busy) show(); }}
     description={t(dialog.kind === 'rename' ? 'terminalName' : dialog.kind === 'end' ?
       dialog.session.service ? 'removeServiceHint' : 'endTerminalHint' : dialog.kind === 'settings' ? 'terminalDirectoryHint' : 'terminalHint')}>
@@ -164,12 +165,16 @@ export function useConsole(state: WorkspaceSnapshot | undefined, current: Projec
         {t('newTerminal')}
       </button>}
       {dialog.kind === 'end' && <>
-        <p>{t('terminalClients', { count: dialog.session.clients })}</p>
+        <p role="status">{removing ? t('terminalClients', { count: removing.clients }) : t('outdated')}</p>
         <div className="flex justify-end gap-2">
           <button className="action" disabled={busy} onClick={() => show()}>{t('restartCancel')}</button>
-          <button className="action" disabled={busy || !sessions.some(s => s.id === dialog.session.id && !s.exit)}
-            onClick={() => void run({ action: 'removeTerminal', session: dialog.session.id, clients: dialog.session.clients,
-              exited: false })}>{t('removeTerminal')}</button>
+          {removing && removing.joins !== dialog.session.joins ?
+            <button className="action" disabled={busy} onClick={() => show({ kind: 'end', session: removing })}>
+              {t('reviewViewers')}
+            </button> :
+            <button className="action" disabled={busy || !removing}
+              onClick={() => removing && void run({ action: 'removeTerminal', session: removing.id, clients: removing.clients,
+                joins: removing.joins, exited: false })}>{t('removeTerminal')}</button>}
         </div>
       </>}
     </div>
@@ -214,6 +219,8 @@ export function useConsole(state: WorkspaceSnapshot | undefined, current: Projec
         {active && <IconButton label={t('clearScreen')} onClick={() => controls.current.get(active.id)?.clear()}>
           <Eraser size={15} />
         </IconButton>}
+        {!listed && active && <IconButton label={t(active.exit ? 'clearTerminal' : 'removeTerminal') + ' #' + active.number}
+          disabled={busy} onClick={() => remove(active)}><Trash2 size={14} /></IconButton>}
         {service && <IconButton label={t('stop')} loading={service.busy} disabled={!service.stop}
           onClick={service.stop}><Square size={13} /></IconButton>}
       </div>,

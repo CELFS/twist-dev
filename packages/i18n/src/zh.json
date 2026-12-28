@@ -843,5 +843,6 @@
   "checkShellPromptSteps": "使用 cd 切换目录。执行 sleep 30，不选中文字按 Ctrl+C。再选择文字并使用系统复制快捷键。",
   "checkShellPromptExpected": "提示符显示主机名和当前目录。只有聚焦终端的命令被中断，随后恢复提示符，复制仍可使用。",
   "waitingChild": "等待子进程退出",
-  "serviceStopping": "等待服务进程退出"
+  "serviceStopping": "等待服务进程退出",
+  "reviewViewers": "连接已变化，重新核对"
 }

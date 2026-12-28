@@ -51,7 +51,8 @@ function createSession(info: TerminalSession, changed: () => void, remove: (fina
   const screen = new headless.Terminal({ ...size, scrollback: 2000, allowProposedApi: true });
   const snapshot = new serializer.SerializeAddon();
   screen.loadAddon(snapshot);
-  const viewers = new Map<Send, Size | undefined>();
+  const viewers = new Map<Send, { owner: string | Send; size?: Size }>();
+  const audience = () => new Set([...viewers.values()].map(view => view.owner)).size;
   const marker = randomBytes(16).toString('hex');
   const shell = service ?? pty.spawn('/bin/zsh', ['-f', '-i'], {
     ...size, cwd: info.path, name: 'xterm-256color',
@@ -85,13 +86,13 @@ function createSession(info: TerminalSession, changed: () => void, remove: (fina
       });
     }
   }
-  const idleCandidate = () => !service && editing && !ending && !exited && viewers.size <= 1 && !buffered && !paused;
+  const idleCandidate = () => !service && editing && !ending && !exited && info.clients <= 1 && !buffered && !paused;
   function emit(frame: ConsoleFrame) {
     for (const send of viewers.keys()) send(frame);
   }
   function resize() {
     if (exited || ending) return;
-    const sizes = [...viewers.values()].filter((s): s is Size => !!s);
+    const sizes = [...viewers.values()].flatMap(view => view.size ?? []);
     if (!sizes.length) return;
     // One PTY has one viewport. Both clients must be able to see its last line.
     const cols = Math.min(...sizes.map(s => s.cols));
@@ -139,7 +140,7 @@ function createSession(info: TerminalSession, changed: () => void, remove: (fina
     info,
     idleCandidate,
     token: () => info.id + ':' + revision,
-    status: () => ending ? 'stopping' : viewers.size > 1 ? 'sharedTerminal' :
+    status: () => ending ? 'stopping' : info.clients > 1 ? 'sharedTerminal' :
       lineOpen && !editing ? 'pendingTerminal' : 'busyTerminal',
     async idle() {
       const tty = (shell as IPty & { ptsName?: string }).ptsName?.match(/^\/dev\/(ttys\d+)$/)?.[1];
@@ -169,16 +170,20 @@ function createSession(info: TerminalSession, changed: () => void, remove: (fina
       }
       throw new ProjectError('unavailable');
     },
-    attach(send: Send) {
+    attach(send: Send, viewer?: string) {
       if (ending || exited) throw new ProjectError('outdated');
       // Serialize at a parser boundary so pending bytes are neither lost nor replayed twice.
       let detached = false;
       screen.write('', () => {
         if ((exited && !service) || ending || detached) return;
-        revision++;
-        viewers.set(send, undefined);
+        viewers.set(send, { owner: viewer || send });
         send({ type: 'screen', text: snapshot.serialize(), cols: screen.cols, rows: screen.rows });
-        if (!exited) { info.clients = viewers.size; changed(); }
+        if (!exited) {
+          const clients = audience();
+          if (clients > info.clients) info.joins++;
+          info.clients = clients;
+          changed();
+        }
       });
       return {
         input(text: string) {
@@ -191,15 +196,15 @@ function createSession(info: TerminalSession, changed: () => void, remove: (fina
           }
         },
         fit(cols: number, rows: number) {
-          if (!viewers.has(send)) return;
-          viewers.set(send, { cols, rows });
+          const view = viewers.get(send);
+          if (!view) return;
+          view.size = { cols, rows };
           resize();
         },
         detach() {
           detached = true;
           if (!viewers.delete(send) || exited) return;
-          revision++;
-          info.clients = viewers.size;
+          info.clients = audience();
           resize();
           changed();
         },
@@ -257,7 +262,7 @@ export function createTerminals(changed: () => void) {
     registerService(project: number, path: string, child: IPty) {
       const id = randomBytes(24).toString('hex');
       for (const [key, entry] of finished) if (entry.info.project === project) finished.delete(key);
-      const info = { id, number: ++next, project, path, service: true, clients: 0 };
+      const info = { id, number: ++next, project, path, service: true, clients: 0, joins: 0 };
       const session = createSession(info, changed, screen => {
         if (!sessions.delete(id)) return;
         if (!closing && screen) finished.set(id, { info, screen });
@@ -328,7 +333,7 @@ export function createTerminals(changed: () => void) {
       const key = await identity(path);
       if (closing) throw new ProjectError('busy');
       const id = randomBytes(24).toString('hex');
-      const session = createSession({ id, number: ++next, name: name || undefined, project, path, clients: 0 }, changed, () => {
+      const session = createSession({ id, number: ++next, name: name || undefined, project, path, clients: 0, joins: 0 }, changed, () => {
         if (sessions.delete(id)) changed();
         starting.delete(session);
       });

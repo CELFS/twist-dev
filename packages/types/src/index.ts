@@ -272,6 +272,7 @@ export interface TerminalSession {
   project: number | null;
   path: string;
   clients: number;
+  joins: number;
 }
 
 export type StreamTarget = { kind: 'terminal'; session: string } | { kind: 'logs'; project: number };
@@ -279,7 +280,7 @@ export type ConsoleAction =
   | { action: 'template'; project: number; version: string; relative: string; name: string }
   | { action: 'start'; project: number | null; version: string }
   | { action: 'end'; session: string }
-  | { action: 'removeTerminal'; session: string; clients: number; exited: boolean }
+  | { action: 'removeTerminal'; session: string; clients: number; joins: number; exited: boolean }
   | { action: 'rename'; session: string; name: string }
   | { action: 'choose' | 'home' }
   | ({ action: 'attach' } & StreamTarget);

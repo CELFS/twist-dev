@@ -99,9 +99,9 @@ export function consoleRoutes(app: FastifyInstance, storage: () => ReturnType<ty
         if (data.exited) terminals.clear(data.session);
         else {
           const { info } = terminals.get(data.session);
-          if (data.clients !== info.clients) throw new ProjectError('outdated');
+          if (data.clients < info.clients || data.joins !== info.joins) throw new ProjectError('outdated');
           if (info.service) {
-            await projects().stopService(info.project!, info.id, data.clients);
+            await projects().stopService(info.project!, info.id, data.joins);
             terminals.clear(info.id);
           } else await terminals.endShell(info.id);
         }
@@ -134,7 +134,8 @@ export function consoleRoutes(app: FastifyInstance, storage: () => ReturnType<ty
         relative: { type: 'string', maxLength: 512 }, name: { type: 'string', maxLength: 60, pattern: '^[^\\x00-\\x1f\\x7f]*$' } }),
       command(['start'], { project: { anyOf: [project, { type: 'null' }] }, version: { type: 'string', pattern: '^[0-9a-f]{64}$' } }),
       command(['end'], { session }),
-      command(['removeTerminal'], { session, clients: { type: 'integer', minimum: 0 }, exited: { type: 'boolean' } }),
+      command(['removeTerminal'], { session, clients: { type: 'integer', minimum: 0 },
+        joins: { type: 'integer', minimum: 0 }, exited: { type: 'boolean' } }),
       command(['rename'], { session, name: { type: 'string', minLength: 1, maxLength: 60 } }),
       command(['attach'], { kind: { const: 'terminal' }, session }),
       command(['attach'], { kind: { const: 'logs' }, project }),
@@ -190,7 +191,7 @@ export function consoleRoutes(app: FastifyInstance, storage: () => ReturnType<ty
           clearTimeout(deadline);
           const { target } = grant;
           streams.set(socket, target);
-          if (target.kind === 'terminal') terminal = terminals.view(target.session).attach(send);
+          if (target.kind === 'terminal') terminal = terminals.view(target.session).attach(send, viewers.get(socket));
           else {
             if (!projects().snapshot().some(p => p.id === target.project)) return socket.close(1008);
             unsubscribe = projects().subscribeLog(target.project, send);

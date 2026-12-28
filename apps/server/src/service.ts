@@ -40,7 +40,6 @@ export async function createService(database: string, dev: boolean, clientsChang
   let shuttingDown = false;
   let restarting = false;
   let requests = 0;
-  let webDisconnected = 0;
   let preferencesRevision = 0;
   // A client can leave while its last save, Git operation or process launch is still pending.
   app.addHook('onRoute', route => {
@@ -200,7 +199,6 @@ export async function createService(database: string, dev: boolean, clientsChang
     socket.on('close', () => {
       meters.delete(socket);
       pendingPongs.delete(socket);
-      if (connections.get(socket) === 'web') webDisconnected = Date.now();
       if (connections.delete(socket)) {
         clientsChanged?.(connections.size);
         broadcast();
@@ -252,17 +250,21 @@ export async function createService(database: string, dev: boolean, clientsChang
     return shuttingDown || restarting || connections.size > 0 || requests > 0 || switching.busy() ||
       sessions.busy() || !!projects?.busy();
   }
-  let consent: { ids: string; until: number; client: WebSocket; close: boolean } | undefined;
+  let consent: { ids: string; until: number; client: WebSocket | string; close: boolean } | undefined;
   let checking = false;
   async function prepareStop(close: boolean, orphan: boolean, confirmed: boolean, launching: () => boolean) {
     if (checking || restarting || shuttingDown || launching()) return 'busy' as const;
     const client = connections.keys().next().value;
+    const owner = client && viewers.get(client);
+    const identity = owner ?? client;
     function blocker() {
       if (shuttingDown || launching()) return 'busy' as const;
-      if (connections.size > (orphan ? 0 : 1) || (client && connections.get(client) !== 'desktop') ||
-        sessions.shared(client && viewers.get(client))) return close ? 'shared' as const : 'clients' as const;
-      if (!close && !client) return 'clients' as const;
-      if (switching.busy() || Date.now() - webDisconnected < 5000) return 'handoff' as const;
+      if (switching.busy()) return 'handoff' as const;
+      // A disconnected window can leave the backend intact, but cannot authorize a stop.
+      if ((!orphan && (!client || !connections.has(client))) || sessions.shared(owner) ||
+        [...connections].some(([socket, kind]) => orphan || kind !== 'desktop' || (viewers.get(socket) ?? socket) !== identity)) {
+        return close ? 'shared' as const : 'clients' as const;
+      }
     }
     checking = true;
     const prior = consent;
@@ -291,11 +293,11 @@ export async function createService(database: string, dev: boolean, clientsChang
       const idle = inspection.idle() && !requests && !projects?.busy();
       if (items.length) {
         if (!orphan && (!confirmed || !idle)) {
-          if (idle && client) consent = { ids: inspection.ids, client, close, until: Date.now() + 60000 };
+          if (idle && identity) consent = { ids: inspection.ids, client: identity, close, until: Date.now() + 60000 };
           return `details:${JSON.stringify({ idle, items })}` as const;
         }
         if (!idle) return 'sessions' as const;
-        if (!orphan && (!client || prior?.client !== client || prior.close !== close ||
+        if (!orphan && (!identity || prior?.client !== identity || prior.close !== close ||
           prior.ids !== inspection.ids || prior.until < Date.now())) return 'busy' as const;
         // Recheck the same sessions immediately before requesting a graceful exit.
         if (!await inspection.close()) {
