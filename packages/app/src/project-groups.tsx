@@ -26,6 +26,7 @@ export function useProjectGroups(groups: ProjectGroup[], disabled: boolean, erro
   save: (before: ProjectGroup[], next: ProjectGroup[], done?: () => void) => void) {
   const { t } = useLocale();
   const [drag, setDrag] = useState<{ from: Drag; before: ProjectGroup[] }>();
+  const pointer = useRef<{ x: number; y: number } | undefined>(undefined);
   const [drop, setDrop] = useState<{ to: Drag; edge: Edge }>();
   const [editing, setEditing] = useState<Edit>();
   const returnFocus = useRef<HTMLButtonElement>(null);
@@ -85,8 +86,27 @@ export function useProjectGroups(groups: ProjectGroup[], disabled: boolean, erro
       },
     };
   }
+  function keyboard(list: HTMLElement) {
+    delete list.dataset.pointer;
+    list.querySelector('.group-name[data-hovered]')?.removeAttribute('data-hovered');
+  }
   function list(filter: string, render: (id: number, start: (event: DragEvent) => void) => ReactNode) {
-    return <div onDragEnd={clear}>
+    return <div onDragEnd={clear} className="group-list"
+      onPointerMoveCapture={event => {
+        if (event.pointerType === 'touch') return;
+        const list = event.currentTarget;
+        if (!list.hasAttribute('data-pointer')) list.dataset.pointer = '';
+        // Layout changes under a stationary pointer must not reveal another group's pencil.
+        const { clientX: x, clientY: y } = event;
+        if (pointer.current?.x === x && pointer.current.y === y) return;
+        pointer.current = { x, y };
+        const area = (event.target as Element).closest<HTMLElement>('.group-name');
+        if (!disabled && !drag && !event.buttons && area && !area.hasAttribute('data-hovered')) area.dataset.hovered = '';
+      }}
+      onFocusCapture={event => {
+        if (event.target.matches(':focus-visible')) keyboard(event.currentTarget);
+      }}
+      onKeyDownCapture={event => keyboard(event.currentTarget)}>
       {typeof drag?.from === 'string' && <div className="group-remove" onDragOver={e => e.preventDefault()} onDrop={e => {
         e.preventDefault();
         const group = drag.before.find(g => g.name === drag.from);
@@ -105,7 +125,10 @@ export function useProjectGroups(groups: ProjectGroup[], disabled: boolean, erro
             {name && <span className="grip" title={t('moveGroup')} draggable={!disabled} onDragStart={start(name)}>
               <GripVertical size={14} />
             </span>}
-            <div className="group-name">
+            <div className="group-name"
+              onPointerLeave={event => { delete event.currentTarget.dataset.hovered; }}
+              onPointerCancel={event => { delete event.currentTarget.dataset.hovered; }}
+              onClickCapture={event => { delete event.currentTarget.dataset.hovered; }}>
               <button className="group-label" title={name || t('ungrouped')} aria-expanded={!collapsed}
                 disabled={disabled || !name} onClick={toggle}>
                 <span className="truncate">{name || t('ungrouped')}</span>
