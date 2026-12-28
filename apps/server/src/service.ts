@@ -251,11 +251,11 @@ export async function createService(database: string, dev: boolean, clientsChang
   let checking = false;
   async function prepareUpdate(confirmed: boolean, launching: () => boolean) {
     const client = connections.keys().next().value;
-    function blocker() {
+    function blocker(beforeDrain = false) {
       if (shuttingDown || launching()) return 'busy';
       if (connections.size !== 1 || !client || connections.get(client) !== 'desktop') return 'clients';
       if (switching.busy()) return 'handoff';
-      if (requests || projects?.busy()) return 'work';
+      if (projects?.busy() && !(beforeDrain && requests && projects.writing())) return 'work';
       if (sessions.streaming()) return 'sessions';
     }
     if (checking || restarting || !client) return 'busy' as const;
@@ -263,18 +263,26 @@ export async function createService(database: string, dev: boolean, clientsChang
     const prior = consent;
     consent = undefined;
     try {
+      // Live file and Git reads also use POST. Stop admitting requests before waiting
+      // so overlapping polls cannot keep a restart busy indefinitely.
+      const initial = blocker(true);
+      if (initial) return initial;
+      restarting = true;
+      for (let i = 0; i < 160 && requests; i++) await wait(50);
       const reason = blocker();
       if (reason) return reason;
+      if (requests) return 'busy' as const;
       if (sessions.busy()) {
         const idle = await sessions.idleSessions();
-        if (!idle || blocker()) return 'sessions' as const;
+        const changed = blocker();
+        if (changed) return changed;
+        if (!idle) return 'sessions' as const;
         if (!confirmed) {
           consent = { ids: idle.ids, client, until: Date.now() + 60000 };
           return 'idle' as const;
         }
         if (prior?.client !== client || prior.ids !== idle.ids || prior.until < Date.now()) return 'busy' as const;
         // Recheck the same detached sessions immediately before requesting a graceful exit.
-        restarting = true;
         if (!await idle.close() || sessions.busy() || blocker()) return 'busy' as const;
       }
       shuttingDown = true;

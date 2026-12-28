@@ -34,6 +34,8 @@ async function hasControlSocket() {
 type RestartResult = 'busy' | 'sessions' | 'idle' | 'clients' | 'handoff' | 'work';
 type Result = RunMode | 'shared' | 'stopped' | 'legacy' | RestartResult;
 type Command = 'status' | 'stop' | 'activate' | 'prepare-update' | 'confirm-restart' | 'desktop-close';
+// Allow the bounded request drain, idle shell checks and service shutdown to finish.
+const restartTimeout = 15000;
 export async function control(action: Command): Promise<Result> {
   if (!await hasControlSocket()) return action === 'prepare-update' || action === 'confirm-restart' ? 'busy' : 'stopped';
   return sendCommand(action);
@@ -64,7 +66,8 @@ function sendCommand(action: Command): Promise<Result> {
       } : {},
       path: '/' + action,
       agent: false,
-      signal: AbortSignal.timeout(action === 'desktop-close' ? 28000 : 5000),
+      signal: AbortSignal.timeout(action === 'desktop-close' ? 28000 :
+        action === 'prepare-update' || action === 'confirm-restart' ? restartTimeout : 5000),
     }, response => {
       let result = '';
       response.setEncoding('utf8');
@@ -147,6 +150,7 @@ export async function listenForControl(mode: RunMode, shutdown: () => Promise<vo
     if (req.method === 'GET' && req.url === '/status') return res.end(mode);
     if (req.method === 'POST' && (req.url === '/prepare-update' || req.url === '/confirm-restart') && prepareUpdate) {
       if (!buildId || req.headers['x-twist-build'] !== buildId) return res.end('busy');
+      req.setTimeout(restartTimeout);
       void prepareUpdate(req.url === '/confirm-restart').then(async result => {
         if (result !== 'ready') return res.end(result);
         await shutdown();

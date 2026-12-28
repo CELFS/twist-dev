@@ -42,15 +42,19 @@ export function setupAbout(window: BrowserWindow, command: (action: 'prepare-upd
     void closeWorkbench().finally(() => { if (!quitting) active = false; });
   });
 
+  async function checkRenderer() {
+    contents.send('close-check', ++attempt);
+    for (let i = 0; i < 100 && (checked !== attempt || guard === 'busy'); i++) await wait(50);
+    return checked === attempt && guard !== 'busy';
+  }
+
   async function closeWorkbench() {
     let warning: keyof typeof en | undefined;
     window.setEnabled(false);
     window.setProgressBar(2);
     try {
       if (!contents.isCrashed()) {
-        contents.send('close-check', ++attempt);
-        for (let i = 0; i < 100 && (checked !== attempt || guard === 'busy'); i++) await wait(50);
-        if (checked !== attempt || guard === 'busy') warning = 'terminalStillRunning';
+        if (!await checkRenderer()) warning = 'terminalStillRunning';
         else if (guard === 'drafts') warning = 'branchDrafts';
         else if (guard === 'handoff') warning = 'updateHandoff';
       }
@@ -98,20 +102,16 @@ export function setupAbout(window: BrowserWindow, command: (action: 'prepare-upd
       const warn = (message: keyof typeof en) => dialog.showMessageBox(window, {
         type: 'warning', message: restart, detail: t(message), buttons: [t('close')],
       });
-      function blocked() {
-        return guard === 'drafts' ? 'updateDrafts' : guard === 'handoff' ? 'updateHandoff' :
-          guard !== 'clear' ? 'restartBusy' : undefined;
-      }
-      const reason = blocked();
-      if (reason) return await warn(reason);
-      let execPath = await localExecutable(resources);
-      const afterVerification = blocked();
-      if (afterVerification) return await warn(afterVerification);
+      let execPath: string | undefined;
       async function prepare(action: 'prepare-update' | 'confirm-restart') {
-        preparing = true;
+        execPath = await localExecutable(resources);
         window.setEnabled(false);
-        try { return await command(action); }
-        finally { window.setEnabled(true); }
+        try {
+          if (contents.isCrashed() || !await checkRenderer()) return 'busy';
+          if (guard !== 'clear') return guard;
+          preparing = true;
+          return await command(action);
+        } finally { window.setEnabled(true); }
       }
       let result = await prepare('prepare-update');
       if (result === 'idle') {
@@ -121,13 +121,11 @@ export function setupAbout(window: BrowserWindow, command: (action: 'prepare-upd
           buttons: [t('restartCancel'), t('restartEnd')], defaultId: 0, cancelId: 0,
         });
         if (confirm.response !== 1) return;
-        execPath = await localExecutable(resources);
-        const reason = blocked();
-        if (reason) return await warn(reason);
         result = await prepare('confirm-restart');
       }
       if (result !== 'stopped') {
         preparing = false;
+        if (result === 'drafts') return await warn('updateDrafts');
         return await warn(Object.hasOwn(blockers, result) ? blockers[result as keyof typeof blockers] : 'restartBusy');
       }
       // Electron starts the replacement only after this process (and its single-instance lock) exits.
