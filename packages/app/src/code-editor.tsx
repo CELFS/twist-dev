@@ -1,4 +1,5 @@
 import { useEffect, useEffectEvent, useRef } from 'react';
+import { useLocale } from '@twist/i18n';
 import { editor, languages, KeyCode, KeyMod, MarkerSeverity } from 'monaco-editor/editor';
 import 'monaco-editor/features/codicon/register.js';
 import 'monaco-editor/editor/contrib/folding/browser/folding.js';
@@ -8,7 +9,17 @@ import type { EditorPosition } from '@twist/types';
 import EditorWorker from 'monaco-editor/editor/editor.worker.js?worker';
 import JsonWorker from 'monaco-editor/language/json/json.worker.js?worker';
 import 'monaco-editor/language/json/monaco.contribution.js';
-import 'monaco-editor/editor/contrib/find/browser/findController.js';
+import 'monaco-editor/features/find/register.js';
+import 'monaco-editor/features/comment/register.js';
+import 'monaco-editor/features/linesOperations/register.js';
+import 'monaco-editor/features/indentation/register.js';
+import 'monaco-editor/features/multicursor/register.js';
+import 'monaco-editor/features/cursorUndo/register.js';
+import 'monaco-editor/features/lineSelection/register.js';
+import 'monaco-editor/features/wordOperations/register.js';
+import 'monaco-editor/features/smartSelect/register.js';
+import 'monaco-editor/features/gotoLine/register.js';
+import 'monaco-editor/features/clipboard/register.js';
 import 'monaco-editor/languages/definitions/register.all.js';
 import { languageResolver } from './editor-language';
 
@@ -26,7 +37,11 @@ interface Props {
   position: React.RefObject<EditorPosition | undefined>;
 }
 
+// Keep selections local to the open tab. Client handoff only carries the primary cursor.
+const selections = new WeakMap<Props['position'], NonNullable<ReturnType<editor.ICodeEditor['getSelections']>>>();
+
 export default function CodeEditor({ metrics, path, jump, text, compare, editable, wrap, change, save, position }: Props) {
+  const { t } = useLocale();
   const host = useRef<HTMLDivElement>(null);
   const instance = useRef<editor.IStandaloneCodeEditor | null>(null);
   const diskView = useRef<editor.ICodeEditor | null>(null);
@@ -76,7 +91,9 @@ export default function CodeEditor({ metrics, path, jump, text, compare, editabl
       view.updateOptions({ minimap: { maxColumn } });
     }) : undefined;
     if (position.current) {
-      view.setPosition(position.current);
+      const saved = selections.get(position);
+      if (saved?.length) view.setSelections(saved);
+      else view.setPosition(position.current);
       view.setScrollPosition({ scrollTop: position.current.top, scrollLeft: position.current.left });
     }
     function remember() {
@@ -112,13 +129,14 @@ export default function CodeEditor({ metrics, path, jump, text, compare, editabl
     const cursor = view.onDidChangeCursorPosition(remember);
     const scroll = view.onDidScrollChange(remember);
     theme();
-    view.addCommand(KeyMod.CtrlCmd | KeyCode.KeyS, () => onSave());
     const listener = model.onDidChangeContent(event => {
       if (event.isFlush) return;
       modelText.current = model.getValue();
       onChange(modelText.current);
     });
     return () => {
+      const ranges = view.getSelections();
+      if (ranges) selections.set(position, ranges);
       observer.disconnect();
       media.removeEventListener('change', theme);
       stopMetrics?.();
@@ -136,8 +154,16 @@ export default function CodeEditor({ metrics, path, jump, text, compare, editabl
     };
   }, [path, comparing]);
   useEffect(() => {
+    const action = instance.current!.addAction({
+      id: 'twist.save', label: t('save'), keybindings: [KeyMod.CtrlCmd | KeyCode.KeyS],
+      keybindingContext: 'editorTextFocus && !editorReadonly',
+      run: view => { if (!view.inComposition) onSave(); },
+    });
+    return () => action.dispose();
+  }, [path, comparing, t]);
+  useEffect(() => {
     const view = instance.current!;
-    view.updateOptions({ readOnly: !editable });
+    view.updateOptions({ readOnly: !editable, tabFocusMode: !editable });
     if (editable) view.focus();
   }, [editable, comparing]);
   useEffect(() => {
