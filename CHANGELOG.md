@@ -2,6 +2,7 @@
 
 ## 0.1.20
 
+- Hide zero incoming and outgoing counts in the status bar and Git panel while keeping pull and push available. Show staged files in teal and unstaged changes in amber in project rows.
 - Load the editor icon font with the first file so folding arrows appear even before opening a JSON file.
 - Let in-flight file and Git requests finish before restarting from About. Recheck active work and connected clients before closing.
 - Bring the top-right tools closer together while keeping panel controls and search at their existing height.

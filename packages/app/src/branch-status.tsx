@@ -15,6 +15,10 @@ export function BranchStatus({ git, drafts, openGit }: { git: Git; drafts: boole
   const { status, progress, busy, stale } = git;
   const project = git.project!;
   const { id, version: projectVersion, branch, commit, tracking } = project;
+  const syncCounts = tracking && [
+    tracking.behind > 0 && t('incomingCommits', { count: tracking.behind }),
+    tracking.ahead > 0 && t('outgoingCommits', { count: tracking.ahead }),
+  ].filter(Boolean).join(' ');
   const version = status?.history;
   const matches = status && status.head === (branch || '(detached)') && status.hash === commit;
   const ready = !!matches && !!version && !!commit && !busy && !stale && git.enabled;
@@ -46,9 +50,7 @@ export function BranchStatus({ git, drafts, openGit }: { git: Git; drafts: boole
     </button>
     {open && <BranchPicker project={project} version={version} drafts={drafts} dirty={!!status.files.length}
       dismiss={dismiss} switchTo={target => git.run({ action: 'switchBranch', target, projectVersion, version })} />}
-    {tracking && <span className="tabular-nums" title={tracking.upstream}>
-      {t('incomingCommits', { count: tracking.behind })} {t('outgoingCommits', { count: tracking.ahead })}
-    </span>}
+    {syncCounts && <span className="tabular-nums" title={tracking.upstream}>{syncCounts}</span>}
     {branch && <IconButton label={label} disabled={open || !allowed} loading={!!progress && 'remote' in progress}
       onClick={() => {
         if (open || !allowed || !target?.version || !action) return;

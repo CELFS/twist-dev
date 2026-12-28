@@ -207,7 +207,7 @@ function ProjectRow({ project: p, notify, gitWrites, deselect, connected, select
               </span>}
               <span className="accent git-caption">{t('git')}</span>
               {counts && !!(counts.staged || counts.changes) && <span className="inline-flex shrink-0 gap-1">
-                <span className="change-count" title={t('stagedChanges')} aria-label={t('stagedChanges') + ' ' + counts.staged}>{counts.staged}</span>
+                <span className="change-count" data-side="staged" title={t('stagedChanges')} aria-label={t('stagedChanges') + ' ' + counts.staged}>{counts.staged}</span>
                 <span className="change-count" title={t('changes')} aria-label={t('changes') + ' ' + counts.changes}>{counts.changes}</span>
               </span>}
             </button>

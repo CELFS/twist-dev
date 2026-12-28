@@ -270,7 +270,7 @@ export function GitPanel({ git, selected, open, openFile, editingPaths, graph }:
           const label = count === undefined ? t(name) : [t(name), count, target.name + '/' + target.upstream].join(' · ');
           return <IconButton key={name} label={label} disabled={blocked(name)} onClick={() => runRemote(name)}
             loading={remoteWrite?.action === name && remoteWrite.remote === target.name}>
-            {count !== undefined && <span>{count}</span>}<Icon size={15} aria-hidden />
+            {count !== undefined && count > 0 && <span>{count}</span>}<Icon size={15} aria-hidden />
           </IconButton>;
         })}
       </div>}

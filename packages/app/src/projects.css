@@ -115,6 +115,7 @@
   color: light-dark(#815000, #f6c774);
   background: light-dark(#fff0c9, #342b1e);
 }
+.change-count[data-side="staged"] { color: var(--accent); background: var(--selected); }
 .project-name:hover, .trees:hover, .setup button { color: var(--accent); }
 .trees { min-width: 0; height: 26px; justify-content: center; gap: 2px; font-variant-numeric: tabular-nums; }
 .trees svg { flex: none; }
