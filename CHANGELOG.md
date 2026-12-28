@@ -7,6 +7,7 @@
 - Protect writes and track processes still exiting. Release macOS terminal resources when sessions end, show only relevant actions before quitting and keep an update ready if you cancel or locate a task.
 - Keep both Git arrows in the status bar. A direction with no commits hides its count and stays disabled. Open the current worktree’s commit graph next to Sync.
 - Recheck macOS full-screen spacing when showing, restoring or reloading a window. The logo uses the space reserved for window controls only in full screen.
+- Fix a startup crash in the packaged local service. Distinguish early exits from port conflicts and limit the startup dialog to one manual retry.
 
 ## 0.1.30
 

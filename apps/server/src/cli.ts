@@ -2,7 +2,7 @@
 import { fork } from 'node:child_process';
 import { setTimeout as wait } from 'node:timers/promises';
 import { connect } from 'node:net';
-import { serviceOrigin, webOrigin } from '@twist/core';
+import { serviceOrigin, serviceStartExit, webOrigin } from '@twist/core';
 import { buildId, control } from './control.ts';
 
 async function start() {
@@ -13,10 +13,10 @@ async function start() {
     stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
     execArgv: [],
   });
-  const result = await new Promise<string>((resolve, reject) => {
+  const result = await new Promise<string | undefined>((resolve, reject) => {
     child.once('error', reject);
     child.once('message', message => resolve(String(message)));
-    child.once('exit', () => resolve('Local service exited before it was ready.'));
+    child.once('exit', () => resolve(undefined));
   }).finally(() => {
     if (child.connected) child.disconnect();
     child.unref();
@@ -29,7 +29,12 @@ async function start() {
     if (result !== 'EADDRINUSE') break;
     await wait(50);
   }
-  throw new Error(result === 'EADDRINUSE' ? `Another process is using ${serviceOrigin}.` : result);
+  if (result === 'EADDRINUSE') {
+    process.exitCode = serviceStartExit.portInUse;
+    throw new Error(`Another process is using ${serviceOrigin}.`);
+  }
+  if (result === undefined) process.exitCode = serviceStartExit.exitedEarly;
+  throw new Error(result ?? 'Local service exited before it was ready.');
 }
 
 function portReleased() {
@@ -75,5 +80,5 @@ async function run(command: string | undefined) {
 
 run(process.argv[2]).catch(error => {
   console.error(error.message);
-  process.exitCode = 1;
+  process.exitCode ??= 1;
 });

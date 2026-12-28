@@ -5,7 +5,7 @@ import { realpathSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { panelSpacing, routes, serviceOrigin, webOrigin } from '@twist/core';
+import { panelSpacing, routes, serviceOrigin, serviceStartExit, webOrigin } from '@twist/core';
 import zh from '../../../packages/i18n/src/zh.json';
 import en from '../../../packages/i18n/src/en.json';
 import { appMeter } from './usage';
@@ -38,24 +38,30 @@ async function startPackagedService() {
   const languages = new Map([['zh', zh], ['en', en]]);
   const labels = languages.get(new Intl.Locale(app.getLocale()).language);
   const t = (key: keyof typeof en) => labels?.[key] ?? key;
-  for (;;) {
-    let reason: keyof typeof en = 'updatePort';
+  for (let attempt = 0; attempt < 2; attempt++) {
+    let reason: keyof typeof en = 'consoleFailed';
     try {
       const result = await serviceCommand('start');
+      reason = 'updatePort';
       const health = await fetch(serviceOrigin + routes.health, { redirect: 'error', signal: AbortSignal.timeout(5000) });
       const info = health.ok && await health.json();
       if (info?.service === 'twist-dev') {
         if (result !== 'update-pending' && info.build === build) return build as string;
         reason = Object.hasOwn(blockers, info.blocker) ? blockers[info.blocker as keyof typeof blockers] : 'updateMismatch';
       }
-    } catch {
+    } catch (error) {
       // An independent listener or a racing launcher must never be treated as our own service.
+      const code = error instanceof Error && 'code' in error ? error.code : undefined;
+      if (code === serviceStartExit.portInUse) reason = 'updatePort';
+      if (code === serviceStartExit.exitedEarly) reason = 'previewExited';
     }
+    const retry = attempt === 0 && reason !== 'previewExited';
     const { response } = await dialog.showMessageBox({
       type: 'warning', message: t('local') + ' · ' + t('restart'), detail: t(reason),
-      buttons: [t('updateRetry'), t('close')], defaultId: 0, cancelId: 1,
+      buttons: retry ? [t('updateRetry'), t('close')] : [t('close')],
+      defaultId: retry ? 1 : 0, cancelId: retry ? 1 : 0,
     });
-    if (response !== 0) return;
+    if (!retry || response !== 0) return;
   }
 }
 
