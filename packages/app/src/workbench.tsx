@@ -221,7 +221,7 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
     return {
       workspace: space?.name, selected, tab, right, expandedFolders: [...expandedFolders], filter, expanded,
       source: path === localEnvFile ? undefined : source, wrapped, review: review.choice,
-      bottom: output.panel, terminal: output.selected, log: output.log,
+      bottom: output.panel, terminal: output.selected, terminalSplit: output.splitIds, log: output.log,
       logPosition: output.logPosition.current, tabs: tabs.map(snapshotTab),
       diff: source?.kind === 'diff' || historical ? position.current : undefined,
       commit: git.status && git.message ? { draft: git.status.draft, message: git.message } : undefined,
@@ -237,7 +237,7 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
       setExpanded(view.expanded);
       setRight(view.right);
       setWrapped(view.wrapped);
-      output.restore(view.bottom, view.terminal, view.log, view.logPosition, view.selected);
+      output.restore(view.bottom, view.terminal, view.log, view.logPosition, view.selected, view.terminalSplit);
       if (view.review.revision === state?.review.revision) review.restore(view.review);
       if (view.commit) git.restore(view.commit.draft, view.commit.message, view.selected);
       const name = view.workspace ?? '';

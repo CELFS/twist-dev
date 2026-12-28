@@ -27,6 +27,8 @@ const view = fields({
   }, ['project', 'path', 'preview', 'pinned', 'closed', 'editing']) },
   selected: id, tab: { enum: ['files', 'search', 'git'] }, right: { enum: ['details', 'review', 'files'] },
   bottom: { enum: ['terminal', 'logs', 'tasks'] }, terminal: text, log: id,
+  terminalSplit: { type: 'array', minItems: 2, maxItems: 2, uniqueItems: true,
+    items: { type: 'string', pattern: '^[0-9a-f]{48}$' } },
   expandedFolders: { type: 'array', items: text, uniqueItems: true },
   filter: text, expanded: ids, wrapped: flag, editing: flag,
   logPosition: fields({ id, query: text, follow: flag, top: number }),

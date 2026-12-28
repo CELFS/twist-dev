@@ -821,5 +821,7 @@
   "closeIdle": "结束空闲会话并退出",
   "clearTerminal": "清理已退出会话",
   "removeTerminal": "结束并移除会话",
-  "removeServiceHint": "停止所有窗口中的这项服务并移除终端画面吗？服务日志仍可查看。"
+  "removeServiceHint": "停止所有窗口中的这项服务并移除终端画面吗？服务日志仍可查看。",
+  "splitTerminal": "拆分终端",
+  "detachTerminal": "关闭分屏并保留会话"
 }

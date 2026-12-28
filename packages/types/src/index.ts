@@ -30,6 +30,7 @@ export interface WorkspaceView {
   right: string;
   bottom: string;
   terminal: string;
+  terminalSplit?: string[];
   log?: number;
   logPosition?: LogPosition;
   editing?: boolean;

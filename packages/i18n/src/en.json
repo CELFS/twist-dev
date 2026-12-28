@@ -821,5 +821,7 @@
   "closeIdle": "End idle sessions and quit",
   "clearTerminal": "Remove exited session",
   "removeTerminal": "End and remove session",
-  "removeServiceHint": "Stop this service for all connected windows and remove its terminal screen? The service log will remain available."
+  "removeServiceHint": "Stop this service for all connected windows and remove its terminal screen? The service log will remain available.",
+  "splitTerminal": "Split terminal",
+  "detachTerminal": "Close pane and keep the session"
 }

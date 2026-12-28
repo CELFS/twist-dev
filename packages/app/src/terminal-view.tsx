@@ -3,6 +3,7 @@ import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { connectStream, type StreamWrite } from '@twist/client';
 import { useLocale } from '@twist/i18n';
+import type { TerminalControls } from './terminal-panes';
 import '@xterm/xterm/css/xterm.css';
 
 // Move the prompt to the first row of the local viewport, preserving normal scrollback.
@@ -13,12 +14,13 @@ export function clearViewport(terminal: Terminal) {
   terminal.write('\x1b[' + terminal.rows + ';1H' + '\n'.repeat(cursorY) + '\x1b[1;' + (cursorX + 1) + 'H');
 }
 
-export default function TerminalView({ session, floating, clearScreen }: {
-  session: string; floating: boolean; clearScreen: React.RefObject<(() => void) | undefined>;
+export default function TerminalView({ session, floating, selected, controls, onFocus }: {
+  session: string; floating: boolean; selected: boolean; controls: React.RefObject<TerminalControls>; onFocus: () => void;
 }) {
   const { t } = useLocale();
   const container = useRef<HTMLDivElement>(null);
   const [status, setStatus] = useState('connecting');
+  const isSelected = useEffectEvent(() => selected);
   const isFloating = useEffectEvent(() => floating);
   const fitPanel = useRef<() => void>(undefined);
   useEffect(() => {
@@ -34,7 +36,8 @@ export default function TerminalView({ session, floating, clearScreen }: {
     });
     terminal.loadAddon(fit);
     terminal.open(host);
-    if (!isFloating() && (document.activeElement === document.body || document.activeElement?.closest('.session-tabs'))) terminal.focus();
+    if (isSelected() && !isFloating() && (document.activeElement === document.body ||
+      document.activeElement?.closest('.terminal-workspace, .console-tools'))) terminal.focus();
     let send: StreamWrite | undefined;
     let last = '';
     let ready = false;
@@ -63,7 +66,7 @@ export default function TerminalView({ session, floating, clearScreen }: {
         terminal.options.disableStdin = true;
         terminal.options.cursorBlink = false;
         ready = false;
-        terminal.write('', () => {
+        terminal.write('\x1b[?25l', () => {
           if (disposed) return;
           ready = true;
           measure();
@@ -85,9 +88,10 @@ export default function TerminalView({ session, floating, clearScreen }: {
       if (value !== 'connected') { ready = false; send = undefined; }
       setStatus(value);
     });
-    clearScreen.current = () => {
-      if (ready && !disposed) clearViewport(terminal);
-    };
+    controls.current.set(session, {
+      clear() { if (ready && !disposed) clearViewport(terminal); },
+      focus() { if (!disposed && !isFloating()) terminal.focus(); },
+    });
     function write(data: string) {
       if (ended || disposed || !ready || !send || !document.hasFocus() || !host.contains(document.activeElement)) return;
       // Keep even escaped paste frames below the WebSocket message limit.
@@ -112,15 +116,15 @@ export default function TerminalView({ session, floating, clearScreen }: {
     });
     return () => {
       disposed = true;
-      clearScreen.current = undefined;
+      controls.current.delete(session);
       fitPanel.current = undefined;
       stop();
       observer.disconnect();
       input.dispose();
       terminal.dispose();
     };
-  }, [session, clearScreen]);
-  return <div className="shell-body">
+  }, [session, controls]);
+  return <div className="shell-body" onFocus={onFocus}>
     <div ref={container} className="shell-screen" />
     {status !== 'connected' && <span role="status" className="shell-status">{t(status)}</span>}
   </div>;
