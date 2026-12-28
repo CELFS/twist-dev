@@ -1,7 +1,8 @@
 import { randomBytes } from 'node:crypto';
 import { constants, homedir } from 'node:os';
 import { setTimeout as wait } from 'node:timers/promises';
-import pty, { type IPty } from 'node-pty';
+import type { IPty } from 'node-pty';
+import pty from './pty.ts';
 import headless from '@xterm/headless';
 import serializer from '@xterm/addon-serialize';
 import type { ConsoleFrame, TerminalSession } from '@twist/types';

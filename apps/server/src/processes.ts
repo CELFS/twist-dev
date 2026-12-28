@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import pty from 'node-pty';
+import pty from './pty.ts';
 import type { createTerminals } from './terminals.ts';
 import { connect } from 'node:net';
 import { join } from 'node:path';

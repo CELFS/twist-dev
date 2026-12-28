@@ -4,8 +4,8 @@
   "type": "module",
   "scripts": {
     "postinstall": "node scripts/prepare-pty.mjs",
-    "dev": "node src/main.ts --dev",
-    "build": "esbuild src/main.ts src/cli.ts src/search-worker.ts --bundle --platform=node --format=esm --target=node24 --external:fastify --external:@fastify/static --external:@fastify/websocket --external:jsonc-parser --external:node-pty --external:@xterm/headless --external:@xterm/addon-serialize --outdir=dist",
+    "dev": "node scripts/build-pty.mjs && node src/main.ts --dev",
+    "build": "node scripts/build-pty.mjs && esbuild src/main.ts src/cli.ts src/search-worker.ts --bundle --platform=node --format=esm --target=node24 --external:fastify --external:@fastify/static --external:@fastify/websocket --external:jsonc-parser --external:node-pty --external:@xterm/headless --external:@xterm/addon-serialize --outdir=dist",
     "start": "node dist/main.js"
   },
   "dependencies": {

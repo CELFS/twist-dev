@@ -109,8 +109,9 @@ async function prepare(app, runtime) {
   const pty = join(server, 'node_modules/node-pty');
   const native = 'prebuilds/darwin-' + arch;
   await mkdir(join(outdir, native), { recursive: true });
+  await copyFile(join(server, 'dist/pty.cjs'), join(outdir, 'pty.cjs'));
   for (const file of ['pty.node', 'spawn-helper']) {
-    await copyFile(join(pty, native, file), join(outdir, native, file));
+    await copyFile(join(server, 'dist', native, file), join(outdir, native, file));
   }
   await access(join(outdir, native, 'spawn-helper'), constants.X_OK);
   await copyFile(join(pty, 'LICENSE'), join(runtime, 'LICENSE.node-pty'));
