@@ -107,3 +107,27 @@ export function resolveProfile({ profile, roots }: BoundProfile, registered: Pro
     shells: profile.shells.map(s => ({ ...s, project: key(s.project) })),
   };
 }
+
+// A dropped path is only a candidate. Bind through the same registry as the folder picker.
+export function addFolders(row: BoundProfile, paths: string[], registered: Project[]) {
+  const roots = [...row.roots];
+  const folders = [...row.profile.folders];
+  const ids: number[] = [];
+  for (const path of new Set(paths)) {
+    if (roots.includes(path)) continue;
+    const root = registered.find(p => p.path === path && !p.parent && p.state !== 'missing');
+    check(root);
+    const index = folders.length;
+    ids.push(index);
+    folders.push({ name: root.name, parent: null });
+    roots.push(path);
+    for (const child of registered.filter(p => p.parent === root.id && p.state !== 'missing')) {
+      if (roots.includes(child.path)) continue;
+      folders.push({ name: child.name, parent: index });
+      roots.push(child.path);
+    }
+  }
+  check(folders.length <= 500);
+  const groups = row.profile.groups.map(g => g.name ? g : { ...g, ids: [...g.ids, ...ids] });
+  return { roots, profile: { ...row.profile, folders, groups } };
+}

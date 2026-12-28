@@ -4,7 +4,6 @@
   position: absolute; inset: 0 0 auto; padding: 8px; pointer-events: none;
   z-index: 3; background: var(--panel); color: var(--accent); font-size: 13px;
 }
-.project-list[data-dragging] { outline: 1px dashed var(--accent); outline-offset: -1px; }
 .project-heading, .action, .project-title, .trees, .setup {
   display: flex;
   align-items: center;

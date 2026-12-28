@@ -1,9 +1,12 @@
-import { useState } from 'react';
-import { Download, Folders, Plus, Terminal } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Download, Folder, FolderPlus, Folders, Link2, Plus, Terminal, Upload } from 'lucide-react';
+import { useProjectAction } from '@twist/client';
 import { useLocale } from '@twist/i18n';
 import { IconButton, Modal, SelectMenu } from '@twist/ui';
 import type { Project } from '@twist/types';
-import { parseProfile, resolveProfile, type BoundProfile } from './workspace-profile';
+import { ProjectCandidates } from './project-candidates';
+import { takeProjects, useFileDrop } from './project-drop';
+import { addFolders, parseProfile, resolveProfile, type BoundProfile } from './workspace-profile';
 
 const store = 'twist.workspaceProfiles';
 export type Resolved = ReturnType<typeof resolveProfile>;
@@ -14,33 +17,99 @@ function saved() {
   } catch { return []; }
 }
 
-export function WorkspaceMenu({ registered, capture, apply, blocked, name, shells, start }: {
+async function snapshot(file: File): Promise<BoundProfile> {
+  try {
+    if (file.size > 1048576) throw new Error();
+    const profile = parseProfile(await file.text());
+    return { profile, roots: profile.folders.map(() => '') };
+  } catch { throw new Error('workspaceInvalid'); }
+}
+
+async function readDrop(data: DataTransfer) {
+  const file = data.files[0];
+  if (data.files.length === 1 && file && /\.(json|code-workspace)$/i.test(file.name) &&
+    !data.items[0]?.webkitGetAsEntry?.()?.isDirectory) return snapshot(file);
+  const result = await takeProjects();
+  if (result.workspace) throw new Error('workspaceInvalid');
+  return result;
+}
+
+interface Props {
   registered: Project[]; capture: (name: string) => BoundProfile;
   apply: (name: string, resolved?: Resolved) => void; blocked: boolean; name: string;
   shells: Resolved['shells']; start: (shell: Resolved['shells'][number]) => Promise<void>;
-}) {
+}
+
+export function WorkspaceMenu(props: Props) {
   const { t } = useLocale();
   const [open, show] = useState(false);
-  const [list, setList] = useState<BoundProfile[]>([]);
-  const [label, rename] = useState('');
-  const [original, setOriginal] = useState('');
+  return <>
+    <IconButton label={props.name || t('workspaces')} onClick={() => show(true)}><Folders size={16} /></IconButton>
+    {open && <WorkspaceDialog {...props} close={() => show(false)} />}
+  </>;
+}
+
+function WorkspaceDialog({ registered, capture, apply, blocked, name, shells, start, close }: Props & { close: () => void }) {
+  const { t } = useLocale();
+  const [list] = useState(saved);
+  const [label, rename] = useState(name);
+  const [original, setOriginal] = useState(name);
   const [edit, change] = useState<BoundProfile>();
-  const [busy, setBusy] = useState(false);
-  const [error, warn] = useState(false);
+  const [starting, setStarting] = useState(false);
+  const [error, warn] = useState('');
+  const [selection, offer] = useState<Awaited<ReturnType<typeof takeProjects>>>();
+  const [awaiting, waitFor] = useState<string[]>();
+  const input = useRef<HTMLInputElement>(null);
+  const mutation = useProjectAction();
+  const locked = starting || mutation.isPending;
+  const drop = useFileDrop(!blocked && !locked && !selection && !awaiting, false, readDrop, receive);
+  function receive(result: Awaited<ReturnType<typeof readDrop>>) {
+    warn('');
+    if ('profile' in result) {
+      if (edit && !result.profile.name) result.profile.name = label.trim();
+      begin(result, '');
+      return;
+    }
+    const known = result.folders.filter(f => f.duplicate && registered.some(p => p.path === f.path));
+    const row = edit ?? capture(label);
+    const next = addFolders(row, known.map(f => f.path), registered);
+    change(next);
+    if (result.folders.some(f => !f.duplicate)) offer(result);
+    else if (next.roots.length === row.roots.length) warn('duplicate');
+  }
+  const busy = blocked || locked || drop.busy;
+  const disabled = busy || !!selection || !!awaiting;
+  const roots = registered.filter(p => !p.parent && p.state !== 'missing');
+  const choices = list.map(item => ({ label: item.profile.name, value: item.profile.name }));
+  const available = roots.filter(p => !edit?.roots.includes(p.path));
+  useEffect(() => {
+    if (!awaiting || !edit || !awaiting.every(path => registered.some(p => p.path === path))) return;
+    try { change(addFolders(edit, awaiting, registered)); }
+    catch { warn('workspaceInvalid'); }
+    waitFor(undefined);
+  }, [awaiting, edit, registered]);
+
+  function begin(row: BoundProfile | undefined, source: string) {
+    setOriginal(source);
+    rename(row?.profile.name ?? name);
+    change(row);
+    warn('');
+    drop.clearError();
+  }
   function commit(row: BoundProfile, save = false) {
-    if (blocked || busy) return;
+    if (disabled) return;
     try {
       const profile = parseProfile(JSON.stringify(row.profile));
       if (!profile.name) throw new Error();
       const resolved = resolveProfile({ ...row, profile }, registered);
       if (save) {
         const next = list.filter(item => item.profile.name !== profile.name);
-        if (next.length !== list.length && profile.name !== (edit ? original : name)) throw new Error();
+        if (next.length !== list.length && profile.name !== original) throw new Error();
         localStorage.setItem(store, JSON.stringify([...next, { ...row, profile }]));
       }
       apply(profile.name, resolved);
-      show(false);
-    } catch { warn(true); }
+      close();
+    } catch { warn('workspaceInvalid'); }
   }
   function exportFile() {
     try {
@@ -50,82 +119,117 @@ export function WorkspaceMenu({ registered, capture, apply, blocked, name, shell
       link.download = 'twist.workspace.json';
       link.click();
       setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-    } catch { warn(true); }
+    } catch { warn('workspaceInvalid'); }
   }
-  const roots = registered.filter(p => !p.parent && p.state !== 'missing');
-  return <>
-    <IconButton label={name || t('workspaces')} onClick={() => {
-      setList(saved()); change(undefined); warn(false); rename(name); show(true);
-    }}><Folders size={16} /></IconButton>
-    {open && <Modal title={t('workspaces')} closeLabel={t('close')} onDismiss={() => !busy && show(false)}
-      description={blocked ? t('workspaceBlocked') : t('workspaceHint')}>
-      <div className="workspace-options">
-        {!edit && <>
-          <button className="action" disabled={blocked || busy || !name}
-            onClick={() => { apply(''); show(false); }}>{t('defaultWorkspace')}</button>
-          {list.map(item => <div className="flex gap-2" key={item.profile.name}>
-            <button className="action truncate" disabled={blocked || busy} onClick={() => commit(item)}>{item.profile.name}</button>
-            <button className="action" onClick={() => { setOriginal(item.profile.name); change(item); rename(item.profile.name); warn(false); }}>{t('rebind')}</button>
-          </div>)}
-          <button className="action" disabled={blocked || busy} onClick={() => {
-            setOriginal(''); rename(''); change({ roots: [], profile: parseProfile('{"folders":[]}') });
-          }}>{t('createWorkspace')}</button>
-          <button className="action" disabled={blocked || busy} onClick={() => {
-            try { setOriginal(name); change(capture(label)); } catch { warn(true); }
-          }}><Plus size={14} />{t('chooseFolders')}</button>
-          <label>{t('importWorkspace')}<input type="file" className="block max-w-full" accept=".json,.code-workspace"
-            onChange={async event => {
-              const input = event.target;
-              const file = input.files?.[0];
-              if (!file) return;
-              input.value = '';
-              try {
-                if (file.size > 1048576) throw new Error();
-                const profile = parseProfile(await file.text());
-                setOriginal(''); rename(profile.name); change({ profile, roots: profile.folders.map(() => '') }); warn(false);
-              } catch { warn(true); }
-            }} /></label>
-          <button type="button" className="action" onClick={exportFile}><Download size={14} />{t('exportWorkspace')}</button>
-          {!!shells.length && <h3>{t('shellTemplates')}</h3>}
-          {shells.map((s, i) => <button key={i} className="action" disabled={blocked || busy} onClick={async () => {
-            setBusy(true);
-            try { await start(s); show(false); } catch { warn(true); } finally { setBusy(false); }
-          }}><Terminal size={14} />{registered.find(p => p.id === s.project)?.name} / {s.relative} · {s.name || i + 1}</button>)}
-        </>}
-        {edit && <>
-          {edit.profile.folders.map((f, i) => <label key={i}>{f.name}
-            <SelectMenu label={t('rebind')} value={edit.roots[i]!} disabled={busy}
-              options={(f.parent === null ? roots : registered.filter(p => p.parent &&
-                registered.find(item => item.id === p.parent)?.path === edit.roots[f.parent!])).map(p => ({ value: p.path, label: p.path }))}
-              onChange={value => change({ ...edit, roots: edit.roots.map((v, j) => j === i ? value : v) })} />
-          </label>)}
-          <SelectMenu label={t('addProject')} disabled={busy} value="" options={roots.filter(p => !edit.roots.includes(p.path))
-            .map(p => ({ value: p.path, label: p.path }))} onChange={path => {
-              const project = roots.find(p => p.path === path)!;
-              const added = [project, ...registered.filter(p => p.parent === project.id && p.state !== 'missing')];
-              const { profile } = edit;
-              const index = profile.folders.length;
-              change({ roots: [...edit.roots, ...added.map(p => p.path)], profile: { ...profile,
-                folders: [...profile.folders, ...added.map(p => ({ name: p.name, parent: p.parent ? index : null }))],
-                groups: profile.groups.map(g => g.name ? g : { ...g, ids: [...g.ids, index] }) } });
-            }} />
-          {edit.profile.shells.map((shell, i) => <label key={i}>
-            {edit.profile.folders[shell.project]?.name} · {shell.name || i + 1}
-            <input value={shell.relative} placeholder={t('relativeShell')} aria-label={t('relativeShell')}
-              onChange={event => change({ ...edit, profile: { ...edit.profile, shells: edit.profile.shells.map((s, j) =>
-                i === j ? { ...s, relative: event.target.value } : s) } })} />
-          </label>)}
-          <button className="action" onClick={() => { change(undefined); rename(name); }}>{t('cancel')}</button>
-        </>}
-        <input value={label} maxLength={100} placeholder={t('workspaceName')} aria-label={t('workspaceName')}
+  function add(path?: string) {
+    try {
+      const row = edit ?? capture(label);
+      change(path ? addFolders(row, [path], registered) : row);
+      warn('');
+      drop.clearError();
+    } catch { warn('workspaceInvalid'); }
+  }
+  function pick() {
+    drop.clearError();
+    warn('');
+    mutation.mutate({ action: 'choose', source: 'folder' }, {
+      onSuccess: result => {
+        if (!result?.folders.length) return;
+        try { receive({ ...result, workspace: false }); }
+        catch { warn('workspaceInvalid'); }
+      },
+      onError: reason => warn(reason.message),
+    });
+  }
+  const issue = drop.error || error;
+  return <Modal title={t('workspaces')} closeLabel={t('close')} onDismiss={() => { if (!locked) close(); }}
+    description={blocked ? t('workspaceBlocked') : t('workspaceHint')}>
+    <div className="workspace-options" data-compact={!blocked && !edit?.roots.includes('') && !shells.length || undefined}>
+      <label>{t('workspaceName')}
+        <input autoFocus value={label} maxLength={100} disabled={busy}
           onChange={event => rename(event.target.value)} />
-        <button className="action primary" disabled={blocked || busy || !label.trim()} onClick={() => {
+      </label>
+      <div className="folder-drop" {...drop.handlers} data-dragging={drop.over || undefined} aria-busy={drop.busy}>
+        {edit && !!edit.roots.length && <div className="workspace-bindings custom-scrollbar">
+          {edit.profile.folders.map((f, i) => <div key={i} title={edit.roots[i]}>
+            <span className="truncate" title={f.name}>{f.name}</span>
+            <SelectMenu label={t('rebind') + ' · ' + f.name} value={edit.roots[i]!} disabled={disabled}
+              options={(f.parent === null ? roots : registered.filter(p => p.parent && p.state !== 'missing' &&
+                registered.find(item => item.id === p.parent)?.path === edit.roots[f.parent!]))
+                .map(p => ({ value: p.path, label: p.path }))}
+              onChange={value => change({ ...edit, roots: edit.roots.map((v, j) => j === i ? value :
+                edit.profile.folders[j]?.parent === i && value !== edit.roots[i] ? '' : v) })} />
+          </div>)}
+        </div>}
+        {typeof window !== 'undefined' && window.twistProjectDrop && <p>{t('dropProject')}</p>}
+        <div className="flex flex-wrap justify-center gap-2">
+          <button className="action" disabled={disabled} onClick={pick}><FolderPlus size={15} />{t('pickFolder')}</button>
+          {!edit ? <button className="action" disabled={disabled || !roots.length} onClick={() => add()}>
+            <Folder size={15} />{t('chooseFolders')}
+          </button> : <SelectMenu label={t('chooseFolders')} disabled={disabled || !available.length} value=""
+            trigger={<button className="action"><Folder size={15} />{t('chooseFolders')}</button>}
+            options={available.map(p => ({ value: p.path, label: p.path }))} onChange={add} />}
+        </div>
+      </div>
+      {selection && <div className="workspace-register">
+        <strong>{t('addProject')}</strong>
+        <p className="muted">{t('trustedOnly')}</p>
+        <ProjectCandidates key={selection.token} selection={selection} busy={busy} confirm={indexes => {
+          mutation.mutate({ action: 'import', indexes, token: selection.token }, {
+            onSuccess: () => {
+              waitFor(indexes.map(i => selection.folders[i]!.path));
+              offer(undefined);
+              warn('');
+            },
+            onError: reason => { offer(undefined); warn(reason.message); },
+          });
+        }} />
+      </div>}
+      {awaiting && <p role="status">{t('loading')}</p>}
+      {edit?.profile.shells.map((shell, i) => <label key={i}>
+        {edit.profile.folders[shell.project]?.name} · {shell.name || i + 1}
+        <input value={shell.relative} placeholder={t('relativeShell')} aria-label={t('relativeShell')} disabled={disabled}
+          onChange={event => change({ ...edit, profile: { ...edit.profile, shells: edit.profile.shells.map((s, j) =>
+            i === j ? { ...s, relative: event.target.value } : s) } })} />
+      </label>)}
+      {!edit && !!shells.length && <details>
+        <summary>{t('shellTemplates')}</summary>
+        {shells.map((s, i) => <button key={i} className="action" disabled={disabled} onClick={async () => {
+          setStarting(true);
+          try { await start(s); close(); } catch { warn('workspaceInvalid'); } finally { setStarting(false); }
+        }}><Terminal size={14} />{registered.find(p => p.id === s.project)?.name} / {s.relative} · {s.name || i + 1}</button>)}
+      </details>}
+      {issue && <p role="alert" className="error">{t(issue)}</p>}
+      <footer>
+        {!edit ? <div className="workspace-actions">
+          <SelectMenu label={t('workspaces')} value={name} disabled={disabled || !choices.length && !name}
+            options={[{ label: t('defaultWorkspace'), value: '' }, ...choices]}
+            onChange={value => {
+              if (!value) { apply(''); close(); }
+              else commit(list.find(row => row.profile.name === value)!);
+            }} />
+          <IconButton label={t('createWorkspace')} disabled={disabled}
+            onClick={() => begin({ roots: [], profile: parseProfile('{"folders":[]}') }, '')}><Plus size={16} /></IconButton>
+          {!!choices.length && <SelectMenu label={t('rebind')} disabled={disabled} value="" options={choices}
+            trigger={<button aria-label={t('rebind')} title={t('rebind')} className="icon-button"><Link2 size={15} /></button>}
+            onChange={value => begin(list.find(row => row.profile.name === value), value)} />}
+          <input type="file" hidden ref={input} accept=".json,.code-workspace" onChange={event => {
+            const file = event.target.files?.[0];
+            event.target.value = '';
+            if (file) void drop.load(() => snapshot(file));
+          }} />
+          <IconButton label={t('importWorkspace')} disabled={disabled} onClick={() => input.current?.click()}><Upload size={15} /></IconButton>
+          <IconButton label={t('exportWorkspace')} disabled={locked || drop.busy} onClick={exportFile}><Download size={15} /></IconButton>
+        </div> : <button className="action" disabled={locked || drop.busy} onClick={() => {
+          if (selection) { offer(undefined); warn(''); }
+          else { waitFor(undefined); begin(undefined, name); }
+        }}>{t('cancel')}</button>}
+        <button className="action primary" disabled={disabled || !label.trim() || edit?.roots.includes('')} onClick={() => {
           try {
             commit(edit ? { ...edit, profile: { ...edit.profile, name: label.trim() } } : capture(label.trim()), true);
-          } catch { warn(true); }
+          } catch { warn('workspaceInvalid'); }
         }}>{t('saveWorkspace')}</button>
-        {error && <p role="alert" className="error">{t('workspaceInvalid')}</p>}
-      </div>
-    </Modal>}
-  </>;
+      </footer>
+    </div>
+  </Modal>;
 }

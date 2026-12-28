@@ -11,7 +11,7 @@ import { ActionMenu, IconButton, Loading, SelectMenu, Spinner } from '@twist/ui'
 import type { DialogState } from './project-dialog';
 import type { useServiceStop } from './service-stop';
 import type { Review } from './review-panel';
-import { useProjectDrop } from './project-drop';
+import { takeProjects, useFileDrop } from './project-drop';
 import { useProjectGroups } from './project-groups';
 import './projects.css';
 
@@ -226,11 +226,11 @@ export function ProjectList({ mutation, projects, selected, select, connected, t
   const group = groups.includes(filter) ? filter : '';
   const roots = projects.filter(p => !p.parent && (!group || p.group === group));
   const chosen = useRef<Selection | null>(null);
-  const drop = useProjectDrop(connected && !mutation.isPending && (!dialog || dialog.kind === 'add'),
-    dialog?.kind === 'add', initial => {
-      chosen.current = initial ?? null;
+  const drop = useFileDrop(connected && !mutation.isPending && (!dialog || dialog.kind === 'add'),
+    dialog?.kind === 'add', takeProjects, initial => {
+      chosen.current = initial;
       edit({ kind: 'add', initial });
-    });
+    }, () => { if (!dialog) edit({ kind: 'add' }); });
   const disabled = !connected || mutation.isPending || drop.busy;
   const error = drop.error ? t(drop.error) : mutation.error ? t(mutation.error.message) : '';
   function send(action: ProjectAction, success?: (result: Selection | null) => void) {
@@ -258,7 +258,7 @@ export function ProjectList({ mutation, projects, selected, select, connected, t
   const gitWrites = useGitWrites();
   const common = { deselect, gitWrites, send, connected, disabled, edit, terminal, logs, openReview, review, openService, stopService };
   return (
-    <section className="project-list" {...drop.handlers} data-dragging={drop.over || undefined}>
+    <section className="project-list" {...drop.handlers} data-dragging={drop.over && !dialog || undefined}>
       {drop.over && !dialog && <span className="drop-hint">{t(typeof window !== 'undefined' && window.twistProjectDrop ? 'dropProject' : 'dropPickerOnly')}</span>}
       <div className="project-heading">
         <h1 className="flex items-center gap-2 text-base font-semibold">
@@ -302,7 +302,7 @@ export function ProjectList({ mutation, projects, selected, select, connected, t
           );
         })}
       {dialog && <Suspense fallback={<Loading label={t('loading')} />}>
-        <ProjectDialog dialog={dialog} projects={projects} send={send} busy={disabled} error={error}
+        <ProjectDialog dialog={dialog} projects={projects} send={send} busy={disabled} error={error} dragging={drop.over}
           remove={project => edit({ kind: 'remove', project })}
           close={() => { if (!mutation.isPending && !drop.busy) edit(); }} />
       </Suspense>}

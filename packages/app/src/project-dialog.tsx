@@ -3,6 +3,7 @@ import { FileCode, FolderPlus, Trash2 } from 'lucide-react';
 import { useLocale } from '@twist/i18n';
 import type { Manager, Project, ProjectAction, Selection } from '@twist/types';
 import { Choice, Modal, SelectMenu } from '@twist/ui';
+import { ProjectCandidates } from './project-candidates';
 
 export type DialogState = { kind: 'add'; initial?: Selection & { workspace: boolean } } | { kind: 'save'; project: Project; focusPort?: boolean } | {
   kind: 'remove' | 'install' | 'syncEnv';
@@ -13,47 +14,35 @@ interface Props {
   dialog: DialogState;
   projects: Project[];
   busy: boolean;
+  dragging: boolean;
   error: string;
   close: () => void;
   remove: (project: Project) => void;
   send: (action: ProjectAction, success: (result: Selection | null) => void) => void;
 }
 
-function AddProjects({ busy, send, close, dialog }: Props) {
+function AddProjects({ busy, send, close, dialog, dragging }: Props) {
   const { t } = useLocale();
   const initial = dialog.kind === 'add' ? dialog.initial : undefined;
-  const [selection, setSelection] = useState<Selection | undefined>(initial);
-  const [checked, setChecked] = useState<number[]>(initial && !initial.workspace && initial.folders.length === 1 &&
-    !initial.folders[0]?.duplicate ? [0] : []);
+  const [selection, setSelection] = useState(initial);
   function choose(source: 'folder' | 'workspace') {
     send({ action: 'choose', source }, result => {
       if (!result?.folders.length) return;
-      setSelection(result);
-      setChecked(source === 'folder' && !result.folders[0]?.duplicate ? [0] : []);
+      setSelection({ ...result, workspace: source === 'workspace' });
     });
   }
   return (
     <>
-      <div className="flex flex-wrap gap-2">
-        <button className="action" disabled={busy} onClick={() => choose('folder')}><FolderPlus size={15} />{t('pickFolder')}</button>
-        <button className="action" disabled={busy} onClick={() => choose('workspace')}><FileCode size={15} />{t('pickWorkspace')}</button>
-      </div>
-      {typeof window !== 'undefined' && window.twistProjectDrop && <p className="mt-2 text-xs muted">{t('dropProject')}</p>}
-      {selection && <>
-        <div className="candidates custom-scrollbar">
-          {selection.folders.map((item, i) => (
-            <label key={i}>
-              <input type="checkbox" disabled={busy || item.duplicate} checked={checked.includes(i)}
-                onChange={e => setChecked(e.target.checked ? [...checked, i] : checked.filter(n => n !== i))} />
-              <span>{item.name} {item.duplicate && t('duplicate')}<small>{item.path}</small></span>
-            </label>
-          ))}
+      <div className="folder-drop" data-dragging={dragging || undefined}>
+        <div className="flex flex-wrap justify-center gap-2">
+          <button className="action" disabled={busy} onClick={() => choose('folder')}><FolderPlus size={15} />{t('pickFolder')}</button>
+          <button className="action" disabled={busy} onClick={() => choose('workspace')}><FileCode size={15} />{t('pickWorkspace')}</button>
         </div>
-        <button className="action primary" disabled={busy || !checked.length}
-          onClick={() => send({ action: 'import', indexes: checked, token: selection.token }, close)}>
-          {t('importProjects')} ({checked.length})
-        </button>
-      </>}
+        {typeof window !== 'undefined' && window.twistProjectDrop && <p>{t('dropProject')}</p>}
+      </div>
+      {selection &&
+        <ProjectCandidates key={selection.token} selection={selection} busy={busy}
+          confirm={indexes => send({ action: 'import', indexes, token: selection.token }, close)} />}
     </>
   );
 }
