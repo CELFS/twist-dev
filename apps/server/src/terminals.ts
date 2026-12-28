@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { homedir } from 'node:os';
+import { constants, homedir } from 'node:os';
 import { setTimeout as wait } from 'node:timers/promises';
 import pty, { type IPty } from 'node-pty';
 import headless from '@xterm/headless';
@@ -7,6 +7,7 @@ import serializer from '@xterm/addon-serialize';
 import type { ConsoleFrame, TerminalSession } from '@twist/types';
 import { identity, ProjectError, run } from './directories.ts';
 
+type Screen = Extract<ConsoleFrame, { type: 'screen' }>;
 type Send = (frame: ConsoleFrame) => void;
 type Size = { cols: number; rows: number };
 
@@ -31,7 +32,7 @@ async function stopShell(shell: IPty, exited: () => boolean) {
   if (!exited()) throw new ProjectError('terminalStillRunning');
 }
 
-function createSession(info: TerminalSession, changed: () => void, remove: () => void, service?: IPty) {
+function createSession(info: TerminalSession, changed: () => void, remove: (final?: Promise<Screen>) => void, service?: IPty) {
   const size = { cols: 100, rows: 24 };
   const screen = new headless.Terminal({ ...size, scrollback: 2000, allowProposedApi: true });
   const snapshot = new serializer.SerializeAddon();
@@ -70,17 +71,31 @@ function createSession(info: TerminalSession, changed: () => void, remove: () =>
     buffered += text.length;
     if (buffered > 256 * 1024 && !paused) { shell.pause(); paused = true; }
     screen.write(text, () => {
-      if (exited) return;
+      if (exited && !service) return;
       buffered -= text.length;
       emit({ type: 'output', text });
-      if (paused && buffered < 64 * 1024) { shell.resume(); paused = false; }
+      if (!exited && paused && buffered < 64 * 1024) { shell.resume(); paused = false; }
     });
   });
-  shell.onExit(() => {
+  shell.onExit(({ exitCode, signal }) => {
     exited = true;
-    viewers.clear();
-    screen.dispose();
-    remove();
+    if (!service) {
+      viewers.clear();
+      screen.dispose();
+      remove();
+      return;
+    }
+    info.exit = { exitCode, signal: signal ? Object.entries(constants.signals).find(([, n]) => n === signal)?.[0] ?? String(signal) : undefined };
+    info.clients = 0;
+    // Drain queued parser writes before capturing the last screen or detaching live viewers.
+    remove(new Promise<Screen>(resolve => {
+      screen.write('', () => {
+        resolve({ type: 'screen', text: snapshot.serialize(), cols: screen.cols, rows: screen.rows });
+        emit({ type: 'exit' });
+        viewers.clear();
+        screen.dispose();
+      });
+    }));
   });
 
   return {
@@ -119,11 +134,10 @@ function createSession(info: TerminalSession, changed: () => void, remove: () =>
       // Serialize at a parser boundary so pending bytes are neither lost nor replayed twice.
       let detached = false;
       screen.write('', () => {
-        if (exited || ending || detached) return;
+        if ((exited && !service) || ending || detached) return;
         viewers.set(send, undefined);
         send({ type: 'screen', text: snapshot.serialize(), cols: screen.cols, rows: screen.rows });
-        info.clients = viewers.size;
-        changed();
+        if (!exited) { info.clients = viewers.size; changed(); }
       });
       return {
         input(text: string) {
@@ -139,7 +153,7 @@ function createSession(info: TerminalSession, changed: () => void, remove: () =>
         },
         detach() {
           detached = true;
-          if (!viewers.delete(send)) return;
+          if (!viewers.delete(send) || exited) return;
           info.clients = viewers.size;
           resize();
           changed();
@@ -156,6 +170,8 @@ function createSession(info: TerminalSession, changed: () => void, remove: () =>
 
 export function createTerminals(changed: () => void) {
   const sessions = new Map<string, ReturnType<typeof createSession>>();
+  // Retain only the latest service screen per project in memory. It owns no PTY or restart lock.
+  const finished = new Map<string, { info: TerminalSession; screen: Promise<Screen> }>();
   const starting = new Set<ReturnType<typeof createSession>>();
   let next = 0;
   let closing = false;
@@ -165,11 +181,33 @@ export function createTerminals(changed: () => void) {
     return session;
   }
   return {
-    list: () => [...sessions.values()].map(s => s.info),
+    list: () => [...sessions.values(), ...finished.values()].map(s => s.info).sort((a, b) => a.number - b.number),
+    retain(ids: Set<number>) {
+      for (const [id, entry] of finished) if (!ids.has(entry.info.project!)) finished.delete(id);
+    },
+    view(id: string) {
+      const entry = finished.get(id);
+      if (!entry || closing) return get(id);
+      return {
+        attach(send: Send) {
+          let detached = false;
+          void entry.screen.then(frame => {
+            if (detached || finished.get(id) !== entry) return;
+            send(frame);
+            send({ type: 'exit' });
+          });
+          return { input() {}, fit() {}, detach() { detached = true; } };
+        },
+      };
+    },
     registerService(project: number, path: string, child: IPty) {
       const id = randomBytes(24).toString('hex');
-      const session = createSession({ id, number: ++next, project, path, service: true, clients: 0 }, changed, () => {
-        if (sessions.delete(id)) changed();
+      for (const [key, entry] of finished) if (entry.info.project === project) finished.delete(key);
+      const info = { id, number: ++next, project, path, service: true, clients: 0 };
+      const session = createSession(info, changed, screen => {
+        if (!sessions.delete(id)) return;
+        if (!closing && screen) finished.set(id, { info, screen });
+        changed();
       }, child);
       sessions.set(id, session);
       changed();
@@ -225,6 +263,7 @@ export function createTerminals(changed: () => void) {
     },
     async close() {
       closing = true;
+      finished.clear();
       await Promise.all([...sessions.values(), ...starting].filter(session => !session.info.service).map(session => session.end()));
     },
   };

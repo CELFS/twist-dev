@@ -162,6 +162,7 @@ export function processes(changed: () => void, terminals: ReturnType<typeof crea
   return {
     status, start, stop, logs,
     owns: (id: number, session: string) => jobs.get(id)?.session === session,
+    installing: (id: number) => !!jobs.get(id)?.install,
     active: (id: number) => jobs.has(id),
     busy: () => jobs.size > 0,
     async close() {

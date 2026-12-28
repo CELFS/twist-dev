@@ -1,8 +1,8 @@
 import { execFile } from 'node:child_process';
 import { hash, randomBytes } from 'node:crypto';
 import { constants } from 'node:fs';
-import { lstat, open, realpath } from 'node:fs/promises';
-import { basename, dirname, join, resolve } from 'node:path';
+import { lstat, open, readdir, realpath } from 'node:fs/promises';
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { parse, type ParseError } from 'jsonc-parser';
 import type { Candidate, Manager, Selection } from '@twist/types';
@@ -19,11 +19,11 @@ export async function identity(path: string) {
   return [stat.dev, stat.ino, stat.birthtimeNs].join(':');
 }
 
-export async function plainFile(path: string) {
+export async function plainFile(path: string, limit = Infinity) {
   const file = await open(path, constants.O_RDONLY | constants.O_NONBLOCK | noLinks);
   try {
     const stat = await file.stat();
-    if (!stat.isFile() || stat.nlink !== 1) throw new ProjectError('unavailable');
+    if (!stat.isFile() || stat.nlink !== 1 || stat.size > limit) throw new ProjectError('unavailable');
     return await file.readFile('utf8');
   } finally {
     await file.close();
@@ -37,12 +37,16 @@ export async function choose(source: 'folder' | 'workspace'): Promise<Candidate[
   const { stdout } = await run('/usr/bin/osascript', ['-e', script], { timeout: 120000 });
   const path = stdout.replace(/\n$/, '');
   if (!path) return [];
+  return candidates(path, source);
+}
+
+async function candidates(path: string, source: 'folder' | 'workspace'): Promise<Candidate[]> {
   if (source === 'folder') {
     const dir = resolve(path);
     return [{ path: dir, name: basename(dir) || dir, duplicate: false }];
   }
   const errors: ParseError[] = [];
-  const data = parse(await plainFile(path), errors, { allowTrailingComma: true });
+  const data = parse(await plainFile(path, 1048576), errors, { allowTrailingComma: true });
   if (errors.length || !Array.isArray(data?.folders)) throw new ProjectError('badWorkspace');
   const result: Candidate[] = [];
   for (const folder of data.folders) {
@@ -58,17 +62,48 @@ export async function choose(source: 'folder' | 'workspace'): Promise<Candidate[
 
 export function importer(pick = choose) {
   const pending = new Map<string, { folders: Candidate[]; expires: number }>();
+  const identities = new WeakMap<Candidate, string>();
+  function offer(folders: Candidate[], known: Set<string>): Selection {
+    for (const folder of folders) {
+      folder.duplicate = known.has(folder.path);
+      known.add(folder.path);
+    }
+    const token = randomBytes(24).toString('hex');
+    for (const [key, entry] of pending) if (entry.expires <= Date.now()) pending.delete(key);
+    if (folders.length) pending.set(token, { folders, expires: Date.now() + 600000 });
+    return { token, folders };
+  }
   return {
-    async select(source: 'folder' | 'workspace', known: Set<string>): Promise<Selection> {
-      const folders = await pick(source);
-      for (const folder of folders) {
-        folder.duplicate = known.has(folder.path);
-        known.add(folder.path);
+    async select(source: 'folder' | 'workspace', known: Set<string>) {
+      return offer(await pick(source), known);
+    },
+    async selectDropped(paths: unknown, known: Set<string>) {
+      if (!Array.isArray(paths) || !paths.length || paths.length > 32) throw new ProjectError('invalidDrop');
+      const folders: Candidate[] = [];
+      let workspace = false;
+      for (const path of paths) {
+        if (typeof path !== 'string' || !isAbsolute(path) || resolve(path) !== path || /[\x00-\x1f\x7f]/.test(path) ||
+            await realpath(path) !== path) throw new ProjectError('invalidDrop');
+        const stat = await lstat(path);
+        if (!stat.isDirectory()) {
+          if (!stat.isFile() || !/\.code-workspace$/i.test(path)) throw new ProjectError('invalidDrop');
+          workspace = true;
+        }
+        const found = await candidates(path, stat.isDirectory() ? 'folder' : 'workspace');
+        if (folders.length + found.length > 500) throw new ProjectError('invalidDrop');
+        for (const folder of found) {
+          const key = await identity(folder.path).catch(() => null);
+          if (!key) continue;
+          identities.set(folder, key);
+          folders.push(folder);
+        }
       }
-      const token = randomBytes(24).toString('hex');
-      for (const [key, entry] of pending) if (entry.expires <= Date.now()) pending.delete(key);
-      if (folders.length) pending.set(token, { folders, expires: Date.now() + 600000 });
-      return { token, folders };
+      if (!folders.length) throw new ProjectError('invalidDrop');
+      return { ...offer(folders, known), workspace };
+    },
+    verify(folder: Candidate, key: string) {
+      const expected = identities.get(folder);
+      if (expected && expected !== key) throw new ProjectError('outdated');
     },
     take(token: string, indexes: number[]) {
       const selection = pending.get(token);
@@ -128,10 +163,26 @@ export async function registered(path: string, unverified = new Set<string>()) {
   return trees;
 }
 
+export async function environments(path: string) {
+  try {
+    const entries = await readdir(path, { withFileTypes: true });
+    return entries.filter(entry => entry.isFile() && /^\.env(?:[.-][\w.-]+)?$/i.test(entry.name))
+      .map(entry => entry.name).sort();
+  } catch { return null; }
+}
+
 export async function manifest(path: string) {
-  const raw = await plainFile(join(path, 'package.json')).catch(() => '');
+  let packageState: 'packageFound' | 'fileAbsent' | 'badPackage' | 'scanFailed' = 'packageFound';
+  const raw = await plainFile(join(path, 'package.json')).catch((error: NodeJS.ErrnoException) => {
+    packageState = error.code === 'ENOENT' ? 'fileAbsent' : 'scanFailed';
+  });
   let data;
-  try { data = JSON.parse(raw); } catch { data = {}; }
+  if (raw !== undefined) {
+    try {
+      data = JSON.parse(raw);
+      if (!data || typeof data !== 'object' || Array.isArray(data)) packageState = 'badPackage';
+    } catch { packageState = 'badPackage'; }
+  }
   const scripts = data?.scripts ?? {};
   const names = Object.keys(scripts).filter(s => /^[\w][\w.:-]*$/.test(s) && typeof scripts[s] === 'string' && scripts[s].trim());
   const manager: Manager = /^yarn@/.test(data?.packageManager) ? 'yarn' :
@@ -142,7 +193,7 @@ export async function manifest(path: string) {
   const installVersion = version && needsInstall && await exists(path, 'pnpm-lock.yaml') &&
     !(await Promise.all(['package-lock.json', 'yarn.lock', 'bun.lock', 'bun.lockb'].map(name => exists(path, name)))).some(Boolean)
     ? version : '';
-  return { automatic, manager, names: path === root ? [] : names, signature: digest(scripts), needsInstall, installVersion };
+  return { packageState, automatic, manager, names: path === root ? [] : names, signature: digest(scripts), needsInstall, installVersion };
 }
 
 export function exists(path: string, name: string) {

@@ -80,7 +80,8 @@ function sendCommand(action: Command): Promise<Result> {
 // The public listener must own the service port before it can reclaim a stale socket.
 export async function listenForControl(mode: RunMode, shutdown: () => Promise<void>,
   activate?: (build: string) => 'reuse' | 'busy' | 'replace',
-  prepareUpdate?: (confirmed: boolean) => Promise<RestartResult | 'ready'>) {
+  prepareUpdate?: (confirmed: boolean) => Promise<RestartResult | 'ready'>,
+  selectDropped?: (paths: unknown) => Promise<unknown>) {
   if (await hasControlSocket()) {
     if (await sendCommand('status') !== 'stopped') {
       throw new Error('The local control path is already in use.');
@@ -92,6 +93,20 @@ export async function listenForControl(mode: RunMode, shutdown: () => Promise<vo
   const server = createServer((req, res) => {
     res.setHeader('X-Twist-Dev', '1');
     res.setHeader('Connection', 'close');
+    if (req.method === 'POST' && req.url === '/project-drop' && selectDropped && mode === 'background') {
+      if (!buildId || req.headers['x-twist-build'] !== buildId) return res.writeHead(403).end();
+      const length = Number(req.headers['content-length']);
+      if (!(length > 0 && length <= 131072)) return res.writeHead(413).end();
+      req.setEncoding('utf8');
+      let body = '';
+      req.on('data', chunk => { body += chunk; });
+      req.on('error', () => res.destroy());
+      req.on('end', async () => {
+        try { res.end(JSON.stringify(await selectDropped(JSON.parse(body)))); }
+        catch { res.writeHead(400).end(); }
+      });
+      return;
+    }
     if (req.method === 'GET' && req.url === '/status') return res.end(mode);
     if (req.method === 'POST' && (req.url === '/prepare-update' || req.url === '/confirm-restart') && prepareUpdate) {
       if (!buildId || req.headers['x-twist-build'] !== buildId) return res.end('busy');

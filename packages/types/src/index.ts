@@ -108,6 +108,8 @@ export interface Project {
   needsInstall: boolean;
   installVersion: string;
   canCopyEnv: boolean;
+  packageState?: 'packageFound' | 'fileAbsent' | 'badPackage' | 'scanFailed';
+  envFiles?: string[] | null;
   version: string;
   state: ServiceState;
   managed: boolean;
@@ -117,6 +119,8 @@ export interface Project {
   task?: 'installed' | 'installFailed';
 }
 
+export interface ToolUsage { cpu?: number; bytes: number }
+export interface ServerUsage extends ToolUsage { pid: number; at: number }
 export type ServiceSample = Pick<Project, 'id' | 'state' | 'managed' | 'pid' | 'memory' | 'url' | 'task'>;
 export interface Candidate { path: string; name: string; duplicate: boolean }
 interface Named { id: string; name: string }
@@ -247,6 +251,7 @@ export type FileRequest =
 export interface TerminalSession {
   name?: string;
   service?: boolean;
+  exit?: { exitCode: number; signal?: string };
   id: string;
   number: number;
   project: number | null;
@@ -264,6 +269,7 @@ export type ConsoleAction =
   | ({ action: 'attach' } & StreamTarget);
 
 export type ConsoleFrame =
+  | { type: 'exit' }
   | { type: 'screen'; text: string; cols: number; rows: number }
   | { type: 'resize'; cols: number; rows: number }
   | { type: 'output'; text: string }

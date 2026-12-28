@@ -56,6 +56,12 @@ const included = [
   ['0.1.19', 'checkEditorFolds', 'files'],
   ['0.1.19', 'checkDiffSource', 'git'],
   ['0.1.19', 'checkProjectRows', 'projects'],
+  ['0.1.20', 'checkFinderDrop', 'projects'],
+  ['0.1.20', 'checkWindowLayout', 'review'],
+  ['0.1.20', 'checkProjectMenu', 'projects'],
+  ['0.1.20', 'checkServiceStop', 'terminal'],
+  ['0.1.20', 'checkProjectFiles', 'projects'],
+  ['0.1.20', 'checkToolUsage', 'projects'],
 ] as const;
 
 export function archiveStore(db: DatabaseSync) {

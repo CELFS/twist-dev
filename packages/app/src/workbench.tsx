@@ -569,7 +569,7 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
           }}><Activity size={14} aria-hidden />{running.length}</button>}
         {active && <EditorStatus key={JSON.stringify([visit, active.project, active.path])} report={metrics} />}
         {client === 'desktop' && <UpdateButton drafts={dirty || git.hasDrafts}
-          busy={disabled || saving || !!pending} transferring={transferring} terminals={!!state?.terminals.length || !!state?.clients.web} />}
+          busy={disabled || saving || !!pending} transferring={transferring} terminals={!!state?.terminals.some(session => !session.exit) || !!state?.clients.web} />}
         {status}
       </footer>
     </div>

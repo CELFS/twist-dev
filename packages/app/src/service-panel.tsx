@@ -1,3 +1,4 @@
+import { ToolMeter } from './tool-usage';
 import { useId, useRef } from 'react';
 import { AppWindow, Globe, Server } from 'lucide-react';
 import { clients, loopback } from '@twist/core';
@@ -23,7 +24,8 @@ export function ServicePanel({ client, state, status }: { client: ClientKind; st
   return (
     <>
       <span id={id + '-status'} className="sr-only" role="status">{status}</span>
-      <div className="ml-auto service-summary"
+      <div className="ml-auto min-w-0">{state && <ToolMeter client={client} />}</div>
+      <div className="service-summary"
         onPointerEnter={e => { if (e.pointerType === 'mouse') overview.current?.showPopover(); }}
         onPointerLeave={e => { if (e.pointerType === 'mouse' && !e.currentTarget.matches(':focus-within')) overview.current?.hidePopover(); }}
         onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) overview.current?.hidePopover(); }}>

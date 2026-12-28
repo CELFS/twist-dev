@@ -1,7 +1,7 @@
 import type { LucideIcon } from 'lucide-react';
 import './styles.css';
 
-export { IconButton, Loading, Modal, SelectMenu, Spinner, ToggleMenu, TooltipProvider } from './controls';
+export { ActionMenu, IconButton, Loading, Modal, SelectMenu, Spinner, ToggleMenu, TooltipProvider } from './controls';
 export { Pane } from './pane';
 export { ResizeHandle } from './resize-handle';
 

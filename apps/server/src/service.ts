@@ -47,6 +47,21 @@ export async function createService(database: string, dev: boolean, clientsChang
       finally { requests--; }
     };
   });
+  const meters = new Set<WebSocket>();
+  let previous: { at: number; seconds: number } | undefined;
+  function measure() {
+    if (!meters.size) { previous = undefined; return; }
+    const at = performance.now();
+    const { user, system } = process.cpuUsage();
+    const seconds = (user + system) / 1e6;
+    const cpu = previous && at > previous.at && at - previous.at < 10000 && seconds >= previous.seconds
+      ? (seconds - previous.seconds) * 100000 / (at - previous.at) : undefined;
+    previous = { at, seconds };
+    const usage = { cpu, bytes: process.memoryUsage.rss(), pid: process.pid, at: Date.now() };
+    const frame = JSON.stringify({ usage });
+    for (const socket of meters) if (socket.readyState === socket.OPEN && !socket.bufferedAmount) socket.send(frame);
+  }
+  const sampling = setInterval(measure, 3000).unref();
   const heartbeat = setInterval(() => {
     for (const socket of connections.keys()) {
       if (socket.readyState !== socket.OPEN) continue;
@@ -61,6 +76,7 @@ export async function createService(database: string, dev: boolean, clientsChang
   app.addHook('preClose', async () => {
     shuttingDown = true;
     clearInterval(heartbeat);
+    clearInterval(sampling);
     // Give the normal close handshake a chance, even if a peer stopped responding.
     if (connections.size) {
       setTimeout(() => {
@@ -154,7 +170,7 @@ export async function createService(database: string, dev: boolean, clientsChang
     blocker: connections.size ? 'clients' : sessions.busy() ? 'sessions' :
       switching.busy() ? 'handoff' : busy() ? 'work' : undefined,
   }));
-  app.get<{ Querystring: { client: ClientKind; samples?: string } }>(routes.events, {
+  app.get<{ Querystring: { client: ClientKind; samples?: string; usage?: string } }>(routes.events, {
     websocket: true,
     preValidation: async (request, reply) => {
       if (!request.headers.origin || !clients.includes(request.query.client)) {
@@ -173,6 +189,7 @@ export async function createService(database: string, dev: boolean, clientsChang
     }
     socket.on('pong', () => pendingPongs.delete(socket));
     socket.on('close', () => {
+      meters.delete(socket);
       pendingPongs.delete(socket);
       if (connections.delete(socket)) {
         clientsChanged?.(connections.size);
@@ -181,6 +198,10 @@ export async function createService(database: string, dev: boolean, clientsChang
     });
     broadcast();
     switching.notify(socket);
+    if (request.query.usage === '1') {
+      meters.add(socket);
+      if (meters.size === 1) { previous = undefined; measure(); }
+    }
   });
 
   app.patch<{ Body: PreferenceChange }>(routes.preferences, {
@@ -258,5 +279,13 @@ export async function createService(database: string, dev: boolean, clientsChang
       checking = false;
     }
   }
-  return { app, openStorage, busy, prepareUpdate };
+  async function selectDropped(paths: unknown) {
+    if (shuttingDown || restarting || switching.busy() || ![...connections.values()].includes('desktop')) {
+      throw new Error('busy');
+    }
+    requests++;
+    try { return await registry().selectDropped(paths); }
+    finally { requests--; }
+  }
+  return { app, openStorage, busy, prepareUpdate, selectDropped };
 }

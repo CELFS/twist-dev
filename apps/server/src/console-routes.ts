@@ -98,7 +98,7 @@ export function consoleRoutes(app: FastifyInstance, storage: () => ReturnType<ty
         return {};
       }
       case 'attach': {
-        if (data.kind === 'terminal') terminals.get(data.session);
+        if (data.kind === 'terminal') terminals.view(data.session);
         else if (!projects().snapshot().some(p => p.id === data.project)) throw new ProjectError('outdated');
         const ticket = randomBytes(32).toString('hex');
         grants.set(ticket, { target: data, origin: request.headers.origin!, expires: Date.now() + 15000 });
@@ -149,6 +149,7 @@ export function consoleRoutes(app: FastifyInstance, storage: () => ReturnType<ty
         return;
       }
       socket.send(JSON.stringify(frame));
+      if (frame.type === 'exit') socket.close(1000);
     }
     socket.on('pong', () => pending.delete(socket));
     socket.on('error', () => socket.terminate());
@@ -171,7 +172,7 @@ export function consoleRoutes(app: FastifyInstance, storage: () => ReturnType<ty
           clearTimeout(deadline);
           const { target } = grant;
           streams.set(socket, target);
-          if (target.kind === 'terminal') terminal = terminals.get(target.session).attach(send);
+          if (target.kind === 'terminal') terminal = terminals.view(target.session).attach(send);
           else {
             if (!projects().snapshot().some(p => p.id === target.project)) return socket.close(1008);
             unsubscribe = projects().subscribeLog(target.project, send);

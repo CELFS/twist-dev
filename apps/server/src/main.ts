@@ -16,7 +16,7 @@ async function start() {
   const managed = mode === 'background' && !!buildId;
   let idle: NodeJS.Timeout | undefined;
   let launching = false;
-  const { app, openStorage, busy, prepareUpdate } = await createService(join(storage, 'twist.sqlite'), dev, count => {
+  const { app, openStorage, busy, prepareUpdate, selectDropped } = await createService(join(storage, 'twist.sqlite'), dev, count => {
     if (!managed || closing) return;
     launching = false;
     clearTimeout(idle);
@@ -63,7 +63,8 @@ async function start() {
     // Only the process that owns the listening port initializes the database.
     openStorage();
     controller = await listenForControl(mode, shutdown, managed ? activate : undefined,
-      managed ? async confirmed => launching ? 'busy' : prepareUpdate(confirmed, () => launching) : undefined);
+      managed ? async confirmed => launching ? 'busy' : prepareUpdate(confirmed, () => launching) : undefined,
+      managed ? selectDropped : undefined);
     if (managed && buildId) activate(buildId);
     for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {
       process.once(signal, () => void shutdown());

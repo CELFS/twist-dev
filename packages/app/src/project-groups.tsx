@@ -1,5 +1,5 @@
 import { useState, type DragEvent, type ReactNode } from 'react';
-import { ChevronDown, FolderPlus, GripVertical, Pencil } from 'lucide-react';
+import { ChevronDown, GripVertical, Pencil } from 'lucide-react';
 import { useLocale } from '@twist/i18n';
 import type { ProjectGroup } from '@twist/types';
 import { IconButton, Modal } from '@twist/ui';
@@ -100,15 +100,17 @@ export function useProjectGroups(groups: ProjectGroup[], disabled: boolean, erro
               <GripVertical size={14} />
             </span>}
             <div className="group-name">
-              <button className="truncate" title={name || t('ungrouped')} aria-expanded={!collapsed}
-                disabled={disabled || !name} onClick={toggle}>{name || t('ungrouped')}</button>
+              <button className="group-label" title={name || t('ungrouped')} aria-expanded={!collapsed}
+                disabled={disabled || !name} onClick={toggle}>
+                <span className="truncate">{name || t('ungrouped')}</span>
+                <span className="change-group-count">{ids.length}</span>
+              </button>
               {name && <IconButton label={t('renameGroup')} disabled={disabled} onClick={() => edit(name)}>
                 <Pencil size={13} />
               </IconButton>}
             </div>
             <button className="group-toggle" aria-expanded={!collapsed} aria-label={name || t('ungrouped')}
               disabled={disabled || !name} onClick={toggle}>
-              <span className="change-group-count">{ids.length}</span>
               {drop?.to === name && drop.edge === 'join' && <span className="truncate">{t('joinGroup')}</span>}
               {name && <ChevronDown className="ml-auto shrink-0" size={14} />}
             </button>
@@ -124,7 +126,7 @@ export function useProjectGroups(groups: ProjectGroup[], disabled: boolean, erro
   const valid = !!name && !groups.some(g => g.name === name);
   return {
     list,
-    button: <IconButton label={t('createGroup')} disabled={disabled} onClick={() => edit()}><FolderPlus size={16} /></IconButton>,
+    create: () => edit(),
     modal: editing && <Modal title={title} description={t('groupName')} closeLabel={t('close')}
       onDismiss={() => { if (!disabled) setEditing(undefined); }}>
       <form className="project-form" onSubmit={e => {

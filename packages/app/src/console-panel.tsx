@@ -4,6 +4,7 @@ import { consoleAction } from '@twist/client';
 import { useLocale } from '@twist/i18n';
 import type { ConsoleAction, LogPosition, Project, TerminalSession, WorkspaceSnapshot } from '@twist/types';
 import { IconButton, Loading, Modal, SelectMenu } from '@twist/ui';
+import { useServiceStop } from './service-stop';
 import { useLogPanel } from './log-panel';
 import './console.css';
 
@@ -34,9 +35,11 @@ export function useConsole(state: WorkspaceSnapshot | undefined, current: Projec
   const sending = useRef(false);
   const [error, setError] = useState('');
   const sessions = state?.terminals ?? [];
+  const stopService = useServiceStop(sessions, state?.projects ?? []);
   const choice = typeof choices[owner] === 'string' ? choices[owner] : undefined;
-  const active = choice?.startsWith('service:') ? sessions.find(s => s.service && choice === 'service:' + s.project)
+  const active = choice?.startsWith('service:') ? sessions.find(s => s.service && !s.exit && choice === 'service:' + s.project)
     : choice ? sessions.find(s => s.id === choice) : sessions.find(s => (s.project ?? 0) === owner);
+  const service = active?.service && active.project !== null && !active.exit ? stopService(active.project, active.id) : undefined;
   const selected = active?.id ?? '';
   useEffect(() => {
     if (active && choice !== selected) setChoices(old => old[owner] === choice ? { ...old, [owner]: selected } : old);
@@ -64,8 +67,9 @@ export function useConsole(state: WorkspaceSnapshot | undefined, current: Projec
   }
   function openTerminal(project?: Project) {
     const id = project?.id ?? null;
-    const existing = active?.project === id ? active : sessions.find(s => s.id === choices[id ?? 0] && s.project === id)
-      ?? sessions.find(s => s.project === id);
+    const existing = active?.project === id && !active.exit ? active :
+      sessions.find(s => s.id === choices[id ?? 0] && s.project === id && !s.exit)
+      ?? sessions.find(s => s.project === id && !s.exit) ?? sessions.find(s => s.project === id);
     if (existing) activate(existing.id);
     else show({ kind: 'start', project });
   }
@@ -98,7 +102,7 @@ export function useConsole(state: WorkspaceSnapshot | undefined, current: Projec
 
   const modal = dialog && <Modal title={t(action)} closeLabel={t('close')} onDismiss={() => { if (!busy) show(); }}
     description={t(dialog.kind === 'rename' ? 'terminalName' : dialog.kind === 'end' ?
-      (dialog.session.service ? 'endServiceTerminal' : 'endTerminalHint') : dialog.kind === 'settings' ? 'terminalDirectoryHint' : 'terminalHint')}>
+      'endTerminalHint' : dialog.kind === 'settings' ? 'terminalDirectoryHint' : 'terminalHint')}>
     <div className="confirm-action">
       {dialog.kind === 'start' && <SelectMenu label={t('directory')} disabled={busy || !state}
         options={[{ value: 'home', label: t('standaloneTerminal') }, ...projects.filter(p => p.state !== 'missing')
@@ -113,7 +117,7 @@ export function useConsole(state: WorkspaceSnapshot | undefined, current: Projec
       }}>
         <input className="session-name min-w-0" aria-label={t('terminalName')} maxLength={60} value={name} autoFocus
           onChange={e => setName(e.target.value)} />
-        <button className="action primary" disabled={busy || !name.trim() || !sessions.some(s => s.id === dialog.session.id)}>{t('save')}</button>
+        <button className="action primary" disabled={busy || !name.trim() || !sessions.some(s => s.id === dialog.session.id && !s.exit)}>{t('save')}</button>
       </form>}
       {!('session' in dialog) && !target && <div className="flex flex-wrap gap-2">
         <button className="action" disabled={busy || !state} onClick={() => void run({ action: 'choose' })}>
@@ -135,11 +139,7 @@ export function useConsole(state: WorkspaceSnapshot | undefined, current: Projec
 
   return {
     panel, setPanel, activate, modal, openTerminal, openLogs, selected, log, logPosition,
-    stopService(p: Project, stop: () => void) {
-      const service = sessions.find(s => s.project === p.id && s.service);
-      if (service) show({ kind: 'end', session: service });
-      else stop();
-    },
+    stopService,
     openService(p: Project) {
       const key = 'service:' + p.id;
       activate(key);
@@ -157,7 +157,7 @@ export function useConsole(state: WorkspaceSnapshot | undefined, current: Projec
         {!!sessions.length && <IconButton label={t('terminalList')} aria-pressed={listed} onClick={() => setListed(!listed)}>
           <List size={15} />
         </IconButton>}
-        {active && <IconButton label={t('renameTerminal')} onClick={() => {
+        {active && !active.exit && <IconButton label={t('renameTerminal')} onClick={() => {
           setName(active.name ?? '');
           show({ kind: 'rename', session: active });
         }}><Pencil size={14} /></IconButton>}
@@ -171,14 +171,20 @@ export function useConsole(state: WorkspaceSnapshot | undefined, current: Projec
         {active && <IconButton label={t('clearScreen')} onClick={() => clearScreen.current?.()}>
           <Eraser size={15} />
         </IconButton>}
-        {active && <IconButton label={t('endTerminal')} onClick={() => show({ kind: 'end', session: active })}>
+        {service ? <IconButton label={t('stop')} loading={service.busy} disabled={!service.stop}
+          onClick={service.stop}><Square size={13} /></IconButton> :
+          active && !active.service && <IconButton label={t('endTerminal')} onClick={() => show({ kind: 'end', session: active })}>
           <Square size={13} />
         </IconButton>}
       </div>,
     terminal: <div className="console-panel">
+      {service?.error && <p className="error" role="alert">{t(service.error)}</p>}
       {active ? <Suspense fallback={<Loading label={t('loading')} />}>
         <TerminalView key={active.id} session={active.id} floating={floating} clearScreen={clearScreen} />
       </Suspense> : <p className="empty">{t(sessions.length ? 'selectTerminal' : 'noTerminal')}</p>}
+      {active?.exit && <span className="muted" role="status">
+        {t('failed')} · {active.exit.signal ?? active.exit.exitCode} · {t('readOnly')}
+      </span>}
     </div>,
     logs: logs.content,
   };
@@ -200,6 +206,7 @@ function SessionTabs({ sessions, projects, selected, activate }: {
         title={s.path + ' · ' + t('terminalClients', { count: s.clients })}>
         <Terminal size={13} aria-label={s.service ? t('service') : t('terminal')} />
         <span className="truncate">{s.name || (s.service ? name + ' · ' + t('service') : name)}</span>#{s.number}
+        {s.exit && <span className="muted">{t('failed')}</span>}
         {s.clients > 1 && <span className="accent">{t('terminalClients', { count: s.clients })}</span>}
       </button>;
     })}

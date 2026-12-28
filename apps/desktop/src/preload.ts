@@ -1,7 +1,27 @@
-import { contextBridge, ipcRenderer } from 'electron';
+import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import type { UpdateBridge, UpdateStatus } from '@twist/core';
 
 if (process.isMainFrame) {
+  ipcRenderer.on('native-fullscreen', (_, active) => {
+    document.documentElement.toggleAttribute('data-native-fullscreen', active === true);
+  });
+  // Only the files of the current native drop can be consumed, once, during dispatch.
+  let drop: DragEvent | undefined;
+  window.addEventListener('drop', event => {
+    if (!event.isTrusted || !event.dataTransfer?.files.length) return;
+    drop = event;
+    setTimeout(() => { if (drop === event) drop = undefined; }, 0);
+  }, true);
+  contextBridge.exposeInMainWorld('twistProjectDrop', {
+    take() {
+      const event = drop;
+      drop = undefined;
+      if (!event?.eventPhase || !event.dataTransfer || event.dataTransfer.files.length > 32) return null;
+      const paths = Array.from(event.dataTransfer.files, file => webUtils.getPathForFile(file));
+      return ipcRenderer.invoke('project-drop', paths);
+    },
+  });
+  contextBridge.exposeInMainWorld('twistUsage', (pid: number) => ipcRenderer.invoke('tool-usage', pid));
   const updates: UpdateBridge = {
     guard: (language, state) => ipcRenderer.send('restart-state', language, state),
     watch(callback) {

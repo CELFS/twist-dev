@@ -38,12 +38,17 @@ export default function TerminalView({ session, floating, clearScreen }: {
     let send: StreamWrite | undefined;
     let last = '';
     let ready = false;
+    let ended = false;
     let disposed = false;
     function measure() {
       if (isFloating() || !send || !host.clientHeight || !host.clientWidth) return;
       const size = fit.proposeDimensions();
       if (!size || !Number.isFinite(size.cols) || !Number.isFinite(size.rows)) return;
       const cols = Math.min(size.cols, 600), rows = Math.min(size.rows, 300);
+      if (ended) {
+        if (ready && (cols !== terminal.cols || rows !== terminal.rows)) terminal.resize(cols, rows);
+        return;
+      }
       const signature = cols + ',' + rows;
       if (signature === last) return;
       last = signature;
@@ -53,14 +58,24 @@ export default function TerminalView({ session, floating, clearScreen }: {
     const observer = new ResizeObserver(measure);
     observer.observe(host);
     const stop = connectStream({ kind: 'terminal', session }, (frame, transmit) => {
-      if (frame.type === 'screen') {
+      if (frame.type === 'exit') {
+        ended = true;
+        terminal.options.disableStdin = true;
+        terminal.options.cursorBlink = false;
+        ready = false;
+        terminal.write('', () => {
+          if (disposed) return;
+          ready = true;
+          measure();
+        });
+      } else if (frame.type === 'screen') {
         ready = false;
         terminal.reset();
         terminal.resize(frame.cols, frame.rows);
         send = transmit;
         last = '';
         terminal.write(frame.text, () => {
-          if (disposed || send !== transmit) return;
+          if (disposed || ended || send !== transmit) return;
           ready = true;
           measure();
         });
@@ -74,7 +89,7 @@ export default function TerminalView({ session, floating, clearScreen }: {
       if (ready && !disposed) clearViewport(terminal);
     };
     const input = terminal.onData(data => {
-      if (disposed || !ready || !send || !document.hasFocus() || !host.contains(document.activeElement)) return;
+      if (ended || disposed || !ready || !send || !document.hasFocus() || !host.contains(document.activeElement)) return;
       // Keep even escaped paste frames below the WebSocket message limit.
       for (let from = 0; from < data.length;) {
         let end = Math.min(data.length, from + 8192);

@@ -1,10 +1,16 @@
 import { routes } from '@twist/core';
-import type { ClientKind, ServiceSample, WorkspaceSnapshot } from '@twist/types';
+import type { ClientKind, ServerUsage, ServiceSample, WorkspaceSnapshot } from '@twist/types';
 
 type EventFrame = (Omit<WorkspaceSnapshot, 'review'> & { review?: WorkspaceSnapshot['review'] })
-  | { invalidate: number } | { samples: ServiceSample[] };
+  | { usage: ServerUsage } | { invalidate: number } | { samples: ServiceSample[] };
 
 const changes = new EventTarget();
+export function watchUsage(notify: (value?: ServerUsage) => void) {
+  const receive = (event: Event) => notify((event as CustomEvent<ServerUsage>).detail);
+  changes.addEventListener('usage', receive);
+  return () => changes.removeEventListener('usage', receive);
+}
+
 let respond: ((token: string, ready: boolean) => void) | undefined;
 export function acknowledgeBranch(token: string, ready: boolean) {
   respond?.(token, ready);
@@ -25,6 +31,7 @@ export function subscribeWorkspace(
   url.protocol = 'ws:';
   url.searchParams.set('client', client);
   url.searchParams.set('samples', '1');
+  url.searchParams.set('usage', '1');
   let socket: WebSocket | undefined;
   let retry: number | undefined;
   let firstSnapshot: number | undefined;
@@ -38,6 +45,7 @@ export function subscribeWorkspace(
     socket = undefined;
     respond = undefined;
     previous?.close();
+    changes.dispatchEvent(new Event('usage'));
   }
 
   function connect() {
@@ -58,6 +66,10 @@ export function subscribeWorkspace(
       window.clearTimeout(firstSnapshot);
       delay = 500;
       const message = JSON.parse(event.data) as EventFrame | { switchTicket: string };
+      if ('usage' in message) {
+        changes.dispatchEvent(new CustomEvent('usage', { detail: message.usage }));
+        return;
+      }
       if ('switchTicket' in message) {
         switchTo(message.switchTicket);
         return;

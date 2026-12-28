@@ -1,12 +1,23 @@
-.project-list { container-type: inline-size; }
+.overview:has(.project-list):not([hidden]) { display: flex; flex-direction: column; min-height: 100%; }
+.project-list { container-type: inline-size; flex: 1; position: relative; }
+.drop-hint {
+  position: absolute; inset: 0 0 auto; padding: 8px; pointer-events: none;
+  z-index: 3; background: var(--panel); color: var(--accent); font-size: 13px;
+}
+.project-list[data-dragging] { outline: 1px dashed var(--accent); outline-offset: -1px; }
 .project-heading, .action, .project-title, .trees, .setup, .project-meta > div {
   display: flex;
   align-items: center;
   gap: 6px;
 }
-.project-heading { flex-wrap: wrap; margin-bottom: 8px; }
-.project-heading h1 { margin-right: auto; }
-.project-heading .select-menu { max-width: 46%; }
+.project-heading { margin-bottom: 8px; }
+.project-heading h1 { margin-right: auto; min-width: 0; }
+.project-heading > button.icon-button { flex: none; }
+@container (max-width: 320px) {
+  .project-heading { gap: 3px; }
+  .project-heading h1 > svg { display: none; }
+}
+.project-heading .select-menu { min-width: 42px; max-width: 36%; }
 .action {
   border: 1px solid var(--line);
   border-radius: 6px;
@@ -109,6 +120,7 @@
 .row-tools .icon-button { width: var(--tools); }
 .row-tools .action { padding: 5px 4px; margin-left: 4px; white-space: nowrap; gap: 4px; justify-content: center; }
 .service-action { grid-column: 5; }
+.row-tools .service-action.error:enabled:hover { outline-color: currentColor; }
 .site-action { grid-column: 6; }
 .setup { grid-column: 2 / -1; flex-wrap: wrap; gap: 12px; }
 .project-details { padding: 8px; overflow-wrap: anywhere; font-size: 13px; }
@@ -186,10 +198,12 @@
 .group-heading, .group-name, .group-toggle { display: flex; gap: 6px; align-items: center; min-width: 0; }
 .group-heading { padding: 3px 8px; background: var(--surface); font-size: 12px; }
 .group-name { gap: 0; }
+.group-label { display: flex; min-width: 0; gap: 6px; align-items: center; }
+.group-label .change-group-count { flex: none; }
 .group-name > button:first-child, .group-toggle { height: 28px; font-weight: 600; }
-.group-toggle { flex: 1 0 48px; }
+.group-toggle { flex: 1 0 16px; }
 .group-name .icon-button { flex: none; width: 26px; height: 28px; opacity: 0; pointer-events: none; }
-.group-name:is(:hover, :has(:focus-visible)) .icon-button { opacity: 1; pointer-events: auto; }
+.group-name:hover .icon-button, .group-name:has(:focus-visible) .icon-button { opacity: 1; pointer-events: auto; }
 .group-heading button[aria-expanded]:disabled { opacity: 1; }
 .group-heading [aria-expanded="false"] > svg { transform: rotate(-90deg); }
 .project-block[data-drop="join"] { outline: 2px solid var(--accent); outline-offset: -2px; background: var(--selected); }

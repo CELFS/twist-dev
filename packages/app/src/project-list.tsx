@@ -1,15 +1,17 @@
 import { lazy, Suspense, useRef, useState } from 'react';
 import {
   Check, ChevronDown, Circle, CircleAlert, CircleCheck, CircleDashed, CircleStop, ClipboardCheck, Copy, ExternalLink, Folder, FolderOpen, GitBranch,
-  GripVertical, Logs, Terminal, Play, Plus, RotateCw, Settings, Square,
+  FolderPlus, GripVertical, Logs, Terminal, Play, Plus, RotateCw, Settings, Square,
 } from 'lucide-react';
 import type { useProjectAction } from '@twist/client';
 import { useLocale } from '@twist/i18n';
 import type { Project, ProjectAction, ProjectGroup, Selection } from '@twist/types';
 import { useGitWrites } from './git-panel';
-import { IconButton, Loading, SelectMenu, Spinner } from '@twist/ui';
+import { ActionMenu, IconButton, Loading, SelectMenu, Spinner } from '@twist/ui';
 import type { DialogState } from './project-dialog';
+import type { useServiceStop } from './service-stop';
 import type { Review } from './review-panel';
+import { useProjectDrop } from './project-drop';
 import { useProjectGroups } from './project-groups';
 import './projects.css';
 
@@ -19,7 +21,7 @@ interface OutputActions {
   openReview: (project: Project) => void;
   review: Review;
   openService: (project: Project) => void;
-  stopService: (project: Project, stop: () => void) => void;
+  stopService: ReturnType<typeof useServiceStop>;
   terminal: (project?: Project) => void;
   logs: (project: Project) => void;
 }
@@ -47,6 +49,9 @@ export function ProjectDetails({ project, mutation }: { project?: Project; mutat
     [t('branch'), [project.branch, project.commit].filter(Boolean).join(' · ')],
     [t('service'), t(project.state)], [t('port'), project.port],
     [t('startScript'), project.script ? project.manager + ' run ' + project.script : project.automatic && project.port ? 'next dev' : null],
+    [t('environmentFiles'), project.envFiles === undefined ? null : project.envFiles === null ? t('scanFailed') :
+      project.envFiles.join(' · ') || t('fileAbsent')],
+    ['package.json', project.packageState && t(project.packageState)],
     [t('memory'), project.memory !== undefined ? project.memory + ' MiB' : null],
   ];
   return (
@@ -130,6 +135,7 @@ function ProjectRow({ project: p, gitWrites, deselect, connected, selected, sele
   const canStart = p.port && !p.changed && !p.needsInstall && !unavailable;
   const row = { id: p.id, version: p.version };
   const progress = connected && (gitWrites.get(p.id) ?? p.gitProgress);
+  const service = stopService(p.id);
   const task = review.tasks.find(item => item.id === p.id);
   return (
     <div className="project-row" data-selected={selected} data-tree={!!p.parent}
@@ -165,6 +171,7 @@ function ProjectRow({ project: p, gitWrites, deselect, connected, selected, sele
       </div>
       <ProjectService project={p} edit={edit} disabled={disabled} />
       <div className="project-notices">
+        {service.error && <span className="error" role="alert">{t(service.error)}</span>}
         {p.changed && p.state !== 'missing' && <span className="error">{t('changedScript')}</span>}
         {p.task && <span role="status">{t(p.task)}</span>}
         {task && <span role="status" className={task.error ? 'error' : 'accent'}>{t(task.error ?? task.state)}</span>}
@@ -176,10 +183,12 @@ function ProjectRow({ project: p, gitWrites, deselect, connected, selected, sele
         <IconButton label={t('projectTerminal')} disabled={unavailable}
           onClick={() => terminal(p)}><Terminal size={15} /></IconButton>
         {p.managed ? <>
-          {p.state === 'running' && <IconButton label={t('restart')} disabled={disabled || !canStart}
+          {p.state === 'running' && <IconButton label={t('restart')} disabled={disabled || service.busy || !canStart}
             onClick={() => send({ action: 'restart', ...row }, () => openService(p))}><RotateCw size={15} /></IconButton>}
-          <button className="action service-action" title={t('stop')} aria-label={t('stop')} disabled={disabled || p.state === 'stopping'}
-            onClick={() => stopService(p, () => send({ action: 'stop', id: p.id }))}><Square size={13} /><span>{t('stop')}</span></button>
+          <button className="action error service-action" title={t('stop')} aria-label={t('stop')} disabled={disabled || service.busy || (!service.stop && p.state !== 'installing')}
+            onClick={p.state === 'installing' ? () => send({ action: 'stop', id: p.id }) : service.stop}>
+            {service.busy ? <Spinner size={13} /> : <Square size={13} />}<span>{t('stop')}</span>
+          </button>
         </> :
           <IconButton label={t('projectSettings')} disabled={disabled || (!!p.parent && p.state === 'missing')}
             onClick={() => edit({ kind: 'save', project: p })}><Settings size={16} /></IconButton>}
@@ -212,10 +221,17 @@ export function ProjectList({ mutation, projects, selected, select, connected, t
   const groups = sections.map(g => g.name).filter(Boolean);
   const group = groups.includes(filter) ? filter : '';
   const roots = projects.filter(p => !p.parent && (!group || p.group === group));
-  const disabled = !connected || mutation.isPending;
-  const error = mutation.error ? t(mutation.error.message) : '';
+  const chosen = useRef<Selection | null>(null);
+  const drop = useProjectDrop(connected && !mutation.isPending && (!dialog || dialog.kind === 'add'),
+    dialog?.kind === 'add', initial => {
+      chosen.current = initial ?? null;
+      edit({ kind: 'add', initial });
+    });
+  const disabled = !connected || mutation.isPending || drop.busy;
+  const error = drop.error ? t(drop.error) : mutation.error ? t(mutation.error.message) : '';
   function send(action: ProjectAction, success?: (result: Selection | null) => void) {
     if (disabled) return;
+    drop.clearError();
     if (organize && action.action === 'organize') { organize(action.groups); success?.(null); return; }
     mutation.mutate(action, { onSuccess: result => {
       if (action.action === 'choose') chosen.current = result;
@@ -226,10 +242,10 @@ export function ProjectList({ mutation, projects, selected, select, connected, t
     } });
   }
   function edit(next?: DialogState) {
+    drop.clearError();
     mutation.reset();
     setDialog(next);
   }
-  const chosen = useRef<Selection | null>(null);
   const organizer = useProjectGroups(sections, disabled, error, (before, groups, done) =>
     send({ action: 'organize', before, groups }, () => {
       if (group && !groups.some(g => g.name === group)) setFilter('');
@@ -238,21 +254,24 @@ export function ProjectList({ mutation, projects, selected, select, connected, t
   const gitWrites = useGitWrites();
   const common = { deselect, gitWrites, send, connected, disabled, edit, terminal, logs, openReview, review, openService, stopService };
   return (
-    <section className="project-list">
+    <section className="project-list" {...drop.handlers} data-dragging={drop.over || undefined}>
+      {drop.over && !dialog && <span className="drop-hint">{t(typeof window !== 'undefined' && window.twistProjectDrop ? 'dropProject' : 'dropPickerOnly')}</span>}
       <div className="project-heading">
         <h1 className="flex items-center gap-2 text-base font-semibold">
-          <FolderOpen className="accent" size={19} aria-hidden />{t('projects')}
+          <FolderOpen className="accent" size={19} aria-hidden /><span className="truncate">{t('projects')}</span>
           <span className="change-group-count">{roots.length}</span>
         </h1>
-        {organizer.button}
         {groups.length > 0 && <SelectMenu label={t('group')} value={group} onChange={setFilter}
           options={[{ label: t('allGroups'), value: '' }, ...groups.map(value => ({ label: value, value }))]} />}
         <IconButton label={t('standaloneTerminal')} disabled={disabled} onClick={() => terminal()}>
           <Terminal size={15} aria-hidden />
         </IconButton>
-        <button className="action primary" disabled={disabled} onClick={() => edit({ kind: 'add' })}>
-          <Plus size={15} />{t('addProject')}
-        </button>
+        <ActionMenu trigger={<button type="button" className="icon-button" disabled={disabled}
+          aria-label={t('addProject') + ' / ' + t('createGroup')}><Plus size={17} aria-hidden /></button>}
+          items={[
+            { label: t('addProject'), icon: <FolderPlus size={15} />, run: () => edit({ kind: 'add' }) },
+            { label: t('createGroup'), icon: <Folder size={15} />, run: organizer.create },
+          ]} />
       </div>
       {!dialog && error && <p className="error mb-3 text-sm" role="alert">{error}</p>}
       {organizer.modal}
@@ -281,7 +300,7 @@ export function ProjectList({ mutation, projects, selected, select, connected, t
       {dialog && <Suspense fallback={<Loading label={t('loading')} />}>
         <ProjectDialog dialog={dialog} projects={projects} send={send} busy={disabled} error={error}
           remove={project => edit({ kind: 'remove', project })}
-          close={() => { if (!mutation.isPending) edit(); }} />
+          close={() => { if (!mutation.isPending && !drop.busy) edit(); }} />
       </Suspense>}
     </section>
   );

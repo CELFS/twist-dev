@@ -8,12 +8,15 @@ import { promisify } from 'node:util';
 import { panelSpacing, routes, serviceOrigin, webOrigin } from '@twist/core';
 import zh from '../../../packages/i18n/src/zh.json';
 import en from '../../../packages/i18n/src/en.json';
+import { appMeter } from './usage';
+import { enableProjectDrop } from './project-drop';
 import { enableUpdates } from './updates';
 import { blockers, setupAbout } from './about';
 
 const origin = !app.isPackaged && process.argv.includes('--dev') ? webOrigin : serviceOrigin;
 // Resolve the version shortcut once, before another build can replace it.
 const resources = realpathSync(process.resourcesPath);
+const sampleUsage = appMeter(() => app.getAppMetrics());
 let opening = false;
 
 async function serviceCommand(command: 'start' | 'prepare-update' | 'confirm-restart') {
@@ -105,6 +108,10 @@ async function openWorkbench() {
       function alignButtons() {
         if (!window.isFullScreen()) window.setWindowButtonPosition(windowButtons(window.getContentBounds().width));
       }
+      const syncFullscreen = () => window.webContents.send('native-fullscreen', window.isFullScreen());
+      window.webContents.on('did-finish-load', syncFullscreen);
+      window.on('enter-full-screen', syncFullscreen);
+      window.on('leave-full-screen', syncFullscreen);
       window.on('resize', alignButtons);
       window.on('leave-full-screen', alignButtons);
       alignButtons();
@@ -113,6 +120,12 @@ async function openWorkbench() {
     window.webContents.on('will-navigate', event => event.preventDefault());
     window.webContents.on('will-redirect', event => event.preventDefault());
     const restart = integrated && app.isPackaged ? setupAbout(window, serviceCommand, startPackagedService, resources) : undefined;
+    if (integrated && build) {
+      enableProjectDrop(window, origin, build);
+      window.webContents.ipc.handle('tool-usage', (event, pid) =>
+        event.senderFrame === window.webContents.mainFrame && new URL(window.webContents.mainFrame.url).origin === origin &&
+        Number.isSafeInteger(pid) && pid > 0 ? sampleUsage(pid) : null);
+    }
     await window.loadURL(origin);
     window.show();
     if (restart) {

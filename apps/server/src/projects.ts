@@ -4,7 +4,7 @@ import { basename, join } from 'node:path';
 import { servicePort, webPort } from '@twist/core';
 import type { Candidate, Project, ProjectAction, ReviewAction, ServiceSample } from '@twist/types';
 import { createPreviews } from './previews.ts';
-import { choose, digest, identity, importer, manifest, ProjectError, registered, run } from './directories.ts';
+import { choose, digest, environments, identity, importer, manifest, ProjectError, registered, run } from './directories.ts';
 import type { createTerminals } from './terminals.ts';
 import { availablePort, listening, processes } from './processes.ts';
 import type { Entry, ProjectStore } from './project-store.ts';
@@ -16,6 +16,7 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
   terminals: ReturnType<typeof createTerminals>, pick = choose, observed = () => true) {
   const picker = importer(pick);
   const runner = processes(schedule, terminals);
+  const stopping = new Map<string, Promise<void>>();
   const watches = new Map<string, FSWatcher>();
   const changedRefs = new Set<number>();
   const writing = new Set<number>();
@@ -68,6 +69,7 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
       const ids = new Set(next.map(p => p.id));
       for (const id of reads.keys()) if (!ids.has(id)) reads.delete(id);
       runner.logs.retain(ids);
+      terminals.retain(ids);
       previews.retain(ids);
       snapshot = next;
       broadcast();
@@ -167,7 +169,7 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
             schedule();
             return;
           }
-          if (!name || ['.git', 'HEAD', 'worktrees', 'refs', 'index', 'package.json', 'node_modules', '.env.local', 'pnpm-lock.yaml'].includes(name)) schedule();
+          if (!name || /^\.env($|[.-])/i.test(name) || ['.git', 'HEAD', 'worktrees', 'refs', 'index', 'package.json', 'node_modules', '.env.local', 'pnpm-lock.yaml'].includes(name)) schedule();
         });
         watcher.on('error', () => { watcher.close(); watches.delete(path); });
         watches.set(path, watcher);
@@ -180,6 +182,7 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
   async function prepare(folder: Candidate, taken: Set<number>, parent: number | null = null, tree?: Tree) {
     const { name, path } = folder;
     const key = await identity(path);
+    picker.verify(folder, key);
     const info = await manifest(path);
     return {
       path, name, parent, identity: tree ? key + '/' + tree.key : key,
@@ -271,6 +274,7 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
         fetchedAt: repo ? await lastFetch(repo) : undefined,
         scripts: info?.names ?? [], branch: repo?.branch ?? '', commit: repo?.commit ?? '',
         needsInstall: !!info?.needsInstall && automatic, installVersion: parent && automatic ? info?.installVersion ?? '' : '',
+        packageState: info?.packageState, envFiles: live ? await environments(path) : undefined,
         canCopyEnv: !!source, pid: undefined, memory: undefined, url: undefined, task: undefined,
         ...status, managed: runner.active(id),
       });
@@ -318,7 +322,12 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
     const entry = entries.find(e => e.id === id);
     const project = snapshot.find(p => p.id === id);
     if (!entry || !project || ('version' in action && project.version !== action.version)) throw new ProjectError('outdated');
-    if (action.action === 'stop') return runner.stop(id);
+    if (action.action === 'stop') {
+      // Only installs lack a terminal session. Never stop a newer service using a stale project row.
+      if (!runner.installing(id)) throw new ProjectError('outdated');
+      previews.cancel(id);
+      return runner.stop(id);
+    }
     if (action.action === 'move') {
       const ids = entries.filter(e => !e.parent && e.id !== id).map(e => e.id);
       const target = ids.indexOf(action.target);
@@ -429,12 +438,17 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
     previews,
     subscribeLog: runner.logs.subscribe,
     stopService(id: number, session: string) {
-      return serial(async () => {
+      const key = id + '/' + session;
+      const existing = stopping.get(key);
+      if (existing) return existing;
+      const result = serial(async () => {
         if (!runner.owns(id, session)) throw new ProjectError('outdated');
         previews.cancel(id);
         try { await runner.stop(id); }
         finally { await scan(); }
-      });
+      }).finally(() => stopping.delete(key));
+      stopping.set(key, result);
+      return result;
     },
     async access<T>(id: number, write: boolean | 'git', task: (checkout: Checkout) => Promise<T>, progress?: Project['gitProgress']) {
       const entry = store.entries().find(e => e.id === id);
@@ -478,9 +492,10 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
     },
     refresh,
     refreshCounts,
+    selectDropped: (paths: unknown) => picker.selectDropped(paths, new Set(snapshot.map(p => p.path))),
     async execute(action: Exclude<ProjectAction, ReviewAction>) {
       if (action.action === 'choose') return picker.select(action.source, new Set(snapshot.map(p => p.path)));
-      if ('id' in action && action.action !== 'reveal' && action.action !== 'open' && action.action !== 'move') {
+      if ('id' in action && action.action !== 'stop' && action.action !== 'reveal' && action.action !== 'open' && action.action !== 'move') {
         previews.cancel(action.id);
       }
       await serial(async () => {

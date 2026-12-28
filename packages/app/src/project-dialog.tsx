@@ -4,7 +4,7 @@ import { useLocale } from '@twist/i18n';
 import type { Manager, Project, ProjectAction, Selection } from '@twist/types';
 import { Choice, Modal, SelectMenu } from '@twist/ui';
 
-export type DialogState = { kind: 'add' } | { kind: 'save'; project: Project; focusPort?: boolean } | {
+export type DialogState = { kind: 'add'; initial?: Selection & { workspace: boolean } } | { kind: 'save'; project: Project; focusPort?: boolean } | {
   kind: 'remove' | 'install' | 'syncEnv';
   project: Project;
 };
@@ -19,10 +19,12 @@ interface Props {
   send: (action: ProjectAction, success: (result: Selection | null) => void) => void;
 }
 
-function AddProjects({ busy, send, close }: Props) {
+function AddProjects({ busy, send, close, dialog }: Props) {
   const { t } = useLocale();
-  const [selection, setSelection] = useState<Selection>();
-  const [checked, setChecked] = useState<number[]>([]);
+  const initial = dialog.kind === 'add' ? dialog.initial : undefined;
+  const [selection, setSelection] = useState<Selection | undefined>(initial);
+  const [checked, setChecked] = useState<number[]>(initial && !initial.workspace && initial.folders.length === 1 &&
+    !initial.folders[0]?.duplicate ? [0] : []);
   function choose(source: 'folder' | 'workspace') {
     send({ action: 'choose', source }, result => {
       if (!result?.folders.length) return;
@@ -36,6 +38,7 @@ function AddProjects({ busy, send, close }: Props) {
         <button className="action" disabled={busy} onClick={() => choose('folder')}><FolderPlus size={15} />{t('pickFolder')}</button>
         <button className="action" disabled={busy} onClick={() => choose('workspace')}><FileCode size={15} />{t('pickWorkspace')}</button>
       </div>
+      {typeof window !== 'undefined' && window.twistProjectDrop && <p className="mt-2 text-xs muted">{t('dropProject')}</p>}
       {selection && <>
         <div className="candidates custom-scrollbar">
           {selection.folders.map((item, i) => (
@@ -121,7 +124,7 @@ export function ProjectDialog(props: Props) {
   const title = t(labels[dialog.kind]);
   return (
     <Modal title={title} description={project?.path ?? t('trustedOnly')} closeLabel={t('close')} onDismiss={close}>
-      {dialog.kind === 'add' ? <AddProjects {...props} /> :
+      {dialog.kind === 'add' ? <AddProjects key={dialog.initial?.token} {...props} /> :
         dialog.kind === 'save' ? dialog.project.state === 'missing' ? <>
           <p className="error mb-2">{t('missing')}</p>
           <RemoveProject project={dialog.project} busy={busy} remove={props.remove} />

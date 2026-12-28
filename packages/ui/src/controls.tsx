@@ -1,4 +1,4 @@
-import type { ComponentProps, ReactElement, ReactNode } from 'react';
+import { useRef, type ComponentProps, type ReactElement, type ReactNode } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import * as Menu from '@radix-ui/react-dropdown-menu';
 import * as Tooltip from '@radix-ui/react-tooltip';
@@ -98,6 +98,29 @@ export function SelectMenu({ label, options, value, onChange, disabled, trigger,
       </Menu.Portal>
     </Menu.Root>
   );
+}
+
+export function ActionMenu({ trigger, items }: {
+  trigger: ReactElement;
+  items: { label: string; icon: ReactNode; run: () => void }[];
+}) {
+  const pending = useRef<(() => void) | undefined>(undefined);
+  return <Menu.Root>
+    <Menu.Trigger asChild>{trigger}</Menu.Trigger>
+    <Menu.Portal>
+      <Menu.Content className="popup panel custom-scrollbar" align="end" sideOffset={4} collisionPadding={8}
+        onCloseAutoFocus={event => {
+          const run = pending.current;
+          pending.current = undefined;
+          if (!run) return;
+          event.preventDefault();
+          run();
+        }}>
+        {items.map(item => <Menu.Item key={item.label} className="menu-item"
+          onSelect={() => { pending.current = item.run; }}>{item.icon}{item.label}</Menu.Item>)}
+      </Menu.Content>
+    </Menu.Portal>
+  </Menu.Root>;
 }
 
 export function ToggleMenu({ trigger, items, action, disabled }: {
