@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.23
+
+- Keep daily work, to-dos and private ideas with a project and version. Search titles and written notes, and reuse ordered blocks from saved image notes.
+- Choose a week or date range, select work and to-dos across registered projects, and copy or export Markdown. Reports exclude private ideas and leave original notes unchanged.
+
 ## 0.1.22
 
 - Save ordered text, markers and pasted screenshots by project and version. Link a record to a checklist item without changing its verdict.

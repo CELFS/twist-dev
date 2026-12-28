@@ -5,7 +5,10 @@ import type { Note } from '@twist/types';
 import type { openPreferences } from './preferences.ts';
 
 function valid(note: Note) {
-  return note.title.trim() && note.version.trim() && note.blocks.some(b => b.value.trim()) &&
+  const daily = note.kind !== 'capture';
+  if (daily && (!/^\d{4}-\d{2}-\d{2}$/.test(note.day) || !Number.isFinite(Date.parse(note.day)) ||
+    new Date(note.day).toISOString().slice(0, 10) !== note.day)) return false;
+  return note.title.trim() && (daily || note.version.trim() && note.blocks.some(b => b.value.trim())) &&
     note.blocks.every(b => b.kind === 'image'
       ? b.value.startsWith('data:image/png;base64,iVBORw0KGgo') && !/[^A-Za-z0-9+/=]/.test(b.value.slice(22))
       : b.value.length <= 32000);
@@ -21,18 +24,21 @@ export function notebook(db: DatabaseSync) {
   const create = db.prepare('INSERT INTO notebook(project,revision,metadata,blocks) VALUES (?,1,?,?)');
   const update = db.prepare('UPDATE notebook SET revision=revision+1,metadata=?,blocks=? WHERE project=? AND id=? AND revision=?');
   const unpack = (row: Record<string, unknown>) => ({
-    ...JSON.parse(String(row.metadata)), id: row.id, project: row.project, revision: row.revision,
+    day: '', done: false, ...JSON.parse(String(row.metadata)), id: row.id, project: row.project, revision: row.revision,
   });
   return {
     list: (project: number) => list.all(project).map(unpack),
     read(project: number, id: number): Note | undefined {
       const row = read.get(project, id);
-      if (row) return { ...unpack(row), blocks: JSON.parse(String(row.blocks)) };
+      if (row) {
+        const { words, ...note } = unpack(row);
+        return { ...note, blocks: JSON.parse(String(row.blocks)) } as Note;
+      }
     },
     save(note: Note) {
       if (!valid(note)) return;
       const { id, project, revision, blocks, ...rest } = note;
-      const meta = JSON.stringify(rest);
+      const meta = JSON.stringify({ ...rest, words: blocks.filter(b => b.kind !== 'image').map(b => b.value).join(' ') });
       const data = JSON.stringify(blocks);
       if (!id && !revision) return { id: Number(create.run(project, meta, data).lastInsertRowid), revision: 1 };
       if (update.run(meta, data, project, id, revision).changes) return { id, revision: revision + 1 };
@@ -47,20 +53,26 @@ export function notebookRoutes(app: FastifyInstance, storage: () => ReturnType<t
     type: 'object', properties, required: Object.keys(properties), additionalProperties: false,
   });
   const note = fields({ id: number, project: number, revision: number, version: text, title: text, check: text,
-    kind: { enum: ['capture'] }, blocks: { type: 'array', maxItems: 200, items: fields({
+    day: { type: 'string', maxLength: 10 }, done: { type: 'boolean' }, kind: { enum: ['capture', 'work', 'todo', 'private'] }, blocks: { type: 'array', maxItems: 200, items: fields({
       kind: { enum: ['image', 'mark', 'text'] }, value: { type: 'string', maxLength: 8 * 1024 * 1024 },
     }) },
   });
-  type Action = { action: 'list'; project: number } | { action: 'read'; project: number; id: number } | { action: 'save'; note: Note };
+  type Action = { action: 'report'; from: string; to: string } | { action: 'list'; project: number } | { action: 'read'; project: number; id: number } | { action: 'save'; note: Note };
   app.post<{ Body: Action }>(routes.notebook, { bodyLimit: 24 * 1024 * 1024, schema: { body: { oneOf: [
+    fields({ action: { const: 'report' }, from: text, to: text }),
     fields({ action: { const: 'list' }, project: number }),
     fields({ action: { const: 'read' }, project: number, id: number }),
     fields({ action: { const: 'save' }, note }),
   ] } } }, async (request, reply) => {
     if (!request.headers.origin || request.headers['x-twist-dev'] !== '1') return reply.code(403).send();
     const body = request.body;
-    const project = body.action === 'save' ? body.note.project : body.project;
     const store = storage();
+    if (body.action === 'report') {
+      return store.projects.entries().flatMap(entry => store.notes.list(entry.id)
+        .filter(n => (n.kind === 'work' || n.kind === 'todo') && n.day >= body.from && n.day <= body.to)
+        .map(({ words, ...row }) => ({ ...row, name: entry.name })));
+    }
+    const project = body.action === 'save' ? body.note.project : body.project;
     if (!store.projects.entries().some(entry => entry.id === project)) return reply.code(404).send();
     if (body.action === 'list') return store.notes.list(project);
     if (body.action === 'read') return store.notes.read(project, body.id) ?? reply.code(404).send();

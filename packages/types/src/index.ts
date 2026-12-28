@@ -288,6 +288,6 @@ export type ConsoleFrame =
 export type NoteBlock = { kind: 'text' | 'mark' | 'image'; value: string };
 export interface Note {
   id: number; revision: number; project: number; version: string; title: string;
-  check: string; blocks: NoteBlock[]; kind: 'capture';
+  check: string; blocks: NoteBlock[]; kind: 'capture' | 'work' | 'todo' | 'private'; day: string; done: boolean;
 }
-export type NoteIndex = Omit<Note, 'blocks'>;
+export type NoteIndex = Omit<Note, 'blocks'> & { words?: string };
