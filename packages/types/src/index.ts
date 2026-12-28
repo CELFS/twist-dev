@@ -116,6 +116,7 @@ export interface Project {
   pid?: number;
   memory?: number;
   url?: string;
+  homepage?: string;
   task?: 'installed' | 'installFailed';
 }
 
@@ -153,6 +154,7 @@ export type ReviewAction =
   | { action: 'stopSelected'; ids: number[] };
 export interface Selection { token: string; folders: Candidate[] }
 export type ProjectAction =
+  | { action: 'openHomepage'; id: number; version: string; homepage: string }
   | ReviewAction
   | { action: 'choose'; source: 'folder' | 'workspace' }
   | { action: 'import'; token: string; indexes: number[] }

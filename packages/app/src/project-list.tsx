@@ -5,7 +5,7 @@ import {
 } from 'lucide-react';
 import type { useProjectAction } from '@twist/client';
 import { useLocale } from '@twist/i18n';
-import type { Project, ProjectAction, ProjectGroup, Selection } from '@twist/types';
+import type { ClientKind, Project, ProjectAction, ProjectGroup, Selection } from '@twist/types';
 import { useGitWrites } from './git-panel';
 import { ActionMenu, IconButton, Loading, SelectMenu, Spinner } from '@twist/ui';
 import type { DialogState } from './project-dialog';
@@ -42,9 +42,14 @@ interface RowProps extends OutputActions {
 
 type ProjectMutation = ReturnType<typeof useProjectAction>;
 
-export function ProjectDetails({ project, mutation }: { project?: Project; mutation: ProjectMutation }) {
+export function ProjectDetails({ project, mutation, client, homepage }: {
+  project?: Project; mutation: ProjectMutation; client: ClientKind; homepage?: string;
+}) {
   const { t } = useLocale();
   if (!project) return <p className="empty">{t('noDetails')}</p>;
+  const host = homepage && new URL(homepage).hostname;
+  const label = t('openSiteHint') + ' · ' + homepage;
+  const link = <>{host}<ExternalLink size={13} aria-hidden /></>;
   const details = [
     [t('branch'), [project.branch, project.commit].filter(Boolean).join(' · ')],
     [t('service'), t(project.state)], [t('port'), project.port],
@@ -56,7 +61,16 @@ export function ProjectDetails({ project, mutation }: { project?: Project; mutat
   ];
   return (
     <div className="project-details">
-      <h2>{project.name}</h2>
+      <h2>
+        {project.name.toLowerCase() !== host && project.name !== homepage && project.name}
+        {homepage && (client === 'web' ?
+          <a className="detail-homepage" href={homepage} target="_blank" rel="noopener noreferrer"
+            aria-label={label} title={label}>{link}</a> :
+          <IconButton className="detail-homepage" label={label} disabled={mutation.isPending}
+            onClick={() => mutation.mutate({ action: 'openHomepage', id: project.id, version: project.version, homepage })}>
+            {link}
+          </IconButton>)}
+      </h2>
       <div><span>{t('directory')}</span>
         <IconButton label={t('openFolder')} aria-label={t('openFolder') + ' · ' + project.path} className="detail-directory"
           disabled={mutation.isPending || project.state === 'missing'}

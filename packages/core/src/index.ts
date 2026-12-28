@@ -1,5 +1,6 @@
 import type { ClientKind, Language, Layout, Theme } from '@twist/types';
 export * from './review.ts';
+export * from './homepage.ts';
 export * from './update.ts';
 export type { ToolUsage } from '@twist/types';
 

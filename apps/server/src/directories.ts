@@ -5,6 +5,7 @@ import { lstat, open, readdir, realpath } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 import { parse, type ParseError } from 'jsonc-parser';
+import { siteRoot } from '@twist/core';
 import type { Candidate, Manager, Selection } from '@twist/types';
 import { root } from './control.ts';
 
@@ -193,7 +194,8 @@ export async function manifest(path: string) {
   const installVersion = version && needsInstall && await exists(path, 'pnpm-lock.yaml') &&
     !(await Promise.all(['package-lock.json', 'yarn.lock', 'bun.lock', 'bun.lockb'].map(name => exists(path, name)))).some(Boolean)
     ? version : '';
-  return { packageState, automatic, manager, names: path === root ? [] : names, signature: digest(scripts), needsInstall, installVersion };
+  const homepage = packageState === 'packageFound' ? siteRoot(data.homepage, true) : undefined;
+  return { packageState, homepage, automatic, manager, names: path === root ? [] : names, signature: digest(scripts), needsInstall, installVersion };
 }
 
 export function exists(path: string, name: string) {

@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
-import { routes } from '@twist/core';
+import { projectHomepage, routes } from '@twist/core';
 import type { ProjectAction } from '@twist/types';
-import { ProjectError } from './directories.ts';
+import { ProjectError, run } from './directories.ts';
 import type { createProjects } from './projects.ts';
 import type { openPreferences } from './preferences.ts';
 import { saveReview } from './previews.ts';
@@ -40,6 +40,7 @@ export function projectRoutes(app: FastifyInstance, projects: () => ReturnType<t
         token: text, indexes: { type: 'array', uniqueItems: true, minItems: 1, items: { type: 'integer', minimum: 0 } },
       }),
       command(['stop', 'reveal', 'open'], { id }),
+      command(['openHomepage'], { id, version, homepage: { type: 'string', maxLength: 262 } }),
       command(['start', 'restart', 'remove', 'syncEnv', 'install'], { id, version }),
       command(['organize'], { before: groups, groups }),
       command(['move'], { id, target: id, after: { type: 'boolean' } }),
@@ -52,6 +53,14 @@ export function projectRoutes(app: FastifyInstance, projects: () => ReturnType<t
     if (!request.headers.origin || request.headers['x-twist-dev'] !== '1') return reply.code(403).send();
     try {
       const action = request.body;
+      if (action.action === 'openHomepage') {
+        const rows = projects().snapshot();
+        const project = rows.find(p => p.id === action.id && p.version === action.version);
+        const homepage = project && projectHomepage(project, rows, storage().review());
+        if (!homepage || homepage !== action.homepage) throw new ProjectError('outdated');
+        await run('/usr/bin/open', [homepage], { timeout: 8000 });
+        return reply.code(204).send();
+      }
       if (action.action === 'saveReview') {
         saveReview(storage(), action);
         broadcast();

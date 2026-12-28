@@ -10,6 +10,7 @@ import { availablePort, listening, processes } from './processes.ts';
 import type { Entry, ProjectStore } from './project-store.ts';
 import { copyEnvironment, environmentSource, verifyInstall } from './setup.ts';
 
+type ManagedAction = Exclude<ProjectAction, ReviewAction | { action: 'openHomepage' }>;
 type Tree = Awaited<ReturnType<typeof registered>>[number];
 
 export function createProjects(store: ProjectStore, broadcast: (samples?: ServiceSample[]) => void,
@@ -274,7 +275,7 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
         fetchedAt: repo ? await lastFetch(repo) : undefined,
         scripts: info?.names ?? [], branch: repo?.branch ?? '', commit: repo?.commit ?? '',
         needsInstall: !!info?.needsInstall && automatic, installVersion: parent && automatic ? info?.installVersion ?? '' : '',
-        packageState: info?.packageState, envFiles: live ? await environments(path) : undefined,
+        homepage: info?.homepage, packageState: info?.packageState, envFiles: live ? await environments(path) : undefined,
         canCopyEnv: !!source, pid: undefined, memory: undefined, url: undefined, task: undefined,
         ...status, managed: runner.active(id),
       });
@@ -298,7 +299,7 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
     if (closing) throw new ProjectError('busy');
   }
 
-  async function apply(action: Exclude<ProjectAction, { action: 'choose' } | ReviewAction>, current = () => true) {
+  async function apply(action: Exclude<ManagedAction, { action: 'choose' }>, current = () => true) {
     const entries = store.entries();
     if (action.action === 'organize') {
       if (!store.organize(action.before, action.groups)) throw new ProjectError('outdated');
@@ -498,7 +499,7 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
     refresh,
     refreshCounts,
     selectDropped: (paths: unknown) => picker.selectDropped(paths, new Set(snapshot.map(p => p.path))),
-    async execute(action: Exclude<ProjectAction, ReviewAction>) {
+    async execute(action: ManagedAction) {
       if (action.action === 'choose') return picker.select(action.source, new Set(snapshot.map(p => p.path)));
       if ('id' in action && action.action !== 'stop' && action.action !== 'reveal' && action.action !== 'open' && action.action !== 'move') {
         previews.cancel(action.id);

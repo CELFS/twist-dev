@@ -4,7 +4,7 @@ import {
   Activity, ClipboardCheck, Files, GitBranch, Info,
   LayoutGrid, Logs, PanelBottom, PanelLeft, PanelRight, Search, Terminal, X,
 } from 'lucide-react';
-import { defaultLayout } from '@twist/core';
+import { defaultLayout, projectHomepage } from '@twist/core';
 import { consoleAction, acknowledgeBranch, useProjectAction } from '@twist/client';
 import { useLocale } from '@twist/i18n';
 import type { ClientKind, DiffPosition, FileMatch, Layout, Panel, WorkspaceSnapshot, WorkspaceView } from '@twist/types';
@@ -551,7 +551,8 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
           {handle('right')}
           <Pane label={t('right')} value={right} onChange={setRight} order={layout.rightOrder}
             reorder={disabled ? undefined : ids => save({ rightOrder: ids as Layout['rightOrder'] })} tabs={[
-            { id: 'details', label: t('details'), icon: Info, content: <ProjectDetails project={current} mutation={projectAction} /> },
+            { id: 'details', label: t('details'), icon: Info, content: <ProjectDetails project={current} mutation={projectAction}
+              client={client} homepage={current && state && projectHomepage(current, projects, state.review)} /> },
             { id: 'review', label: t('review'), icon: ClipboardCheck, content: review.panel },
             { id: 'files', label: t('files'), icon: Files, content: <FileTabs {...fileTabs} sidebar /> },
           ]} />
