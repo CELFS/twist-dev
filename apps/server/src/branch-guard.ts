@@ -5,7 +5,7 @@ import { ProjectError } from './directories.ts';
 
 // Clients acknowledge only after making the affected checkout read-only. No draft text leaves the window.
 export function branchGuard(clients: Map<WebSocket, ClientKind>, broadcast: () => void, transferring: () => boolean) {
-  let active: { id: number; token: string } | undefined;
+  let active: { id: number; token: string; restorePaths?: string[] } | undefined;
   let reply: ((socket: WebSocket, ready: boolean) => void) | undefined;
   return {
     current: () => active,
@@ -14,7 +14,7 @@ export function branchGuard(clients: Map<WebSocket, ClientKind>, broadcast: () =
       if (data === active.token + ':ready') reply?.(socket, true);
       if (data === active.token + ':blocked') reply?.(socket, false);
     },
-    async run<T>(id: number, work: (verify: () => void) => Promise<T>) {
+    async run<T>(id: number, work: (verify: () => void) => Promise<T>, restorePaths?: string[]) {
       if (active || !clients.size || transferring()) throw new ProjectError('branchClients');
       const peers = [...clients.keys()];
       const pending = new Set(peers);
@@ -23,7 +23,7 @@ export function branchGuard(clients: Map<WebSocket, ClientKind>, broadcast: () =
         if (blocked || transferring() || clients.size !== peers.length ||
           peers.some(socket => !clients.has(socket) || socket.readyState !== socket.OPEN)) throw new ProjectError('branchClients');
       };
-      active = { id, token: randomBytes(24).toString('hex') };
+      active = { id, token: randomBytes(24).toString('hex'), restorePaths };
       let timer: NodeJS.Timeout | undefined;
       try {
         await new Promise<void>((resolve, reject) => {
@@ -31,7 +31,7 @@ export function branchGuard(clients: Map<WebSocket, ClientKind>, broadcast: () =
           reply = (socket, ready) => {
             if (!ready) {
               blocked = true;
-              reject(new ProjectError('branchDrafts'));
+              reject(new ProjectError(restorePaths ? 'restoreDrafts' : 'branchDrafts'));
             } else if (pending.delete(socket) && !pending.size) resolve();
           };
           broadcast();

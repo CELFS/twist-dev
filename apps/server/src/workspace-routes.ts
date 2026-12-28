@@ -108,6 +108,10 @@ export function workspaceRoutes(app: FastifyInstance, registry: () => ReturnType
             if (project.version !== data.projectVersion) throw new ProjectError('outdated');
             return branches.run(id, check => projectChanges({ ...project, check }, { ...data, id: raw }, controller.signal));
           }
+          if (git && (action === 'restoreFile' || action === 'restoreGroup')) {
+            return projectChanges({ ...project, guardRestore: (paths, work) => branches.run(id, work, paths) },
+              { ...data, id: raw }, controller.signal);
+          }
           if (git) return projectChanges(project, { ...data, id: raw }, controller.signal, repo => {
             observe(id, project.path, process.platform === 'darwin');
             observe(id, repo.gitDir);

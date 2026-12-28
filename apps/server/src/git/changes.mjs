@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { createHash, hash } from 'node:crypto';
-import { access, constants, copyFile, lstat, open, rename, unlink } from 'node:fs/promises';
+import { access, constants, copyFile, link, lstat, mkdir, mkdtemp, open, rename, rm, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { remoteActions, remoteState, runRemote, TargetError } from './remote.mjs';
@@ -189,8 +189,28 @@ async function fileVersion(tree, file, index) {
   return { version:digest(file.id, index, ...parts), stamp:digest(...parts) };
 }
 
+async function restorePath(tree, file, create = false) {
+  // A removed file may also have missing parents. Never replace a link or a non-directory.
+  let parent = tree.cwd;
+  for (const part of file.path.split('/').slice(0, -1)) {
+    const next = join(parent, part);
+    const dir = await lstat(next).catch(error => { if (error.code !== 'ENOENT') throw error; });
+    check(!dir || dir.isDirectory(), restricted);
+    if (!dir) {
+      if (!create) break;
+      await mkdir(next);
+    }
+    parent = next;
+  }
+  await access(parent, constants.W_OK | constants.X_OK);
+  const path = join(tree.cwd, file.path);
+  if (!deleted(file)) await access(path, constants.W_OK);
+  return path;
+}
+
 async function changeSnapshot(tree, state, signal) {
   const files = [];
+  const conflicted = state.files.some(file => file.conflict);
   const paths = state.head === '(detached)' ? [] : state.files.filter(editable).map(file => file.path);
   const filtered = await filteredPaths(tree.cwd, paths, signal);
   for (const file of state.files) {
@@ -203,8 +223,8 @@ async function changeSnapshot(tree, state, signal) {
         item.stamp = current.stamp;
         if (writable) {
           item.version = current.version;
-          if (['.M', '.D', 'MM', 'MD', 'AM', 'AD'].includes(file.xy) && /^[0-9a-f]{40,64}$/.test(blobs[1]) &&
-              !/^0+$/.test(blobs[1])) item.restorable = true;
+          if (!conflicted && ['.M', '.D', 'MM', 'MD', 'AM', 'AD'].includes(file.xy) && /^[0-9a-f]{40,64}$/.test(blobs[1]) &&
+              !/^0+$/.test(blobs[1]) && await restorePath(tree, file).catch(() => false)) item.restorable = true;
         }
       } else if (writable) item.blocked = true;
     }
@@ -214,7 +234,7 @@ async function changeSnapshot(tree, state, signal) {
   // 同一文件再次保存时，porcelain 记录可能没变，暂存操作的版本仍须更新。
   const config = await lstat(join(tree.common, 'config'), { bigint:true }).catch(() => null);
   const version = digest(draft, state.oid, state.upstream, state.counts, String(config?.ctimeNs),
-    files.map(file => [file.id, file.stamp, file.version]));
+    files.map(file => [file.id, file.stamp, file.version, file.restorable]));
   return { head:state.head, files, draft, version };
 }
 
@@ -440,8 +460,10 @@ async function changeIndex(project, tree, request, signal) {
   }
 }
 
-async function restoreFile(project, tree, request, signal) {
+async function restoreChanges(project, tree, request, signal) {
   check(request.side === 'changes', 'invalidRequest');
+  check(project.version === request.projectVersion);
+  check(project.guardRestore, 'branchClients');
   const release = lockRepository(tree);
   try {
     const index = join(tree.gitDir, 'index');
@@ -453,27 +475,48 @@ async function restoreFile(project, tree, request, signal) {
       check(stat);
       // Hold the real index stable. Any index refresh by restore stays in the disposable copy.
       await copyFile(index, lock);
-      const current = await worktree(project, signal);
-      check(tree.key === current.key);
-      await checkOperation(current);
-      const state = await status(current, signal, lock);
-      const entry = state.files.find(file => file.id === request.file);
-      check(entry && !entry.conflict && !entry.old && !entry.blocked && entry.changes);
-      const snapshot = await changeSnapshot(current, { ...state, files:[entry] }, signal);
-      const file = snapshot.files[0];
-      check(file.restorable && file.version === request.version);
-      // A removed file may also have missing parents. Never replace a link or a non-directory.
-      let parent = current.cwd;
-      for (const part of file.path.split('/').slice(0, -1)) {
-        parent = join(parent, part);
-        const dir = await lstat(parent).catch(error => { if (error.code !== 'ENOENT') throw error; });
-        check(!dir || dir.isDirectory(), restricted);
+      async function inspect() {
+        const current = await worktree(project, signal);
+        check(tree.key === current.key);
+        await checkOperation(current, ['BISECT_START']);
+        const state = await status(current, signal, lock, true);
+        check(!state.files.some(file => file.conflict), 'operationPending');
+        const snapshot = await changeSnapshot(current, state, signal);
+        check(snapshot.version === request.version);
+        const files = snapshot.files.filter(file => file.restorable &&
+          (request.action === 'restoreGroup' || file.id === request.file));
+        check(files.length && new Set(files.map(file => file.path)).size === files.length);
+        return files;
       }
-      await project.verify();
-      const latest = await indexStat(index);
-      check(stat.ino === latest?.ino && stat.ctimeNs === latest.ctimeNs);
-      check((await fileVersion(current, file, state.index)).version === request.version);
-      await git(current.cwd, ['restore', '--worktree', '--no-recurse-submodules', '--', file.path], lock, { signal });
+      const files = await inspect();
+      const paths = files.map(file => file.path);
+      // Materialize the exact index entries before the last check, without touching the working tree.
+      const stage = await mkdtemp(join(tree.gitDir, 'restore-'));
+      try {
+        await git(tree.cwd, ['checkout-index', '--prefix=' + stage + '/', '-z', '--stdin'], lock,
+          { input:paths.join('\0') + '\0', signal, localOnly:true, timeout:120000 });
+        for (const path of paths) check((await lstat(join(stage, path))).isFile(), restricted);
+        await project.guardRestore(paths, async verify => {
+          await inspect();
+          await project.verify();
+          await checkOperation(tree, ['BISECT_START']);
+          const latest = await indexStat(index);
+          check(stat.ino === latest?.ino && stat.ctimeNs === latest.ctimeNs);
+          verify();
+          for (const file of files) {
+            const path = await restorePath(tree, file, true);
+            const source = join(stage, file.path);
+            verify();
+            check((await fileVersion(tree, file)).stamp === file.stamp);
+            signal.throwIfAborted();
+            // A file recreated after confirmation must never be replaced by a deletion restore.
+            if (deleted(file)) await link(source, path);
+            else await rename(source, path);
+          }
+        });
+      } finally {
+        await rm(stage, { recursive:true, force:true });
+      }
     } finally {
       await unlink(lock);
     }
@@ -482,7 +525,7 @@ async function restoreFile(project, tree, request, signal) {
   }
 }
 
-export const changeActions = new Set(['viewChanges', 'viewDiff', 'stageFile', 'unstageFile', 'stageGroup', 'unstageGroup', 'restoreFile']);
+export const changeActions = new Set(['viewChanges', 'viewDiff', 'stageFile', 'unstageFile', 'stageGroup', 'unstageGroup', 'restoreFile', 'restoreGroup']);
 
 function commitVersion(tree, { head, oid, files }) {
   const staged = files.filter(file => file.staged);
@@ -929,7 +972,9 @@ export async function projectChanges(project, request, signal = new AbortControl
     }
     if (action === 'viewDiff') keys.push('file', 'side', 'stamp', 'version', 'page');
     if (['stageFile', 'unstageFile', 'restoreFile'].includes(action)) keys.push('file', 'side', 'version');
-    if (action === 'stageGroup' || action === 'unstageGroup') keys.push('side', 'version');
+    const restore = action === 'restoreFile' || action === 'restoreGroup';
+    if (restore) keys.push('projectVersion');
+    if (action === 'stageGroup' || action === 'unstageGroup' || action === 'restoreGroup') keys.push('side', 'version');
     if (action === 'stageDirectory' || action === 'unstageDirectory') keys.push('side', 'version', 'file', 'depth');
     check(Object.keys(request).length === keys.length && keys.every(k => typeof request[k] === 'string'), 'invalidRequest');
     if (action === 'viewDiff') return await viewDiff(project, request, signal);
@@ -976,11 +1021,11 @@ export async function projectChanges(project, request, signal = new AbortControl
       if (result.version === request.version) return result;
       return { ...result, history:historyVersion(tree, state), hash:state.oid === '(initial)' ? '' : state.oid.slice(0, 7) };
     }
-    if (action === 'restoreFile') await restoreFile(project, tree, request, signal);
+    if (restore) await restoreChanges(project, tree, request, signal);
     else await changeIndex(project, tree, request, signal);
     return {};
   } catch (error) {
-    if (error instanceof ChangeError || error.message === 'branchClients') throw new ChangeError(error.message);
+    if (error instanceof ChangeError || error.message === 'branchClients' || error.message === 'restoreDrafts') throw new ChangeError(error.message);
     if (error.code === 'EEXIST') throw new ChangeError('indexLocked');
     throw new ChangeError('gitFailed');
   }

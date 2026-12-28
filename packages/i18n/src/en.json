@@ -216,7 +216,7 @@
   "showChangeList": "Show changes as a list",
   "openChangedFile": "Open file {{path}}",
   "restoreFile": "Discard unstaged changes",
-  "restoreFileHint": "Restore {{path}} to the staged version? Unstaged changes to this file will be lost. Staged changes will be kept.",
+  "restoreFileHint": "Restore the listed files ({{count}}) from the index, including deleted files? This permanently discards their unstaged changes. Staged changes, untracked files and protected files are unaffected.",
   "saveBeforeRestore": "Save or discard your edits to this file first.",
   "incomingCommits": "{{count}}↓",
   "outgoingCommits": "{{count}}↑",
@@ -750,5 +750,17 @@
   "checkLanguage": "Language switching",
   "checkLanguageNote": "The grammar follows the active file.",
   "checkLanguageSteps": "Switch between a Go file, a Dockerfile, YAML and an unknown extension.",
-  "checkLanguageExpected": "Recognized files load their grammar. Unknown files show plain text."
+  "checkLanguageExpected": "Recognized files load their grammar. Unknown files show plain text.",
+  "restoreGroup": "Discard All Changes",
+  "restoreUntracked": "Untracked files have no version in the index and cannot be discarded here.",
+  "restoreDrafts": "Save or discard edits to the affected files in all windows first.",
+  "releaseSummary26": "Unstage or discard changes for one file or a group.",
+  "checkUnstage": "Unstage changes",
+  "checkUnstageNote": "Unstaging changes only the index.",
+  "checkUnstageSteps": "In a sample repository, stage several edits. Unstage one file, then unstage the rest from the group heading.",
+  "checkUnstageExpected": "The edits remain in the working tree and appear under Changes.",
+  "checkRestoreChanges": "Discard unstaged changes",
+  "checkRestoreChangesNote": "Use a sample repository with disposable edits.",
+  "checkRestoreChangesSteps": "Edit a staged file, delete another tracked file and add an untracked file. Cancel once, then discard one edit and use Discard All Changes for the rest.",
+  "checkRestoreChangesExpected": "Cancel keeps all edits. Confirming restores the listed files from the index, preserves staged and untracked content and refreshes the editor and diff."
 }

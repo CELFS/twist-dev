@@ -67,7 +67,7 @@ export interface ChangeActions {
   disabled: boolean;
   editingPaths?: string[];
   openFile: (path: string) => void;
-  restore: (file: Change) => void;
+  restore: (file?: Change) => void;
   run: (action: GitAction) => void;
 }
 
@@ -119,7 +119,7 @@ export function ChangeFiles({ files, tree, side, selected, disabled, editingPath
             <Icon size={15} />
           </IconButton>}
       </div>
-      <b className="change-state" data-state={state} title={!version ? t('readOnly') : undefined}>
+      <b className="change-state" data-state={state} title={untracked ? t('restoreUntracked') : !version ? t('readOnly') : undefined}>
         {untracked ? 'U' : state}
       </b>
     </div>;

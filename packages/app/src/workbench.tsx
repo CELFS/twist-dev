@@ -182,7 +182,10 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
   const check = state?.branchCheck;
   const blocked = (id: number) => replacing || !!pending || transferring || git.draftFor(id) ||
     tabs.some(item => item.project === id && (item.draft.current || (saving && item === active)));
-  const guarded = !!check && blocked(check.id);
+  const guarded = !!check && (check.restorePaths
+    ? replacing || !!pending || transferring || tabs.some(item => item.project === check.id &&
+      (item.draft.current || (saving && item === active)) && check.restorePaths!.includes(item.path))
+    : blocked(check.id));
   useEffect(() => {
     if (check) acknowledgeBranch(check.token, !guarded);
   }, [check?.token, guarded]);

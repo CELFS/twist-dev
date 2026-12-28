@@ -71,7 +71,7 @@ export interface ReviewArchive {
   scope: string; version: string; items: (ReviewItem & { feedback?: ReviewFeedback; passed: boolean; localized: boolean; revision: number })[];
 }
 export interface WorkspaceSnapshot {
-  branchCheck?: { id: number; token: string };
+  branchCheck?: { id: number; token: string; restorePaths?: string[] };
   archiveRevision: number;
   groups: ProjectGroup[];
   projects: Project[];
@@ -244,7 +244,8 @@ export interface DiffPage {
 export interface LocalBranch { name: string; target: string; occupied: boolean; current: boolean }
 export type GitAction =
   | { action: 'switchBranch'; target: string; version: string; projectVersion: string }
-  | { action: 'restoreFile'; file: string; side: 'changes'; version: string }
+  | { action: 'restoreFile'; file: string; side: 'changes'; version: string; projectVersion: string }
+  | { action: 'restoreGroup'; side: 'changes'; version: string; projectVersion: string }
   | { action: 'stageFile' | 'unstageFile'; file: string; side: ChangeSide; version: string }
   | { action: 'stageGroup' | 'unstageGroup'; side: ChangeSide; version: string }
   | { action: 'stageDirectory' | 'unstageDirectory'; side: 'staged' | 'changes'; file: string; depth: string; version: string }

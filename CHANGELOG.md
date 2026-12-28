@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.26
+
+- Discard unstaged edits to one tracked file or all eligible files in the current checkout. Review the affected paths before restoring from the index. Staged content and untracked files stay intact.
+
 ## 0.1.25
 
 - Detect Python scripts, type stubs and Python shebangs when opening a file, with matching highlighting in preview and edit mode.
