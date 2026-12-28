@@ -844,5 +844,6 @@
   "checkShellPromptExpected": "提示符显示主机名和当前目录。只有聚焦终端的命令被中断，随后恢复提示符，复制仍可使用。",
   "waitingChild": "等待子进程退出",
   "serviceStopping": "等待服务进程退出",
-  "reviewViewers": "连接已变化，重新核对"
+  "reviewViewers": "连接已变化，重新核对",
+  "waitForWork": "请等待以上操作完成后重试。"
 }

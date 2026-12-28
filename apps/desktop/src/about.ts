@@ -70,14 +70,14 @@ export function setupAbout(window: BrowserWindow, command: (action: 'prepare-upd
     }
   }
 
-  async function prepareStop(mode: 'close' | 'complete' | 'restart' | 'update') {
+  async function prepareStop(mode: 'close' | 'complete' | 'restart' | 'update'): Promise<boolean | 'cancelled'> {
     const close = mode === 'close' || mode === 'complete';
     const message = t(mode === 'complete' ? 'quitCompletely' : close ? 'close' : mode === 'update' ? 'updateRestart' : 'restartApp');
     async function check(confirmed: boolean) {
       window.setEnabled(false);
       window.setProgressBar(2);
       try {
-        if (contents.isCrashed()) return mode === 'close' ? 'shared' : 'busy';
+        if (contents.isCrashed()) return mode === 'close' ? 'shared' : 'offline';
         if (!await checkRenderer()) return 'busy';
         if (guard !== 'clear' && !(mode === 'close' && guard === 'offline')) return guard;
         return await command(close ? confirmed ? 'confirm-close' : 'desktop-close' :
@@ -93,18 +93,22 @@ export function setupAbout(window: BrowserWindow, command: (action: 'prepare-upd
     for (let step = 0; step < 2 && result.startsWith('details:'); step++) {
       const { idle, items }: { idle: boolean; items: StopItem[] } = JSON.parse(result.slice(8));
       const lines = items.map(item => [
-        item.project || (item.id && t('standaloneTerminal')), item.service && t('service'),
+        item.project || (item.number && t('standaloneTerminal')), item.service && t('service'),
         item.name, item.number && '#' + item.number, t(item.status),
       ].filter(Boolean).join(' · ').replace(/[\x00-\x1f\x7f]/g, ' '));
       const target = items.find(item => item.id && item.status !== 'idleTerminal') ?? (idle ? items[0] : undefined);
-      const buttons = [t('restartCancel'), t(target ? 'locateTerminal' : 'tasks')];
+      const locate = !!target || items.some(item => !item.number && !item.id &&
+        ['queued', 'starting', 'stopping', 'installing'].includes(item.status));
+      const buttons = [t(locate ? 'restartCancel' : 'close')];
+      if (locate) buttons.push(t(target ? 'locateTerminal' : 'tasks'));
       if (idle && !step) buttons.push(t(close ? 'closeIdle' : 'restartEnd'));
+      const hint = idle ? (step ? 'outdated' : 'restartIdle') : (locate ? 'restartSessions' : 'waitForWork');
       const { response } = await dialog.showMessageBox(window, {
-        type: 'warning', message, detail: [...lines, '', t(idle ? 'restartIdle' : 'restartSessions')].join('\n'),
+        type: 'warning', message, detail: [...lines, '', t(hint)].join('\n'),
         buttons, defaultId: 0, cancelId: 0,
       });
-      if (response === 1) contents.send('locate-work', target?.id);
-      if (step || !idle || response !== 2) return false;
+      if (locate && response === 1) contents.send('locate-work', target?.id);
+      if (step || !idle || response !== 2) return mode === 'update' && locate ? 'cancelled' : false;
       result = await check(true);
     }
     // Ordinary quit can leave a shared backend running. Complete quit needs a verified stop.
@@ -119,7 +123,7 @@ export function setupAbout(window: BrowserWindow, command: (action: 'prepare-upd
 
   async function closeWorkbench(complete = false) {
     try {
-      if (!await prepareStop(complete ? 'complete' : 'close') || window.isDestroyed()) return;
+      if (await prepareStop(complete ? 'complete' : 'close') !== true || window.isDestroyed()) return;
       quitting = true;
       if (complete) return app.quit();
       window.close();
@@ -151,7 +155,7 @@ export function setupAbout(window: BrowserWindow, command: (action: 'prepare-upd
       }
       const execPath = await localExecutable(resources);
       preparing = true;
-      if (!await prepareStop('restart')) return;
+      if (await prepareStop('restart') !== true) return;
       // Electron starts the replacement only after this process (and its single-instance lock) exits.
       const scheduled: unknown = app.relaunch(execPath ? { execPath, args: [] } : { args: [] });
       if (scheduled === false) throw new Error('Relaunch failed');

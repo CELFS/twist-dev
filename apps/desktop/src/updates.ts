@@ -53,7 +53,7 @@ async function stage(item: Candidate, zip: string) {
 }
 
 export async function enableUpdates(window: BrowserWindow, lock: { begin(): boolean; end(): void },
-  prepare: () => Promise<boolean>, restore: () => Promise<unknown>) {
+  prepare: () => Promise<boolean | 'cancelled'>, restore: () => Promise<unknown>) {
   const { release } = JSON.parse(await readFile(join(process.resourcesPath, 'runtime/package.json'), 'utf8'));
   if (!releaseBuild(release) || release.arch !== process.arch || release.version !== app.getVersion()) return;
   const installed = dirname(dirname(dirname(process.execPath)));
@@ -119,7 +119,8 @@ export async function enableUpdates(window: BrowserWindow, lock: { begin(): bool
       await access(dirname(installed), constants.W_OK);
       await verifyCached(zip, item);
       preparing = true;
-      if (!await prepare()) return show('blocked', 100);
+      const result = await prepare();
+      if (result !== true) return show(result === 'cancelled' ? 'ready' : 'blocked', 100);
       await stage(item, zip);
       quitting = true;
       autoUpdater.quitAndInstall();

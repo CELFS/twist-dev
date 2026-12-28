@@ -35,7 +35,7 @@ type RestartResult = `details:${string}` | 'busy' | 'sessions' | 'idle' | 'clien
 type Result = RunMode | 'shared' | 'stopped' | 'legacy' | RestartResult;
 type Command = 'status' | 'stop' | 'activate' | 'prepare-update' | 'confirm-restart' | 'desktop-close' | 'confirm-close';
 // Allow the bounded request drain, idle shell checks and service shutdown to finish.
-const restartTimeout = 15000;
+const stopTimeout = 28000;
 export async function control(action: Command): Promise<Result> {
   if (!await hasControlSocket()) return action === 'prepare-update' || action === 'confirm-restart' ? 'busy' : 'stopped';
   return sendCommand(action);
@@ -68,8 +68,7 @@ function sendCommand(action: Command): Promise<Result> {
       } : {},
       path: '/' + action,
       agent: false,
-      signal: AbortSignal.timeout(closing || action === 'stop' ? 28000 :
-        restarting ? restartTimeout : 5000),
+      signal: AbortSignal.timeout(closing || restarting || action === 'stop' ? stopTimeout : 5000),
     }, response => {
       let result = '';
       response.setEncoding('utf8');
@@ -127,7 +126,7 @@ export async function listenForControl(mode: RunMode, shutdown: () => Promise<vo
     if (req.method === 'POST' && (req.url === '/desktop-close' || req.url === '/confirm-close')) {
       if (!desktop || !buildId || req.headers['x-twist-build'] !== buildId) return res.end('busy');
       if (!closeDesktop || mode !== 'background') return res.end('shared');
-      req.setTimeout(28000);
+      req.setTimeout(stopTimeout);
       res.setHeader('X-Twist-Pid', process.pid);
       void closeDesktop(desktop, req.url === '/confirm-close').then(async result => {
         if (result !== 'ready') return res.end(result);
@@ -153,7 +152,7 @@ export async function listenForControl(mode: RunMode, shutdown: () => Promise<vo
     if (req.method === 'GET' && req.url === '/status') return res.end(mode);
     if (req.method === 'POST' && (req.url === '/prepare-update' || req.url === '/confirm-restart') && prepareUpdate) {
       if (!buildId || req.headers['x-twist-build'] !== buildId) return res.end('busy');
-      req.setTimeout(restartTimeout);
+      req.setTimeout(stopTimeout);
       res.setHeader('X-Twist-Pid', process.pid);
       void prepareUpdate(req.url === '/confirm-restart').then(async result => {
         if (result !== 'ready') return res.end(result);
@@ -172,7 +171,7 @@ export async function listenForControl(mode: RunMode, shutdown: () => Promise<vo
       return;
     }
     if (req.method === 'POST' && req.url === '/stop') {
-      req.setTimeout(28000);
+      req.setTimeout(stopTimeout);
       void requestStop().then(stopped => res.end(stopped ? 'stopped' : 'busy'), () => res.writeHead(500).end());
       return;
     }

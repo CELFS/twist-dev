@@ -289,7 +289,8 @@ export async function createService(database: string, dev: boolean, clientsChang
       for (const task of projects?.pendingWork() ?? []) {
         items.push({ project: names.get(task.id)?.name ?? '#' + task.id, status: task.state });
       }
-      if (requests || projects?.busy() && !items.some(item => item.service || !item.id)) items.push({ status: 'pendingWrite' });
+      if (requests && !items.some(item => item.status === 'pendingWrite') ||
+        projects?.busy() && !items.some(item => item.service || !item.id)) items.push({ status: 'pendingWrite' });
       const idle = inspection.idle() && !requests && !projects?.busy();
       if (items.length) {
         if (!orphan && (!confirmed || !idle)) {

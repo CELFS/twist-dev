@@ -844,5 +844,6 @@
   "checkShellPromptExpected": "The prompt shows the host and current directory. Only the focused command stops, the shell returns to its prompt and copying still works.",
   "waitingChild": "Waiting for a child process to exit",
   "serviceStopping": "Waiting for service processes to exit",
-  "reviewViewers": "Connections changed. Review again"
+  "reviewViewers": "Connections changed. Review again",
+  "waitForWork": "Wait for the listed operations to finish, then try again."
 }

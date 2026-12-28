@@ -28,7 +28,7 @@ async function serviceCommand(command: 'start' | 'prepare-update' | 'confirm-res
   delete env.NODE_OPTIONS;
   delete env.NODE_PATH;
   env.PATH = [bin, env.PATH, '/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/bin'].filter(Boolean).join(':');
-  const { stdout } = await promisify(execFile)(join(bin, 'node'), [cli, command, '--desktop'], { cwd: runtime, env, timeout: command === 'desktop-close' || command === 'confirm-close' ? 35000 : 20000 });
+  const { stdout } = await promisify(execFile)(join(bin, 'node'), [cli, command, '--desktop'], { cwd: runtime, env, timeout: command === 'start' ? 20000 : 35000 });
   return stdout.trim();
 }
 
