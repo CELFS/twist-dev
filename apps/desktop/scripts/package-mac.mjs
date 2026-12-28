@@ -93,6 +93,8 @@ async function prepare(app, runtime) {
   await cp(join(root, 'apps/web/dist'), join(runtime, 'apps/web/dist'), { recursive: true });
 
   const outdir = join(runtime, 'apps/server/dist');
+  await mkdir(join(runtime, 'apps/server/shell'), { recursive: true });
+  await copyFile(join(server, 'shell/.zshrc'), join(runtime, 'apps/server/shell/.zshrc'));
   const parser = join(server, 'node_modules/jsonc-parser');
   const { module } = JSON.parse(await readFile(join(parser, 'package.json'), 'utf8'));
   await bundle({

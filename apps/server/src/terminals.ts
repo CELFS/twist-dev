@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { resolve } from 'node:path';
 import { constants, homedir } from 'node:os';
 import { setTimeout as wait } from 'node:timers/promises';
 import type { IPty } from 'node-pty';
@@ -54,37 +55,29 @@ function createSession(info: TerminalSession, changed: () => void, remove: (fina
   const viewers = new Map<Send, { owner: string | Send; size?: Size }>();
   const audience = () => new Set([...viewers.values()].map(view => view.owner)).size;
   const marker = randomBytes(16).toString('hex');
-  const shell = service ?? pty.spawn('/bin/zsh', ['-f', '-i'], {
+  const shell = service ?? pty.spawn('/bin/zsh', ['-d', '-i'], {
     ...size, cwd: info.path, name: 'xterm-256color',
     env: { HOME: homedir(), PATH: process.env.PATH, LANG: 'en_US.UTF-8', SHELL: '/bin/zsh',
-      PROMPT: '%{\x1b]6971;' + marker + '\x07%}%m %1~ %# ' },
+      ZDOTDIR: resolve(import.meta.dirname, '../shell'), TWIST_PTY_MARKER: marker },
   });
   let exited = false;
   let ending: Promise<void> | undefined;
   let buffered = 0;
   let paused = false;
   let revision = 0;
-  let prompt = false;
   let editing = false;
   let lineOpen = false;
   // A builtin can run without a child process. Never infer an interactive shell is idle from ps alone.
-  // Require our own prompt and the line editor entering paste mode, in parser order.
+  // ZLE reports an empty primary input buffer independently of the prompt or paste mode.
   if (!service) {
     screen.parser.registerOscHandler(6971, data => {
-      prompt = data === marker;
+      if (!data.startsWith(marker + ':')) return false;
+      const state = data.slice(marker.length + 1);
+      lineOpen = state === 'idle' || state === 'pending';
+      editing = state === 'idle';
+      revision++;
       return true;
     });
-    for (const final of ['h', 'l']) {
-      screen.parser.registerCsiHandler({ prefix: '?', final }, params => {
-        if (params.includes(2004)) {
-          lineOpen = final === 'h' && prompt;
-          editing = lineOpen;
-          prompt = false;
-          revision++;
-        }
-        return false;
-      });
-    }
   }
   const idleCandidate = () => !service && editing && !ending && !exited && info.clients <= 1 && !buffered && !paused;
   function emit(frame: ConsoleFrame) {
@@ -191,7 +184,7 @@ function createSession(info: TerminalSession, changed: () => void, remove: (fina
             revision++;
             editing = false;
             // Do not let an earlier queued prompt overtake subsequent input.
-            if (buffered) screen.write('', () => { editing = false; prompt = false; });
+            if (buffered) screen.write('', () => { editing = false; });
             shell.write(text);
           }
         },

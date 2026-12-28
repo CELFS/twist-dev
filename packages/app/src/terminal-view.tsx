@@ -106,8 +106,8 @@ export default function TerminalView({ session, floating, selected, controls, on
     terminal.attachCustomKeyEventHandler(event => {
       if (event.type !== 'keydown' || event.isComposing || !event.ctrlKey || event.altKey || event.metaKey ||
         event.shiftKey || event.key.toLowerCase() !== 'c') return true;
-      // Leave native copy shortcuts and selected text to the platform.
-      if (!terminal.hasSelection()) {
+      // Leave native copy shortcuts to the platform. macOS copies with Command+C.
+      if (navigator.platform.startsWith('Mac') || !terminal.hasSelection()) {
         event.preventDefault();
         event.stopPropagation();
         if (!event.repeat) write('\x03');
