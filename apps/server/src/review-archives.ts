@@ -5,6 +5,19 @@ import type { ReviewArchive, ReviewItem } from '@twist/types';
 import type { openPreferences } from './preferences.ts';
 
 const pages = ['projects', 'review', 'terminal', 'logs', 'tasks', 'files', 'git', 'search'];
+const previews = [
+  ['0.1.17', 'checkHtmlPreview', 'files'],
+  ['0.1.17', 'checkWorkspaceSwitch', 'projects'],
+  ['0.1.17', 'checkWorkspaceTransfer', 'projects'],
+  ['0.1.18', 'checkSearchScope', 'search'],
+  ['0.1.18', 'checkSearchMatch', 'search'],
+  ['0.1.18', 'checkReplacePreview', 'search'],
+  ['0.1.19', 'checkGraphPages', 'git'],
+  ['0.1.19', 'checkGraphMarks', 'git'],
+  ['0.1.19', 'checkEditorFolds', 'files'],
+  ['0.1.19', 'checkDiffSource', 'git'],
+  ['0.1.19', 'checkProjectRows', 'projects'],
+] as const;
 const included = [
   ['0.1.10', 'checkLauncher', 'projects'],
   ['0.1.10', 'checkFrame', 'projects'],
@@ -44,6 +57,8 @@ const included = [
   ['0.1.16', 'checkLocalBranch', 'git'],
   ['0.1.16', 'checkStatusSync', 'git'],
   ['0.1.16', 'checkStatusActivity', 'tasks'],
+  ['0.1.16', 'checkBranchPicker', 'git'],
+  ...previews,
 ] as const;
 
 export function archiveStore(db: DatabaseSync) {
@@ -135,7 +150,9 @@ export function archiveRoutes(app: FastifyInstance, storage: () => ReturnType<ty
       ...entries.map(p => ({ scope: 'project:' + p.id, name: p.name })),
       ...store.review().config.groups.map(g => ({ scope: 'group:' + g.id, name: g.name })),
     ];
-    if (data.action === 'list') return { scopes, appProject, archives: archives.list() };
+    if (data.action === 'list') return {
+      scopes, appProject, archives: archives.list(), previewVersions: [...new Set(previews.map(([version]) => version))],
+    };
     const { scope, version } = data;
     if (data.action === 'read') return archives.read(scope, version);
     if (data.action === 'mark') {

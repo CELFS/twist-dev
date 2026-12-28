@@ -6,7 +6,10 @@ import { useLocale } from '@twist/i18n';
 import type { Project, ProjectGroup, ReviewArchive } from '@twist/types';
 import { Loading, SelectMenu } from '@twist/ui';
 
+declare const TWIST_VERSION: string;
+
 interface Catalog {
+  previewVersions?: string[];
   appProject?: number;
   scopes: { scope: string; name: string }[];
   archives: Pick<ReviewArchive, 'scope' | 'version'>[];
@@ -98,18 +101,20 @@ function Archive(props: Props & { catalog: Catalog; scopes: string[] }) {
     .sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
   const [local, setLocal] = useState<string>();
   const release = props.current === undefined ? local : choice.scope && scopes.includes(choice.scope) ? choice.release : undefined;
-  const version = release ?? versions[0];
+  const previews = scopes.includes('app') ? catalog.previewVersions ?? [] : [];
+  const latest = versions[0];
+  const version = release ?? (latest && previews.includes(latest) && versions.includes(TWIST_VERSION) ? TWIST_VERSION : latest);
   if (!version || !versions.length) return <p className="muted">{t('noReleaseChecks')}</p>;
   const owners = scopes.filter(scope => catalog.archives.some(a => a.scope === scope && a.version === version));
-  return <Version key={JSON.stringify([owners, version])} {...props} owners={owners} version={version} versions={owners.length ? versions : [version, ...versions]}
+  return <Version key={JSON.stringify([owners, version])} {...props} previews={previews} owners={owners} version={version} versions={owners.length ? versions : [version, ...versions]}
     select={next => {
       setLocal(next);
       choose({ scope: scopes[0], release: next });
     }} />;
 }
 
-function Version({ revision, owners, version, versions, select, busy, visit, available }: Props & {
-  owners: string[]; version: string; versions: string[]; select: (value: string) => void;
+function Version({ revision, previews, owners, version, versions, select, busy, visit, available }: Props & {
+  previews: string[]; owners: string[]; version: string; versions: string[]; select: (value: string) => void;
 }) {
   const { t } = useLocale();
   // Imported and built-in checks keep their original write keys, even in a shared version.
@@ -127,14 +132,16 @@ function Version({ revision, owners, version, versions, select, busy, visit, ava
   const items = (detail.data ?? []).flatMap(a => a.items.map(item => ({ ...item, scope: a.scope })));
   const summary = detail.data?.find(a => a.summary)?.summary;
   const done = items.filter(i => i.passed).length;
+  const label = (value: string) => previews.includes(value) ? t('reviewPreviewVersion', { version: value }) : value;
   return <section className="check-version">
     <div className="review-options">
       {versions.length > 1 ? <SelectMenu label={t('reviewVersion')} value={version} onChange={select}
-        options={versions.map(value => ({ value, label: value }))} /> : <strong>{version}</strong>}
+        options={versions.map(value => ({ value, label: label(value) }))} /> : <strong>{label(version)}</strong>}
       {items.length > 0 && <span className="ml-auto muted tabular-nums" aria-label={t('releaseChecks', { done, count: items.length })}>
         {done} / {items.length}
       </span>}
     </div>
+    {items.length > 0 && previews.includes(version) && <p className="muted">{t('reviewPreviewApp')}</p>}
     {!items.length && <p className="muted">{t('noReleaseChecks')}</p>}
     {items.length > 0 && summary && <Section name={t('releaseOverview')}><p className="muted">{t(summary)}</p></Section>}
     {mark.isError && <p className="error" role="alert">{t('reviewChanged')}</p>}
