@@ -223,6 +223,7 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
   const [wrapped, setWrapped] = useState(false);
   const [pending, setPending] = useState<{ run: () => void; files?: string[]; file?: string }>();
   const [fileSaving, setSaving] = useState(false);
+  const [fileComposing, setFileComposing] = useState(false);
   const [replacing, setReplacing] = useState(false);
   const saving = fileSaving || replacing;
   const [reviewDraft, reportReview] = useState(false);
@@ -556,13 +557,14 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
     if (!native || disabled) return;
     function quickOpen(event: KeyboardEvent) {
       if (event.code !== 'KeyP' || !event.metaKey || event.altKey || event.ctrlKey || event.shiftKey ||
-        event.defaultPrevented || event.isComposing) return;
+        event.defaultPrevented) return;
       event.preventDefault();
+      if (fileComposing || event.isComposing || event.keyCode === 229) return;
       if (!event.repeat && !document.querySelector('[role="dialog"], [role="menu"]')) setQuick(true);
     }
     window.addEventListener('keydown', quickOpen, true);
     return () => window.removeEventListener('keydown', quickOpen, true);
-  }, [native, disabled]);
+  }, [native, disabled, fileComposing]);
   const handleShortcut = useEffectEvent((event: KeyboardEvent) => {
     if (disabled || document.querySelector('[role="dialog"], [role="menu"]')) return;
     if (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable]')) return;
@@ -648,7 +650,7 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
         {quick && <FileSearch key={space?.name} {...search} dismiss={() => setQuick(false)} />}
         <div className="toolbar-actions ml-auto flex min-w-0 items-center">
           <ClientSwitch client={client} ticket={ticket} connected={!disabled && !!session}
-            saving={saving || recordPending || !!check || projectAction.isPending || !!awaiting}
+            saving={saving || fileComposing || recordPending || !!check || projectAction.isPending || !!awaiting}
             privateDraft={tabs.find(item => item.path === localEnvFile && item.draft.current)?.path}
             capture={capture} resume={resume} onBusy={setTransferring} />
           <div role="group" aria-label={t('layout')} className="flex items-center">
@@ -713,6 +715,7 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
                 }} />
             </Suspense>}
             {active && <FileView models={models} metrics={metrics} reveal={files.reveal} key={JSON.stringify([visit, active.project, active.path, current?.branch])}
+              composing={fileComposing} setComposing={setFileComposing}
               jump={jump} trackText={leftVisible && tab === 'search'} draft={active.draft} position={active.position} editing={active.editing}
               id={active.project} path={active.path} connected={!!current && current.state !== 'missing'}
               paused={!!pending || replacing || check?.id === active.project || git.progress?.action === 'switchBranch'} report={report} {...viewer} close={() => close(active)} />}

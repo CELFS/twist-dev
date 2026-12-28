@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.45
+
+- Access common editing commands from the context menu and command palette, toggle column selection and jump back to the last edit in a file.
+- Defer automatic saves and disk comparisons during input composition, and keep save shortcuts scoped to the active editor.
+
 ## 0.1.44
 
 - Distinguish variables, parameters, types and functions in JavaScript, TypeScript, JSX and TSX.

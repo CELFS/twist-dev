@@ -35,7 +35,9 @@ import 'monaco-editor/features/gotoError/register.js';
 import 'monaco-editor/features/codeAction/register.js';
 import 'monaco-editor/features/format/register.js';
 import 'monaco-editor/features/clipboard/register.js';
+import 'monaco-editor/features/contextmenu/register.js';
 import 'monaco-editor/languages/definitions/register.all.js';
+import { clearLastEdit, editorCommands } from './editor-commands';
 import { jsonQuickFix, languageResolver, registerLanguages } from './editor-language';
 
 globalThis.MonacoEnvironment = {
@@ -70,7 +72,7 @@ export default function CodeEditor({ models, metrics, commands, path, jump, text
   const { t } = useLocale();
   const host = useRef<HTMLDivElement>(null);
   const instance = useRef<editor.IStandaloneCodeEditor | null>(null);
-  const diskView = useRef<editor.ICodeEditor | null>(null);
+  const diskView = useRef<editor.IStandaloneCodeEditor | null>(null);
   const modelText = useRef(text);
   const original = useRef<editor.ITextModel | null>(null);
   const onSave = useEffectEvent(save);
@@ -93,6 +95,8 @@ export default function CodeEditor({ models, metrics, commands, path, jump, text
     media.addEventListener('change', theme);
     const language = languageFor(path, text);
     const model = models.take(position, text, language) ?? editor.createModel(text, language);
+    // Accepting the disk version replaces the comparison without a model flush.
+    if (modelText.current !== text) clearLastEdit(position);
     modelText.current = text;
     const script = scriptFeatures(model, path, !comparing);
     let diskScript: ReturnType<typeof scriptFeatures>;
@@ -202,13 +206,9 @@ export default function CodeEditor({ models, metrics, commands, path, jump, text
     };
   }, [path, comparing]);
   useEffect(() => {
-    const action = instance.current!.addAction({
-      id: 'twist.save', label: t('save'), keybindings: [KeyMod.CtrlCmd | KeyCode.KeyS],
-      precondition: '!editorReadonly',
-      keybindingContext: 'editorTextFocus',
-      run: view => { if (!view.inComposition) onSave(); },
-    });
-    return () => action.dispose();
+    const stop = editorCommands(instance.current!, t, position, comparing ? undefined : onSave);
+    const stopOriginal = diskView.current && editorCommands(diskView.current, t);
+    return () => { stop(); stopOriginal?.(); };
   }, [path, comparing, t]);
   useEffect(() => {
     // Monaco checks readOnly when the code action provider is registered.
@@ -284,8 +284,25 @@ export default function CodeEditor({ models, metrics, commands, path, jump, text
     if (compare !== undefined && original.current?.getValue() !== compare) original.current?.setValue(compare);
   }, [compare]);
   return <div className="monaco-host" ref={host} onKeyDownCapture={event => {
+    // Keep Save Page out of previews and conflict views without intercepting other inputs.
+    if (event.code === 'KeyS' && (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey &&
+      (instance.current?.hasTextFocus() || diskView.current?.hasTextFocus())) event.preventDefault();
     // Leave composing keystrokes to the input method before Monaco dispatches shortcuts.
-    if (event.nativeEvent.isComposing || instance.current?.inComposition || diskView.current?.inComposition) {
+    if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229 ||
+      instance.current?.inComposition || diskView.current?.inComposition) {
+      if (event.code === 'KeyP' && (event.metaKey || event.ctrlKey)) event.preventDefault();
+      event.stopPropagation();
+    }
+  }} onMouseDownCapture={event => {
+    // A secondary click can blur the input and end composition before contextmenu fires.
+    if ((event.button === 2 || (event.ctrlKey && navigator.platform.startsWith('Mac'))) &&
+      (instance.current?.inComposition || diskView.current?.inComposition)) {
+      event.preventDefault();
+      event.stopPropagation();
+    }
+  }} onContextMenuCapture={event => {
+    if (instance.current?.inComposition || diskView.current?.inComposition) {
+      event.preventDefault();
       event.stopPropagation();
     }
   }} onPointerDownCapture={event => {

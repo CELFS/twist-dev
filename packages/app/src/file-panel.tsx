@@ -89,8 +89,9 @@ export function useFilePanel({ memory, id, branch, selected, open, expandedFolde
   };
 }
 
-export function FileView({ models, metrics, id, path, jump, trackText, connected, paused, close, report, reveal, wrapped, toggle, draft, position, editing, fileHistory }: {
+export function FileView({ models, metrics, id, path, jump, trackText, connected, paused, close, report, reveal, wrapped, toggle, draft, position, editing, composing, setComposing, fileHistory }: {
   models: EditorModels;
+  composing: boolean; setComposing: (active: boolean) => void;
   fileHistory?: React.ReactNode;
   reveal: (ready: boolean, automatic?: boolean) => void;
   metrics: React.RefObject<ReportMetrics | null>;
@@ -108,7 +109,8 @@ export function FileView({ models, metrics, id, path, jump, trackText, connected
   const [disk, setDisk] = useState<FileContent>();
   const [edit, setEdit] = useState(() => editing.current || !!draft.current);
   const commands = useRef<(() => void) | null>(null);
-  const [composing, setComposing] = useState(false);
+  const composingNow = useRef(false);
+  const deferredRead = useRef(false);
   const [cancel, setCancel] = useState(false);
   useLayoutEffect(() => { editing.current = edit; }, [edit, editing]);
   const [saving, setSaving] = useState(false);
@@ -138,6 +140,11 @@ export function FileView({ models, metrics, id, path, jump, trackText, connected
         { action: 'read', path, version: disk?.version ?? base?.version ?? '' }, signal);
       if (signal.aborted || latest.current.saving) return;
       if ('text' in result) {
+        // Replacing the model or opening a comparison would interrupt the input method.
+        if (composingNow.current) {
+          deferredRead.current = true;
+          return;
+        }
         if (latest.current.dirty && result.text === base?.text) {
           // A metadata-only change does not require a comparison or replacing the draft.
           setBase(result);
@@ -155,6 +162,15 @@ export function FileView({ models, metrics, id, path, jump, trackText, connected
     }
   });
 
+  function composition(active: boolean) {
+    composingNow.current = active;
+    setComposing(active);
+    if (!active && deferredRead.current) {
+      deferredRead.current = false;
+      setRetry(n => n + 1);
+    }
+  }
+
   function leaveEdit() {
     if (latest.current.saving) return;
     const source = disk ?? base;
@@ -167,7 +183,7 @@ export function FileView({ models, metrics, id, path, jump, trackText, connected
     setEdit(false);
   }
   async function save(reviewed = false) {
-    if (composing || paused || !connected || !base || !edit || !latest.current.dirty || latest.current.cancel ||
+    if (composingNow.current || paused || !connected || !base || !edit || !latest.current.dirty || latest.current.cancel ||
       latest.current.saving || (disk && !reviewed)) return;
     latest.current.saving = true;
     setSaving(true);
@@ -241,10 +257,10 @@ export function FileView({ models, metrics, id, path, jump, trackText, connected
     </Modal>}
     {disk && <div className="editor-bar conflict-bar">
       <p>{t('diskChanged')}</p>
-      <button disabled={saving} className="action" onClick={() => {
+      <button disabled={composing || paused || saving} className="action" onClick={() => {
         setBase(disk); setText(disk.text); setDisk(undefined); setAuto(false); setSaveError('');
       }}>{t('useDisk')}</button>
-      <button disabled={composing || saving || !connected || !dirty} className="action primary" aria-busy={saving} onClick={() => void save(true)}>
+      <button disabled={composing || paused || saving || !connected || !dirty} className="action primary" aria-busy={saving} onClick={() => void save(true)}>
         {saving && <Spinner size={14} />}{t('saveReviewed')}
       </button>
     </div>}
@@ -252,7 +268,7 @@ export function FileView({ models, metrics, id, path, jump, trackText, connected
     {error && <p role="alert" className="error p-2 text-sm">{t(error)}
       <IconButton label={t('refresh')} onClick={() => setRetry(n => n + 1)}><RefreshCw size={14} /></IconButton></p>}
     {base ? <Suspense fallback={<Loading label={t('loading')} />}>
-      <CodeEditor models={models} commands={commands} setComposing={setComposing} metrics={metrics} path={path} jump={jump} text={text} compare={disk?.text} editable={edit && !paused && !cancel} wrap={wrapped} position={position}
+      <CodeEditor models={models} commands={commands} setComposing={composition} metrics={metrics} path={path} jump={jump} text={text} compare={disk?.text} editable={edit && !paused && !cancel} wrap={wrapped} position={position}
         reveal={readable && !disk ? () => reveal(true) : undefined}
         change={value => { latest.current.dirty = value !== base.text; setText(value); }} save={() => void save()} />
     </Suspense> : !error && <Loading label={t('loading')} />}
