@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { create } from 'zustand';
 import {
   Activity, ClipboardCheck, Files, GitBranch, Info,
@@ -21,9 +21,10 @@ import { useReview } from './review-panel';
 import { GitPanel, resolveDiff, useGit } from './git-panel';
 import { HistoryTree } from './history-tree';
 import { FileView, useFilePanel } from './file-panel';
-import { WorkspaceMenu, type Resolved } from './workspace-menu';
+import { WorkspaceMenu, savedWorkspaces, type Resolved } from './workspace-menu';
 import { captureProfile, resolveProfile, type BoundProfile } from './workspace-profile';
-import { FileTabs, closeTab, fileTab, openTab, pinTab, rememberedPins, rememberPins, snapshotTab, type FileTab } from './file-tabs';
+import { FileTabs, closeTab, fileTab, openTab, pinTab, snapshotTab, fileLists, type FileTab } from './file-tabs';
+import { fileSession, lastWorkspace } from './file-session';
 import { EditorStatus, type ReportMetrics } from './editor-status';
 import type { Replacement } from './search-replace';
 import { FileSearch } from './file-search';
@@ -122,30 +123,50 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
   const [visit, setVisit] = useState(0);
   const [quick, setQuick] = useState(false);
   const [jump, setJump] = useState<{ match?: string; lineNumber: number; column: number; endLine?: number; endColumn?: number }>();
+  const [transferring, setTransferring] = useState(false);
   const [tabs, setTabs] = useState<FileTab[]>([]);
-  const restoredPins = useRef(new Set<number>());
-  useEffect(() => {
-    if (!current || restoredPins.current.has(current.id)) return;
-    restoredPins.current.add(current.id);
-    const pins = rememberedPins(current.id, current.path);
-    if (pins.length) setTabs(all => {
-      const next = [...all];
-      for (const pin of pins) {
-        const index = next.findIndex(item => item.project === pin.project && item.path === pin.path);
-        if (index < 0) next.push(pin);
-        else next[index] = { ...next[index]!, pinned: true, preview: false };
-      }
-      return next;
-    });
-  }, [current, visit]);
+  const [session, setSession] = useState<Pick<ReturnType<typeof fileSession>, 'save' | 'connect'>>();
+  function workspaceByName(name: string) {
+    const saved = name && savedWorkspaces().find(row => row.profile.name === name);
+    if (saved) {
+      try { return resolveProfile(saved, registered); } catch {}
+    }
+  }
+  function restoreFiles(name: string, target?: Resolved, replace = false) {
+    const initial = (target?.tabs ?? []).map(fileTab);
+    if (replace) for (const item of initial) {
+      const old = tabs.find(t => t.project === item.project && t.path === item.path && t.pinned === item.pinned && t.closed === item.closed);
+      if (old) { item.order = old.order; item.preview = old.preview; }
+    }
+    const { selected, file, tabs: next, save, connect } = fileSession(name, target?.projects ?? registered,
+      initial, target?.selected, target?.file, replace);
+    setSession({ save, connect });
+    setSelected(selected);
+    setTabs(next);
+    setSource(file ? { kind: 'file', path: file } : undefined);
+  }
+  useLayoutEffect(() => {
+    if (!original?.projects.length || session) return;
+    const name = lastWorkspace();
+    const target = workspaceByName(name);
+    if (target) setSpace({ ...target, name });
+    restoreFiles(target ? name : '', target);
+  }, [original, session]);
   const local = tabs.filter(item => item.project === selected);
+  const lists = fileLists(local, setTabs);
   const path = source?.kind === 'file' ? source.path : undefined;
   const active = local.find(item => item.path === path && !item.closed);
+  const membership = projects.map(p => p.id).join(',');
+  useLayoutEffect(() => {
+    if (!session || !original || transferring || !projects.length) return;
+    const added = session.connect(projects);
+    if (added.length) setTabs(all => [...all, ...added]);
+    else session.save(tabs, selected, path);
+  }, [session, membership, tabs, selected, path, transferring, disabled]);
   const metrics = useRef<ReportMetrics | null>(null);
   const position = useRef<DiffPosition>({});
   const [wrapped, setWrapped] = useState(false);
-  const [pending, setPending] = useState<{ run: () => void }>();
-  const [transferring, setTransferring] = useState(false);
+  const [pending, setPending] = useState<{ run: () => void; files?: string[] }>();
   const [fileSaving, setSaving] = useState(false);
   const [replacing, setReplacing] = useState(false);
   const saving = fileSaving || replacing;
@@ -180,7 +201,7 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
 
   function capture(): WorkspaceView {
     return {
-      selected, tab, right, expandedFolders: [...expandedFolders], filter, expanded, source, wrapped, review: review.choice,
+      workspace: space?.name, selected, tab, right, expandedFolders: [...expandedFolders], filter, expanded, source, wrapped, review: review.choice,
       bottom: output.panel, terminal: output.selected, log: output.log,
       logPosition: output.logPosition.current, tabs: tabs.map(snapshotTab),
       diff: source?.kind === 'diff' || historical ? position.current : undefined,
@@ -199,7 +220,11 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
       output.restore(view.bottom, view.terminal, view.log, view.logPosition, view.selected);
       if (view.review.revision === state?.review.revision) review.restore(view.review);
       if (view.commit) git.restore(view.commit.draft, view.commit.message, view.selected);
-      restoredPins.current.clear();
+      const name = view.workspace ?? '';
+      const target = workspaceByName(name);
+      setSpace(target && { ...target, name });
+      const { save, connect } = fileSession(name, target?.projects ?? registered, restored, view.selected, undefined, true);
+      setSession({ save, connect });
       setJump(undefined);
       setTabs(restored);
       position.current = view.diff ?? {};
@@ -229,19 +254,23 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
     setSource(next);
     after?.();
   }
-  function close(item: FileTab) {
-    if (saving || pending) return;
+  function close(item: FileTab, unpinned = false) {
+    if (saving || pending || !local.includes(item)) return;
+    const targets = unpinned ? lists.strip.filter(t => !t.pinned) : [item];
+    if (!targets.length) return;
+    const drafts = targets.filter(t => t.draft.current).map(t => t.path);
+    const removed = new Set(targets);
     function run() {
-      setTabs(all => closeTab(all, item));
-      if (active === item) {
+      setTabs(all => unpinned ? all.filter(t => !removed.has(t)) : closeTab(all, item));
+      if (active && removed.has(active)) {
         setJump(undefined);
-        const others = local.filter(tab => !tab.closed && tab !== item);
+        const others = lists.strip.filter(tab => !removed.has(tab));
         const next = others.at(-1);
         setSource(next ? { kind: 'file', path: next.path } : undefined);
       }
       setPending(undefined);
     }
-    if (item.draft.current) setPending({ run });
+    if (drafts.length) setPending({ run, files: unpinned ? drafts : undefined });
     else run();
   }
   function open(path: string, permanent = false) {
@@ -272,10 +301,11 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
       if (graphActive) navigate();
     },
   } : undefined;
-  const fileTabs = { graph, tabs: local, path, open, saving, close, home: () => navigate(),
+  const fileTabs = { graph, lists, path, open, saving: saving || !!pending || transferring, close, home: () => navigate(),
+    closeUnpinned: (item: FileTab) => close(item, true),
     pin: (item: FileTab) => {
+      if (!current || saving || pending || !local.includes(item)) return;
       const next = pinTab(tabs, item);
-      if (current) rememberPins(next, current.id, current.path);
       setTabs(next);
     } };
   function select(id: number, panel?: Layout['leftTab']) {
@@ -409,7 +439,7 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
     }
     return saved;
   }
-  function applySpace(name: string, resolved?: Resolved) {
+  function applySpace(name: string, resolved?: Resolved, saved = false) {
     if (dirty || saving || pending || transferring || git.hasDrafts) return;
     if (!space) home.current = captureSpace('');
     let target = resolved;
@@ -418,9 +448,7 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
     }
     setAwaiting(undefined);
     setSpace(resolved && { ...resolved, name });
-    setSelected(target?.selected);
-    setTabs((target?.tabs ?? []).map(fileTab));
-    setSource(target?.file ? { kind: 'file', path: target.file } : undefined);
+    restoreFiles(name, target, saved);
     setJump(undefined);
     setVisit(v => v + 1);
     setExpandedFolders(new Set());
@@ -495,7 +523,7 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
         </aside>
         <div className="center" style={{ minWidth: sizes.centerMinWidth }}>
           <main className="custom-scrollbar">
-            <FileTabs {...fileTabs} comparison={comparison} />
+            <FileTabs key={graphKey} {...fileTabs} comparison={comparison} />
             {graphActive && graph && !git.status && !git.error && <Loading label={t('loading')} />}
             {graphActive && graph && git.error && !git.status && <p role="alert" className="error">
               {t(git.error)} <button type="button" className="action" onClick={git.refresh}>{t('refresh')}</button>
@@ -516,8 +544,11 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
                 history={historical} name={owner.name} {...viewer}
                 close={comparison!.close} />
             </Suspense>}
-            {pending && <Modal title={t('discardDraft')} description={t('discardHint')} closeLabel={t('close')}
+            {pending && <Modal title={t(pending.files ? 'closeUnpinnedFiles' : 'discardDraft')} description={t('discardHint')} closeLabel={t('close')}
               onDismiss={() => setPending(undefined)}>
+              {pending.files && <ul className="custom-scrollbar mb-3 max-h-[35dvh] overflow-auto text-sm">
+                {pending.files.map(file => <li key={file}>{file}</li>)}
+              </ul>}
               <button disabled={saving || disabled} className="action" onClick={pending.run}>{t('discardDraft')}</button>
             </Modal>}
             <div className="overview" hidden={!!(graphActive && graph) || source?.kind === 'file' || !!diff || !!owner}>
@@ -556,7 +587,7 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
             { id: 'details', label: t('details'), icon: Info, content: <ProjectDetails project={current} mutation={projectAction}
               client={client} homepage={current && state && projectHomepage(current, projects, state.review)} /> },
             { id: 'review', label: t('review'), icon: ClipboardCheck, content: review.panel },
-            { id: 'files', label: t('files'), icon: Files, content: <FileTabs {...fileTabs} sidebar /> },
+            { id: 'files', label: t('files'), icon: Files, content: <FileTabs key={graphKey} {...fileTabs} sidebar /> },
           ]} />
         </aside>
       </div>

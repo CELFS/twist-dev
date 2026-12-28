@@ -20,7 +20,9 @@ const fields = (properties: Record<string, unknown>, required = Object.keys(prop
 const file = fields({ base: fields({ text, version: text }), text });
 const editor = fields({ lineNumber: id, column: id, top: number, left: number });
 const view = fields({
+  workspace: { type: 'string', maxLength: 100 },
   tabs: { type: 'array', items: fields({
+    order: fields({ strip: id, opened: id, pinned: id }, []),
     project: id, path: text, preview: flag, pinned: flag, closed: flag, editing: flag, file, editor,
   }, ['project', 'path', 'preview', 'pinned', 'closed', 'editing']) },
   selected: id, tab: { enum: ['files', 'search', 'git'] }, right: { enum: ['details', 'review', 'files'] },

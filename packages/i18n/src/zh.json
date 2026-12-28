@@ -271,10 +271,10 @@
   "restartBusy": "仍在保存、下载、切换服务或处理其他操作，请稍后从「关于 Twist Dev」重试。",
   "restartFailed": "无法安全重启。请核查本地服务后从「关于 Twist Dev」重试。",
   "localLaunchFailed": "无法打开已验证的 Twist Dev 本地构建。请重新打包后再试。",
-  "pinFile": "置顶文件",
-  "unpinFile": "取消置顶文件",
+  "pinFile": "固定文件",
+  "unpinFile": "取消固定文件",
   "openFiles": "已打开的文件",
-  "noOpenFiles": "暂无打开或置顶的文件。",
+  "noOpenFiles": "暂无打开或固定的文件。",
   "collapseConsole": "收起底部面板",
   "quickFiles": "快速打开文件",
   "quickFilesHint": "按文件名或路径搜索，上下键选择，回车打开。",
@@ -652,5 +652,7 @@
   "checkServiceStop": "停止托管服务",
   "checkServiceStopNote": "项目行的红色停止按钮和服务终端控制同一个服务。",
   "checkServiceStopSteps": "从项目行停止服务，重新查看终端。再次启动服务后，从服务终端停止。",
-  "checkServiceStopExpected": "两处停止都无需确认。终端保留最后的输出和退出状态。结束独立 Shell 仍需确认。"
+  "checkServiceStopExpected": "两处停止都无需确认。终端保留最后的输出和退出状态。结束独立 Shell 仍需确认。",
+  "closeUnpinnedFiles": "关闭此项目所有未固定标签",
+  "pinnedFiles": "已固定的文件"
 }

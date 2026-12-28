@@ -1,13 +1,14 @@
-import { useLayoutEffect, useRef } from 'react';
-import { Circle, Folder, GitGraph, LockKeyhole, Pin, PinOff, X } from 'lucide-react';
+import { useLayoutEffect, useRef, useState } from 'react';
+import { Circle, CopyX, Folder, GitGraph, LockKeyhole, Pin, PinOff, X } from 'lucide-react';
 import { useLocale } from '@twist/i18n';
 import type { ChangeSide, OpenFile } from '@twist/types';
-import { IconButton } from '@twist/ui';
+import { ActionMenu, IconButton } from '@twist/ui';
+import { useFileDrag } from './file-order';
 import { ChangeIcon } from './change-icon';
 
 export function fileTab({ project, path, preview = false, pinned = false, closed = false,
-  editing = false, file, editor }: Pick<OpenFile, 'project' | 'path'> & Partial<OpenFile>) {
-  return { project, path, preview, pinned, closed, editing: { current: editing },
+  editing = false, file, editor, order }: Pick<OpenFile, 'project' | 'path'> & Partial<OpenFile>) {
+  return { project, path, order, preview: preview && !pinned && !editing && !file, pinned, closed, editing: { current: editing },
     draft: { current: file }, position: { current: editor } };
 }
 
@@ -20,21 +21,22 @@ export function snapshotTab({ editing, draft, position, ...tab }: FileTab): Open
 export function openTab(tabs: FileTab[], project: number, path: string, permanent = false, edit = false) {
   const existing = tabs.find(tab => tab.project === project && tab.path === path);
   if (existing) return tabs.map(tab => tab === existing ?
-    { ...tab, editing: edit ? { current: true } : tab.editing, closed: false, preview: tab.preview && !permanent } : tab);
+    { ...tab, editing: edit ? { current: true } : tab.editing, closed: false, preview: tab.preview && !permanent && !edit && !tab.pinned } : tab);
   const next = fileTab({ project, path, preview: !permanent, editing: edit });
-  const slot = !permanent && tabs.find(t => t.project === project && t.preview && !t.editing.current && !t.draft.current);
-  return slot ? tabs.map(t => t === slot ? next : t) : [...tabs, next];
+  const slot = next.preview && tabs.find(t => t.project === project && t.preview && !t.pinned && !t.editing.current && !t.draft.current);
+  return slot ? tabs.map(t => t === slot ? { ...next, order: slot.order } : t) : [...tabs, next];
 }
 
 export function closeTab(tabs: FileTab[], item: FileTab) {
   return item.pinned ? tabs.map(t => t === item ? fileTab({
-    project: t.project, path: t.path, pinned: true, closed: true,
+    project: t.project, path: t.path, pinned: true, closed: true, order: { pinned: t.order?.pinned },
   }) : t) : tabs.filter(t => t !== item);
 }
 
 export function pinTab(tabs: FileTab[], item: FileTab) {
-  return item.closed ? tabs.filter(t => t !== item)
-    : tabs.map(t => t === item ? { ...t, pinned: !t.pinned, preview: false } : t);
+  const rank = 1 + Math.max(0, ...tabs.filter(t => t.project === item.project && t.pinned).map(t => t.order?.pinned ?? 0));
+  return tabs.map(t => t === item ? { ...t, pinned: !t.pinned, preview: false, closed: false,
+    order: { ...t.order, pinned: t.pinned ? undefined : rank } } : t);
 }
 
 // Only remember pinned paths. Draft contents stay in memory.
@@ -47,31 +49,66 @@ export function rememberedPins(project: number, root: string) {
   return [];
 }
 
-export function rememberPins(tabs: FileTab[], project: number, root: string) {
-  try {
-    const pins = tabs.filter(item => item.project === project && item.pinned).map(item => item.path);
-    localStorage.setItem('twist.pins:' + root, JSON.stringify(pins));
-  } catch {}
+type List = keyof NonNullable<OpenFile['order']>;
+export function fileLists(tabs: FileTab[], setTabs: (change: (all: FileTab[]) => FileTab[]) => void) {
+  function sorted(list: List) {
+    return tabs.filter(t => list === 'pinned' ? t.pinned : !t.closed)
+      .sort((a, b) => (a.order?.[list] ?? Infinity) - (b.order?.[list] ?? Infinity));
+  }
+  return {
+    strip: sorted('strip'), opened: sorted('opened'), pinned: sorted('pinned'),
+    reorder(list: List, next: FileTab[]) {
+      const ranks = new Map(next.map((item, i) => [item, i + 1]));
+      if (!next.every(item => tabs.includes(item))) return;
+      setTabs(all => all.map(item => ranks.has(item) ? { ...item, order: { ...item.order, [list]: ranks.get(item) } } : item));
+    },
+  };
 }
 
-export function FileTabs({ tabs, path, graph, comparison, sidebar, saving, open, pin, close, home }: {
+interface TabProps {
+  lists: ReturnType<typeof fileLists>;
+  closeUnpinned: (item: FileTab) => void;
   comparison?: { side?: ChangeSide; path: string; label: string; close: () => void };
   graph?: { active: boolean; show: () => void; close: () => void };
-  tabs: FileTab[]; path?: string; sidebar?: boolean; saving: boolean;
+  path?: string; sidebar?: boolean; saving: boolean;
   open: (path: string, permanent?: boolean) => void; pin: (tab: FileTab) => void;
   close: (tab: FileTab) => void; home: () => void;
-}) {
+}
+
+export function FileTabs(props: TabProps) {
+  const { lists, sidebar } = props;
   const { t } = useLocale();
+  if (!sidebar) return <FileGroup {...props} list="strip" />;
+  if (!lists.pinned.length && !lists.opened.length) return <p className="empty">{t('noOpenFiles')}</p>;
+  return <>
+    {!!lists.pinned.length && <FileGroup {...props} list="pinned" />}
+    {!!lists.opened.length && <FileGroup {...props} list="opened" />}
+  </>;
+}
+
+function FileGroup({ lists, list, path, graph, comparison, sidebar, saving, open, pin, close, closeUnpinned, home }: TabProps & { list: List }) {
+  const { t } = useLocale();
+  const visible = lists[list];
+  const [menu, show] = useState<{ path: string; left: number; top: number; target: HTMLElement }>();
+  const item = menu && visible.find(tab => tab.path === menu.path);
+  const drag = useFileDrag(visible, !sidebar, saving, next => lists.reorder(list, next));
   const active = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     active.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  }, [path, sidebar, comparison?.path, comparison?.label, tabs.find(tab => tab.path === path)?.pinned]);
+  }, [path, sidebar, comparison?.path, comparison?.label, list]);
   const marker = comparison?.side === 'changes' ? t('unstagedChanges') :
     comparison?.side === 'staged' ? t('stagedChanges') : undefined;
   const source = comparison && [t('readOnly'), comparison.path, marker ?? comparison.label].join(' · ');
-  const visible = tabs.filter(tab => sidebar || !tab.closed).sort((a, b) => Number(b.pinned) - Number(a.pinned));
-  if (!visible.length && !graph && !comparison) return sidebar ? <p className="empty">{t('noOpenFiles')}</p> : null;
-  return <div className={sidebar ? 'open-files' : 'open-files file-strip custom-scrollbar'} role="group" aria-label={t('openFiles')}>
+  if (!visible.length && !graph && !comparison) return null;
+  const heading = t(list === 'pinned' ? 'pinnedFiles' : 'openFiles');
+  return <div {...drag.zone} className={sidebar ? 'open-files' : 'open-files file-strip custom-scrollbar'} role="group" aria-label={heading}>
+    {sidebar && <h3>{heading}</h3>}
+    {menu && item && !saving && <ActionMenu context={{ dismiss: () => show(undefined), target: menu.target }}
+      trigger={<span aria-hidden style={{ position: 'fixed', left: menu.left, top: menu.top, pointerEvents: 'none' }} />}
+      items={[
+        { label: t(item.pinned ? 'unpinFile' : 'pinFile'), icon: item.pinned ? <PinOff size={14} /> : <Pin size={14} />, run: () => pin(item) },
+        { label: t('closeUnpinnedFiles'), icon: <CopyX size={14} />, run: () => closeUnpinned(item) },
+      ]} />}
     {!sidebar && <IconButton label={t('projects')} disabled={saving} onClick={home}><Folder size={15} /></IconButton>}
     {comparison && <div ref={active} data-selected="true" className="diff-tab" aria-current="page"
       role="group" title={source} aria-label={source}>
@@ -81,7 +118,7 @@ export function FileTabs({ tabs, path, graph, comparison, sidebar, saving, open,
         <span className="shrink-0">{comparison.label}</span>}
       <IconButton label={t('close')} disabled={saving} onClick={comparison.close}><X size={14} /></IconButton>
     </div>}
-    {graph && <div data-selected={graph.active}>
+    {!sidebar && graph && <div data-selected={graph.active}>
       <button type="button" aria-pressed={graph.active} onClick={graph.show} disabled={saving}>
         <GitGraph size={14} />{t('commitGraph')}
       </button>
@@ -89,18 +126,30 @@ export function FileTabs({ tabs, path, graph, comparison, sidebar, saving, open,
     </div>}
     {visible.map(tab => {
       const { path: name, pinned, preview, closed } = tab;
-      const Icon = pinned ? PinOff : Pin;
       const dirty = !!tab.draft.current;
       const label = dirty ? name + ' · ' + t('unsavedChanges') : name;
-      return <div key={name} ref={name === path ? active : undefined} data-selected={name === path} data-preview={preview}>
-        <button type="button" title={label} aria-label={label} aria-pressed={name === path} disabled={saving}
+      return <div key={name} ref={name === path && (list !== 'opened' || !pinned) ? active : undefined}
+        data-file={name} data-selected={name === path} data-preview={preview}
+        data-drop={drag.edge?.path === name ? drag.edge.after ? 'after' : 'before' : undefined}
+        onContextMenu={event => {
+          event.preventDefault();
+          const target = event.currentTarget.querySelector('button')!;
+          const box = target.getBoundingClientRect();
+          if (!saving) show({ path: name, target, left: event.clientX || box.left, top: event.clientY || box.bottom });
+        }}>
+        <button type="button" {...drag.handle(name)} title={label} aria-label={label} aria-pressed={name === path} disabled={saving}
+          aria-haspopup="menu" onKeyDown={event => {
+            if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return;
+            event.preventDefault();
+            const target = event.currentTarget;
+            const box = target.getBoundingClientRect();
+            show({ path: name, target, left: box.left, top: box.bottom });
+          }}
           onClick={() => open(name)} onDoubleClick={() => open(name, true)}>
           <ChangeIcon name={name.split('/').pop()!} /><span className="truncate">{name.split('/').pop()}</span>
           {dirty && <span aria-hidden>*</span>}
+          {pinned && <Pin size={13} fill="currentColor" aria-label={t('pinnedFiles')} />}
         </button>
-        <IconButton label={t(pinned ? 'unpinFile' : 'pinFile')} aria-pressed={pinned} disabled={saving} onClick={() => pin(tab)}>
-          <Icon size={13} />
-        </IconButton>
         {!closed && <IconButton label={t('close')} disabled={saving} onClick={() => close(tab)}><X size={14} /></IconButton>}
       </div>;
     })}

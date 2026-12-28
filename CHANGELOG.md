@@ -5,6 +5,7 @@
 - Wait for managed terminals and services to exit when closing the last desktop window. Keep shared sessions available for connected clients and protect drafts and ongoing writes.
 - Keep service status and port together in project rows. Narrow lists pair the project name with its branch and Git counts above the service controls.
 - Name a workspace and drop folders or a snapshot into its dialog. Review new projects before registration and bind imported folders before saving. Drop targets highlight as files enter.
+- Click a file to preview it or double-click to keep it open. Use the tab menu to pin files or close unpinned tabs in that project. Reorder the tab strip, pinned files and open files independently. Reopen the workspace with the selected file, previews, closed pins and all three orders restored, without storing file contents.
 - Open the HTTPS homepage shown in project details without starting the local service.
 - Show brief project feedback above the status bar. Use the bell to revisit changed launch scripts until their settings are reviewed.
 - Drop folders or .code-workspace files from Finder onto the project list or Add Project dialog. Review paths and duplicates before importing. The web client keeps the system picker.

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type DragEvent } from 'react';
 import type { Selection } from '@twist/types';
+import { tabDragType } from './file-order';
 
 type Dropped = Selection & { workspace: boolean };
 declare global {
@@ -7,7 +8,7 @@ declare global {
 }
 
 function external(data: DataTransfer | null) {
-  return !!data?.types.includes('Files') && !data.types.includes('application/x-twist-project');
+  return !!data?.types.includes('Files') && !data.types.includes('application/x-twist-project') && !data.types.includes(tabDragType);
 }
 
 export async function takeProjects() {

@@ -17,10 +17,12 @@ export interface FileResults { matches: FileMatch[]; limited: boolean }
 export interface FileDraft { base: FileContent; text: string }
 export interface LogPosition { id: number; query: string; follow: boolean; top: number }
 export interface OpenFile {
+  order?: Partial<Record<'strip' | 'opened' | 'pinned', number>>;
   project: number; path: string; preview: boolean; pinned: boolean; closed: boolean;
   editing: boolean; file?: FileDraft; editor?: EditorPosition;
 }
 export interface WorkspaceView {
+  workspace?: string;
   tabs?: OpenFile[];
   selected?: number;
   tab: string;

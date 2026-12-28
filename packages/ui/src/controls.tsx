@@ -100,16 +100,22 @@ export function SelectMenu({ label, options, value, onChange, disabled, trigger,
   );
 }
 
-export function ActionMenu({ trigger, items }: {
+export function ActionMenu({ trigger, items, context }: {
   trigger: ReactElement;
   items: { label: string; icon: ReactNode; run: () => void }[];
+  context?: { dismiss: () => void; target: HTMLElement };
 }) {
   const pending = useRef<(() => void) | undefined>(undefined);
-  return <Menu.Root>
+  return <Menu.Root defaultOpen={!!context}>
     <Menu.Trigger asChild>{trigger}</Menu.Trigger>
     <Menu.Portal>
-      <Menu.Content className="popup panel custom-scrollbar" align="end" sideOffset={4} collisionPadding={8}
+      <Menu.Content className="popup panel custom-scrollbar" align={context ? 'start' : 'end'} sideOffset={4} collisionPadding={8}
         onCloseAutoFocus={event => {
+          if (context) {
+            event.preventDefault();
+            context.dismiss();
+            context.target.focus({ preventScroll: true });
+          }
           const run = pending.current;
           pending.current = undefined;
           if (!run) return;

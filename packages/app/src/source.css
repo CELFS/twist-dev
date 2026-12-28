@@ -165,6 +165,18 @@
 .git-diff .hunk { color: light-dark(#185898, #86bdff); background: light-dark(#e2f0ff, #142338); }
 
 .open-files { padding: 6px; font-size: 12px; }
+.open-files + .open-files { border-top: 1px solid var(--line); }
+.open-files h3 { padding: 2px 8px 5px; color: var(--muted); font-weight: 500; }
+.open-files [data-file] { position: relative; }
+.open-files [data-file][data-drop]::after {
+  position: absolute; content: ""; pointer-events: none; background: var(--accent);
+  inset-inline: 0; height: 2px;
+}
+.open-files [data-drop="before"]::after { top: 0; }
+.open-files [data-drop="after"]::after { bottom: 0; }
+.file-strip [data-file][data-drop]::after { inset: 0 auto; height: auto; width: 2px; }
+.file-strip [data-file][data-drop="before"]::after { left: 0; }
+.file-strip [data-file][data-drop="after"]::after { right: 0; }
 .open-files > div, .open-files > div > button:first-child, .file-strip {
   display: flex; align-items: center; min-width: 0;
 }

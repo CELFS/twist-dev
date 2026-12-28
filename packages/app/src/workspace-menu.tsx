@@ -10,7 +10,7 @@ import { addFolders, parseProfile, resolveProfile, type BoundProfile } from './w
 
 const store = 'twist.workspaceProfiles';
 export type Resolved = ReturnType<typeof resolveProfile>;
-function saved() {
+export function savedWorkspaces() {
   try {
     const rows: BoundProfile[] = JSON.parse(localStorage.getItem(store) || '[]');
     return rows.map(row => ({ profile: parseProfile(JSON.stringify(row.profile)), roots: row.roots }));
@@ -36,7 +36,7 @@ async function readDrop(data: DataTransfer) {
 
 interface Props {
   registered: Project[]; capture: (name: string) => BoundProfile;
-  apply: (name: string, resolved?: Resolved) => void; blocked: boolean; name: string;
+  apply: (name: string, resolved?: Resolved, saved?: boolean) => void; blocked: boolean; name: string;
   shells: Resolved['shells']; start: (shell: Resolved['shells'][number]) => Promise<void>;
 }
 
@@ -51,7 +51,7 @@ export function WorkspaceMenu(props: Props) {
 
 function WorkspaceDialog({ registered, capture, apply, blocked, name, shells, start, close }: Props & { close: () => void }) {
   const { t } = useLocale();
-  const [list] = useState(saved);
+  const [list] = useState(savedWorkspaces);
   const [label, rename] = useState(name);
   const [original, setOriginal] = useState(name);
   const [edit, change] = useState<BoundProfile>();
@@ -107,7 +107,7 @@ function WorkspaceDialog({ registered, capture, apply, blocked, name, shells, st
         if (next.length !== list.length && profile.name !== original) throw new Error();
         localStorage.setItem(store, JSON.stringify([...next, { ...row, profile }]));
       }
-      apply(profile.name, resolved);
+      apply(profile.name, resolved, save);
       close();
     } catch { warn('workspaceInvalid'); }
   }

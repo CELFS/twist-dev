@@ -652,5 +652,7 @@
   "checkServiceStop": "Stop a managed service",
   "checkServiceStopNote": "The red Stop button and the service terminal stop the same service.",
   "checkServiceStopSteps": "Stop a service from its project row. Reopen the terminal, start the service again and stop it from the terminal.",
-  "checkServiceStopExpected": "Neither action asks for confirmation. The last output and exit status remain visible. Ending an independent shell still requires confirmation."
+  "checkServiceStopExpected": "Neither action asks for confirmation. The last output and exit status remain visible. Ending an independent shell still requires confirmation.",
+  "closeUnpinnedFiles": "Close all unpinned tabs in this project",
+  "pinnedFiles": "Pinned files"
 }
