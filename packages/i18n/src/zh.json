@@ -173,7 +173,7 @@
   "chooseTerminalDirectory": "设置默认目录",
   "restoreHome": "恢复主目录",
   "endTerminal": "结束会话",
-  "endTerminalHint": "确定结束所有窗口中的此终端会话吗？正在执行的命令可能会中断。",
+  "endTerminalHint": "要在所有窗口中结束此会话吗？运行中的命令可能会中断，未提交的输入和终端画面将丢失。",
   "selectTerminal": "选择已有会话重新连接，或新建终端。",
   "terminalClients": "{{count}} 个连接",
   "searchLogs": "搜索日志",
@@ -818,5 +818,8 @@
   "pendingTerminal": "输入尚未提交",
   "pendingWrite": "操作尚未完成",
   "locateTerminal": "定位终端",
-  "closeIdle": "结束空闲会话并退出"
+  "closeIdle": "结束空闲会话并退出",
+  "clearTerminal": "清理已退出会话",
+  "removeTerminal": "结束并移除会话",
+  "removeServiceHint": "停止所有窗口中的这项服务并移除终端画面吗？服务日志仍可查看。"
 }

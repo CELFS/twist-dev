@@ -173,7 +173,7 @@
   "chooseTerminalDirectory": "Set default folder",
   "restoreHome": "Use home folder",
   "endTerminal": "End session",
-  "endTerminalHint": "End this terminal for every connected window? Running commands may stop.",
+  "endTerminalHint": "End this session for all windows? Running commands may stop. Unsubmitted input and the terminal screen will be lost.",
   "selectTerminal": "Select a session to reconnect or start a new terminal.",
   "terminalClients": "{{count}} connected",
   "searchLogs": "Search logs",
@@ -818,5 +818,8 @@
   "pendingTerminal": "Unsubmitted input",
   "pendingWrite": "Operation in progress",
   "locateTerminal": "Show terminal",
-  "closeIdle": "End idle sessions and quit"
+  "closeIdle": "End idle sessions and quit",
+  "clearTerminal": "Remove exited session",
+  "removeTerminal": "End and remove session",
+  "removeServiceHint": "Stop this service for all connected windows and remove its terminal screen? The service log will remain available."
 }

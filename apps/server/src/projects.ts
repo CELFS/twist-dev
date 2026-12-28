@@ -452,12 +452,14 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
       await runner.drain();
     },
     subscribeLog: runner.logs.subscribe,
-    stopService(id: number, session: string) {
+    stopService(id: number, session: string, clients?: number) {
       const key = id + '/' + session;
       const existing = stopping.get(key);
       if (existing) return existing;
       const result = serial(async () => {
-        if (!runner.owns(id, session)) throw new ProjectError('outdated');
+        if (!runner.owns(id, session) || clients !== undefined && terminals.get(session).info.clients !== clients) {
+          throw new ProjectError('outdated');
+        }
         previews.cancel(id);
         try { await runner.stop(id); }
         finally { await scan(); }

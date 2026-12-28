@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { Eraser, FolderOpen, House, Plus, List, Pencil, Settings2, Square, Terminal } from 'lucide-react';
+import { Eraser, FolderOpen, House, Plus, List, Pencil, Settings2, Square, Terminal, Trash2 } from 'lucide-react';
 import { consoleAction } from '@twist/client';
 import { useLocale } from '@twist/i18n';
 import type { ConsoleAction, LogPosition, Project, TerminalSession, WorkspaceSnapshot } from '@twist/types';
@@ -35,23 +35,34 @@ export function useConsole(state: WorkspaceSnapshot | undefined, current: Projec
   const sending = useRef(false);
   const [error, setError] = useState('');
   const sessions = state?.terminals ?? [];
-  const stopService = useServiceStop(sessions, state?.projects ?? []);
+  const projects = state?.projects ?? [];
+  const stopService = useServiceStop(sessions, projects);
   const choice = typeof choices[owner] === 'string' ? choices[owner] : undefined;
   const active = choice?.startsWith('service:') ? sessions.find(s => s.service && !s.exit && choice === 'service:' + s.project)
     : choice ? sessions.find(s => s.id === choice) : sessions.find(s => (s.project ?? 0) === owner);
+  const available = (s: TerminalSession) => projects.find(p => p.id === s.project && p.path === s.path && p.state !== 'missing');
   const service = active?.service && active.project !== null && !active.exit ? stopService(active.project, active.id) : undefined;
   const selected = active?.id ?? '';
+  const inventory = state?.terminals.map(s => s.id).join(',');
+  useEffect(() => {
+    if (inventory === undefined) return;
+    const ids = new Set(inventory.split(','));
+    setChoices(old => {
+      const keep = Object.entries(old).filter(([, id]) => typeof id === 'string' && (ids.has(id) || id.startsWith('service:')));
+      return keep.length === Object.keys(old).length ? old : Object.fromEntries(keep);
+    });
+  }, [inventory]);
   useEffect(() => {
     if (active && choice !== selected) setChoices(old => old[owner] === choice ? { ...old, [owner]: selected } : old);
     if (!active && choice && state && sessions.length) setListed(true);
   }, [selected, choice, owner, sessions.length]);
-  const projects = state?.projects ?? [];
+  const exitedProject = active?.exit && available(active);
   const project = projects.find(p => p.id === active?.project) ?? current;
   const logs = useLogPanel(projects, log ?? current?.id, setLog, logPosition, visit);
   const folder = state?.terminalDirectory;
   const target = dialog?.kind === 'start' ? dialog.project : undefined;
   const path = target?.path ?? folder?.path;
-  const action = dialog?.kind === 'rename' ? 'renameTerminal' : dialog?.kind === 'end' ? 'endTerminal' :
+  const action = dialog?.kind === 'rename' ? 'renameTerminal' : dialog?.kind === 'end' ? 'removeTerminal' :
     dialog?.kind === 'settings' ? 'terminalSettings' : 'newTerminal';
 
   function show(next?: Dialog) {
@@ -78,6 +89,10 @@ export function useConsole(state: WorkspaceSnapshot | undefined, current: Projec
     setPanel('logs');
     reveal();
   }
+  function remove(session: TerminalSession) {
+    if (session.exit) void run({ action: 'removeTerminal', session: session.id, clients: 0, exited: true });
+    else show({ kind: 'end', session });
+  }
   async function run(request: ConsoleAction) {
     if (sending.current || !state) return;
     sending.current = true;
@@ -89,7 +104,7 @@ export function useConsole(state: WorkspaceSnapshot | undefined, current: Projec
         activate(result.session);
         setChoices(old => ({ ...old, [request.project ?? 0]: result.session! }));
         show();
-      } else if (request.action === 'end') {
+      } else if (request.action === 'removeTerminal') {
         setChoices(old => Object.fromEntries(Object.entries(old).filter(([, id]) => id !== request.session)));
         show();
       } else if (request.action === 'rename') {
@@ -102,7 +117,7 @@ export function useConsole(state: WorkspaceSnapshot | undefined, current: Projec
 
   const modal = dialog && <Modal title={t(action)} closeLabel={t('close')} onDismiss={() => { if (!busy) show(); }}
     description={t(dialog.kind === 'rename' ? 'terminalName' : dialog.kind === 'end' ?
-      'endTerminalHint' : dialog.kind === 'settings' ? 'terminalDirectoryHint' : 'terminalHint')}>
+      dialog.session.service ? 'removeServiceHint' : 'endTerminalHint' : dialog.kind === 'settings' ? 'terminalDirectoryHint' : 'terminalHint')}>
     <div className="confirm-action">
       {dialog.kind === 'start' && <SelectMenu label={t('directory')} disabled={busy || !state}
         options={[{ value: 'home', label: t('standaloneTerminal') }, ...projects.filter(p => p.state !== 'missing')
@@ -132,8 +147,15 @@ export function useConsole(state: WorkspaceSnapshot | undefined, current: Projec
         onClick={() => void run({ action: 'start', project: target?.id ?? null, version: target?.version ?? folder!.version })}>
         {t('newTerminal')}
       </button>}
-      {dialog.kind === 'end' && <button className="action" disabled={busy || !sessions.some(s => s.id === dialog.session.id)}
-        onClick={() => void run({ action: 'end', session: dialog.session.id })}>{t('endTerminal')}</button>}
+      {dialog.kind === 'end' && <>
+        <p>{t('terminalClients', { count: dialog.session.clients })}</p>
+        <div className="flex justify-end gap-2">
+          <button className="action" disabled={busy} onClick={() => show()}>{t('restartCancel')}</button>
+          <button className="action" disabled={busy || !sessions.some(s => s.id === dialog.session.id && !s.exit)}
+            onClick={() => void run({ action: 'removeTerminal', session: dialog.session.id, clients: dialog.session.clients,
+              exited: false })}>{t('removeTerminal')}</button>
+        </div>
+      </>}
     </div>
   </Modal>;
 
@@ -153,7 +175,7 @@ export function useConsole(state: WorkspaceSnapshot | undefined, current: Projec
       setChoices(old => ({ ...old, [target ?? 0]: session }));
     },
     tools: panel === 'logs' ? logs.tools : panel === 'terminal' && <div className="console-tools custom-scrollbar">
-        {listed && <SessionTabs sessions={sessions} projects={projects} selected={selected} activate={activate} />}
+        {listed && <SessionTabs sessions={sessions} projects={projects} selected={selected} activate={activate} remove={remove} busy={busy} />}
         {!!sessions.length && <IconButton label={t('terminalList')} aria-pressed={listed} onClick={() => setListed(!listed)}>
           <List size={15} />
         </IconButton>}
@@ -171,26 +193,28 @@ export function useConsole(state: WorkspaceSnapshot | undefined, current: Projec
         {active && <IconButton label={t('clearScreen')} onClick={() => clearScreen.current?.()}>
           <Eraser size={15} />
         </IconButton>}
-        {service ? <IconButton label={t('stop')} loading={service.busy} disabled={!service.stop}
-          onClick={service.stop}><Square size={13} /></IconButton> :
-          active && !active.service && <IconButton label={t('endTerminal')} onClick={() => show({ kind: 'end', session: active })}>
-          <Square size={13} />
-        </IconButton>}
+        {service && <IconButton label={t('stop')} loading={service.busy} disabled={!service.stop}
+          onClick={service.stop}><Square size={13} /></IconButton>}
       </div>,
     terminal: <div className="console-panel">
+      {!dialog && error && <p className="error" role="alert">{t(error)}</p>}
       {service?.error && <p className="error" role="alert">{t(service.error)}</p>}
       {active ? <Suspense fallback={<Loading label={t('loading')} />}>
         <TerminalView key={active.id} session={active.id} floating={floating} clearScreen={clearScreen} />
       </Suspense> : <p className="empty">{t(sessions.length ? 'selectTerminal' : 'noTerminal')}</p>}
       {active?.exit && <span className="muted" role="status">
         {t('failed')} · {active.exit.signal ?? active.exit.exitCode} · {t('readOnly')}
+        <button className="action" disabled={busy || !exitedProject} onClick={() => {
+          if (exitedProject) void run({ action: 'start', project: exitedProject.id, version: exitedProject.version });
+        }}>{t('newTerminal')}</button>
       </span>}
     </div>,
     logs: logs.content,
   };
 }
 
-function SessionTabs({ sessions, projects, selected, activate }: {
+function SessionTabs({ sessions, projects, selected, activate, remove, busy }: {
+  remove: (session: TerminalSession) => void; busy: boolean;
   sessions: TerminalSession[]; projects: Project[]; selected: string; activate: (id: string) => void;
 }) {
   const { t } = useLocale();
@@ -202,13 +226,17 @@ function SessionTabs({ sessions, projects, selected, activate }: {
     {sessions.map(s => {
       const name = s.project === null ? t('standaloneTerminal') :
         projects.find(p => p.id === s.project)?.name ?? s.path.split('/').at(-1);
-      return <button key={s.id} type="button" onClick={() => activate(s.id)} aria-pressed={selected === s.id}
+      return <div key={s.id} className="flex items-center">
+        <button type="button" onClick={() => activate(s.id)} aria-pressed={selected === s.id}
         title={s.path + ' · ' + t('terminalClients', { count: s.clients })}>
         <Terminal size={13} aria-label={s.service ? t('service') : t('terminal')} />
         <span className="truncate">{s.name || (s.service ? name + ' · ' + t('service') : name)}</span>#{s.number}
         {s.exit && <span className="muted">{t('failed')}</span>}
         {s.clients > 1 && <span className="accent">{t('terminalClients', { count: s.clients })}</span>}
-      </button>;
+      </button>
+      <IconButton disabled={busy} label={t(s.exit ? 'clearTerminal' : 'removeTerminal') + ' #' + s.number}
+        onClick={() => remove(s)}><Trash2 size={14} /></IconButton>
+      </div>;
     })}
   </div>;
 }

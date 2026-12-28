@@ -278,6 +278,7 @@ export type ConsoleAction =
   | { action: 'template'; project: number; version: string; relative: string; name: string }
   | { action: 'start'; project: number | null; version: string }
   | { action: 'end'; session: string }
+  | { action: 'removeTerminal'; session: string; clients: number; exited: boolean }
   | { action: 'rename'; session: string; name: string }
   | { action: 'choose' | 'home' }
   | ({ action: 'attach' } & StreamTarget);

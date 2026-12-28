@@ -45,6 +45,9 @@ export function consoleRoutes(app: FastifyInstance, storage: () => ReturnType<ty
   function snapshot() {
     const { path, version } = directory();
     const list = terminals.list();
+    for (const [key, { target }] of grants) {
+      if (target.kind === 'terminal' && !list.some(t => t.id === target.session)) grants.delete(key);
+    }
     for (const [socket, target] of streams) {
       if (target && !(target.kind === 'terminal' ? list.some(t => t.id === target.session)
         : projects().snapshot().some(p => p.id === target.project))) socket.close(1000);
@@ -92,10 +95,22 @@ export function consoleRoutes(app: FastifyInstance, storage: () => ReturnType<ty
       case 'rename':
         terminals.rename(data.session, data.name);
         return {};
+      case 'removeTerminal': {
+        if (data.exited) terminals.clear(data.session);
+        else {
+          const { info } = terminals.get(data.session);
+          if (data.clients !== info.clients) throw new ProjectError('outdated');
+          if (info.service) {
+            await projects().stopService(info.project!, info.id, data.clients);
+            terminals.clear(info.id);
+          } else await terminals.endShell(info.id);
+        }
+        return {};
+      }
       case 'end': {
         const session = terminals.get(data.session);
         if (session.info.service) await projects().stopService(session.info.project!, data.session);
-        else await session.end();
+        else await terminals.endShell(data.session);
         return {};
       }
       case 'attach': {
@@ -119,6 +134,7 @@ export function consoleRoutes(app: FastifyInstance, storage: () => ReturnType<ty
         relative: { type: 'string', maxLength: 512 }, name: { type: 'string', maxLength: 60, pattern: '^[^\\x00-\\x1f\\x7f]*$' } }),
       command(['start'], { project: { anyOf: [project, { type: 'null' }] }, version: { type: 'string', pattern: '^[0-9a-f]{64}$' } }),
       command(['end'], { session }),
+      command(['removeTerminal'], { session, clients: { type: 'integer', minimum: 0 }, exited: { type: 'boolean' } }),
       command(['rename'], { session, name: { type: 'string', minLength: 1, maxLength: 60 } }),
       command(['attach'], { kind: { const: 'terminal' }, session }),
       command(['attach'], { kind: { const: 'logs' }, project }),

@@ -214,10 +214,10 @@ export function createTerminals(changed: () => void) {
   const starting = new Set<ReturnType<typeof createSession>>();
   // A retry may need to wait for children whose original shell is already gone.
   const children = new Set<number>();
-  function childrenAlive() {
-    for (const pid of children) {
+  function childrenAlive(group = children) {
+    for (const pid of group) {
       try { process.kill(pid, 0); }
-      catch (error) { if ((error as NodeJS.ErrnoException).code === 'ESRCH') children.delete(pid); }
+      catch (error) { if ((error as NodeJS.ErrnoException).code === 'ESRCH') { group.delete(pid); children.delete(pid); } }
     }
     return children.size > 0;
   }
@@ -260,6 +260,17 @@ export function createTerminals(changed: () => void) {
       sessions.set(id, session);
       changed();
       return id;
+    },
+    clear(id: string) {
+      if (closing || !finished.delete(id)) throw new ProjectError('outdated');
+      changed();
+    },
+    async endShell(id: string) {
+      const owned = new Set<number>();
+      await get(id).end(owned);
+      for (const pid of owned) children.add(pid);
+      for (let i = 0; i < 40 && childrenAlive(owned); i++) await wait(50);
+      if (childrenAlive(owned)) throw new ProjectError('terminalStillRunning');
     },
     rename(id: string, name: string) {
       const session = get(id);
