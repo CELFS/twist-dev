@@ -18,14 +18,15 @@ export function Pane({ label, tabs, value, onChange, iconsOnly, tools, order, re
   reorder?: (tabs: string[]) => void;
 }) {
   const sorted = order ? [...tabs].sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id)) : tabs;
-  const drag = useRef<{ pointer: number; timer: ReturnType<typeof setTimeout>; ready: boolean } | undefined>(undefined);
+  const drag = useRef<{ pointer: number; timer: ReturnType<typeof setTimeout>; ready: boolean; stop: () => void } | undefined>(undefined);
   const [target, setTarget] = useState<string>();
   function cancel() {
     clearTimeout(drag.current?.timer);
+    drag.current?.stop();
     drag.current = undefined;
     setTarget(undefined);
   }
-  useEffect(() => () => clearTimeout(drag.current?.timer), []);
+  useEffect(() => () => { if (drag.current) cancel(); }, [!!reorder]);
   function move(id: string, index: number) {
     const ids = sorted.map(tab => tab.id);
     if (index < 0 || index >= ids.length || ids.indexOf(id) === index) return;
@@ -60,8 +61,24 @@ export function Pane({ label, tabs, value, onChange, iconsOnly, tools, order, re
               onMouseDown={e => { if (reorder) e.preventDefault(); }}
               onPointerDown={e => {
                 if (!reorder || e.button || !e.isPrimary || e.ctrlKey || drag.current) return;
-                e.currentTarget.setPointerCapture(e.pointerId);
-                drag.current = { pointer: e.pointerId, ready: false, timer: setTimeout(() => {
+                const node = e.currentTarget;
+                const pointer = e.pointerId;
+                node.setPointerCapture(pointer);
+                // The pressed tab does not take focus while waiting for a long press.
+                function escape(event: KeyboardEvent) {
+                  if (event.key !== 'Escape' || event.isComposing) return;
+                  event.preventDefault();
+                  event.stopPropagation();
+                  cancel();
+                }
+                window.addEventListener('keydown', escape, { capture: true });
+                window.addEventListener('blur', cancel);
+                function stop() {
+                  window.removeEventListener('keydown', escape, { capture: true });
+                  window.removeEventListener('blur', cancel);
+                  if (node.hasPointerCapture(pointer)) node.releasePointerCapture(pointer);
+                }
+                drag.current = { pointer, ready: false, stop, timer: setTimeout(() => {
                   if (drag.current) { drag.current.ready = true; setTarget(id); }
                 }, 320) };
               }}
@@ -71,6 +88,7 @@ export function Pane({ label, tabs, value, onChange, iconsOnly, tools, order, re
               }}
               onPointerUp={e => {
                 if (drag.current?.pointer !== e.pointerId) return;
+                if (!reorder || e.currentTarget.closest('[hidden]')) return cancel();
                 const to = destination(e.currentTarget, e.clientX);
                 if (drag.current.ready) move(id, to);
                 else if (index === to) onChange?.(id);
@@ -80,7 +98,6 @@ export function Pane({ label, tabs, value, onChange, iconsOnly, tools, order, re
               onClick={e => { if (reorder && e.detail === 0) onChange?.(id); }}
               onKeyDown={e => {
                 if (!reorder) return;
-                if (e.key === 'Escape') cancel();
                 if (e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
                   e.preventDefault();
                   move(id, index + (e.key === 'ArrowLeft' ? -1 : 1));

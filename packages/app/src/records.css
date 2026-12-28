@@ -31,7 +31,7 @@
 .record-bar, .record-link, .record-next, .record-day { display: flex; align-items: center; gap: 4px; }
 .record-bar { flex-wrap: wrap; font-size: 12px; }
 .records .select-menu { padding: 4px; font-size: 12px; gap: 3px; border: 0; background: transparent; }
-.records .select-menu:hover { background: var(--hover); }
+.records .select-menu:enabled:is(:hover, [aria-expanded="true"]) { background: var(--hover); }
 .records .icon-button { width: 25px; height: 25px; }
 .record-next { margin-left: auto; color: var(--accent); font-weight: 600; }
 .record-next:disabled { color: var(--muted); }

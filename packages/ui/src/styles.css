@@ -49,8 +49,8 @@
 }
 .dialog .preference { border-color: var(--line); }
 .popup {
-  min-width: 218px;
-  max-width: min(400px, 94vw);
+  min-width: min(218px, calc(100vw - 16px));
+  max-width: min(400px, 94vw, 100vw - 16px);
   max-height: var(--radix-dropdown-menu-content-available-height);
   overflow: auto;
   padding: 4px;
@@ -68,6 +68,8 @@
   font-size: 13px;
   cursor: pointer;
 }
+.select-menu:disabled { cursor: default; opacity: .5; }
+.select-menu:enabled:is(:hover, [aria-expanded="true"]) { background: var(--hover); }
 .popup [role="separator"] { border-color: var(--line); }
 .menu-item, .tip {
   display: flex;
@@ -78,6 +80,8 @@
   padding: 7px 10px;
 }
 .menu-item { cursor: pointer; user-select: none; }
+.popup .menu-item > svg, .popup .menu-item > kbd { flex-shrink: 0; }
+.popup [role="menuitem"] > svg { width: 15px; height: 15px; }
 .menu-item[data-highlighted] { outline: none; color: var(--accent); background: var(--selected); }
 .menu-item[data-disabled] { opacity: .5; cursor: default; }
 .tip { z-index: 40; font-size: 12px; background: var(--panel); }

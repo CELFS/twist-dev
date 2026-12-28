@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.50
+
+- Keep menu icons, spacing and form states consistent across themes and fit menus to narrow windows.
+- Return focus after closing dialogs and cancel tab reordering or pane resizing with Escape.
+
 ## 0.1.49
 
 - Open output from service, terminal and task status indicators. Check startup details and revisit the end of the previous run after a restart.

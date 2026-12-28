@@ -12,12 +12,16 @@ export function ResizeHandle({ label, target, axis, reverse, value, min, max, di
   onPreview: (size: number | null) => void;
   onCommit: (size: number) => void;
 }) {
-  const drag = useRef<{ id: number; origin: number; size: number; next: number; shown: number; frame?: number } | null>(null);
-  function clearDrag() {
-    if (drag.current?.frame !== undefined) cancelAnimationFrame(drag.current.frame);
+  const drag = useRef<{ id: number; node: HTMLElement; origin: number; size: number; next: number; shown: number; frame?: number } | null>(null);
+  function cancel() {
+    const current = drag.current;
     drag.current = null;
+    if (!current) return;
+    if (current.frame !== undefined) cancelAnimationFrame(current.frame);
+    if (current.node.hasPointerCapture(current.id)) current.node.releasePointerCapture(current.id);
+    onPreview(null);
   }
-  useEffect(() => clearDrag, [disabled]);
+  useEffect(() => cancel, [disabled, axis, target]);
   const direction = reverse ? -1 : 1;
   const clamp = (n: number) => Math.max(min, Math.min(max, Math.round(n)));
   function measure(event: React.PointerEvent) {
@@ -25,21 +29,17 @@ export function ResizeHandle({ label, target, axis, reverse, value, min, max, di
     const position = axis === 'x' ? event.clientX : event.clientY;
     return clamp(start.size + (position - start.origin) * direction);
   }
-  function cancel() {
-    clearDrag();
-    onPreview(null);
-  }
   return (
     <div role="separator" aria-label={label} aria-controls={target}
       aria-orientation={axis === 'x' ? 'vertical' : 'horizontal'}
       aria-valuenow={value} aria-valuemin={min} aria-valuemax={max}
       aria-disabled={disabled} tabIndex={disabled ? -1 : 0} className="resize-handle"
       onPointerDown={event => {
-        if (disabled || drag.current || event.button !== 0 || !event.isPrimary) return;
+        if (disabled || drag.current || event.button !== 0 || event.ctrlKey || !event.isPrimary) return;
         event.preventDefault();
         event.currentTarget.focus({ preventScroll: true });
         event.currentTarget.setPointerCapture(event.pointerId);
-        drag.current = { id: event.pointerId, origin: axis === 'x' ? event.clientX : event.clientY,
+        drag.current = { id: event.pointerId, node: event.currentTarget, origin: axis === 'x' ? event.clientX : event.clientY,
           size: value, next: value, shown: value };
       }}
       onPointerMove={event => {
@@ -68,7 +68,8 @@ export function ResizeHandle({ label, target, axis, reverse, value, min, max, di
       }}
       onKeyDown={event => {
         if (event.key === 'Escape' && drag.current) {
-          event.currentTarget.releasePointerCapture(drag.current.id);
+          event.preventDefault();
+          event.stopPropagation();
           cancel();
           return;
         }

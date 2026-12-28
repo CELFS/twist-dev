@@ -187,6 +187,13 @@ const included = [
   ['0.1.49', 'checkSplitFocus', 'terminal'],
   ['0.1.49', 'checkRunProtection', 'terminal'],
   ['0.1.49', 'checkRunCleanup', 'projects'],
+  ['0.1.50', 'checkMenuFocus', 'projects'],
+  ['0.1.50', 'checkTabGestures', 'files'],
+  ['0.1.50', 'checkPanelCancel', 'projects'],
+  ['0.1.50', 'checkClientTiming', 'projects'],
+  ['0.1.50', 'checkLargeWorkspace', 'git'],
+  ['0.1.50', 'checkLargeCollections', 'review'],
+  ['0.1.50', 'checkSessionCleanup', 'terminal'],
 ] as const;
 
 export function archiveStore(db: DatabaseSync) {

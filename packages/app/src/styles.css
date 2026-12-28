@@ -132,7 +132,7 @@ body:has([role="dialog"], [role="menu"]) .topbar[data-native] { -webkit-app-regi
 #right .pane-tab { touch-action: none; user-select: none; }
 #right .pane-tab[data-drop] { outline: 1px dashed var(--accent); outline-offset: -2px; cursor: grabbing; }
 .service-summary .popup.service-popover { bottom: 22px; max-height: min(50dvh, 420px); }
-.service-summary .service-popover > div { border-bottom: 1px solid var(--line); }
+.service-summary .service-popover > div + div { border-top: 1px solid var(--line); }
 .service-trigger { color: var(--muted); cursor: pointer; }
 .service-trigger [aria-current="true"] { color: var(--accent); }
 .service-trigger:hover, .service-trigger:has(+ :popover-open) { color: var(--ink); background: var(--hover); }

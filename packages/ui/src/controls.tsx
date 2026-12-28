@@ -1,4 +1,4 @@
-import { useRef, type ComponentProps, type ReactElement, type ReactNode } from 'react';
+import { useRef, useState, type ComponentProps, type ReactElement, type ReactNode } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import * as Menu from '@radix-ui/react-dropdown-menu';
 import * as Tooltip from '@radix-ui/react-tooltip';
@@ -47,6 +47,8 @@ export function Modal({ trigger, title, description, closeLabel, children, onDis
   closeLabel: string;
   children: ReactNode;
 }) {
+  // Controlled dialogs mount without a Dialog.Trigger. Capture focus before children can autoFocus.
+  const [opener] = useState(() => trigger ? null : globalThis.document?.activeElement);
   return (
     <Dialog.Root open={onDismiss ? true : undefined} onOpenChange={open => { if (!open) onDismiss?.(); }}>
       {trigger && <Dialog.Trigger asChild>{trigger}</Dialog.Trigger>}
@@ -55,7 +57,13 @@ export function Modal({ trigger, title, description, closeLabel, children, onDis
           if (event.target === event.currentTarget && event.button === 0 && !event.ctrlKey) onOverlayClick();
         })} />
         <Dialog.Content className="dialog panel custom-scrollbar"
-          onPointerDownOutside={onOverlayClick && (event => event.preventDefault())}>
+          onCloseAutoFocus={() => {
+            if (document.activeElement === document.body && opener instanceof HTMLElement && opener.isConnected)
+              opener.focus({ preventScroll: true });
+          }}
+          onPointerDownOutside={event => {
+            if (onOverlayClick || event.detail.originalEvent.button !== 0) event.preventDefault();
+          }}>
           <div className="flex items-center justify-between">
             <Dialog.Title className="text-base font-semibold">{title}</Dialog.Title>
             <Dialog.Close type="button" className="icon-button shrink-0" aria-label={closeLabel}>
@@ -129,9 +137,7 @@ export function ActionMenu({ trigger, items, context }: {
           }
           const run = pending.current;
           pending.current = undefined;
-          if (!run) return;
-          event.preventDefault();
-          run();
+          run?.();
         }}>
         {items.map(item => <Menu.Item key={item.label} className="menu-item"
           onSelect={() => { pending.current = item.run; }}>{item.icon}{item.label}</Menu.Item>)}
@@ -148,13 +154,13 @@ export function ToggleMenu({ trigger, items, action, disabled }: {
 }) {
   return (
     <Menu.Root>
-      <Menu.Trigger asChild>{trigger}</Menu.Trigger>
+      <Menu.Trigger asChild disabled={disabled}>{trigger}</Menu.Trigger>
       <Menu.Portal>
         <Menu.Content className="popup panel custom-scrollbar" align="end" sideOffset={7} collisionPadding={8}>
           {items.map(item => (
             <Menu.CheckboxItem key={item.id ?? item.label} className="menu-item" disabled={disabled}
               checked={item.checked} onCheckedChange={item.toggle} onSelect={event => event.preventDefault()}>
-              <span className="w-4"><Menu.ItemIndicator><Check size={14} aria-hidden /></Menu.ItemIndicator></span>
+              <span className="w-4 shrink-0"><Menu.ItemIndicator><Check size={14} aria-hidden /></Menu.ItemIndicator></span>
               <span className="truncate" title={item.label}>{item.label}</span>{item.hint && <kbd>{item.hint}</kbd>}
             </Menu.CheckboxItem>
           ))}
