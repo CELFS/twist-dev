@@ -6,7 +6,7 @@ import { routes } from '@twist/core';
 import { useLocale } from '@twist/i18n';
 import type { GraphPage, Project } from '@twist/types';
 import { IconButton, Loading, SelectMenu } from '@twist/ui';
-import { HistoryError, HistoryFiles, type HistoryView } from './git-history';
+import { HistoryError, HistoryFiles, OutgoingIcon, outgoingIds, type HistoryView } from './git-history';
 import { graphLanes } from './graph-lanes';
 import './graph.css';
 
@@ -44,6 +44,7 @@ export function CommitGraph({ project, history, paused, open }: HistoryView & {
       { action: 'viewGraph', version: history!, page: String(page) }, signal),
   });
   const data = query.data;
+  const outgoing = useMemo(() => outgoingIds(tracking, data), [tracking, data]);
   const changed = !!data && !!anchor.revision && anchor.revision !== data.revision;
   const current = !changed && data?.entries.find(item => item.oid === oid);
   const graph = useMemo(() => {
@@ -133,6 +134,7 @@ export function CommitGraph({ project, history, paused, open }: HistoryView & {
                 })}
                 <circle cx={x(lane)} cy="14" r={entry.head ? 5 : 3.5} fill={ink(lane)} />
               </svg>
+              {outgoing?.has(entry.oid) && <OutgoingIcon />}
               {entry.labels.map(label => {
                 const Icon = label.kind === 'heads' ? GitBranch : label.kind === 'remotes' ? Cloud : Tag;
                 return <span key={label.kind + label.name} className="graph-ref" title={label.name}><Icon size={12} />{label.name}</span>;

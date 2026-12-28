@@ -1,6 +1,6 @@
 import { Fragment, useMemo, useState } from 'react';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import { ChevronDown, CircleUserRound, RefreshCw, Undo2 } from 'lucide-react';
+import { ArrowUp, ChevronDown, CircleUserRound, RefreshCw, Undo2 } from 'lucide-react';
 import { workspaceRequest } from '@twist/client';
 import { routes } from '@twist/core';
 import { useLocale } from '@twist/i18n';
@@ -24,6 +24,16 @@ export function useCommitHistory(id: number | undefined, version: string | undef
 }
 
 export type History = ReturnType<typeof useCommitHistory>;
+export function outgoingIds(tracking: Project['tracking'], refs?: Pick<HistoryRefs, 'upstream' | 'outgoing'>) {
+  return tracking && tracking.upstream === refs?.upstream && tracking.ahead === refs.outgoing?.length
+    ? new Set(refs.outgoing) : undefined;
+}
+
+export function OutgoingIcon() {
+  const { t } = useLocale();
+  return <ArrowUp size={14} className="accent shrink-0" role="img" aria-label={t('notPushed')} />;
+}
+
 export interface HistoryView {
   selected?: HistorySelection;
   open: (next: HistorySelection) => void;
@@ -75,6 +85,7 @@ export function HistoryList({ history, project, git, refs, editing, ...view }: L
     dateStyle: 'short', timeStyle: 'short',
   }), [i18n.language]);
   const day = useMemo(() => new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium' }), [i18n.language]);
+  const outgoing = useMemo(() => outgoingIds(project.tracking, refs), [project.tracking, refs]);
   if (!status) return null;
   const inProgress = query.data?.pages.at(-1)?.pending;
   const reason = status.head === '(detached)' ? 'detached' :
@@ -94,7 +105,7 @@ export function HistoryList({ history, project, git, refs, editing, ...view }: L
         {previous && day.format(previous.time) !== day.format(entry.time) &&
           <div className="history-note">{day.format(entry.time)}</div>}
         <div className="history-row">
-          <CommitLine entry={entry} labels={labels} time={date.format(entry.time)}
+          <CommitLine entry={entry} labels={labels} time={date.format(entry.time)} outgoing={outgoing?.has(entry.oid)}
             action={<IconButton label={t('revertTarget', { hash })} disabled={!!blocked}
               title={blocked && t(blocked)} loading={pending?.action === 'revertCommit' && pending.oid === entry.oid}
               onClick={() => confirm({ entry, page: index })}><Undo2 size={14} aria-hidden /></IconButton>}>
@@ -126,7 +137,8 @@ export function HistoryList({ history, project, git, refs, editing, ...view }: L
   </>;
 }
 
-function CommitLine({ entry, labels, time, action, children }: {
+function CommitLine({ entry, labels, time, outgoing, action, children }: {
+  outgoing?: boolean;
   entry: HistoryEntry; labels?: string[]; time: string; action: React.ReactNode; children: React.ReactNode;
 }) {
   const [expanded, expand] = useState(false);
@@ -138,7 +150,7 @@ function CommitLine({ entry, labels, time, action, children }: {
         <Tooltip.Trigger asChild>
           <button className="history-summary" aria-expanded={expanded} onClick={() => expand(!expanded)}>
             <ChevronDown size={13} aria-hidden />
-            <CircleUserRound size={13} className="file-purple" aria-hidden />
+            {outgoing ? <OutgoingIcon /> : <CircleUserRound size={13} className="file-purple" aria-hidden />}
             {!!labels?.length && <span className="history-ref truncate">{labels.join(', ')}</span>}
             <span className="truncate">{entry.subject || hash}</span>
           </button>

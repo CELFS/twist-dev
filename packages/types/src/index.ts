@@ -219,6 +219,7 @@ export interface HistoryPage {
   pending: boolean;
 }
 export interface HistoryRefs {
+  outgoing?: string[];
   labels: Record<string, string[]>;
   bases: { name: string; remote: string; target: string }[];
   upstream?: string;
@@ -228,7 +229,7 @@ export interface GraphEntry {
   oid: string; parents: string[]; target: string; subject: string; author: string; time: number; head: boolean;
   labels: { kind: 'heads' | 'remotes' | 'tags'; name: string }[];
 }
-export interface GraphPage { entries: GraphEntry[]; more: boolean; revision: string }
+export interface GraphPage extends Pick<HistoryRefs, 'upstream' | 'outgoing'> { entries: GraphEntry[]; more: boolean; revision: string }
 export interface HistorySelection {
   kind: 'history'; project: number; history: string; target: string; logPage: string;
   file: string; path: string; label: string;

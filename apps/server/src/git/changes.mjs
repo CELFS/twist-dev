@@ -630,7 +630,17 @@ async function viewHistory(project, tree, request, signal) {
   return { ...page, pending };
 }
 
-async function historyRefs(tree, state, signal) {
+async function outgoingCommits(tree, state, upstream, tip, signal) {
+  if (!upstream || state.upstream !== upstream || !objectId.test(tip) || !objectId.test(state.oid) ||
+      state.head === '(detached)') return;
+  // Use immutable tips. Ahead commits need not be adjacent or ordered by date.
+  const raw = await historyGit(tree, ['rev-list', state.oid, '^' + tip, '--'], signal).catch(() => null);
+  if (raw === null) return;
+  const ids = raw.trimEnd().split('\n').filter(Boolean);
+  if (ids.every(id => objectId.test(id))) return ids;
+}
+
+async function historyRefs(tree, state, signal, includeOutgoing = false) {
   const branch = 'refs/heads/' + state.head;
   const prefix = 'refs/remotes/';
   const raw = await historyGit(tree, ['for-each-ref', '--format=%(refname)%00%(objectname)%00%(symref)%00%(upstream)',
@@ -661,7 +671,9 @@ async function historyRefs(tree, state, signal) {
       if (names.includes(remote) && name.startsWith(prefix + remote + '/')) add(name, remote);
     }
   }
-  return { labels, bases, upstream:tracked && refs.has(tracked) ? tracked.slice(prefix.length) : undefined };
+  const upstream = tracked && refs.has(tracked) ? tracked.slice(prefix.length) : undefined;
+  const outgoing = includeOutgoing ? await outgoingCommits(tree, state, upstream, refs.get(tracked), signal) : undefined;
+  return { labels, bases, upstream, outgoing };
 }
 
 async function graphPage(tree, state, page, signal) {
@@ -669,8 +681,10 @@ async function graphPage(tree, state, page, signal) {
     '--format=%(refname)%00%(objectname)%00%(symref)%00%(*objectname)', 'refs/heads/', 'refs/remotes/', 'refs/tags/'], signal);
   const before = await refs();
   const labels = new Map();
+  let upstreamTip;
   for (const record of before.split('\n')) {
     const [ref, id, link, peeled] = record.split('\0');
+    if (!link && ref === 'refs/remotes/' + state.upstream) upstreamTip = id;
     const oid = peeled || id;
     if (link || !objectId.test(oid)) continue;
     const [, kind, ...parts] = ref.split('/');
@@ -683,6 +697,7 @@ async function graphPage(tree, state, page, signal) {
   const raw = await historyGit(tree, ['log', '--topo-order', '--no-show-signature', '--no-notes', '--no-patch',
     '--no-color', '--no-decorate', '--format=%H%x00%P%x00%an%x00%at%x00%s', '-z', '--skip=' + page * count,
     '--max-count=' + (count + 1), '--branches', '--remotes', ...tip, '--'], signal);
+  const outgoing = await outgoingCommits(tree, state, state.upstream, upstreamTip, signal);
   check(before === await refs() && historyVersion(tree, await historyHead(tree, signal)) === historyVersion(tree, state));
   const fields = raw.split('\0');
   check(fields.pop() === '' && fields.length % 5 === 0);
@@ -695,7 +710,7 @@ async function graphPage(tree, state, page, signal) {
     entries.push({ oid, parents, author, time, subject, labels:labels.get(oid) ?? [], head:oid === state.oid,
       target:digest('graph', revision, page, oid) });
   }
-  return { entries, more:fields.length > count * 5, revision };
+  return { entries, more:fields.length > count * 5, revision, upstream:state.upstream, outgoing };
 }
 
 async function historyRange(tree, state, request, signal) {
@@ -722,7 +737,7 @@ async function historyDetail(project, request, signal) {
   const state = await historyHead(tree, signal);
   check(historyVersion(tree, state) === request.history);
   if (request.action === 'viewHistoryRefs') {
-    const result = await historyRefs(tree, state, signal);
+    const result = await historyRefs(tree, state, signal, true);
     await project.verify();
     return result;
   }
