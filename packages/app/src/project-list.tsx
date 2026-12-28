@@ -193,7 +193,7 @@ function ProjectRow({ project: p, notify, gitWrites, deselect, connected, select
     previousError.current = task?.error;
   }, [task?.error, notify, p.id, p.name]);
   return (
-    <div className="project-row" data-selected={selected} data-tree={!!p.parent}
+    <div className="project-row" data-project={p.id} data-selected={selected} data-tree={!!p.parent}
       onClick={event => {
         const target = event.target as Element;
         if (!event.currentTarget.contains(target) || target.closest('button, input, .grip')) return;
@@ -275,6 +275,20 @@ export function ProjectList({ notify, mutation, projects, selected, select, conn
 }) {
   const { t } = useLocale();
   const [dialog, setDialog] = useState<DialogState>();
+  const list = useRef<HTMLElement>(null);
+  const [destination, setDestination] = useState<number>();
+  useLayoutEffect(() => {
+    if (!destination) return;
+    list.current?.querySelector('[data-project="' + destination + '"]')?.scrollIntoView({ block: 'nearest' });
+    setDestination(undefined);
+  }, [destination]);
+  function locate(id: number) {
+    const project = projects.find(item => item.id === id);
+    if (!project) return;
+    if (project.parent && !expanded.includes(project.parent)) setExpanded([...expanded, project.parent]);
+    select(id);
+    setDestination(id);
+  }
   const sections = stored ?? [{ name: '', collapsed: false, ids: projects.filter(p => !p.parent).map(p => p.id) }];
   const groups = sections.map(g => g.name).filter(Boolean);
   const group = groups.includes(filter) ? filter : '';
@@ -317,7 +331,7 @@ export function ProjectList({ notify, mutation, projects, selected, select, conn
   }, [mutation.error, notify]);
   const common = { notify, deselect, gitWrites, send, connected, disabled, edit, terminal, logs, openReview, review, openService, stopService };
   return (
-    <section className="project-list" {...drop.handlers} data-dragging={drop.over && !dialog || undefined}>
+    <section ref={list} className="project-list" {...drop.handlers} data-dragging={drop.over && !dialog || undefined}>
       {drop.over && !dialog && <span className="drop-hint">{t(typeof window !== 'undefined' && window.twistProjectDrop ? 'dropProject' : 'dropPickerOnly')}</span>}
       <div className="project-heading">
         <h1 className="flex items-center gap-2 text-base font-semibold">
@@ -341,7 +355,7 @@ export function ProjectList({ notify, mutation, projects, selected, select, conn
       {!roots.length && !groups.length ? <div className="project-empty rounded-lg border">
         <img src="/twist-dev.svg" width="30" height="30" alt="" />
         {connected ? <p>{t('noProjects')}</p> : <Loading label={t('connecting')} />}
-      </div> : organizer.list(group, organize, connected ? roots : [], (id, onDrag) => {
+      </div> : organizer.list(group, organize, connected ? projects : [], selected, locate, (id, onDrag) => {
           const p = projects.find(p => p.id === id && !p.parent);
           if (!p) return null;
           const trees = projects.filter(child => child.parent === p.id);

@@ -99,8 +99,14 @@ export function useProjectGroups(groups: ProjectGroup[], disabled: boolean, erro
     list.querySelector('.group-name[data-hovered]')?.removeAttribute('data-hovered');
   }
   function list(filter: string, local: ((groups: ProjectGroup[]) => void) | undefined, projects: Project[],
+    selected: number | undefined, locate: (id: number) => void,
     render: (id: number, start: (event: DragEvent) => void) => ReactNode) {
-    const byId = new Map(projects.map(project => [project.id, project]));
+    const byRoot = new Map<number, Project[]>();
+    for (const project of projects) {
+      const root = project.parent ?? project.id;
+      if (!byRoot.has(root)) byRoot.set(root, []);
+      byRoot.get(root)!.push(project);
+    }
     const row = (id: number) => <div key={id} className="project-block" {...zone(id)}>
       {render(id, start(id))}
     </div>;
@@ -131,10 +137,9 @@ export function useProjectGroups(groups: ProjectGroup[], disabled: boolean, erro
           const { name, collapsed, ids } = group;
           if (filter && name !== filter && !drag) return null;
           if (!name && !ids.length && !drag) return null;
-          const changes = ids.flatMap(id => {
-            const project = byId.get(id);
-            const counts = project && visibleChanges(project);
-            return project && counts ? [{ id, name: project.name, counts }] : [];
+          const changes = ids.flatMap(id => byRoot.get(id) ?? []).flatMap(project => {
+            const counts = visibleChanges(project);
+            return counts ? [{ id: project.id, name: project.name, path: project.path, counts }] : [];
           });
           function toggle() {
             collapse(name);
@@ -160,12 +165,18 @@ export function useProjectGroups(groups: ProjectGroup[], disabled: boolean, erro
                   <Pencil size={13} />
                 </IconButton>}
               </div>
-              <button className="group-toggle" aria-expanded={!collapsed} aria-label={name || t('ungrouped')}
-                disabled={disabled || !name} onClick={toggle}>
-                {drop?.to === name && drop.edge === 'join' ? <span className="truncate">{t('joinGroup')}</span> :
-                  <GroupChanges key={changes.map(item => item.id).join()} projects={changes} />}
-                {name && <ChevronDown className="ml-auto shrink-0" size={14} />}
-              </button>
+              <div className="group-end">
+                <GroupChanges key={changes.map(item => item.id).join()} projects={changes} selected={selected}
+                  disabled={disabled || !!drag} locate={id => {
+                    if (collapsed) collapse(name);
+                    locate(id);
+                  }} />
+                <button className="group-toggle" aria-expanded={!collapsed} aria-label={name || t('ungrouped')}
+                  disabled={disabled || !name} onClick={toggle}>
+                  {drop?.to === name && drop.edge === 'join' && <span className="truncate">{t('joinGroup')}</span>}
+                  {name && <ChevronDown className="ml-auto shrink-0" size={14} />}
+                </button>
+              </div>
             </div>}
             {!collapsed && <GroupRows ids={ids} row={row} />}
           </section>;

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useLocale } from '@twist/i18n';
 import type { Project } from '@twist/types';
 
@@ -17,21 +17,33 @@ export function ChangeCounts({ counts }: { counts: Counts }) {
   </span>;
 }
 
-export function GroupChanges({ projects }: { projects: { id: number; name: string; counts: Counts }[] }) {
+export function GroupChanges({ projects, selected, locate, disabled }: {
+  projects: { id: number; name: string; path: string; counts: Counts }[];
+  selected?: number; locate: (id: number) => void; disabled: boolean;
+}) {
   const [step, setStep] = useState(0);
+  const host = useRef<HTMLSpanElement>(null);
   const total = projects.length;
   useEffect(() => {
     if (total < 2) return;
-    const timer = window.setInterval(() => setStep(value => value + 1), 4000);
+    const timer = window.setInterval(() => {
+      if (!host.current?.matches(':hover, :focus-within')) setStep(value => value + 1);
+    }, 4000);
     return () => window.clearInterval(timer);
   }, [total]);
   if (!total) return null;
   const current = projects[step % total]!;
   const previous = total > 1 && step > 0 ? projects[(step - 1) % total] : undefined;
-  return <span className="group-changes" title={current.name}>
+  return <span className="group-changes" ref={host}>
     <span key={step} className="group-roll">
-      {previous && <span aria-hidden><span className="truncate">{previous.name}</span><ChangeCounts counts={previous.counts} /></span>}
-      <span><span className="truncate">{current.name}</span><ChangeCounts counts={current.counts} /></span>
+      {previous && <span aria-hidden><span className="truncate" data-selected={previous.id === selected}>{previous.name}</span>
+        <ChangeCounts counts={previous.counts} /></span>}
+      <span>
+        <button type="button" className="truncate" title={current.name + ' · ' + current.path}
+          aria-pressed={selected === current.id} disabled={disabled}
+          onClick={() => locate(current.id)}>{current.name}</button>
+        <ChangeCounts counts={current.counts} />
+      </span>
     </span>
   </span>;
 }
