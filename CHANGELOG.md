@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.35
+
+- Search editor commands with F1 or the keyboard button, jump between matching brackets and see the cursor count when editing multiple lines.
+- Navigate JSON errors, remove a trailing comma with a quick fix and undo the change.
+- Highlight TOML, Vue, Svelte and Makefiles in preview and edit mode.
+- Pause auto save and editor shortcuts while composing text with an input method.
+
 ## 0.1.34
 
 - Review startup, shutdown, terminal controls and Git changes in separate built-in checklists for 0.1.32 and 0.1.33. Existing results and feedback stay with their original releases.

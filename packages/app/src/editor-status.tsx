@@ -9,7 +9,7 @@ interface Diagnostic {
   detail: string;
   open: () => void;
 }
-interface Metrics { line: number; column: number; selected: boolean; count: number; issues?: Diagnostic[] }
+interface Metrics { line: number; column: number; selected: boolean; count: number; cursors: number; issues?: Diagnostic[] }
 export type ReportMetrics = (metrics?: Metrics) => void;
 
 const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
@@ -31,7 +31,8 @@ export function watchEditor(view: editor.ICodeEditor, model: editor.ITextModel, 
     const cursor = view.getPosition();
     if (!cursor) return report();
     const { lineNumber: line, column } = cursor;
-    const ranges = view.getSelections()?.filter(range => !range.isEmpty()) ?? [];
+    const selections = view.getSelections() ?? [];
+    const ranges = selections.filter(range => !range.isEmpty());
     const selected = ranges.length > 0;
     if (!selected && (lastLine !== line || lastVersion !== model.getVersionId())) {
       length = characters(model.getLineContent(line));
@@ -40,7 +41,7 @@ export function watchEditor(view: editor.ICodeEditor, model: editor.ITextModel, 
     }
     const count = selected ? ranges.reduce((total, range) =>
       total + characters(model.getValueInRange(range).replaceAll('\r\n', '\n')), 0) : length;
-    report({ line, column, selected, count, issues });
+    report({ line, column, selected, count, cursors: selections.length, issues });
   }
   function schedule() {
     if (!frame) frame = requestAnimationFrame(read);
@@ -63,8 +64,9 @@ export function EditorStatus({ report }: { report: React.RefObject<ReportMetrics
   const [metrics, update] = useState<Metrics>();
   useImperativeHandle(report, () => update, []);
   if (!metrics) return null;
-  const { issues, ...position } = metrics;
-  const label = t(metrics.selected ? 'editorSelection' : 'editorLine', position);
+  const { issues, cursors, ...position } = metrics;
+  const location = t(metrics.selected ? 'editorSelection' : 'editorLine', position);
+  const label = cursors > 1 ? t('editorCursors', { count: cursors, location }) : location;
   return <>
     {issues?.map(issue => {
       const Icon = issue.kind === 'markerErrors' ? CircleX : TriangleAlert;

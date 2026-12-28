@@ -51,6 +51,29 @@ Select the branch in a project row to open **Git**. The sidebar lists staged, un
 
 File system notifications trigger version checks in connected windows. Visible panels also recheck on focus and periodically. Closing the preview returns to the project list.
 
+### Editor shortcuts
+
+Focus the editor and press F1 or use the keyboard button to search commands and see their shortcuts. Use the button if the browser or operating system takes a shortcut. Choose **Edit** before changing text.
+
+| Action | macOS | Windows |
+| --- | --- | --- |
+| Search commands | ⌘⇧P | Ctrl+Shift+P |
+| Toggle line comment | ⌘/ | Ctrl+/ |
+| Move or copy lines | ⌥↑/↓ or ⇧⌥↑/↓ | Alt+↑/↓ or Shift+Alt+↑/↓ |
+| Find or replace | ⌘F or ⌘⌥F | Ctrl+F or Ctrl+H |
+| Add a cursor above or below | ⌘⌥↑/↓ | Ctrl+Alt+↑/↓ |
+| Select next or all matches | ⌘D or ⌘⇧L | Ctrl+D or Ctrl+Shift+L |
+| Undo the last cursor change | ⌘U | Ctrl+U |
+| Jump to the matching bracket | ⌘⇧\ | Ctrl+Shift+\ |
+| Set a selection anchor | ⌘K then ⌘B | Ctrl+K then Ctrl+B |
+| Select from the anchor | ⌘K then ⌘K | Ctrl+K then Ctrl+K |
+| Next or previous problem | F8 or ⇧F8 | F8 or Shift+F8 |
+| Quick fix at a JSON trailing comma | ⌘. | Ctrl+. |
+
+Option-click on macOS or Alt-click on Windows to add a cursor. The status bar shows the cursor count. Press Esc to return to one cursor. Multiple selections stay with the tab in the current window. Switching clients carries the primary cursor.
+
+TOML, Vue, Svelte and Makefiles have syntax highlighting. Vue and Svelte use HTML highlighting with embedded scripts and styles. JSON also supports local diagnostics, formatting and a quick fix for trailing commas.
+
 ### Running services
 
 Projects with a `dev` script of exactly `next dev` receive an available port starting at 3101 for projects and 3200 for worktrees. The launcher uses the locally installed Next.js binary and passes the port and localhost binding explicitly. An occupied port stays assigned until you change it.

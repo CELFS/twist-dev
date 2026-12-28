@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef } from 'react';
+import { useEffect, useEffectEvent, useImperativeHandle, useRef } from 'react';
 import { useLocale } from '@twist/i18n';
 import { editor, languages, KeyCode, KeyMod, MarkerSeverity } from 'monaco-editor/editor';
 import 'monaco-editor/features/codicon/register.js';
@@ -9,6 +9,12 @@ import type { EditorPosition } from '@twist/types';
 import EditorWorker from 'monaco-editor/editor/editor.worker.js?worker';
 import JsonWorker from 'monaco-editor/language/json/json.worker.js?worker';
 import 'monaco-editor/language/json/monaco.contribution.js';
+// The lazy JSON mode loads contributions after the first editor has collected its services.
+import 'monaco-editor/editor/contrib/codelens/browser/codeLensCache.js';
+import 'monaco-editor/editor/contrib/documentSymbols/browser/outlineModel.js';
+import 'monaco-editor/editor/contrib/inlayHints/browser/inlayHintsController.js';
+import 'monaco-editor/editor/common/services/treeViewsDndService.js';
+import 'monaco-editor/editor/contrib/suggest/browser/suggestMemory.js';
 import 'monaco-editor/features/find/register.js';
 import 'monaco-editor/features/comment/register.js';
 import 'monaco-editor/features/linesOperations/register.js';
@@ -19,24 +25,34 @@ import 'monaco-editor/features/lineSelection/register.js';
 import 'monaco-editor/features/wordOperations/register.js';
 import 'monaco-editor/features/smartSelect/register.js';
 import 'monaco-editor/features/gotoLine/register.js';
+import 'monaco-editor/features/quickCommand/register.js';
+import 'monaco-editor/features/bracketMatching/register.js';
+import 'monaco-editor/features/anchorSelect/register.js';
+import 'monaco-editor/features/gotoError/register.js';
+import 'monaco-editor/features/codeAction/register.js';
+import 'monaco-editor/features/format/register.js';
 import 'monaco-editor/features/clipboard/register.js';
 import 'monaco-editor/languages/definitions/register.all.js';
-import { dotenv, languageResolver } from './editor-language';
+import { jsonQuickFix, languageResolver, registerLanguages } from './editor-language';
 
 globalThis.MonacoEnvironment = {
   getWorker: (_, label) => label === 'json' ? new JsonWorker() : new EditorWorker(),
 };
 
-languages.register({ id: 'dotenv', filenames: ['.env'], extensions: ['.env'] });
-languages.setLanguageConfiguration('dotenv', { comments: { lineComment: '#' } });
-languages.setMonarchTokensProvider('dotenv', dotenv);
+registerLanguages(languages);
 const languageFor = languageResolver(languages.getLanguages());
+editor.addKeybindingRule({
+  keybinding: KeyMod.CtrlCmd | KeyMod.Shift | KeyCode.KeyP,
+  command: 'editor.action.quickCommand', when: 'editorTextFocus',
+});
 
 interface Props {
   metrics: React.RefObject<ReportMetrics | null>;
+  commands: React.RefObject<(() => void) | null>;
   jump?: { match?: string; lineNumber: number; column: number; endLine?: number; endColumn?: number };
   path: string; text: string; compare?: string; editable: boolean; wrap: boolean;
   change: (text: string) => void; save: () => void;
+  setComposing: (active: boolean) => void;
   reveal?: () => void;
   position: React.RefObject<EditorPosition | undefined>;
 }
@@ -44,7 +60,7 @@ interface Props {
 // Keep selections local to the open tab. Client handoff only carries the primary cursor.
 const selections = new WeakMap<Props['position'], NonNullable<ReturnType<editor.ICodeEditor['getSelections']>>>();
 
-export default function CodeEditor({ metrics, path, jump, text, compare, editable, wrap, change, save, position, reveal }: Props) {
+export default function CodeEditor({ metrics, commands, path, jump, text, compare, editable, wrap, change, save, setComposing, position, reveal }: Props) {
   const { t } = useLocale();
   const host = useRef<HTMLDivElement>(null);
   const instance = useRef<editor.IStandaloneCodeEditor | null>(null);
@@ -54,6 +70,12 @@ export default function CodeEditor({ metrics, path, jump, text, compare, editabl
   const onSave = useEffectEvent(save);
   const onChange = useEffectEvent(change);
   const comparing = compare !== undefined;
+  useImperativeHandle(commands, () => () => {
+    const view = instance.current;
+    if (!view || view.inComposition) return;
+    view.focus();
+    void view.getAction('editor.action.quickCommand')?.run();
+  }, []);
   useEffect(() => {
     const media = matchMedia('(prefers-color-scheme: dark)');
     const root = document.documentElement;
@@ -132,6 +154,8 @@ export default function CodeEditor({ metrics, path, jump, text, compare, editabl
     }) : undefined;
     const cursor = view.onDidChangeCursorPosition(remember);
     const scroll = view.onDidScrollChange(remember);
+    const start = view.onDidCompositionStart(() => setComposing(true));
+    const end = view.onDidCompositionEnd(() => setComposing(false));
     theme();
     const listener = model.onDidChangeContent(event => {
       if (event.isFlush) return;
@@ -148,6 +172,9 @@ export default function CodeEditor({ metrics, path, jump, text, compare, editabl
       folding?.dispose();
       cursor.dispose();
       scroll.dispose();
+      start.dispose();
+      end.dispose();
+      if (view.inComposition) setComposing(false);
       listener.dispose();
       (diff ?? view).dispose();
       original.current?.dispose();
@@ -160,16 +187,33 @@ export default function CodeEditor({ metrics, path, jump, text, compare, editabl
   useEffect(() => {
     const action = instance.current!.addAction({
       id: 'twist.save', label: t('save'), keybindings: [KeyMod.CtrlCmd | KeyCode.KeyS],
-      keybindingContext: 'editorTextFocus && !editorReadonly',
+      precondition: '!editorReadonly',
+      keybindingContext: 'editorTextFocus',
       run: view => { if (!view.inComposition) onSave(); },
     });
     return () => action.dispose();
   }, [path, comparing, t]);
   useEffect(() => {
+    // Monaco checks readOnly when the code action provider is registered.
     const view = instance.current!;
     view.updateOptions({ readOnly: !editable, tabFocusMode: !editable });
     if (editable) view.focus();
   }, [editable, comparing]);
+  useEffect(() => {
+    const view = instance.current!;
+    const model = view.getModel()!;
+    if (!editable || comparing || model.getLanguageId() !== 'json') return;
+    // Diagnostics can outlive an edit until the worker validates the next version.
+    let version = model.getVersionId();
+    const markers = editor.onDidChangeMarkers(resources => {
+      if (!model.isDisposed() && resources.some(uri => uri.toString() === model.uri.toString())) {
+        version = model.getVersionId();
+      }
+    });
+    const fix = jsonQuickFix(model, t('removeTrailingComma'), () => version === model.getVersionId() && !view.inComposition);
+    const provider = languages.registerCodeActionProvider('json', fix, { providedCodeActionKinds: ['quickfix'] });
+    return () => { provider.dispose(); markers.dispose(); };
+  }, [path, comparing, editable, t]);
   useEffect(() => {
     const wordWrap = wrap ? 'on' : 'off';
     instance.current!.updateOptions({ wordWrap });
@@ -222,7 +266,12 @@ export default function CodeEditor({ metrics, path, jump, text, compare, editabl
   useEffect(() => {
     if (compare !== undefined && original.current?.getValue() !== compare) original.current?.setValue(compare);
   }, [compare]);
-  return <div className="monaco-host" ref={host} onPointerDownCapture={event => {
+  return <div className="monaco-host" ref={host} onKeyDownCapture={event => {
+    // Leave composing keystrokes to the input method before Monaco dispatches shortcuts.
+    if (event.nativeEvent.isComposing || instance.current?.inComposition || diskView.current?.inComposition) {
+      event.stopPropagation();
+    }
+  }} onPointerDownCapture={event => {
     if (event.isPrimary && event.button === 0) reveal?.();
   }} />;
 }

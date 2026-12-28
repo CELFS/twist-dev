@@ -1,5 +1,5 @@
 import { createRef, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Pencil, RefreshCw, Save, WrapText, X } from 'lucide-react';
+import { Keyboard, Pencil, RefreshCw, Save, WrapText, X } from 'lucide-react';
 import { workspaceRequest } from '@twist/client';
 import { routes } from '@twist/core';
 import { useLocale } from '@twist/i18n';
@@ -64,6 +64,8 @@ export function FileView({ metrics, id, path, jump, trackText, connected, paused
   const [saveError, setSaveError] = useState('');
   const [disk, setDisk] = useState<FileContent>();
   const [edit, setEdit] = useState(() => editing.current || !!draft.current);
+  const commands = useRef<(() => void) | null>(null);
+  const [composing, setComposing] = useState(false);
   const [cancel, setCancel] = useState(false);
   useLayoutEffect(() => { editing.current = edit; }, [edit, editing]);
   const [saving, setSaving] = useState(false);
@@ -122,7 +124,7 @@ export function FileView({ metrics, id, path, jump, trackText, connected, paused
     setEdit(false);
   }
   async function save(reviewed = false) {
-    if (paused || !connected || !base || !edit || !latest.current.dirty || latest.current.cancel ||
+    if (composing || paused || !connected || !base || !edit || !latest.current.dirty || latest.current.cancel ||
       latest.current.saving || (disk && !reviewed)) return;
     latest.current.saving = true;
     setSaving(true);
@@ -140,7 +142,7 @@ export function FileView({ metrics, id, path, jump, trackText, connected, paused
     }
   }
   useEffect(() => {
-    if (paused || cancel || !auto || !connected || !edit || !dirty || saving || error || disk) return;
+    if (composing || paused || cancel || !auto || !connected || !edit || !dirty || saving || error || disk) return;
     let timer: number;
     function schedule() {
       window.clearTimeout(timer);
@@ -152,10 +154,10 @@ export function FileView({ metrics, id, path, jump, trackText, connected, paused
       window.clearTimeout(timer);
       document.removeEventListener('visibilitychange', schedule);
     };
-  }, [paused, cancel, auto, connected, edit, dirty, saving, error, disk, text, base]);
+  }, [composing, paused, cancel, auto, connected, edit, dirty, saving, error, disk, text, base]);
 
   return <div className="editor-panel">
-    <div className="editor-bar">
+    <div className="editor-bar flex-wrap">
       <span className="flex min-w-0" title={dirty ? path + ' · ' + t('unsavedChanges') : path}>
         <span className="truncate">{path}</span>
         {dirty && <span role="img" aria-label={t('unsavedChanges')}>*</span>}
@@ -174,13 +176,15 @@ export function FileView({ metrics, id, path, jump, trackText, connected, paused
           latest.current.cancel = true;
           setCancel(true);
         }}>{t('cancel')}</button>
-        {!disk && <button className="action primary" aria-busy={saving} disabled={paused || !connected || !dirty || saving}
+        {!disk && <button className="action primary" aria-busy={saving} disabled={composing || paused || !connected || !dirty || saving}
           onMouseDown={event => { if (event.button === 0) event.preventDefault(); }} onClick={() => void save()}>
           {saving ? <Spinner size={14} /> : <Save size={14} />}{t('save')}
         </button>}
       </> : <button className="action" disabled={!base || !connected} onClick={() => setEdit(true)}>
         <Pencil size={14} />{t('edit')}
       </button>}
+      <IconButton label={t('editorCommands')} hint="F1" disabled={!base || paused || cancel || composing}
+        onClick={() => commands.current?.()}><Keyboard size={16} /></IconButton>
       <IconButton label={t('wordWrap')} aria-pressed={wrapped} onClick={toggle}><WrapText size={16} /></IconButton>
       <IconButton label={t('close')} disabled={saving} onClick={close}><X size={16} /></IconButton>
     </div>
@@ -196,7 +200,7 @@ export function FileView({ metrics, id, path, jump, trackText, connected, paused
       <button disabled={saving} className="action" onClick={() => {
         setBase(disk); setText(disk.text); setDisk(undefined); setAuto(false); setSaveError('');
       }}>{t('useDisk')}</button>
-      <button disabled={saving || !connected || !dirty} className="action primary" aria-busy={saving} onClick={() => void save(true)}>
+      <button disabled={composing || saving || !connected || !dirty} className="action primary" aria-busy={saving} onClick={() => void save(true)}>
         {saving && <Spinner size={14} />}{t('saveReviewed')}
       </button>
     </div>}
@@ -204,7 +208,7 @@ export function FileView({ metrics, id, path, jump, trackText, connected, paused
     {error && <p role="alert" className="error p-2 text-sm">{t(error)}
       <IconButton label={t('refresh')} onClick={() => setRetry(n => n + 1)}><RefreshCw size={14} /></IconButton></p>}
     {base ? <Suspense fallback={<Loading label={t('loading')} />}>
-      <CodeEditor metrics={metrics} path={path} jump={jump} text={text} compare={disk?.text} editable={edit && !paused && !cancel} wrap={wrapped} position={position}
+      <CodeEditor commands={commands} setComposing={setComposing} metrics={metrics} path={path} jump={jump} text={text} compare={disk?.text} editable={edit && !paused && !cancel} wrap={wrapped} position={position}
         reveal={readable && !disk ? () => reveal(true) : undefined}
         change={value => { latest.current.dirty = value !== base.text; setText(value); }} save={() => void save()} />
     </Suspense> : !error && <Loading label={t('loading')} />}

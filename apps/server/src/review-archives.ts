@@ -109,6 +109,10 @@ const included = [
   ['0.1.33', 'checkMessageSize', 'git'],
   ['0.1.34', 'checkReviewBackfill', 'review'],
   ['0.1.34', 'checkLaunchTimeout', 'projects'],
+  ['0.1.35', 'checkEditorCommands', 'files'],
+  ['0.1.35', 'checkEditorLanguages', 'files'],
+  ['0.1.35', 'checkEditorContext', 'files'],
+  ['0.1.35', 'checkEditorDrafts', 'files'],
 ] as const;
 
 export function archiveStore(db: DatabaseSync) {
