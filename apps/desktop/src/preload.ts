@@ -1,10 +1,8 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import type { UpdateBridge, UpdateStatus } from '@twist/core';
+import './fullscreen';
 
 if (process.isMainFrame) {
-  ipcRenderer.on('native-fullscreen', (_, active) => {
-    document.documentElement.toggleAttribute('data-native-fullscreen', active === true);
-  });
   // Only the files of the current native drop can be consumed, once, during dispatch.
   let drop: DragEvent | undefined;
   window.addEventListener('drop', event => {

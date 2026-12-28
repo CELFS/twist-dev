@@ -101,20 +101,30 @@ async function openWorkbench() {
       backgroundColor: '#0d1015',
       webPreferences: {
         nodeIntegration: false, contextIsolation: true, sandbox: true,
-        preload: integrated && app.isPackaged ? join(resources, 'app.asar', 'preload.cjs') : undefined,
+        preload: !integrated ? undefined : app.isPackaged
+          ? join(resources, 'app.asar', 'preload.cjs') : join(__dirname, 'fullscreen.cjs'),
       },
     });
     if (integrated) {
-      function alignButtons() {
-        if (!window.isFullScreen()) window.setWindowButtonPosition(windowButtons(window.getContentBounds().width));
+      let sent: boolean | undefined;
+      function syncFrame(fullscreen: boolean, replay = true) {
+        if (!fullscreen) window.setWindowButtonPosition(windowButtons(window.getContentBounds().width));
+        if (replay || sent !== fullscreen) {
+          window.webContents.send('native-fullscreen', fullscreen);
+          sent = fullscreen;
+        }
       }
-      const syncFullscreen = () => window.webContents.send('native-fullscreen', window.isFullScreen());
-      window.webContents.on('did-finish-load', syncFullscreen);
-      window.on('enter-full-screen', syncFullscreen);
-      window.on('leave-full-screen', syncFullscreen);
-      window.on('resize', alignButtons);
-      window.on('leave-full-screen', alignButtons);
-      alignButtons();
+      // Native transitions are asynchronous. Use their direction directly and replay for each new document.
+      const refresh = () => syncFrame(window.isFullScreen(), false);
+      const replay = () => syncFrame(window.isFullScreen());
+      window.webContents.on('dom-ready', replay);
+      window.webContents.on('did-finish-load', replay);
+      window.on('enter-full-screen', () => syncFrame(true));
+      window.on('leave-full-screen', () => syncFrame(false));
+      window.on('resize', refresh);
+      window.on('show', replay);
+      window.on('restore', replay);
+      window.on('focus', refresh);
     }
     window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     window.webContents.on('will-navigate', event => event.preventDefault());
