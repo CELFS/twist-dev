@@ -8,6 +8,8 @@ import type { GraphPage, Project } from '@twist/types';
 import { IconButton, Loading, SelectMenu } from '@twist/ui';
 import { HistoryError, HistoryFiles, OutgoingIcon, outgoingIds, type HistoryView } from './git-history';
 import { graphLanes } from './graph-lanes';
+import { TrackingCounts } from './git-directions';
+import type { Git } from './git-panel';
 import './graph.css';
 
 interface Anchor { page: number; lanes: string[]; revision?: string; oid?: string }
@@ -20,7 +22,8 @@ function read<T>(storage: Storage, key: string, empty: T): T {
 function x(lane: number) { return lane * 14 + 9; }
 function ink(lane: number) { return ['var(--accent)', 'var(--muted)', 'var(--ink)'][lane % 3]; }
 
-export function CommitGraph({ project, history, paused, open }: HistoryView & {
+export function CommitGraph({ project, history, paused, open, git, drafts }: HistoryView & {
+  git: Git; drafts: boolean;
   project: Project; history?: string; paused: boolean;
 }) {
   const { t, i18n } = useLocale();
@@ -84,7 +87,8 @@ export function CommitGraph({ project, history, paused, open }: HistoryView & {
   return <section className="commit-graph">
     <div className="graph-heading">
       <strong className="truncate" title={project.name}>{project.branch || project.commit}</strong>
-      {tracking && <span className="truncate" title={tracking.upstream}>{tracking.upstream} · {t('incomingCommits', { count: tracking.behind })} {t('outgoingCommits', { count: tracking.ahead })}</span>}
+      {tracking && <><span className="truncate" title={tracking.upstream}>{tracking.upstream}</span>
+        <TrackingCounts git={git} drafts={drafts} disabled={paused} zeros /></>}
       <IconButton label={t('graphMarks')} aria-expanded={bookmarks} onClick={() => toggle(!bookmarks)}><Bookmark size={15} /></IconButton>
       <IconButton label={t('refresh')} disabled={paused || !history} loading={query.isFetching} onClick={() => {
         if (page) move(first); else void query.refetch();

@@ -538,7 +538,7 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
               {t(git.error)} <button type="button" className="action" onClick={git.refresh}>{t('refresh')}</button>
             </p>}
             {graphActive && graph && current && git.status && <Suspense fallback={<Loading label={t('loading')} />}>
-              <CommitGraph key={graphKey} project={current} paused={git.busy || git.stale} history={git.status?.history}
+              <CommitGraph key={graphKey} project={current} git={git} drafts={blocked(current.id)} paused={git.busy || git.stale} history={git.status?.history}
                 open={next => navigate(next, current.id)} />
             </Suspense>}
             {active && <FileView metrics={metrics} key={JSON.stringify([visit, active.project, active.path, current?.branch])}
@@ -562,7 +562,7 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
               <button disabled={saving || disabled} className="action" onClick={pending.run}>{t('discardDraft')}</button>
             </Modal>}
             <div className="overview" hidden={!!(graphActive && graph) || source?.kind === 'file' || !!diff || !!owner}>
-              <ProjectList notify={notices.notify} groups={state?.groups} organize={space ? groups => setSpace({ ...space, groups }) : undefined}
+              <ProjectList notify={notices.notify} drafts={blocked} groups={state?.groups} organize={space ? groups => setSpace({ ...space, groups }) : undefined}
                 added={space ? setAwaiting : undefined} deselect={() => {
                 if (saving || pending) return;
                 setSelected(undefined);

@@ -3,6 +3,7 @@ import { AlertCircle, CloudUpload, GitBranch, RefreshCw } from 'lucide-react';
 import { useLocale } from '@twist/i18n';
 import { IconButton, Spinner } from '@twist/ui';
 import { BranchPicker } from './branch-picker';
+import { TrackingCounts } from './git-directions';
 import { progressLabels, PublishConfirmation, remoteControls, type Git } from './git-panel';
 
 export function BranchStatus({ git, drafts, openGit }: { git: Git; drafts: boolean; openGit: () => void }) {
@@ -15,10 +16,6 @@ export function BranchStatus({ git, drafts, openGit }: { git: Git; drafts: boole
   const { status, progress, busy, stale } = git;
   const project = git.project!;
   const { id, version: projectVersion, branch, commit, tracking } = project;
-  const syncCounts = tracking && [
-    tracking.behind > 0 && t('incomingCommits', { count: tracking.behind }),
-    tracking.ahead > 0 && t('outgoingCommits', { count: tracking.ahead }),
-  ].filter(Boolean).join(' ');
   const version = status?.history;
   const matches = status && status.head === (branch || '(detached)') && status.hash === commit;
   const ready = !!matches && !!version && !!commit && !busy && !stale && git.enabled;
@@ -50,7 +47,8 @@ export function BranchStatus({ git, drafts, openGit }: { git: Git; drafts: boole
     </button>
     {open && <BranchPicker project={project} version={version} drafts={drafts} dirty={!!status.files.length}
       dismiss={dismiss} switchTo={target => git.run({ action: 'switchBranch', target, projectVersion, version })} />}
-    {syncCounts && <span className="tabular-nums" title={tracking.upstream}>{syncCounts}</span>}
+    {tracking && !!(tracking.ahead || tracking.behind) &&
+      <TrackingCounts git={git} drafts={drafts} disabled={open || !ready} />}
     {branch && <IconButton label={label} disabled={open || !allowed} loading={!!progress && 'remote' in progress}
       onClick={() => {
         if (open || !allowed || !target?.version || !action) return;

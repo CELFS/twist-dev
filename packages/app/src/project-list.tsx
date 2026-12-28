@@ -7,7 +7,8 @@ import { workspaceRequest, type useProjectAction } from '@twist/client';
 import { routes } from '@twist/core';
 import { useLocale } from '@twist/i18n';
 import type { ClientKind, PreviewTask, Project, ProjectAction, ProjectGroup, Selection } from '@twist/types';
-import { useGitWrites } from './git-panel';
+import { useGit, useGitWrites } from './git-panel';
+import { TrackingCounts } from './git-directions';
 import { ActionMenu, IconButton, Loading, SelectMenu, Spinner } from '@twist/ui';
 import type { Notify } from './project-notices';
 import type { DialogState } from './project-dialog';
@@ -32,6 +33,7 @@ interface OutputActions {
 }
 
 interface RowProps extends OutputActions {
+  drafts: (id: number) => boolean;
   gitWrites: ReturnType<typeof useGitWrites>;
   project: Project;
   connected: boolean;
@@ -175,7 +177,15 @@ function ProjectService({ project, edit, disabled, task }: Pick<RowProps, 'proje
   </div>;
 }
 
-function ProjectRow({ project: p, notify, gitWrites, deselect, connected, selected, select, disabled, send, edit, terminal, logs, children, onDrag, openReview, review, openService, stopService }: RowProps) {
+function ProjectTracking({ project, notify, drafts, disabled }: Pick<RowProps, 'project' | 'notify' | 'drafts' | 'disabled'>) {
+  const git = useGit(project, false);
+  useEffect(() => {
+    if (git.error) notify(git.error, project.name, project.id);
+  }, [git.error, notify, project.name, project.id]);
+  return <TrackingCounts git={git} drafts={drafts(project.id)} disabled={disabled} zeros />;
+}
+
+function ProjectRow({ project: p, notify, gitWrites, drafts, deselect, connected, selected, select, disabled, send, edit, terminal, logs, children, onDrag, openReview, review, openService, stopService }: RowProps) {
   const { t } = useLocale();
   const unavailable = disabled || p.state === 'missing';
   const tracking = connected && p.state !== 'missing' && p.branch && p.tracking;
@@ -212,15 +222,14 @@ function ProjectRow({ project: p, notify, gitWrites, deselect, connected, select
           </div>
         </div>
         <div className="project-meta">
-          {(p.branch || p.commit) && <div title={p.branch || p.commit}>
-            <button className="branch-link custom-scrollbar" aria-busy={!!progress} onClick={() => select('git')} disabled={unavailable}>
+          {(p.branch || p.commit) && <div className="project-tracking">
+            <button title={p.branch || p.commit} className="branch-link custom-scrollbar" aria-busy={!!progress} onClick={() => select('git')} disabled={unavailable}>
               {progress ? <Spinner size={13} /> : <GitBranch size={13} aria-hidden />}<span className="truncate">{p.branch || p.commit}</span>
-              {tracking && !!(tracking.ahead || tracking.behind) && <span className="shrink-0" title={tracking.upstream}>
-                {t('incomingCommits', { count: tracking.behind })} {t('outgoingCommits', { count: tracking.ahead })}
-              </span>}
               <span className="accent git-caption">{t('git')}</span>
               {counts && <ChangeCounts counts={counts} />}
             </button>
+            {tracking && !!(tracking.ahead || tracking.behind) &&
+              <ProjectTracking project={p} notify={notify} drafts={drafts} disabled={unavailable} />}
           </div>}
         </div>
       </div>
@@ -267,8 +276,9 @@ function ProjectRow({ project: p, notify, gitWrites, deselect, connected, select
   );
 }
 
-export function ProjectList({ notify, mutation, projects, selected, select, connected, terminal, logs, openReview, review, openService, stopService,
+export function ProjectList({ notify, mutation, projects, selected, select, drafts, connected, terminal, logs, openReview, review, openService, stopService,
   deselect, organize, added, groups: stored, expanded, setExpanded, filter, setFilter }: OutputActions & {
+  drafts: (id: number) => boolean;
   deselect: () => void; groups?: ProjectGroup[]; organize?: (groups: ProjectGroup[]) => void; added?: (paths: string[]) => void;
   expanded: number[]; setExpanded: (ids: number[]) => void; filter: string; setFilter: (value: string) => void;
   mutation: ProjectMutation; projects: Project[]; selected?: number; select: (id: number, tab?: 'files' | 'git') => void; connected: boolean;
@@ -329,7 +339,7 @@ export function ProjectList({ notify, mutation, projects, selected, select, conn
     if (!action || !mutation.error || !('id' in action) || dialog || organizer.modal) return;
     notify(mutation.error.message, projects.find(p => p.id === action.id)?.name ?? '', action.id);
   }, [mutation.error, notify]);
-  const common = { notify, deselect, gitWrites, send, connected, disabled, edit, terminal, logs, openReview, review, openService, stopService };
+  const common = { notify, deselect, gitWrites, drafts, send, connected, disabled, edit, terminal, logs, openReview, review, openService, stopService };
   return (
     <section ref={list} className="project-list" {...drop.handlers} data-dragging={drop.over && !dialog || undefined}>
       {drop.over && !dialog && <span className="drop-hint">{t(typeof window !== 'undefined' && window.twistProjectDrop ? 'dropProject' : 'dropPickerOnly')}</span>}

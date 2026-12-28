@@ -7,6 +7,7 @@ import { useLocale } from '@twist/i18n';
 import type { HistoryRefs, Project } from '@twist/types';
 import { IconButton, Loading, SelectMenu, Spinner, ToggleMenu } from '@twist/ui';
 import { PublishConfirmation, useGit, type Git } from './git-panel';
+import { TrackingCounts } from './git-directions';
 import { HistoryError, HistoryFiles, HistoryList, useCommitHistory, type HistoryView } from './git-history';
 
 interface TreeProps extends HistoryView {
@@ -86,7 +87,7 @@ function RepositoryRow({ project, hidden, active, select, isolate, visible, curr
   const [refreshing, setRefreshing] = useState(false);
   const live = expanded && visible && !hidden;
   const own = project.id === current.project?.id;
-  const other = useGit(!own && live ? project : undefined, live);
+  const other = useGit(!own && visible && !hidden ? project : undefined, live);
   const git = own ? current : other;
   const { status } = git;
   const history = useCommitHistory(project.id, status?.history, live && !git.stale && !git.busy, true);
@@ -114,10 +115,7 @@ function RepositoryRow({ project, hidden, active, select, isolate, visible, curr
   const branch = project.branch || project.commit;
   const fetched = project.fetchedAt && t('historyFetched', { time: fetchedTime(project.fetchedAt, i18n.language) });
   const tracking = project.branch && project.tracking;
-  const pending = tracking && [
-    tracking.behind > 0 && t('historyBehind', { count: tracking.behind }),
-    tracking.ahead > 0 && t('historyAhead', { count: tracking.ahead }),
-  ].filter(Boolean).join(' ');
+  const pending = tracking && (tracking.behind || tracking.ahead);
   const name = project.name + ': ' + branch;
   return <div>
     <div className="history-line history-repo" data-active={active}>
@@ -125,9 +123,9 @@ function RepositoryRow({ project, hidden, active, select, isolate, visible, curr
         onClick={() => { select(); expand(!expanded); }}>
         <ChevronDown size={13} aria-hidden />{project.gitProgress || (own && git.progress) ? <Spinner size={14} /> : <Icon size={15} aria-hidden />}
         <span className="history-name truncate">{name}</span>
-        {pending && <span className="history-counts accent" title={project.tracking?.upstream}>{pending}</span>}
         {fetched && <span className="muted truncate">{fetched}</span>}
       </button>
+      {!!pending && <TrackingCounts git={git} drafts={editing} disabled={!visible} />}
       <span className="history-tools">
         {isolate && <IconButton label={t('onlyRepository', { name })} onClick={isolate}><Filter size={14} /></IconButton>}
         <IconButton label={t('refreshHistory')} loading={refreshing} disabled={git.busy}
@@ -136,12 +134,13 @@ function RepositoryRow({ project, hidden, active, select, isolate, visible, curr
           onClick={() => { select(); setCompare(!compare); }}><GitCompare size={15} /></IconButton>}
       </span>
     </div>
+    {!expanded && git.error && <HistoryError message={git.error} retry={refresh} />}
     {expanded && <div className="history-children" key={status?.history}>
       {git.error && <HistoryError message={git.error} retry={refresh} />}
       {!status && !git.error && <Loading compact label={t('loading')} />}
       {status && <>
         {refs.error && <HistoryError message={refs.error.message} retry={() => refs.refetch()} />}
-        {refs.data && !refs.error && <BranchState {...view} refs={refs.data} git={git} project={project}
+        {refs.data && !refs.error && <BranchState {...view} refs={refs.data} git={git} project={project} editing={editing}
           ready={history.ready} compare={compare} toggle={() => setCompare(!compare)} />}
         <div className="history-line history-branch muted">
           <Minus size={14} aria-hidden />
@@ -155,10 +154,11 @@ function RepositoryRow({ project, hidden, active, select, isolate, visible, curr
 }
 
 interface BranchProps extends HistoryView {
+  editing: boolean;
   project: Project; git: Git; refs: HistoryRefs; ready: boolean; compare: boolean; toggle: () => void;
 }
 
-function BranchState({ project, git, refs, ready, compare, toggle, ...view }: BranchProps) {
+function BranchState({ project, git, refs, ready, compare, toggle, editing, ...view }: BranchProps) {
   const { t } = useLocale();
   const [remote, choose] = useState('');
   const [request, confirm] = useState<{ remote: string; version: string }>();
@@ -187,8 +187,9 @@ function BranchState({ project, git, refs, ready, compare, toggle, ...view }: Br
     </button>}
     {tracked && <div className="history-line history-cloud">
       <Cloud size={15} aria-hidden />
-      <span className="truncate">{counts && !counts.ahead && !counts.behind ? t('historySynced', { upstream: tracked }) :
-        [tracked, counts && t('incomingCommits', { count: counts.behind }), counts && t('outgoingCommits', { count: counts.ahead })].filter(Boolean).join(' ')}</span>
+      <span className="truncate">{counts && !counts.ahead && !counts.behind ? t('historySynced', { upstream: tracked }) : tracked}</span>
+      {project.tracking?.upstream === tracked && !!(project.tracking.ahead || project.tracking.behind) &&
+        <TrackingCounts git={git} drafts={editing} disabled={!ready} zeros />}
     </div>}
     {base && <button className="history-line history-compare" title={label} aria-expanded={compare} onClick={toggle}>
       <ChevronDown size={13} aria-hidden /><GitCompare size={15} aria-hidden /><span className="truncate">{label}</span>

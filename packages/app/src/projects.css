@@ -97,6 +97,7 @@
 .project-title .directory { max-width: 32%; margin-left: 4px; }
 .project-meta, .directory, .trees, .setup { color: var(--muted); font-size: 12px; }
 .project-meta svg { flex-shrink: 0; }
+.project-tracking { display: flex; align-items: center; gap: 4px; min-width: 0; }
 /* Only the branch name can shrink. Reserve the actual width of arrows and badges before sharing spare space. */
 .project-meta .branch-link {
   display: grid;

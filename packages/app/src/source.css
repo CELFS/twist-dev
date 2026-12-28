@@ -42,7 +42,12 @@
 .history-scope label:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: -2px; }
 .history-list .muted, .history-note { font-size: 12px; }
 .history-repo .history-summary .muted { flex: 1 0 0; }
-.history-counts { flex: none; font-size: 12px; font-variant-numeric: tabular-nums; }
+.git-counts { display: inline-flex; align-items: center; flex: none; gap: 2px; }
+.git-counts .icon-button.git-direction, .remote-tools .icon-button.git-direction {
+  display: inline-flex; align-items: center; justify-content: center; gap: 1px; padding: 0 3px;
+  width: auto; min-width: 21px; height: 21px; font-size: 12px; font-variant-numeric: tabular-nums;
+}
+.git-direction:enabled:is(:hover, :focus-visible) { color: var(--accent); background: var(--selected); }
 .history-tools { width: 0; gap: 0; overflow: hidden; }
 .history-line:is(:hover, :focus-within, [data-active="true"]) > .history-tools,
 .history-tools:has([aria-busy="true"]) { flex-shrink: 0; width: auto; }
