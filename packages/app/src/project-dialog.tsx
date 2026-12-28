@@ -32,7 +32,7 @@ function AddProjects({ busy, send, close, dialog, dragging }: Props) {
     });
   }
   return (
-    <>
+    <div className="add-projects">
       <div className="folder-drop" data-dragging={dragging || undefined}>
         <div className="flex flex-wrap justify-center gap-2">
           <button className="action" disabled={busy} onClick={() => choose('folder')}><FolderPlus size={15} />{t('pickFolder')}</button>
@@ -43,7 +43,7 @@ function AddProjects({ busy, send, close, dialog, dragging }: Props) {
       {selection &&
         <ProjectCandidates key={selection.token} selection={selection} busy={busy}
           confirm={indexes => send({ action: 'import', indexes, token: selection.token }, close)} />}
-    </>
+    </div>
   );
 }
 
