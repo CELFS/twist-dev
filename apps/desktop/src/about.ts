@@ -25,11 +25,7 @@ export function setupAbout(window: BrowserWindow, command: (action: 'prepare-upd
   contents.on('did-start-loading', () => { guard = 'busy'; });
   contents.ipc.on('restart-state', (event, locale, state) => {
     if (event.senderFrame !== contents.mainFrame || event.senderFrame.url !== serviceOrigin + '/') return;
-    if (languages.has(locale) && language !== locale) {
-      language = locale;
-      restartItem.label = t('restartApp');
-      quitItem.label = t('quitCompletely') + '…';
-    }
+    if (languages.has(locale)) language = locale;
     guard = state === 'clear' || state === 'offline' || state === 'drafts' || state === 'handoff' ? state : 'busy';
   });
   let attempt = 0;
@@ -167,12 +163,15 @@ export function setupAbout(window: BrowserWindow, command: (action: 'prepare-upd
     }
   }
 
-  const restartItem = new MenuItem({ label: t('restartApp'), click: () => void restartWorkbench(false) });
-  const quitItem = new MenuItem({ label: t('quitCompletely') + '…', click: () => void quitCompletely() });
   const menu = Menu.getApplicationMenu();
   const group = menu?.items[0]?.submenu;
   const original = group?.items.find(item => item.role === 'about');
   if (menu && group && original) {
+    // Electron's built-in role labels can differ from both Chromium's locale and the workbench language.
+    const edit = menu.items.find(item => item.role?.toLowerCase() === 'editmenu')?.label;
+    const native = [...languages.values()].find(labels => labels.edit === edit) ?? languages.get(language);
+    const restartItem = new MenuItem({ label: native?.restartApp ?? 'restartApp', click: () => void restartWorkbench(false) });
+    const quitItem = new MenuItem({ label: (native?.quitCompletely ?? 'quitCompletely') + '…', click: () => void quitCompletely() });
     original.visible = false;
     group.insert(0, new MenuItem({ label: original.label, click: () => void restartWorkbench(true) }));
     group.insert(1, restartItem);
