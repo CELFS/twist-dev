@@ -208,8 +208,7 @@
   .quick-open span { display: none; }
   .topbar[data-native] { gap: 2px; }
   .topbar[data-native] .client-switch { padding-inline: 2px; }
-  .topbar[data-native] .toolbar-settings { padding-left: 2px; }
-  .topbar[data-native] [role="group"] { gap: 1px; }
+  .topbar .toolbar-actions .toolbar-settings { margin-left: 2px; padding-left: 2px; }
 }
 .file-search { display: flex; flex-direction: column; gap: 7px; min-height: 0; font-size: 12px; }
 #left .file-search { padding: 6px 8px; overflow: auto; }

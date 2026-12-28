@@ -4,6 +4,7 @@
 
 - Load the editor icon font with the first file so folding arrows appear even before opening a JSON file.
 - Let in-flight file and Git requests finish before restarting from About. Recheck active work and connected clients before closing.
+- Bring the top-right tools closer together while keeping panel controls and search at their existing height.
 - Wait for managed terminals and services to exit when closing the last desktop window. Keep shared sessions available for connected clients and protect drafts and ongoing writes.
 - Keep service status and port together in project rows. Narrow lists pair the project name with its branch and Git counts above the service controls.
 - Name a workspace and drop folders or a snapshot into its dialog. Review new projects before registration and bind imported folders before saving. Drop targets highlight as files enter.

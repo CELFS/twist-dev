@@ -35,6 +35,7 @@ input, textarea, [contenteditable]:not([contenteditable="false"]),
 .topbar { padding: calc(var(--panel-gap) - 3px) 0 0 var(--panel-gap); }
 .build-version { font-size: 11px; padding-right: 9px; border-right: 1px solid var(--line); }
 .topbar .icon-button { padding-block: 0; }
+.topbar .toolbar-settings { margin-left: 4px; padding-left: 4px; }
 .topbar .toolbar-settings .icon-button { justify-content: end; padding-right: var(--panel-gap); }
 .workbench .topbar .icon-button:is([aria-pressed="true"], [aria-expanded="true"], :active) {
   color: var(--accent);
@@ -52,7 +53,7 @@ body:has([role="dialog"], [role="menu"]) .topbar[data-native] { -webkit-app-regi
   .build-version { padding-right: 3px; }
   .topbar .icon-button { width: 26px; }
 }
-.topbar .client-switch { margin-left: auto; flex-shrink: 0; width: auto; grid-auto-flow: column; gap: 4px; padding-inline: 6px; }
+.topbar .client-switch { flex-shrink: 0; width: auto; grid-auto-flow: column; gap: 2px; padding-inline: 5px; }
 .accent { color: var(--accent); }
 .muted, .preference > span svg { color: var(--muted); }
 .indicator { width: 7px; height: 7px; border-radius: 50%; background: #dc992c; }

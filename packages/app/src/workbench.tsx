@@ -474,33 +474,35 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
           <Search size={14} aria-hidden /><span className="truncate">{current?.name || t('quickFiles')}</span>
         </button>
         {quick && <FileSearch key={space?.name} {...search} dismiss={() => setQuick(false)} />}
-        <ClientSwitch client={client} ticket={ticket} connected={!disabled} saving={saving}
-          privateDraft={tabs.find(item => item.path === localEnvFile && item.draft.current)?.path}
-          capture={capture} resume={resume} onBusy={setTransferring} />
-        <div role="group" aria-label={t('layout')} className="flex items-center gap-1">
-          {panelKeys.map((panel, i) => {
-            const Icon = icons[panel];
-            const item = items[i]!;
-            return (
-              <IconButton key={panel} label={item.label} hint={item.hint} aria-pressed={item.checked}
-                aria-controls={panel} {...peek.trigger(panel)} onClick={item.toggle} disabled={disabled}>
-                <Icon size={17} aria-hidden />
-              </IconButton>
-            );
-          })}
-          <ToggleMenu items={items} disabled={disabled} action={{ label: t('resetLayout'), run: () => save(defaultLayout) }}
-            trigger={<IconButton label={t('layout')}><LayoutGrid size={16} aria-hidden /></IconButton>} />
-        </div>
-        <div className="toolbar-settings flex border-l pl-2">
-          <WorkspaceMenu registered={registered} capture={captureSpace} apply={applySpace}
-            blocked={disabled || !!pending || dirty || saving || transferring || !!check || git.hasDrafts}
-            name={space?.name ?? ''} shells={space?.shells ?? []} start={async shell => {
-              const project = projects.find(p => p.id === shell.project);
-              if (!project) throw new Error('unavailable');
-              const result = await consoleAction({ action: 'template', ...shell, version: project.version });
-              if (result.session) output.activate(result.session);
-            }} />
-          {settings}
+        <div className="toolbar-actions ml-auto flex min-w-0 items-center">
+          <ClientSwitch client={client} ticket={ticket} connected={!disabled} saving={saving}
+            privateDraft={tabs.find(item => item.path === localEnvFile && item.draft.current)?.path}
+            capture={capture} resume={resume} onBusy={setTransferring} />
+          <div role="group" aria-label={t('layout')} className="flex items-center">
+            {panelKeys.map((panel, i) => {
+              const Icon = icons[panel];
+              const item = items[i]!;
+              return (
+                <IconButton key={panel} label={item.label} hint={item.hint} aria-pressed={item.checked}
+                  aria-controls={panel} {...peek.trigger(panel)} onClick={item.toggle} disabled={disabled}>
+                  <Icon size={17} aria-hidden />
+                </IconButton>
+              );
+            })}
+            <ToggleMenu items={items} disabled={disabled} action={{ label: t('resetLayout'), run: () => save(defaultLayout) }}
+              trigger={<IconButton label={t('layout')}><LayoutGrid size={16} aria-hidden /></IconButton>} />
+          </div>
+          <div className="toolbar-settings flex border-l">
+            <WorkspaceMenu registered={registered} capture={captureSpace} apply={applySpace}
+              blocked={disabled || !!pending || dirty || saving || transferring || !!check || git.hasDrafts}
+              name={space?.name ?? ''} shells={space?.shells ?? []} start={async shell => {
+                const project = projects.find(p => p.id === shell.project);
+                if (!project) throw new Error('unavailable');
+                const result = await consoleAction({ action: 'template', ...shell, version: project.version });
+                if (result.session) output.activate(result.session);
+              }} />
+            {settings}
+          </div>
         </div>
       </header>
       <div className="work-area custom-scrollbar">
