@@ -145,29 +145,33 @@ function ProjectRow({ project: p, gitWrites, deselect, connected, selected, sele
         if (selected) deselect();
         else select();
       }}>
-      {onDrag && <span className="grip" draggable={!disabled} title={t('moveProject')} onDragStart={onDrag}>
-        <GripVertical size={16} />
-      </span>}
-      {children}
-      <div className="project-info">
-        <ProjectTitle project={p} disabled={disabled} send={send}>
-          <button className="project-name truncate" title={p.name + ' · ' + p.path} onClick={() => select()} aria-pressed={selected}>{p.name}</button>
-        </ProjectTitle>
-      </div>
-      <div className="project-meta">
-        {(p.branch || p.commit) && <div title={p.branch || p.commit}>
-          <button className="branch-link custom-scrollbar" aria-busy={!!progress} onClick={() => select('git')} disabled={unavailable}>
-            {progress ? <Spinner size={13} /> : <GitBranch size={13} aria-hidden />}<span className="truncate">{p.branch || p.commit}</span>
-            {tracking && !!(tracking.ahead || tracking.behind) && <span className="shrink-0" title={tracking.upstream}>
-              {t('incomingCommits', { count: tracking.behind })} {t('outgoingCommits', { count: tracking.ahead })}
-            </span>}
-            <span className="accent git-caption">{t('git')}</span>
-            {counts && !!(counts.staged || counts.changes) && <span className="inline-flex shrink-0 gap-1">
-              <span className="change-count" title={t('stagedChanges')} aria-label={t('stagedChanges') + ' ' + counts.staged}>{counts.staged}</span>
-              <span className="change-count" title={t('changes')} aria-label={t('changes') + ' ' + counts.changes}>{counts.changes}</span>
-            </span>}
-          </button>
-        </div>}
+      <div className="project-summary">
+        <div className="project-identity">
+          {onDrag && <span className="grip" draggable={!disabled} title={t('moveProject')} onDragStart={onDrag}>
+            <GripVertical size={16} />
+          </span>}
+          {children}
+          <div className="project-info">
+            <ProjectTitle project={p} disabled={disabled} send={send}>
+              <button className="project-name truncate" title={p.name + ' · ' + p.path} onClick={() => select()} aria-pressed={selected}>{p.name}</button>
+            </ProjectTitle>
+          </div>
+        </div>
+        <div className="project-meta">
+          {(p.branch || p.commit) && <div title={p.branch || p.commit}>
+            <button className="branch-link custom-scrollbar" aria-busy={!!progress} onClick={() => select('git')} disabled={unavailable}>
+              {progress ? <Spinner size={13} /> : <GitBranch size={13} aria-hidden />}<span className="truncate">{p.branch || p.commit}</span>
+              {tracking && !!(tracking.ahead || tracking.behind) && <span className="shrink-0" title={tracking.upstream}>
+                {t('incomingCommits', { count: tracking.behind })} {t('outgoingCommits', { count: tracking.ahead })}
+              </span>}
+              <span className="accent git-caption">{t('git')}</span>
+              {counts && !!(counts.staged || counts.changes) && <span className="inline-flex shrink-0 gap-1">
+                <span className="change-count" title={t('stagedChanges')} aria-label={t('stagedChanges') + ' ' + counts.staged}>{counts.staged}</span>
+                <span className="change-count" title={t('changes')} aria-label={t('changes') + ' ' + counts.changes}>{counts.changes}</span>
+              </span>}
+            </button>
+          </div>}
+        </div>
       </div>
       <ProjectService project={p} edit={edit} disabled={disabled} />
       <div className="project-notices">

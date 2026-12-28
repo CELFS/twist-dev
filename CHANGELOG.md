@@ -3,6 +3,7 @@
 ## 0.1.20
 
 - Wait for managed terminals and services to exit when closing the last desktop window. Keep shared sessions available for connected clients and protect drafts and ongoing writes.
+- Keep service status and port together in project rows. Narrow lists pair the project name with its branch and Git counts above the service controls.
 - Drop folders or .code-workspace files from Finder onto the project list or Add Project dialog. Review paths and duplicates before importing. The web client keeps the system picker.
 - Use the project header’s plus menu to add a project or create a group. Counts sit next to group names, with rename available on hover or keyboard focus.
 - Stop a managed service directly from its red project button or its terminal. The last screen and exit status remain read-only until the next run. Independent shells still ask before ending.
