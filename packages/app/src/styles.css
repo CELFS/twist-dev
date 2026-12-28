@@ -37,6 +37,10 @@ input, textarea, [contenteditable]:not([contenteditable="false"]),
 .topbar .icon-button { padding-block: 0; }
 .topbar .toolbar-settings { margin-left: 4px; padding-left: 4px; }
 .topbar .toolbar-settings .icon-button { justify-content: end; padding-right: var(--panel-gap); }
+.topbar .toolbar-actions .icon-button:enabled:hover,
+#left > .pane > .pane-header :is(.pane-tab, .icon-button):enabled:hover {
+  background: transparent;
+}
 .workbench .topbar .icon-button:is([aria-pressed="true"], [aria-expanded="true"], :active) {
   color: var(--accent);
   background: transparent;

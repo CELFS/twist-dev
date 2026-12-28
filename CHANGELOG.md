@@ -4,6 +4,7 @@
 
 - Hide zero incoming and outgoing counts in the status bar and Git panel while keeping pull and push available. Show staged files in teal and unstaged changes in amber in project rows.
 - Give the Add Project drop area more room and align Add selected to its lower right. Keep dialog close buttons accessible without showing a tooltip.
+- Use icon color alone for hover feedback in the main toolbar and left sidebar header, keeping active tabs underlined.
 - Load the editor icon font with the first file so folding arrows appear even before opening a JSON file.
 - Let in-flight file and Git requests finish before restarting from About. Recheck active work and connected clients before closing.
 - Bring the top-right tools closer together while keeping panel controls and search at their existing height.
