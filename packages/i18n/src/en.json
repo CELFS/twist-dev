@@ -555,5 +555,7 @@
   "checkProjectRows": "Project rows and ports",
   "checkProjectRowsNote": "Worktrees, branches, service state and actions occupy separate columns.",
   "checkProjectRowsSteps": "Expand worktrees, narrow the center panel and click an editable port number.",
-  "checkProjectRowsExpected": "Child rows are indented, status and actions stay identifiable and the port opens its setting without changing selection."
+  "checkProjectRowsExpected": "Child rows are indented, status and actions stay identifiable and the port opens its setting without changing selection.",
+  "unsavedChanges": "Unsaved changes",
+  "unstagedChanges": "Unstaged changes"
 }

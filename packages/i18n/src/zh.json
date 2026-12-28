@@ -555,5 +555,7 @@
   "checkProjectRows": "项目行与端口入口",
   "checkProjectRowsNote": "工作树入口、分支、服务状态与操作分列显示。",
   "checkProjectRowsSteps": "展开工作树并收窄中栏，点击允许编辑的端口号。",
-  "checkProjectRowsExpected": "子行缩进，状态和操作仍可辨认，端口直达对应设置且不改变项目选择。"
+  "checkProjectRowsExpected": "子行缩进，状态和操作仍可辨认，端口直达对应设置且不改变项目选择。",
+  "unsavedChanges": "未保存的更改",
+  "unstagedChanges": "未暂存的更改"
 }

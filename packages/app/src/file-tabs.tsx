@@ -71,10 +71,13 @@ export function FileTabs({ tabs, path, sidebar, saving, open, pin, close, home }
     {visible.map(tab => {
       const { path: name, pinned, preview, closed } = tab;
       const Icon = pinned ? PinOff : Pin;
+      const dirty = !!tab.draft.current;
+      const label = dirty ? name + ' · ' + t('unsavedChanges') : name;
       return <div key={name} ref={name === path ? active : undefined} data-selected={name === path} data-preview={preview}>
-        <button type="button" title={name} aria-label={name} aria-pressed={name === path} disabled={saving}
+        <button type="button" title={label} aria-label={label} aria-pressed={name === path} disabled={saving}
           onClick={() => open(name)} onDoubleClick={() => open(name, true)}>
-          <ChangeIcon name={name.split('/').pop()!} /><span className="truncate">{tab.draft.current && '● '}{name.split('/').pop()}</span>
+          <ChangeIcon name={name.split('/').pop()!} /><span className="truncate">{name.split('/').pop()}</span>
+          {dirty && <span aria-hidden>*</span>}
         </button>
         <IconButton label={t(pinned ? 'unpinFile' : 'pinFile')} aria-pressed={pinned} disabled={saving} onClick={() => pin(tab)}>
           <Icon size={13} />

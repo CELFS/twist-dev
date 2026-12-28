@@ -121,7 +121,10 @@ export function FileView({ metrics, id, path, jump, connected, paused, close, re
 
   return <div className="editor-panel">
     <div className="editor-bar">
-      <span className="truncate" title={path}>{dirty && '● '}{path}</span>
+      <span className="flex min-w-0" title={dirty ? path + ' · ' + t('unsavedChanges') : path}>
+        <span className="truncate">{path}</span>
+        {dirty && <span role="img" aria-label={t('unsavedChanges')}>*</span>}
+      </span>
       {edit ? <>
         <label className="flex items-center gap-1">
           <input type="checkbox" checked={auto} disabled={!!disk || saving} onChange={e => {
