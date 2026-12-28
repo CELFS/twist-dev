@@ -6,6 +6,7 @@
 - Keep service status and port together in project rows. Narrow lists pair the project name with its branch and Git counts above the service controls.
 - Name a workspace and drop folders or a snapshot into its dialog. Review new projects before registration and bind imported folders before saving. Drop targets highlight as files enter.
 - Open the HTTPS homepage shown in project details without starting the local service.
+- Show brief project feedback above the status bar. Use the bell to revisit changed launch scripts until their settings are reviewed.
 - Drop folders or .code-workspace files from Finder onto the project list or Add Project dialog. Review paths and duplicates before importing. The web client keeps the system picker.
 - Use the project header’s plus menu to add a project or create a group. Counts sit next to group names, with rename available on hover or keyboard focus.
 - Stop a managed service directly from its red project button or its terminal. The last screen and exit status remain read-only until the next run. Independent shells still ask before ending.

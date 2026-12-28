@@ -15,6 +15,7 @@ import { IconButton, Loading, Modal, Pane, ResizeHandle, SelectMenu, ToggleMenu 
 import { fitLayout, panelKeys, shortcutPanel, shortcuts, visibility } from './layout';
 import { usePanelPreview } from './panel-preview';
 import { useConsole } from './console-panel';
+import { useProjectNotices } from './project-notices';
 import { ProjectDetails, ProjectList } from './project-list';
 import { useReview } from './review-panel';
 import { GitPanel, resolveDiff, useGit } from './git-panel';
@@ -86,6 +87,7 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
   const [selected, setSelected] = useState<number>();
   const current = projects.find(p => p.id === selected);
   const projectAction = useProjectAction();
+  const notices = useProjectNotices(projects, !disabled);
   const output = useConsole(state, current, () => {
     if (!bottomVisible) save({ bottomOpen: true });
   }, peek.floating === 'bottom');
@@ -519,7 +521,7 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
               <button disabled={saving || disabled} className="action" onClick={pending.run}>{t('discardDraft')}</button>
             </Modal>}
             <div className="overview" hidden={!!(graphActive && graph) || source?.kind === 'file' || !!diff || !!owner}>
-              <ProjectList groups={state?.groups} organize={space ? groups => setSpace({ ...space, groups }) : undefined}
+              <ProjectList notify={notices.notify} groups={state?.groups} organize={space ? groups => setSpace({ ...space, groups }) : undefined}
                 added={space ? setAwaiting : undefined} deselect={() => {
                 if (saving || pending) return;
                 setSelected(undefined);
@@ -558,6 +560,7 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
           ]} />
         </aside>
       </div>
+      {notices.banners}
       <footer className="statusbar flex items-center gap-2 text-xs">
         {git.project && <BranchStatus key={git.project.id} git={git} drafts={blocked(git.project.id)}
           openGit={() => select(git.project!.id, 'git')} />}
@@ -571,6 +574,7 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
         {active && <EditorStatus key={JSON.stringify([visit, active.project, active.path])} report={metrics} />}
         {client === 'desktop' && <UpdateButton drafts={dirty || git.hasDrafts}
           offline={disabled} busy={saving || !!pending} transferring={transferring} terminals={!!state?.terminals.some(session => !session.exit) || !!state?.clients.web} />}
+        {notices.bell}
         {status}
       </footer>
     </div>

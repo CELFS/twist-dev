@@ -1,6 +1,6 @@
-import { lazy, Suspense, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import {
-  Check, ChevronDown, Circle, CircleAlert, CircleCheck, CircleDashed, CircleStop, ClipboardCheck, Copy, ExternalLink, Folder, FolderOpen, GitBranch,
+  ChevronDown, Circle, CircleAlert, CircleCheck, CircleDashed, CircleStop, ClipboardCheck, Copy, ExternalLink, Folder, FolderOpen, GitBranch,
   FolderPlus, GripVertical, Logs, Terminal, Play, Plus, RotateCw, Settings, Square,
 } from 'lucide-react';
 import type { useProjectAction } from '@twist/client';
@@ -8,6 +8,7 @@ import { useLocale } from '@twist/i18n';
 import type { ClientKind, Project, ProjectAction, ProjectGroup, Selection } from '@twist/types';
 import { useGitWrites } from './git-panel';
 import { ActionMenu, IconButton, Loading, SelectMenu, Spinner } from '@twist/ui';
+import type { Notify } from './project-notices';
 import type { DialogState } from './project-dialog';
 import type { useServiceStop } from './service-stop';
 import type { Review } from './review-panel';
@@ -18,6 +19,7 @@ import './projects.css';
 const ProjectDialog = lazy(() => import('./project-dialog').then(module => ({ default: module.ProjectDialog })));
 
 interface OutputActions {
+  notify: Notify;
   openReview: (project: Project) => void;
   review: Review;
   openService: (project: Project) => void;
@@ -83,36 +85,31 @@ export function ProjectDetails({ project, mutation, client, homepage }: {
   );
 }
 
-function ProjectTitle({ project, disabled, send, children }: Pick<RowProps, 'project' | 'disabled' | 'send' | 'children'>) {
+function ProjectTitle({ project, disabled, send, notify, children }: Pick<RowProps, 'notify' | 'project' | 'disabled' | 'send' | 'children'>) {
   const { t } = useLocale();
-  const [feedback, setFeedback] = useState<'ok' | 'error'>();
   const request = useRef(0);
   const dir = project.path.split('/').at(-1) || project.path;
   async function copy() {
     const seq = ++request.current;
     try {
       await navigator.clipboard.writeText(dir);
-      if (seq === request.current) setFeedback('ok');
+      if (seq === request.current) notify('copyName', dir, project.id);
     } catch {
-      if (seq === request.current) setFeedback('error');
+      if (seq === request.current) notify('copyFailed', dir, project.id);
     }
-    window.setTimeout(() => { if (seq === request.current) setFeedback(undefined); }, 1500);
   }
   return (
-    <>
-      <div className="project-title" title={project.path}>
-        {children}
-        <IconButton label={t('openFolder')} disabled={disabled || project.state === 'missing'}
-          onClick={() => send({ action: 'reveal', id: project.id })}>
-          <Folder size={13} aria-hidden />
-        </IconButton>
-        <IconButton label={t('copyName')} onClick={copy}>
-          {feedback === 'ok' ? <Check size={13} /> : <Copy size={13} />}
-        </IconButton>
-        {dir !== project.name && <span className="directory truncate">{dir}</span>}
-      </div>
-      {feedback === 'error' && <span role="alert" className="error">{t('copyFailed')}</span>}
-    </>
+    <div className="project-title" title={project.path}>
+      {children}
+      <IconButton label={t('openFolder')} disabled={disabled || project.state === 'missing'}
+        onClick={() => send({ action: 'reveal', id: project.id })}>
+        <Folder size={13} aria-hidden />
+      </IconButton>
+      <IconButton label={t('copyName')} onClick={copy}>
+        <Copy size={13} />
+      </IconButton>
+      {dir !== project.name && <span className="directory truncate">{dir}</span>}
+    </div>
   );
 }
 
@@ -141,7 +138,7 @@ function ProjectService({ project, edit, disabled }: Pick<RowProps, 'project' | 
   </div>;
 }
 
-function ProjectRow({ project: p, gitWrites, deselect, connected, selected, select, disabled, send, edit, terminal, logs, children, onDrag, openReview, review, openService, stopService }: RowProps) {
+function ProjectRow({ project: p, notify, gitWrites, deselect, connected, selected, select, disabled, send, edit, terminal, logs, children, onDrag, openReview, review, openService, stopService }: RowProps) {
   const { t } = useLocale();
   const unavailable = disabled || p.state === 'missing';
   const tracking = connected && p.state !== 'missing' && p.branch && p.tracking;
@@ -166,7 +163,7 @@ function ProjectRow({ project: p, gitWrites, deselect, connected, selected, sele
           </span>}
           {children}
           <div className="project-info">
-            <ProjectTitle project={p} disabled={disabled} send={send}>
+            <ProjectTitle project={p} notify={notify} disabled={disabled} send={send}>
               <button className="project-name truncate" title={p.name + ' · ' + p.path} onClick={() => select()} aria-pressed={selected}>{p.name}</button>
             </ProjectTitle>
           </div>
@@ -189,7 +186,6 @@ function ProjectRow({ project: p, gitWrites, deselect, connected, selected, sele
       </div>
       <ProjectService project={p} edit={edit} disabled={disabled} />
       <div className="project-notices">
-        {service.error && <span className="error" role="alert">{t(service.error)}</span>}
         {p.changed && p.state !== 'missing' && <span className="error">{t('changedScript')}</span>}
         {p.task && <span role="status">{t(p.task)}</span>}
         {task && <span role="status" className={task.error ? 'error' : 'accent'}>{t(task.error ?? task.state)}</span>}
@@ -204,7 +200,10 @@ function ProjectRow({ project: p, gitWrites, deselect, connected, selected, sele
           {p.state === 'running' && <IconButton label={t('restart')} disabled={disabled || service.busy || !canStart}
             onClick={() => send({ action: 'restart', ...row }, () => openService(p))}><RotateCw size={15} /></IconButton>}
           <button className="action error service-action" title={t('stop')} aria-label={t('stop')} disabled={disabled || service.busy || (!service.stop && p.state !== 'installing')}
-            onClick={p.state === 'installing' ? () => send({ action: 'stop', id: p.id }) : service.stop}>
+            onClick={p.state === 'installing' ? () => send({ action: 'stop', id: p.id }) : async () => {
+              const error = await service.stop?.();
+              if (error) notify(error, p.name, p.id);
+            }}>
             {service.busy ? <Spinner size={13} /> : <Square size={13} />}<span>{t('stop')}</span>
           </button>
         </> :
@@ -227,7 +226,7 @@ function ProjectRow({ project: p, gitWrites, deselect, connected, selected, sele
   );
 }
 
-export function ProjectList({ mutation, projects, selected, select, connected, terminal, logs, openReview, review, openService, stopService,
+export function ProjectList({ notify, mutation, projects, selected, select, connected, terminal, logs, openReview, review, openService, stopService,
   deselect, organize, added, groups: stored, expanded, setExpanded, filter, setFilter }: OutputActions & {
   deselect: () => void; groups?: ProjectGroup[]; organize?: (groups: ProjectGroup[]) => void; added?: (paths: string[]) => void;
   expanded: number[]; setExpanded: (ids: number[]) => void; filter: string; setFilter: (value: string) => void;
@@ -270,7 +269,12 @@ export function ProjectList({ mutation, projects, selected, select, connected, t
       done?.();
     }));
   const gitWrites = useGitWrites();
-  const common = { deselect, gitWrites, send, connected, disabled, edit, terminal, logs, openReview, review, openService, stopService };
+  useEffect(() => {
+    const action = mutation.variables;
+    if (!action || !mutation.error || !('id' in action) || dialog || organizer.modal) return;
+    notify(mutation.error.message, projects.find(p => p.id === action.id)?.name ?? '', action.id);
+  }, [mutation.error, notify]);
+  const common = { notify, deselect, gitWrites, send, connected, disabled, edit, terminal, logs, openReview, review, openService, stopService };
   return (
     <section className="project-list" {...drop.handlers} data-dragging={drop.over && !dialog || undefined}>
       {drop.over && !dialog && <span className="drop-hint">{t(typeof window !== 'undefined' && window.twistProjectDrop ? 'dropProject' : 'dropPickerOnly')}</span>}
@@ -291,7 +295,7 @@ export function ProjectList({ mutation, projects, selected, select, connected, t
             { label: t('createGroup'), icon: <Folder size={15} />, run: organizer.create },
           ]} />
       </div>
-      {!dialog && error && <p className="error mb-3 text-sm" role="alert">{error}</p>}
+      {!dialog && !organizer.modal && error && !(mutation.variables && 'id' in mutation.variables) && <p className="error mb-3 text-sm" role="alert">{error}</p>}
       {organizer.modal}
       {!roots.length && !groups.length ? <div className="project-empty rounded-lg border">
         <img src="/twist-dev.svg" width="30" height="30" alt="" />

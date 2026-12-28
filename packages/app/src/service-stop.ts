@@ -28,6 +28,7 @@ export function useServiceStop(sessions: TerminalSession[], projects: Project[])
           });
         } catch (error) {
           setRequests(old => ({ ...old, [session]: { fromTerminal: !!expected, status: (error as Error).message } }));
+          return (error as Error).message;
         } finally { pending.current.delete(session); }
       },
     };

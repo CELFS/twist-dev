@@ -248,3 +248,21 @@
   background: var(--hover);
 }
 .group-remove { position: sticky; top: 0; z-index: 2; border: 1px dashed currentColor; }
+
+.project-banners {
+  position: fixed; z-index: 19; left: var(--panel-gap); bottom: calc(24px + var(--status-pad) + var(--inner-gap));
+  width: min(360px, 100vw - 2 * var(--panel-gap)); display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; pointer-events: none;
+}
+.project-banner {
+  display: flex; align-items: center; gap: 8px; pointer-events: auto; padding: 5px 5px 5px 10px;
+  border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 3px 14px #0002; font-size: 13px;
+}
+.project-banner > span { flex: 1; min-width: 0; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.project-banner > :is(svg, button) { flex: none; }
+.script-reminders.popup {
+  position: fixed; inset: auto var(--panel-gap) calc(24px + var(--status-pad) + var(--inner-gap)) auto;
+  width: min(320px, 100vw - 2 * var(--panel-gap)); max-height: 50dvh;
+  margin: 0; padding: 10px; color: var(--ink); white-space: normal; overflow-wrap: anywhere; font-size: 13px;
+}
+.script-reminders > div { border-top: 1px solid var(--line); margin-top: 6px; padding-top: 6px; }
+.script-reminders small { display: block; }
