@@ -4,7 +4,7 @@ import { workspaceRequest } from '@twist/client';
 import { routes } from '@twist/core';
 import { useLocale } from '@twist/i18n';
 import type { EditorPosition, FileContent, FileDraft } from '@twist/types';
-import { IconButton, Loading, Spinner } from '@twist/ui';
+import { IconButton, Loading, Modal, Spinner } from '@twist/ui';
 import { HtmlPreview } from './html-preview';
 import { FileTree } from './file-tree';
 import { useLiveRead } from './live';
@@ -52,6 +52,7 @@ export function FileView({ metrics, id, path, jump, trackText, connected, paused
   const [saveError, setSaveError] = useState('');
   const [disk, setDisk] = useState<FileContent>();
   const [edit, setEdit] = useState(() => editing.current || !!draft.current);
+  const [cancel, setCancel] = useState(false);
   useLayoutEffect(() => { editing.current = edit; }, [edit, editing]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -62,14 +63,14 @@ export function FileView({ metrics, id, path, jump, trackText, connected, paused
     try { return localStorage.getItem('twist.autoSave') === '1'; } catch { return false; }
   });
   const dirty = !!base && text !== base.text;
-  const latest = useRef({ dirty, saving });
+  const latest = useRef({ dirty, saving, cancel });
   useLayoutEffect(() => {
     draft.current = base && dirty ? { base, text } : undefined;
   }, [base, dirty, draft, text]);
   useLayoutEffect(() => {
-    latest.current = { dirty, saving };
+    latest.current = { dirty, saving, cancel };
     report(dirty, saving, edit);
-  }, [dirty, saving, edit, report, trackText && text]);
+  }, [dirty, saving, cancel, edit, report, trackText && text]);
 
   useLiveRead(connected && !saving ? id : undefined, JSON.stringify([path, retry]), async signal => {
     try {
@@ -77,11 +78,16 @@ export function FileView({ metrics, id, path, jump, trackText, connected, paused
         { action: 'read', path, version: disk?.version ?? base?.version ?? '' }, signal);
       if (signal.aborted || latest.current.saving) return;
       if ('text' in result) {
-        if (latest.current.dirty) {
+        if (latest.current.dirty && result.text === base?.text) {
+          // A metadata-only change does not require a comparison or replacing the draft.
+          setBase(result);
+          setDisk(undefined);
+          setSaveError('');
+        } else if (latest.current.dirty && result.text !== draft.current?.text) {
           setDisk(result);
           setAuto(false);
         }
-        else { setText(result.text); setBase(result); setDisk(undefined); }
+        else { setText(result.text); setBase(result); setDisk(undefined); setSaveError(''); }
       }
       setError('');
     } catch (err) {
@@ -89,8 +95,20 @@ export function FileView({ metrics, id, path, jump, trackText, connected, paused
     }
   });
 
+  function leaveEdit() {
+    if (latest.current.saving) return;
+    const source = disk ?? base;
+    latest.current.dirty = false;
+    setBase(source);
+    setText(source?.text ?? '');
+    setDisk(undefined);
+    setSaveError('');
+    setCancel(false);
+    setEdit(false);
+  }
   async function save(reviewed = false) {
-    if (paused || !connected || !base || !edit || !dirty || latest.current.saving || (disk && !reviewed)) return;
+    if (paused || !connected || !base || !edit || !latest.current.dirty || latest.current.cancel ||
+      latest.current.saving || (disk && !reviewed)) return;
     latest.current.saving = true;
     setSaving(true);
     setSaveError('');
@@ -107,7 +125,7 @@ export function FileView({ metrics, id, path, jump, trackText, connected, paused
     }
   }
   useEffect(() => {
-    if (paused || !auto || !connected || !edit || !dirty || saving || error || disk) return;
+    if (paused || cancel || !auto || !connected || !edit || !dirty || saving || error || disk) return;
     let timer: number;
     function schedule() {
       window.clearTimeout(timer);
@@ -119,7 +137,7 @@ export function FileView({ metrics, id, path, jump, trackText, connected, paused
       window.clearTimeout(timer);
       document.removeEventListener('visibilitychange', schedule);
     };
-  }, [paused, auto, connected, edit, dirty, saving, error, disk, text, base]);
+  }, [paused, cancel, auto, connected, edit, dirty, saving, error, disk, text, base]);
 
   return <div className="editor-panel">
     <div className="editor-bar">
@@ -135,7 +153,14 @@ export function FileView({ metrics, id, path, jump, trackText, connected, paused
             try { localStorage.setItem('twist.autoSave', e.target.checked ? '1' : '0'); } catch {}
           }} />{t('autoSave')}
         </label>
-        {!disk && <button className="action primary" aria-busy={saving} disabled={!connected || !dirty || saving} onClick={() => void save()}>
+        <button className="action" disabled={paused || saving} onClick={() => {
+          if (latest.current.saving) return;
+          if (!latest.current.dirty) return leaveEdit();
+          latest.current.cancel = true;
+          setCancel(true);
+        }}>{t('cancel')}</button>
+        {!disk && <button className="action primary" aria-busy={saving} disabled={paused || !connected || !dirty || saving}
+          onMouseDown={event => { if (event.button === 0) event.preventDefault(); }} onClick={() => void save()}>
           {saving ? <Spinner size={14} /> : <Save size={14} />}{t('save')}
         </button>}
       </> : <button className="action" disabled={!base || !connected} onClick={() => setEdit(true)}>
@@ -144,6 +169,13 @@ export function FileView({ metrics, id, path, jump, trackText, connected, paused
       <IconButton label={t('wordWrap')} aria-pressed={wrapped} onClick={toggle}><WrapText size={16} /></IconButton>
       <IconButton label={t('close')} disabled={saving} onClick={close}><X size={16} /></IconButton>
     </div>
+    {cancel && <Modal title={t('discardDraft')} description={t('discardHint')} closeLabel={t('close')} onDismiss={() => setCancel(false)}>
+      <p className="mb-3 break-all text-sm">{path}</p>
+      <div className="flex justify-end gap-2">
+        <button className="action" autoFocus onClick={() => setCancel(false)}>{t('keepEditing')}</button>
+        <button className="action error" disabled={paused || saving} onClick={leaveEdit}>{t('discardDraft')}</button>
+      </div>
+    </Modal>}
     {disk && <div className="editor-bar conflict-bar">
       <p>{t('diskChanged')}</p>
       <button disabled={saving} className="action" onClick={() => {
@@ -157,7 +189,7 @@ export function FileView({ metrics, id, path, jump, trackText, connected, paused
     {error && <p role="alert" className="error p-2 text-sm">{t(error)}
       <IconButton label={t('refresh')} onClick={() => setRetry(n => n + 1)}><RefreshCw size={14} /></IconButton></p>}
     {base ? <Suspense fallback={<Loading label={t('loading')} />}>
-      <CodeEditor metrics={metrics} path={path} jump={jump} text={text} compare={disk?.text} editable={edit && !paused} wrap={wrapped} position={position}
+      <CodeEditor metrics={metrics} path={path} jump={jump} text={text} compare={disk?.text} editable={edit && !paused && !cancel} wrap={wrapped} position={position}
         change={value => { latest.current.dirty = value !== base.text; setText(value); }} save={() => void save()} />
     </Suspense> : !error && <Loading label={t('loading')} />}
   </div>;

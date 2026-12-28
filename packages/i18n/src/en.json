@@ -766,5 +766,6 @@
   "checkGroupChanges": "Project changes in group headings",
   "checkGroupChangesNote": "Each project shows the same two counts as its row.",
   "checkGroupChangesSteps": "Edit files in two sample projects in one group. Collapse and expand the group, then clear the sample changes one project at a time.",
-  "checkGroupChangesExpected": "Names rotate with their staged and unstaged counts. A single project stays still. The summary disappears when the group is clean."
+  "checkGroupChangesExpected": "Names rotate with their staged and unstaged counts. A single project stays still. The summary disappears when the group is clean.",
+  "keepEditing": "Keep editing"
 }
