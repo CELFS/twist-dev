@@ -5,7 +5,7 @@ import {
   LayoutGrid, Logs, PanelBottom, PanelLeft, PanelRight, Search, Terminal, X,
 } from 'lucide-react';
 import { defaultLayout } from '@twist/core';
-import { acknowledgeBranch, useProjectAction } from '@twist/client';
+import { consoleAction, acknowledgeBranch, useProjectAction } from '@twist/client';
 import { useLocale } from '@twist/i18n';
 import type { ClientKind, DiffPosition, FileMatch, Layout, Panel, WorkspaceSnapshot, WorkspaceView } from '@twist/types';
 import { ClientSwitch } from './client-switch';
@@ -20,6 +20,8 @@ import { useReview } from './review-panel';
 import { GitPanel, resolveDiff, useGit } from './git-panel';
 import { HistoryTree } from './history-tree';
 import { FileView, useFilePanel } from './file-panel';
+import { WorkspaceMenu, type Resolved } from './workspace-menu';
+import { captureProfile, resolveProfile, type BoundProfile } from './workspace-profile';
 import { FileTabs, closeTab, fileTab, openTab, pinTab, rememberedPins, rememberPins, snapshotTab, type FileTab } from './file-tabs';
 import { EditorStatus, type ReportMetrics } from './editor-status';
 import { FileSearch } from './file-search';
@@ -44,7 +46,29 @@ interface WorkbenchProps {
   save: (change: Partial<Layout>) => void;
 }
 
-export function Workbench({ state, layout, client, ticket, settings, status, save }: WorkbenchProps) {
+export function Workbench({ state: original, layout: shared, client, ticket, settings, status, save: saveShared }: WorkbenchProps) {
+  const [space, setSpace] = useState<(Resolved & { name: string })>();
+  const home = useRef<BoundProfile | undefined>(undefined);
+  const registered = original?.projects ?? [];
+  const [awaiting, setAwaiting] = useState<string[]>();
+  useEffect(() => {
+    if (!awaiting || !space || !original) return;
+    const roots = registered.filter(p => awaiting.includes(p.path));
+    if (roots.length !== awaiting.length) return;
+    const next = registered.filter(p => roots.some(root => root.id === p.id || root.id === p.parent));
+    setAwaiting(undefined);
+    setSpace({ ...space, projects: [...space.projects, ...next], groups: space.groups.map(g =>
+      g.name ? g : { ...g, ids: [...g.ids, ...next.filter(p => !p.parent).map(p => p.id)] }) });
+  }, [awaiting, space, original]);
+  const layout = space?.layout ?? shared;
+  function save(change: Partial<Layout>) {
+    if (!space) saveShared(change);
+    else setSpace(old => old && ({ ...old, layout: { ...old.layout, ...change } }));
+  }
+  const state = original && space ? { ...original, groups: space.groups, projects: registered.flatMap(p => {
+    const saved = space.projects.find(slot => slot.path === p.path && slot.id === p.id);
+    return saved ? [{ ...p, group: space.groups.find(g => g.ids.includes(p.parent ?? p.id))?.name ?? '' }] : [];
+  }) } : original;
   const { t } = useLocale();
   const { width, height } = useView();
   const [preview, setPreview] = useState<Partial<Record<Panel, number>>>({});
@@ -314,6 +338,37 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
     checked: layout[visibility(panel)],
     toggle: () => toggle(panel),
   }));
+  function captureSpace(name: string) {
+    const saved = captureProfile(name, projects, state!.groups, tabs, layout, state!.terminals, selected, path);
+    if (space) {
+      const templates = space.shells.map(item => ({ ...item, project: projects.findIndex(p => p.id === item.project) }))
+        .filter(item => item.project >= 0);
+      for (const template of templates) {
+        const same = (other: typeof template) => JSON.stringify(other) === JSON.stringify(template);
+        if (saved.profile.shells.filter(same).length < templates.filter(same).length) saved.profile.shells.push(template);
+      }
+    }
+    return saved;
+  }
+  function applySpace(name: string, resolved?: Resolved) {
+    if (dirty || saving || pending || transferring || git.hasDrafts) return;
+    if (!space) home.current = captureSpace('');
+    let target = resolved;
+    if (!name && home.current) {
+      try { target = resolveProfile(home.current, registered); } catch {}
+    }
+    setAwaiting(undefined);
+    setSpace(resolved && { ...resolved, name });
+    setSelected(target?.selected);
+    setTabs((target?.tabs ?? []).map(fileTab));
+    setSource(target?.file ? { kind: 'file', path: target.file } : undefined);
+    setJump(undefined);
+    setVisit(v => v + 1);
+    setExpandedFolders(new Set());
+    setFilter('');
+    setExpanded([]);
+    setQuick(false);
+  }
   const empty = (message: string) => <p className="empty">{message}</p>;
   return (
     <div className="workbench" style={{
@@ -347,7 +402,17 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
           <ToggleMenu items={items} disabled={disabled} action={{ label: t('resetLayout'), run: () => save(defaultLayout) }}
             trigger={<IconButton label={t('layout')}><LayoutGrid size={16} aria-hidden /></IconButton>} />
         </div>
-        <div className="toolbar-settings flex border-l pl-2">{settings}</div>
+        <div className="toolbar-settings flex border-l pl-2">
+          <WorkspaceMenu registered={registered} capture={captureSpace} apply={applySpace}
+            blocked={disabled || !!pending || dirty || saving || transferring || !!check || git.hasDrafts}
+            name={space?.name ?? ''} shells={space?.shells ?? []} start={async shell => {
+              const project = projects.find(p => p.id === shell.project);
+              if (!project) throw new Error('unavailable');
+              const result = await consoleAction({ action: 'template', ...shell, version: project.version });
+              if (result.session) output.activate(result.session);
+            }} />
+          {settings}
+        </div>
       </header>
       <div className="work-area custom-scrollbar">
         <aside id="left" {...peek.panel('left')} style={{ width: sizes.left.value }} aria-label={t('left')}>
@@ -388,7 +453,8 @@ export function Workbench({ state, layout, client, ticket, settings, status, sav
               <button disabled={saving || disabled} className="action" onClick={pending.run}>{t('discardDraft')}</button>
             </Modal>}
             <div className="overview" hidden={source?.kind === 'file' || !!diff || !!owner}>
-              <ProjectList groups={state?.groups} deselect={() => {
+              <ProjectList groups={state?.groups} organize={space ? groups => setSpace({ ...space, groups }) : undefined}
+                added={space ? setAwaiting : undefined} deselect={() => {
                 if (saving || pending) return;
                 setSelected(undefined);
                 setSource(undefined);

@@ -1,3 +1,6 @@
+import { join } from 'node:path';
+import { realpath } from 'node:fs/promises';
+import { safePath, sensitive } from './git/changes.mjs';
 import { randomBytes } from 'node:crypto';
 import { homedir } from 'node:os';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
@@ -65,6 +68,7 @@ export function consoleRoutes(app: FastifyInstance, storage: () => ReturnType<ty
           return {};
         } finally { choosing = false; }
       }
+      case 'template':
       case 'start': {
         if (data.project === null) {
           const folder = directory();
@@ -75,10 +79,14 @@ export function consoleRoutes(app: FastifyInstance, storage: () => ReturnType<ty
             }
           });
         }
-        return projects().access(data.project, false, checkout => terminals.start(data.project, checkout.path, async () => {
+        const relative = data.action === 'template' ? data.relative : '';
+        if (relative && (!safePath(relative) || sensitive(relative))) throw new ProjectError('protectedFile');
+        return projects().access(data.project, false, checkout => terminals.start(data.project, join(checkout.path, relative), async () => {
+          const target = join(checkout.path, relative);
+          if (await realpath(target) !== target) throw new ProjectError('protectedFile');
           if (!projects().snapshot().some(p => p.id === checkout.id && p.version === data.version)) throw new ProjectError('outdated');
           await checkout.verify();
-        }));
+        }, data.action === 'template' ? data.name.trim() : undefined));
       }
       case 'rename':
         terminals.rename(data.session, data.name);
@@ -106,6 +114,8 @@ export function consoleRoutes(app: FastifyInstance, storage: () => ReturnType<ty
     },
     schema: { body: { oneOf: [
       command(['choose', 'home'], {}),
+      command(['template'], { project, version: { type: 'string', pattern: '^[0-9a-f]{64}$' },
+        relative: { type: 'string', maxLength: 512 }, name: { type: 'string', maxLength: 60, pattern: '^[^\\x00-\\x1f\\x7f]*$' } }),
       command(['start'], { project: { anyOf: [project, { type: 'null' }] }, version: { type: 'string', pattern: '^[0-9a-f]{64}$' } }),
       command(['end'], { session }),
       command(['rename'], { session, name: { type: 'string', minLength: 1, maxLength: 60 } }),

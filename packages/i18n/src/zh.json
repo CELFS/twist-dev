@@ -557,5 +557,20 @@
   "checkProjectRowsSteps": "展开工作树并收窄中栏，点击允许编辑的端口号。",
   "checkProjectRowsExpected": "子行缩进，状态和操作仍可辨认，端口直达对应设置且不改变项目选择。",
   "unsavedChanges": "未保存的更改",
-  "unstagedChanges": "未暂存的更改"
+  "unstagedChanges": "未暂存的更改",
+  "htmlBrowser": "在浏览器中打开已保存的 HTML（15 分钟）",
+  "workspaces": "工作区",
+  "workspaceBlocked": "请先保存草稿并完成正在进行的操作。",
+  "workspaceHint": "保存本机快照。导入的目录需绑定已登记项目，终端仅在点击后启动。",
+  "defaultWorkspace": "默认工作区",
+  "rebind": "绑定目录",
+  "chooseFolders": "添加已登记目录",
+  "importWorkspace": "导入工作区",
+  "exportWorkspace": "导出工作区",
+  "shellTemplates": "从模板新建终端",
+  "workspaceName": "工作区名称",
+  "saveWorkspace": "保存并切换",
+  "workspaceInvalid": "请检查工作区名称、目录绑定和文件格式。",
+  "createWorkspace": "新建工作区",
+  "relativeShell": "终端相对目录"
 }

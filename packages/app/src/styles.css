@@ -162,3 +162,8 @@ body:has([role="dialog"], [role="menu"]) .topbar[data-native] { -webkit-app-regi
 .status-action:disabled { cursor: default; }
 .branch-status .icon-button { width: 24px; height: 24px; }
 .statusbar > :is(.service-summary, .service-trigger) { flex-shrink: 0; }
+
+.workspace-options { display: grid; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
+.workspace-options > * { min-width: 0; max-width: 100%; }
+.workspace-options .select-menu { max-width: 100%; }
+.workspace-options input { border: 1px solid var(--line); border-radius: 5px; padding: 6px; }

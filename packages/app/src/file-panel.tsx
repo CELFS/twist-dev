@@ -5,6 +5,7 @@ import { routes } from '@twist/core';
 import { useLocale } from '@twist/i18n';
 import type { EditorPosition, FileContent, FileDraft } from '@twist/types';
 import { IconButton, Loading, Spinner } from '@twist/ui';
+import { HtmlPreview } from './html-preview';
 import { FileTree } from './file-tree';
 import { useLiveRead } from './live';
 import type { ReportMetrics } from './editor-status';
@@ -125,6 +126,7 @@ export function FileView({ metrics, id, path, jump, connected, paused, close, re
         <span className="truncate">{path}</span>
         {dirty && <span role="img" aria-label={t('unsavedChanges')}>*</span>}
       </span>
+      <HtmlPreview id={id} path={path} disabled={dirty || saving || !connected || paused} />
       {edit ? <>
         <label className="flex items-center gap-1">
           <input type="checkbox" checked={auto} disabled={!!disk || saving} onChange={e => {

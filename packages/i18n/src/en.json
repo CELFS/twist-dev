@@ -557,5 +557,20 @@
   "checkProjectRowsSteps": "Expand worktrees, narrow the center panel and click an editable port number.",
   "checkProjectRowsExpected": "Child rows are indented, status and actions stay identifiable and the port opens its setting without changing selection.",
   "unsavedChanges": "Unsaved changes",
-  "unstagedChanges": "Unstaged changes"
+  "unstagedChanges": "Unstaged changes",
+  "htmlBrowser": "Open saved HTML in your browser (15 minutes)",
+  "workspaces": "Workspaces",
+  "workspaceBlocked": "Save drafts and finish pending operations before switching.",
+  "workspaceHint": "Save a local snapshot. Bind imported folders to registered projects. Shells start only on request.",
+  "defaultWorkspace": "Default workspace",
+  "rebind": "Bind folder",
+  "chooseFolders": "Add registered folders",
+  "importWorkspace": "Import workspace",
+  "exportWorkspace": "Export workspace",
+  "shellTemplates": "Start a shell from a template",
+  "workspaceName": "Workspace name",
+  "saveWorkspace": "Save and switch",
+  "workspaceInvalid": "Check the name, folders and workspace format.",
+  "createWorkspace": "New workspace",
+  "relativeShell": "Relative shell folder"
 }

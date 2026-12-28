@@ -242,6 +242,7 @@ export interface TerminalSession {
 
 export type StreamTarget = { kind: 'terminal'; session: string } | { kind: 'logs'; project: number };
 export type ConsoleAction =
+  | { action: 'template'; project: number; version: string; relative: string; name: string }
   | { action: 'start'; project: number | null; version: string }
   | { action: 'end'; session: string }
   | { action: 'rename'; session: string; name: string }

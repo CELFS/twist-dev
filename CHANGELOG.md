@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.17
+
+- Open a saved HTML page from the selected checkout in the external browser. Serve local assets from a separate loopback origin for up to 15 minutes.
+- Create and switch named workspaces using registered folders and worktrees. Save groups, layout, file tabs and terminal templates.
+- Export workspace settings, import folder lists and rebind paths locally. Drafts, running processes and commands stay out of the export.
+
 ## 0.1.16
 
 - Run multiple named terminals per checkout, interact with managed services and reconnect to live sessions.

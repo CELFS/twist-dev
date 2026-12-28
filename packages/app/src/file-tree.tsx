@@ -5,6 +5,7 @@ import { routes } from '@twist/core';
 import { useLocale } from '@twist/i18n';
 import type { DirectoryItem } from '@twist/types';
 import { Loading } from '@twist/ui';
+import { HtmlPreview } from './html-preview';
 import { ChangeIcon } from './change-icon';
 import { useLiveRead } from './live';
 
@@ -37,10 +38,15 @@ export function FileTree({ path, ...tree }: {
   return entries.map(item => {
     const full = path ? path + '/' + item.name : item.name;
     const label = <span className="truncate">{item.name}</span>;
-    if (!item.directory) return <button key={full} className="file-entry" title={full}
+    if (!item.directory) {
+      const file = <button key={full} className="file-entry" title={full}
       aria-pressed={full === selected} onClick={() => open(full)} onDoubleClick={() => open(full, true)}>
       <ChangeIcon name={item.name} />{label}
-    </button>;
+      </button>;
+      return /\.html?$/i.test(full) ? <div className="flex items-center" key={full}>
+        {file}<HtmlPreview id={id} path={full} />
+      </div> : file;
+    }
     const expanded = expandedFolders.has(full);
     return <div key={full}>
       <button className="file-entry change-folder" aria-expanded={expanded} title={full} onClick={() => toggle(full)}>

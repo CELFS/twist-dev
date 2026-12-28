@@ -6,16 +6,18 @@ import { routes } from '@twist/core';
 import type { FileRequest } from '@twist/types';
 import { ProjectError } from './directories.ts';
 import { searchFiles } from './search.ts';
+import { htmlPreviews } from './html-preview.ts';
 import { projectFiles } from './files.ts';
 import { ChangeError, projectChanges } from './git/changes.mjs';
 import type { branchGuard } from './branch-guard.ts';
 import type { createProjects } from './projects.ts';
 
 type Body = Record<string, string>;
-const actions = { list: ['path'], read: ['path', 'version'], save: ['path', 'version', 'text'] };
+const actions = { previewHtml: ['path'], list: ['path'], read: ['path', 'version'], save: ['path', 'version', 'text'] };
 
 export function workspaceRoutes(app: FastifyInstance, registry: () => ReturnType<typeof createProjects>, notify: (id: number) => void,
   branches: ReturnType<typeof branchGuard>) {
+  const previews = htmlPreviews();
   const watches = new Map<string, { watcher: FSWatcher; expires: number }>();
   const pending = new Map<number, NodeJS.Timeout>();
   function invalidate(id: number) {
@@ -48,6 +50,7 @@ export function workspaceRoutes(app: FastifyInstance, registry: () => ReturnType
     }
   }, 10000).unref();
   app.addHook('onClose', async () => {
+    previews.close();
     clearInterval(cleanup);
     for (const timer of pending.values()) clearTimeout(timer);
     for (const lease of watches.values()) lease.watcher.close();
@@ -106,6 +109,7 @@ export function workspaceRoutes(app: FastifyInstance, registry: () => ReturnType
             observe(id, repo.gitDir);
             if (repo.common !== repo.gitDir) observe(id, repo.common);
           });
+          if (action === 'previewHtml') return previews.launch(project, data.path!);
           const result = await projectFiles(project, data as FileRequest, controller.signal);
           if (!write) {
             const path = join(project.path, data.path!);

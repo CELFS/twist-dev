@@ -6,9 +6,6 @@ import type { openPreferences } from './preferences.ts';
 
 const pages = ['projects', 'review', 'terminal', 'logs', 'tasks', 'files', 'git', 'search'];
 const previews = [
-  ['0.1.17', 'checkHtmlPreview', 'files'],
-  ['0.1.17', 'checkWorkspaceSwitch', 'projects'],
-  ['0.1.17', 'checkWorkspaceTransfer', 'projects'],
   ['0.1.18', 'checkSearchScope', 'search'],
   ['0.1.18', 'checkSearchMatch', 'search'],
   ['0.1.18', 'checkReplacePreview', 'search'],
@@ -58,6 +55,9 @@ const included = [
   ['0.1.16', 'checkStatusSync', 'git'],
   ['0.1.16', 'checkStatusActivity', 'tasks'],
   ['0.1.16', 'checkBranchPicker', 'git'],
+  ['0.1.17', 'checkHtmlPreview', 'files'],
+  ['0.1.17', 'checkWorkspaceSwitch', 'projects'],
+  ['0.1.17', 'checkWorkspaceTransfer', 'projects'],
   ...previews,
 ] as const;
 

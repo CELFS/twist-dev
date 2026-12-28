@@ -199,12 +199,12 @@ export function createTerminals(changed: () => void) {
       };
     },
     get,
-    async start(project: number | null, path: string, verify: () => Promise<void>) {
+    async start(project: number | null, path: string, verify: () => Promise<void>, name?: string) {
       await verify();
       const key = await identity(path);
       if (closing) throw new ProjectError('busy');
       const id = randomBytes(24).toString('hex');
-      const session = createSession({ id, number: ++next, project, path, clients: 0 }, changed, () => {
+      const session = createSession({ id, number: ++next, name: name || undefined, project, path, clients: 0 }, changed, () => {
         if (sessions.delete(id)) changed();
         starting.delete(session);
       });

@@ -134,7 +134,7 @@ export function useConsole(state: WorkspaceSnapshot | undefined, current: Projec
   </Modal>;
 
   return {
-    panel, setPanel, modal, openTerminal, openLogs, selected, log, logPosition,
+    panel, setPanel, activate, modal, openTerminal, openLogs, selected, log, logPosition,
     stopService(p: Project, stop: () => void) {
       const service = sessions.find(s => s.project === p.id && s.service);
       if (service) show({ kind: 'end', session: service });

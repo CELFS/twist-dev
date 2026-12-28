@@ -178,8 +178,8 @@ function ProjectRow({ project: p, gitWrites, deselect, connected, selected, sele
 }
 
 export function ProjectList({ mutation, projects, selected, select, connected, terminal, logs, openReview, review, openService, stopService,
-  deselect, groups: stored, expanded, setExpanded, filter, setFilter }: OutputActions & {
-  deselect: () => void; groups?: ProjectGroup[];
+  deselect, organize, added, groups: stored, expanded, setExpanded, filter, setFilter }: OutputActions & {
+  deselect: () => void; groups?: ProjectGroup[]; organize?: (groups: ProjectGroup[]) => void; added?: (paths: string[]) => void;
   expanded: number[]; setExpanded: (ids: number[]) => void; filter: string; setFilter: (value: string) => void;
   mutation: ProjectMutation; projects: Project[]; selected?: number; select: (id: number, tab?: 'files' | 'git') => void; connected: boolean;
 }) {
@@ -192,12 +192,21 @@ export function ProjectList({ mutation, projects, selected, select, connected, t
   const disabled = !connected || mutation.isPending;
   const error = mutation.error ? t(mutation.error.message) : '';
   function send(action: ProjectAction, success?: (result: Selection | null) => void) {
-    if (!disabled) mutation.mutate(action, { onSuccess: success });
+    if (disabled) return;
+    if (organize && action.action === 'organize') { organize(action.groups); success?.(null); return; }
+    mutation.mutate(action, { onSuccess: result => {
+      if (action.action === 'choose') chosen.current = result;
+      if (action.action === 'import' && chosen.current?.token === action.token) {
+        added?.(action.indexes.map(i => chosen.current!.folders[i]!.path));
+      }
+      success?.(result);
+    } });
   }
   function edit(next?: DialogState) {
     mutation.reset();
     setDialog(next);
   }
+  const chosen = useRef<Selection | null>(null);
   const organizer = useProjectGroups(sections, disabled, error, (before, groups, done) =>
     send({ action: 'organize', before, groups }, () => {
       if (group && !groups.some(g => g.name === group)) setFilter('');
