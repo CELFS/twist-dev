@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useRef } from 'react';
-import { editor, KeyCode, KeyMod, MarkerSeverity } from 'monaco-editor/editor';
+import { editor, languages, KeyCode, KeyMod, MarkerSeverity } from 'monaco-editor/editor';
 import 'monaco-editor/features/codicon/register.js';
 import 'monaco-editor/editor/contrib/folding/browser/folding.js';
 import { scriptFolding } from './script-folding';
@@ -9,23 +9,14 @@ import EditorWorker from 'monaco-editor/editor/editor.worker.js?worker';
 import JsonWorker from 'monaco-editor/language/json/json.worker.js?worker';
 import 'monaco-editor/language/json/monaco.contribution.js';
 import 'monaco-editor/editor/contrib/find/browser/findController.js';
-import 'monaco-editor/languages/definitions/javascript/register.js';
-import 'monaco-editor/languages/definitions/typescript/register.js';
-import 'monaco-editor/languages/definitions/css/register.js';
-import 'monaco-editor/languages/definitions/html/register.js';
-import 'monaco-editor/languages/definitions/markdown/register.js';
-import 'monaco-editor/languages/definitions/yaml/register.js';
-import 'monaco-editor/languages/definitions/shell/register.js';
+import 'monaco-editor/languages/definitions/register.all.js';
+import { languageResolver } from './editor-language';
 
 globalThis.MonacoEnvironment = {
   getWorker: (_, label) => label === 'json' ? new JsonWorker() : new EditorWorker(),
 };
 
-const languages: Record<string, string> = {
-  ts: 'typescript', tsx: 'typescript', js: 'javascript', mjs: 'javascript', jsx: 'javascript',
-  cjs: 'javascript', cts: 'typescript', mts: 'typescript',
-  json: 'json', css: 'css', html: 'html', md: 'markdown', yaml: 'yaml', yml: 'yaml', sh: 'shell',
-};
+const languageFor = languageResolver(languages.getLanguages());
 
 interface Props {
   metrics: React.RefObject<ReportMetrics | null>;
@@ -54,7 +45,7 @@ export default function CodeEditor({ metrics, path, jump, text, compare, editabl
     const observer = new MutationObserver(theme);
     observer.observe(root, { attributes: true, attributeFilter: ['data-theme'] });
     media.addEventListener('change', theme);
-    const language = languages[path.split('.').pop()?.toLowerCase() ?? ''] ?? 'plaintext';
+    const language = languageFor(path, text);
     const model = editor.createModel(text, language);
     modelText.current = text;
     const folding = !comparing && (language === 'javascript' || language === 'typescript')

@@ -741,5 +741,14 @@
   "checkRun": "独立执行记录",
   "checkRunNote": "每次执行分别记录步骤进度。",
   "checkRunSteps": "从同一模板新建两次执行记录，为第一条关联证据并完成一个步骤后保存。",
-  "checkRunExpected": "另一条执行记录和原模板保持不变。"
+  "checkRunExpected": "另一条执行记录和原模板保持不变。",
+  "releaseSummary25": "识别 Python 等源代码与配置文件，按需加载 Monaco 语法高亮。",
+  "checkPython": "Python 语法高亮",
+  "checkPythonNote": "文件图标与语法高亮分别识别。",
+  "checkPythonSteps": "预览含注释、字符串和函数的 Python 文件，编辑后切换主题。",
+  "checkPythonExpected": "预览和编辑时均保留语法高亮。",
+  "checkLanguage": "切换文件语言",
+  "checkLanguageNote": "按当前文件选择语法规则。",
+  "checkLanguageSteps": "在 Go 文件、Dockerfile、YAML 和未知扩展名的文件之间切换。",
+  "checkLanguageExpected": "已识别文件加载相应语法，未知类型按纯文本显示。"
 }

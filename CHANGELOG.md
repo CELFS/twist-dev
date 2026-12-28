@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.25
+
+- Detect Python scripts, type stubs and Python shebangs when opening a file, with matching highlighting in preview and edit mode.
+- Use the bundled Monaco language registry and load tokenizers on demand for source files, build scripts and configuration files. Keep unknown files as plain text.
+
 ## 0.1.24
 
 - Save reusable project workflows with the original text as a reference. Record ordered steps, file references, guidance and associated checks without running commands or changing source documents.

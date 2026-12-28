@@ -741,5 +741,14 @@
   "checkRun": "Separate runs",
   "checkRunNote": "Runs keep their own steps.",
   "checkRunSteps": "Start two runs and attach evidence to one. Complete its first step and save.",
-  "checkRunExpected": "The other run and the template are unchanged."
+  "checkRunExpected": "The other run and the template are unchanged.",
+  "releaseSummary25": "Recognize Python and other source and configuration files, loading Monaco syntax rules on demand.",
+  "checkPython": "Python highlighting",
+  "checkPythonNote": "File icons and language tokenization are independent.",
+  "checkPythonSteps": "Preview a Python file with comments, strings and a function. Edit it and change themes.",
+  "checkPythonExpected": "The code retains syntax colors in preview and edit mode.",
+  "checkLanguage": "Language switching",
+  "checkLanguageNote": "The grammar follows the active file.",
+  "checkLanguageSteps": "Switch between a Go file, a Dockerfile, YAML and an unknown extension.",
+  "checkLanguageExpected": "Recognized files load their grammar. Unknown files show plain text."
 }
