@@ -1,10 +1,12 @@
-import { useState, type ReactNode } from 'react';
+import { lazy, Suspense, useState, type ReactNode } from 'react';
 import { ChevronDown, ExternalLink } from 'lucide-react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { routes } from '@twist/core';
 import { useLocale } from '@twist/i18n';
 import type { Project, ProjectGroup, ReviewArchive } from '@twist/types';
 import { Loading, SelectMenu } from '@twist/ui';
+
+const ReviewFocus = lazy(() => import('./review-focus').then(m => ({ default: m.ReviewFocus })));
 
 declare const TWIST_VERSION: string;
 
@@ -22,7 +24,7 @@ interface Props {
   available: (scope: string) => boolean;
 }
 
-async function request<T>(data: object, signal?: AbortSignal): Promise<T> {
+export async function request<T>(data: object, signal?: AbortSignal): Promise<T> {
   const result = await fetch(routes.archives, {
     method: 'POST', redirect: 'error', signal: signal ?? AbortSignal.timeout(10000),
     headers: { 'Content-Type': 'application/json', 'X-Twist-Dev': '1' },
@@ -106,17 +108,18 @@ function Archive(props: Props & { catalog: Catalog; scopes: string[] }) {
   const version = release ?? (latest && previews.includes(latest) && versions.includes(TWIST_VERSION) ? TWIST_VERSION : latest);
   if (!version || !versions.length) return <p className="muted">{t('noReleaseChecks')}</p>;
   const owners = scopes.filter(scope => catalog.archives.some(a => a.scope === scope && a.version === version));
-  return <Version key={JSON.stringify([owners, version])} {...props} previews={previews} owners={owners} version={version} versions={owners.length ? versions : [version, ...versions]}
+  return <Version project={props.projects.find(p => scopes.includes("project:" + p.id))} key={JSON.stringify([owners, version])} {...props} previews={previews} owners={owners} version={version} versions={owners.length ? versions : [version, ...versions]}
     select={next => {
       setLocal(next);
       choose({ scope: scopes[0], release: next });
     }} />;
 }
 
-function Version({ revision, previews, owners, version, versions, select, busy, visit, available }: Props & {
-  previews: string[]; owners: string[]; version: string; versions: string[]; select: (value: string) => void;
+function Version({ project, revision, previews, owners, version, versions, select, busy, visit, available }: Props & {
+  project?: Project; previews: string[]; owners: string[]; version: string; versions: string[]; select: (value: string) => void;
 }) {
   const { t } = useLocale();
+  const [focus, setFocus] = useState(false);
   // Imported and built-in checks keep their original write keys, even in a shared version.
   const detail = useQuery<ReviewArchive[]>({
     placeholderData: previous => previous,
@@ -137,6 +140,7 @@ function Version({ revision, previews, owners, version, versions, select, busy, 
     <div className="review-options">
       {versions.length > 1 ? <SelectMenu label={t('reviewVersion')} value={version} onChange={select}
         options={versions.map(value => ({ value, label: label(value) }))} /> : <strong>{label(version)}</strong>}
+      {items.length > 0 && <button className="action" onClick={() => setFocus(true)}>{t('reviewFocus')}</button>}
       {items.length > 0 && <span className="ml-auto muted tabular-nums" aria-label={t('releaseChecks', { done, count: items.length })}>
         {done} / {items.length}
       </span>}
@@ -145,6 +149,10 @@ function Version({ revision, previews, owners, version, versions, select, busy, 
     {!items.length && <p className="muted">{t('noReleaseChecks')}</p>}
     {items.length > 0 && summary && <Section name={t('releaseOverview')}><p className="muted">{t(summary)}</p></Section>}
     {mark.isError && <p className="error" role="alert">{t('reviewChanged')}</p>}
+    {focus && items.length > 0 && <Suspense fallback={<Loading compact label={t('loading')} />}>
+      <ReviewFocus items={items} version={version} project={project} busy={busy} visit={visit} available={available}
+        close={() => setFocus(false)} refresh={() => void detail.refetch()} />
+    </Suspense>}
     {items.map((item, index) => {
       const { scope } = item;
       const text = (value: string) => item.localized ? t(value) : value;

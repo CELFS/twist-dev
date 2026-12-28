@@ -1,7 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { FastifyInstance } from 'fastify';
 import { routes, validPreviewPath } from '@twist/core';
-import type { ReviewArchive, ReviewItem } from '@twist/types';
+import type { ReviewArchive, ReviewFeedback, ReviewItem } from '@twist/types';
 import type { openPreferences } from './preferences.ts';
 
 const pages = ['projects', 'review', 'terminal', 'logs', 'tasks', 'files', 'git', 'search'];
@@ -62,6 +62,9 @@ const included = [
   ['0.1.20', 'checkServiceStop', 'terminal'],
   ['0.1.20', 'checkProjectFiles', 'projects'],
   ['0.1.20', 'checkToolUsage', 'projects'],
+  ['0.1.21', 'checkFocus', 'review'],
+  ['0.1.21', 'checkLinks', 'review'],
+  ['0.1.21', 'checkRetest', 'review'],
 ] as const;
 
 export function archiveStore(db: DatabaseSync) {
@@ -70,9 +73,34 @@ export function archiveStore(db: DatabaseSync) {
   const update = db.prepare(`UPDATE review_items SET payload=?, revision=revision+1
     WHERE scope=? AND version=? AND id=? AND localized=0 AND payload<>?`);
   const list = db.prepare('SELECT DISTINCT scope,version FROM review_items');
-  const read = db.prepare('SELECT * FROM review_items WHERE scope=? AND version=? ORDER BY rowid');
+  // Keep manual feedback separate from the replaceable recommendation payload.
+  db.exec(`CREATE TABLE IF NOT EXISTS review_feedback (
+    scope TEXT NOT NULL, version TEXT NOT NULL, id TEXT NOT NULL, revision INTEGER NOT NULL,
+    payload TEXT NOT NULL CHECK(json_valid(payload)), PRIMARY KEY(scope,version,id,revision)
+  ) STRICT`);
+  const read = db.prepare(`SELECT i.*, (SELECT f.payload FROM review_feedback f
+    WHERE f.scope=i.scope AND f.version=i.version AND f.id=i.id ORDER BY f.revision DESC LIMIT 1) AS feedback
+    FROM review_items i WHERE i.scope=? AND i.version=? ORDER BY i.rowid`);
+  const trail = db.prepare('SELECT payload FROM review_feedback WHERE scope=? AND version=? AND id=? ORDER BY revision DESC LIMIT ?');
+  const record = db.prepare('INSERT INTO review_feedback VALUES (?,?,?,?,?)');
   const mark = db.prepare(`UPDATE review_items SET passed=?, revision=revision+1
     WHERE scope=? AND version=? AND id=? AND revision=?`);
+  function history(scope: string, version: string, id: string, count = 50): ReviewFeedback[] {
+    return trail.all(scope, version, id, count).map(row => JSON.parse(String(row.payload)));
+  }
+  function save(scope: string, version: string, id: string, current: number, passed: boolean, feedback?: ReviewFeedback) {
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      const changed = !!mark.run(Number(passed), scope, version, id, current).changes;
+      if (changed && feedback) record.run(scope, version, id, current + 1, JSON.stringify(feedback));
+      db.exec('COMMIT');
+      if (changed) revision++;
+      return changed;
+    } catch (error) {
+      db.exec('ROLLBACK');
+      throw error;
+    }
+  }
   for (const [version, id, page] of included) {
     insert.run('app', version, id, JSON.stringify({
       id, page, title: id, note: id + 'Note', steps: id + 'Steps', expected: id + 'Expected',
@@ -84,13 +112,18 @@ export function archiveStore(db: DatabaseSync) {
     read(scope: string, version: string): ReviewArchive {
       return { scope, version, summary: scope === 'app' && included.some(([v]) => v === version)
         ? 'releaseSummary' + version.split('.').at(-1) : undefined, items: read.all(scope, version).map(row => ({
-        ...JSON.parse(String(row.payload)), localized: !!row.localized, passed: !!row.passed, revision: Number(row.revision),
+        ...JSON.parse(String(row.payload)), feedback: row.feedback ? JSON.parse(String(row.feedback)) : undefined,
+        localized: !!row.localized, passed: !!row.passed, revision: Number(row.revision),
       })) };
     },
     mark(scope: string, version: string, id: string, current: number, passed: boolean) {
-      if (!mark.run(Number(passed), scope, version, id, current).changes) return false;
-      revision++;
-      return true;
+      const previous = history(scope, version, id, 1)[0];
+      return save(scope, version, id, current, passed, previous && { ...previous, status: passed ? 'passed' : 'open' });
+    },
+    history,
+    feedback(scope: string, version: string, id: string, current: number, value: ReviewFeedback) {
+      if (value.status === 'rework' && (!value.actual.trim() || !value.repro.trim())) return false;
+      return save(scope, version, id, current, value.status === 'passed', value);
     },
     import(scope: string, version: string, items: ReviewItem[]) {
       if (!items.length || new Set(items.map(i => i.id)).size !== items.length ||
@@ -119,6 +152,8 @@ export function archiveStore(db: DatabaseSync) {
 }
 
 type Request = { action: 'list' } | ({ scope: string; version: string } & (
+  { action: 'feedback'; id: string; revision: number; value: ReviewFeedback } |
+  { action: 'trail'; id: string } |
   { action: 'read' } | { action: 'import'; items: ReviewItem[] } |
   { action: 'mark'; id: string; revision: number; passed: boolean }
 ));
@@ -134,6 +169,13 @@ export function archiveRoutes(app: FastifyInstance, storage: () => ReturnType<ty
     schema: { body: { oneOf: [
       fields({ action: { const: 'list' } }),
       fields({ action: { const: 'read' }, ...key }),
+      fields({ action: { const: 'trail' }, ...key, id }),
+      fields({ action: { const: 'feedback' }, ...key, id, revision: { type: 'integer', minimum: 1 },
+        value: fields({
+          commits: { type: 'array', maxItems: 40, uniqueItems: true, items: { type: 'string', pattern: '^(?:[a-f0-9]{40}|[a-f0-9]{64})$' } },
+          status: { enum: ['open', 'rework', 'retest', 'passed'] },
+          actual: { type: 'string', maxLength: 4096 }, repro: { type: 'string', maxLength: 4096 },
+        }) }),
       fields({ action: { const: 'mark' }, ...key, id, passed: { type: 'boolean' }, revision: { type: 'integer', minimum: 1 } }),
       fields({ action: { const: 'import' }, ...key, items: { type: 'array', minItems: 1, maxItems: 100,
         items: fields({ id, title: text, page: text, note: text, steps: text, expected: text }) } }),
@@ -158,6 +200,12 @@ export function archiveRoutes(app: FastifyInstance, storage: () => ReturnType<ty
     };
     const { scope, version } = data;
     if (data.action === 'read') return archives.read(scope, version);
+    if (data.action === 'trail') return archives.history(scope, version, data.id);
+    if (data.action === 'feedback') {
+      if (!archives.feedback(scope, version, data.id, data.revision, data.value)) return reply.code(409).send();
+      broadcast();
+      return { revision: data.revision + 1 };
+    }
     if (data.action === 'mark') {
       if (!archives.mark(scope, version, data.id, data.revision, data.passed)) return reply.code(409).send();
       broadcast();

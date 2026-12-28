@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.21
+
+- Focus on a version checklist without changing the workspace layout. Step through a feature, open its configured page in the browser and compare the actual and expected results.
+- Link local commits to a check and inspect their changed files in a read-only diff. Keep project and worktree history separate.
+- Record reproduction steps and results, request rework, then retest and copy a report. Keep manual outcomes and issue history across imports and reject stale edits.
+
 ## 0.1.20
 
 - Hide zero incoming and outgoing counts in the status bar and Git panel while keeping pull and push available. Show staged files in teal and unstaged changes in amber in project rows.

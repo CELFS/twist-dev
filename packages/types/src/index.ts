@@ -60,9 +60,15 @@ export interface ProjectGroup { name: string; collapsed: boolean; ids: number[] 
 export interface ReviewItem {
   id: string; title: string; note: string; page: string; steps: string; expected: string;
 }
+export interface ReviewFeedback {
+  commits: string[];
+  repro: string;
+  actual: string;
+  status: 'open' | 'rework' | 'retest' | 'passed';
+}
 export interface ReviewArchive {
   summary?: string;
-  scope: string; version: string; items: (ReviewItem & { passed: boolean; localized: boolean; revision: number })[];
+  scope: string; version: string; items: (ReviewItem & { feedback?: ReviewFeedback; passed: boolean; localized: boolean; revision: number })[];
 }
 export interface WorkspaceSnapshot {
   branchCheck?: { id: number; token: string };

@@ -17,6 +17,7 @@ import { usePanelPreview } from './panel-preview';
 import { useConsole } from './console-panel';
 import { useProjectNotices } from './project-notices';
 import { ProjectDetails, ProjectList } from './project-list';
+import { ReviewDraft } from './review-draft';
 import { useReview } from './review-panel';
 import { GitPanel, resolveDiff, useGit } from './git-panel';
 import { HistoryTree } from './history-tree';
@@ -170,7 +171,8 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
   const [fileSaving, setSaving] = useState(false);
   const [replacing, setReplacing] = useState(false);
   const saving = fileSaving || replacing;
-  const dirty = tabs.some(item => item.draft.current);
+  const [reviewDraft, reportReview] = useState(false);
+  const dirty = reviewDraft || tabs.some(item => item.draft.current);
   const report = useCallback((_dirty: boolean, saving: boolean, editing: boolean) => {
     setSaving(saving);
     // Re-render the dirty indicators after the editor has updated its own draft ref.
@@ -592,7 +594,7 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
               key={graphKey} open={open} opened={lists.strip.map(item => item.path)} notify={notices.notify}
               blocked={fileTabs.saving || !!check || git.progress?.action === 'switchBranch'}
               client={client} homepage={current && state && projectHomepage(current, projects, state.review)} /> },
-            { id: 'review', label: t('review'), icon: ClipboardCheck, content: review.panel },
+            { id: 'review', label: t('review'), icon: ClipboardCheck, content: <ReviewDraft.Provider value={reportReview}>{review.panel}</ReviewDraft.Provider> },
             { id: 'files', label: t('files'), icon: Files, content: <FileTabs key={graphKey} {...fileTabs} sidebar /> },
           ]} />
         </aside>

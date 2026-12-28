@@ -65,3 +65,21 @@
 .review-form textarea { height: 27dvh; resize: vertical; }
 .review-map { justify-content: space-between; }
 .review-map .select-menu { min-width: 0; max-width: 60%; }
+
+.dialog:has(.review-focus, .review-diff) { width: min(1100px, 95vw); }
+.review-focus { display: grid; grid-template-columns: minmax(160px, 28%) minmax(0, 1fr); height: 72dvh; }
+.review-focus > * { overflow: auto; align-content: start; }
+.review-focus nav { border-right: 1px solid var(--line); }
+.review-focus nav button { display: block; padding: 8px; text-align: left; width: 100%; overflow-wrap: anywhere; }
+.review-focus nav button:hover, .review-focus [aria-current="true"] { background: var(--hover); color: var(--accent); }
+.review-focus .review-panel { padding: 0 14px; gap: 12px; }
+.review-focus .review-panel label { flex-wrap: wrap; }
+.review-focus p { white-space: pre-wrap; }
+.review-focus fieldset { min-width: 0; }
+.review-links { max-height: 32dvh; overflow: auto; }
+.review-links label { padding: 5px; }
+.review-diff { height: 68dvh; }
+@media (max-width: 620px) {
+  .review-focus { grid-template-columns: minmax(0, 1fr); grid-template-rows: 17dvh 1fr; gap: 10px; }
+  .review-focus nav { border: 0; border-bottom: 1px solid var(--line); }
+}
