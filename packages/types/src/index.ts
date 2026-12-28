@@ -32,6 +32,7 @@ export interface TerminalLayout {
 }
 export interface GraphAnchor {
   page: number; lanes: string[]; colors?: number[]; revision?: string; oid?: string; base?: string;
+  sync?: string; side?: 'ahead' | 'behind'; rangePage?: number; commit?: string; track?: string;
 }
 export interface WorkbenchLocation {
   selected?: number;
@@ -293,7 +294,20 @@ export interface GraphEntry {
   oid: string; parents: string[]; target: string; subject: string; author: string; time: number; head: boolean;
   labels: { kind: 'heads' | 'remotes' | 'tags'; name: string }[];
 }
-export interface GraphPage extends Pick<HistoryRefs, 'upstream' | 'outgoing' | 'bases'> { entries: GraphEntry[]; more: boolean; revision: string }
+export interface GraphPair {
+  target: string; reverse: string; sameTree: boolean; ahead?: number; behind?: number;
+}
+export interface GraphBranch {
+  target: string; name: string; local: boolean; current: boolean; oid: string;
+  relation?: GraphPair;
+  upstream?: { name: string; target?: string }; sync?: GraphPair; unresolved?: boolean;
+}
+export interface GraphPage extends Pick<HistoryRefs, 'upstream' | 'outgoing'> {
+  entries: GraphEntry[]; more: boolean; revision: string; branches: GraphBranch[];
+}
+export interface GraphRange {
+  entries: Pick<GraphEntry, 'oid' | 'subject' | 'target'>[]; more: boolean;
+}
 export interface HistorySelection {
   kind: 'history'; project: number; history: string; target: string; logPage: string;
   file: string; path: string; label: string;

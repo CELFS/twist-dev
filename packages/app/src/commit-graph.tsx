@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Bookmark, ChevronLeft, ChevronRight, Cloud, GitBranch, GitCompare, RefreshCw, Tag, X } from 'lucide-react';
+import { Bookmark, ChevronLeft, ChevronRight, GitCompare, MoreHorizontal, RefreshCw, Tag, X } from 'lucide-react';
 import { workspaceRequest, watchProject } from '@twist/client';
 import { routes } from '@twist/core';
 import { useLocale } from '@twist/i18n';
@@ -8,6 +8,7 @@ import type { GraphAnchor as Anchor, GraphPage, Project, ProjectView } from '@tw
 import { IconButton, Loading, SelectMenu } from '@twist/ui';
 import { ComparisonPicker, HistoryError, OutgoingIcon, outgoingIds } from './git-history';
 import { GraphFiles, type GraphFileView } from './graph-files';
+import { GraphComparison, GraphRef, GraphSync, branchSummary, type Comparison } from './graph-branches';
 import { graphLanes } from './graph-lanes';
 import { TrackingCounts } from './git-directions';
 import type { Git } from './git-panel';
@@ -33,6 +34,7 @@ export function CommitGraph({ memory, project, history, paused, open, saved, lin
   const [marks, save] = useState<Mark[]>(() => read(localStorage, key, []));
   const [group, choose] = useState('');
   const [name, rename] = useState('');
+  const [actions, showActions] = useState(false);
   const [bookmarks, toggle] = useState(false);
   const [error, setError] = useState('');
   const trailKey = key + ':pages';
@@ -54,15 +56,33 @@ export function CommitGraph({ memory, project, history, paused, open, saved, lin
   const outgoing = useMemo(() => outgoingIds(tracking, data), [tracking, data]);
   const changed = !!data && !!anchor.revision && anchor.revision !== data.revision;
   const current = !changed && !query.error && data?.entries.find(item => item.oid === oid);
-  const base = !changed && !query.error && data?.bases.find(item => item.target === anchor.base);
-  const label = base && t('compareBranches', { branch: project.branch || project.commit, base: base.name });
-  const details = current ? {
-    target: current.target, logPage: 'g' + page, label: current.subject,
-    title: [current.oid.slice(0, 8), current.subject, current.author].join(' · '),
-  } : base && label ? { target: base.target, logPage: '', label, title: label } : undefined;
+  const branches = useMemo(() => {
+    const list = data?.branches ?? [];
+    return {
+      head: list.find(item => item.current), bases: list.filter(item => item.relation),
+      labels: new Map(list.map(item => [(item.local ? 'heads/' : 'remotes/') + item.name, item])),
+      targets: new Map(list.map(item => [item.target, item])),
+      summaries: new Map(list.map(item => [item.target, branchSummary(item, t)])),
+    };
+  }, [data, t, i18n.language]);
+  const head = branches.head?.name ?? (project.branch || project.commit);
+  const selected = anchor.base && branches.targets.get(anchor.base);
+  const base = !changed && !query.error && selected &&
+    (anchor.sync ? anchor.sync === selected.sync?.target : selected.relation) ? selected : undefined;
+  const track = current ? current.oid : base ? anchor.track ?? base.oid : undefined;
   const graph = useMemo(() => {
-    try { return graphLanes(data?.entries ?? [], lanes, colors); } catch { return undefined; }
-  }, [data, lanes, colors]);
+    try { return graphLanes(data?.entries ?? [], lanes, colors, track); } catch { return undefined; }
+  }, [data, lanes, colors, track]);
+  function compare(selection: Comparison) {
+    if (!data) return;
+    move({ page, lanes, colors, revision: data.revision, ...selection,
+      track: selection.base === anchor.base ? anchor.track : undefined });
+  }
+  const sync = branches.head?.sync;
+  const canSync = tracking && branches.head?.upstream?.name === tracking.upstream &&
+    sync?.ahead === tracking.ahead && sync.behind === tracking.behind;
+  const fetched = project.fetchedAt ? t('historyFetched', { time: new Date(project.fetchedAt).toLocaleString(i18n.language) }) :
+    t('graphFetchUnknown');
   useEffect(() => {
     if (!history || paused) return;
     return watchProject(id, () => { void query.refetch(); });
@@ -83,13 +103,14 @@ export function CommitGraph({ memory, project, history, paused, open, saved, lin
       const entry = data.entries.at(focus.current === 'first' ? 0 : -1);
       focus.current = entry ? 'selected' : null;
       if (entry) {
-        move({ ...anchor, revision: data.revision, oid: entry.oid, base: undefined });
+        move({ page, lanes, colors, revision: data.revision, oid: entry.oid });
         return;
       }
     }
     const restore = memory.graph?.page === page && memory.graph.revision === data.revision &&
       memory.graph.oid === oid && memory.graph.base === anchor.base && memory.graphTop !== undefined && !focus.current;
-    memory.graph = { page, lanes, colors, oid, base: anchor.base, revision: data.revision };
+    const { sync, side, rangePage, commit, track } = anchor;
+    memory.graph = { page, lanes, colors, oid, base: anchor.base, sync, side, rangePage, commit, track, revision: data.revision };
     try { sessionStorage.setItem(key, JSON.stringify(memory.graph)); } catch {}
     if (restore && scroll.current) {
       scroll.current.scrollTop = memory.graphTop!;
@@ -99,7 +120,9 @@ export function CommitGraph({ memory, project, history, paused, open, saved, lin
     if (selected) {
       if (focus.current) selected.querySelector<HTMLButtonElement>('.graph-node')?.focus({ preventScroll: true });
       selected.scrollIntoView({ block: 'nearest' });
-    } else if (scroll.current && !base) scroll.current.scrollTop = 0;
+    } else if (base) {
+      scroll.current?.querySelector('.graph-branch[data-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    } else if (scroll.current) scroll.current.scrollTop = 0;
     memory.graphTop = scroll.current?.scrollTop;
     focus.current = null;
   }, [changed, anchor, data, key, query.error, base]);
@@ -115,8 +138,10 @@ export function CommitGraph({ memory, project, history, paused, open, saved, lin
     try {
       // Bookmarks survive a new window, but the page trail is session-local.
       // Rebuild missing lane boundaries from the nearest verified page.
+      const comparison = !keyboard && base ? base : undefined;
       let previous: Anchor = { ...first, revision: data.revision };
       for (const saved of trail.current.values()) {
+        if (comparison && saved.base !== comparison.target) continue;
         if (saved.page >= previous.page && saved.page < page && saved.revision === data.revision) previous = saved;
       }
       if (previous.page < page - 1) rebuild(true);
@@ -125,13 +150,16 @@ export function CommitGraph({ memory, project, history, paused, open, saved, lin
           { action: 'viewGraph', version: history, page: String(previous.page) }, signal);
         if (signal.aborted) return;
         if (!part.more || part.revision !== data.revision) return setError('graphMoved');
-        const layout = graphLanes(part.entries, previous.lanes, previous.colors);
+        const layout = graphLanes(part.entries, previous.lanes, previous.colors, previous.track ?? comparison?.oid);
         rememberPage(previous);
-        previous = { page: previous.page + 1, lanes: layout.next, colors: layout.colors, revision: part.revision };
+        previous = { page: previous.page + 1, lanes: layout.next, colors: layout.colors, revision: part.revision,
+          base: comparison?.target, track: comparison ? layout.track : undefined };
       }
       setError('');
       focus.current = keyboard ? 'last' : null;
-      move(previous);
+      // The commit range has its own pagination. Restore only the graph boundary from the trail.
+      move(comparison ? { ...anchor, page: previous.page, lanes: previous.lanes, colors: previous.colors,
+        track: previous.track } : previous);
     } catch {
       if (!signal.aborted) setError('graphMoved');
     } finally {
@@ -143,7 +171,8 @@ export function CommitGraph({ memory, project, history, paused, open, saved, lin
     if (!data?.more || !graph || paused || query.isFetching || query.error || changed) return;
     rememberPage({ ...anchor, revision: data.revision });
     try { sessionStorage.setItem(trailKey, JSON.stringify([...trail.current])); } catch {}
-    move({ page: page + 1, lanes: graph.next, colors: graph.colors, revision: data.revision });
+    move({ ...(base ? anchor : {}), page: page + 1, lanes: graph.next, colors: graph.colors,
+      revision: data.revision, track: base ? graph.track : undefined });
   }
   function step(event: React.KeyboardEvent, index: number) {
     if (!data || paused || changed || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
@@ -180,15 +209,24 @@ export function CommitGraph({ memory, project, history, paused, open, saved, lin
   }
   return <section className="commit-graph">
     <div className="graph-heading">
-      <strong className="truncate" title={project.name}>{project.branch || project.commit}</strong>
-      {tracking && <><span className="truncate" title={tracking.upstream}>{tracking.upstream}</span>
-        <TrackingCounts git={git} drafts={drafts} disabled={paused} zeros /></>}
-      {!!data?.bases.length && <ComparisonPicker bases={data.bases} value={anchor.base ?? ''}
-        disabled={paused || changed || !!query.error} choose={base => move({ page, lanes, colors, revision: data.revision, base })}
+      <strong className="truncate" title={project.name}>{head}</strong>
+      {branches.head && !query.error && !changed && <>
+        {branches.head.upstream && <span className="truncate" title={branches.head.upstream.name}>{branches.head.upstream.name}</span>}
+        <GraphSync branch={branches.head} choose={compare} disabled={paused} />
+        {canSync && !!(tracking.ahead || tracking.behind) && <>
+          <IconButton label={t('branchSync')} aria-expanded={actions} onClick={() => showActions(!actions)}>
+            <MoreHorizontal size={14} />
+          </IconButton>
+          {actions && <TrackingCounts git={git} drafts={drafts} disabled={paused} actions />}
+        </>}
+      </>}
+      {!!branches.bases.length && <ComparisonPicker bases={branches.bases} value={anchor.base ?? ''}
+        summary={target => branches.summaries.get(target)!}
+        disabled={paused || changed || !!query.error} choose={base => compare({ base })}
         trigger={<button type="button" className="icon-button" aria-label={t('compareTarget')} title={t('compareTarget')}>
           <GitCompare size={15} aria-hidden />
         </button>} />}
-      {base && <IconButton label={t('closeComparison')} onClick={() => move({ ...anchor, base: undefined })}><X size={14} /></IconButton>}
+      {base && <IconButton label={t('closeComparison')} onClick={() => compare({})}><X size={14} /></IconButton>}
       <IconButton label={t('graphMarks')} aria-expanded={bookmarks} onClick={() => toggle(!bookmarks)}><Bookmark size={15} /></IconButton>
       <IconButton label={t('refresh')} disabled={paused || !history} loading={query.isFetching} onClick={() => {
         if (page) move(first); else void query.refetch();
@@ -199,6 +237,9 @@ export function CommitGraph({ memory, project, history, paused, open, saved, lin
       <IconButton label={t('graphNext')} disabled={paused || query.isFetching || !data?.more || !graph || changed || !!query.error}
         onClick={nextPage}><ChevronRight size={15} /></IconButton>
     </div>
+    <div className="graph-freshness muted">
+      <span>{t('graphScope')}</span><span>{t('graphSnapshot')} · {fetched}</span>
+    </div>
     {bookmarks && <div className="graph-marks custom-scrollbar">
       <SelectMenu label={t('graphMarks')} value={group} onChange={value => { choose(value); rename(''); }} options={[
         { value: '', label: t('graphAllMarks') }, ...groups.filter(Boolean).map(value => ({ value, label: value })),
@@ -207,7 +248,7 @@ export function CommitGraph({ memory, project, history, paused, open, saved, lin
       {marks.filter(m => !group || m.group === group).map(m => <div key={m.oid} className="flex items-center gap-1">
         <button type="button" className="action" title={m.oid} disabled={paused || !data || changed || !!query.error} onClick={() => {
           setError('');
-          if (data?.entries.some(row => row.oid === m.oid)) move({ ...anchor, oid: m.oid, base: undefined });
+          if (data?.entries.some(row => row.oid === m.oid)) move({ page, lanes, colors, revision: data.revision, oid: m.oid });
           else if (m.revision === data?.revision) move(m);
           else setError('graphMoved');
         }}>{m.group} · {m.oid.slice(0, 8)}</button>
@@ -221,28 +262,32 @@ export function CommitGraph({ memory, project, history, paused, open, saved, lin
       !data.entries.length ? <p className="empty">{t('noCommits')}</p> :
       <div ref={scroll} className="graph-rows custom-scrollbar" onScroll={event => { memory.graphTop = Math.max(0, event.currentTarget.scrollTop); }}>
         {data.entries.map((entry, index) => {
-          const { lane, edges, continuing, color } = graph.rows[index]!;
+          const { lane, edges, continuing, color, active } = graph.rows[index]!;
           const marked = marks.some(m => m.oid === entry.oid);
           const time = new Date(entry.time).toLocaleString(i18n.language);
           return <div className="graph-line" key={entry.oid} aria-current={oid === entry.oid}>
+            <svg aria-hidden width={graph.width * 14 + 4} height={28}>
+              {continuing && <path d={'M' + x(lane) + ' 0v14'} stroke={ink(color)} strokeWidth={active ? 3 : 1.5} />}
+              {edges.map(({ from, to, merge, color: stroke, active: lit }, n) => {
+                const y = from === lane ? 14 : 0;
+                return <path key={n} fill="none" stroke={ink(stroke)} strokeWidth={lit ? 3 : merge ? 2 : 1.5}
+                  d={'M' + x(from) + ' ' + y + ' C' + x(from) + ' 23 ' + x(to) + ' 18 ' + x(to) + ' 28'} />;
+              })}
+              {active && <circle cx={x(lane)} cy="14" r={6.5} fill="none" stroke={ink(color)} />}
+              <circle cx={x(lane)} cy="14" r={entry.head ? 5 : 3.5} fill={ink(color)} />
+            </svg>
+            {outgoing?.has(entry.oid) && <OutgoingIcon />}
+            {entry.labels.map(label => {
+              const key = label.kind + '/' + label.name;
+              const branch = branches.labels.get(key);
+              return branch ? <GraphRef key={key} branch={branch} head={head} choose={compare} disabled={paused}
+                selected={base === branch} linked={!!base && (base.upstream?.target === branch.target || branch.upstream?.target === base.target)} /> :
+                <span key={key} className="graph-ref" title={label.name}><Tag size={12} /><span className="truncate">{label.name}</span></span>;
+            })}
             <button type="button" className="graph-node" disabled={paused}
               title={[entry.subject, entry.author, time, entry.oid].join(' · ')}
               onKeyDown={event => step(event, index)}
               onClick={() => move({ page, lanes, colors, revision: data.revision, oid: entry.oid === oid ? undefined : entry.oid })}>
-              <svg aria-hidden width={graph.width * 14 + 4} height={28}>
-                {continuing && <path d={'M' + x(lane) + ' 0v14'} stroke={ink(color)} />}
-                {edges.map(({ from, to, merge, color: stroke }, n) => {
-                  const y = from === lane ? 14 : 0;
-                  return <path key={n} fill="none" stroke={ink(stroke)} strokeWidth={merge ? 2 : 1.5}
-                    d={'M' + x(from) + ' ' + y + ' C' + x(from) + ' 23 ' + x(to) + ' 18 ' + x(to) + ' 28'} />;
-                })}
-                <circle cx={x(lane)} cy="14" r={entry.head ? 5 : 3.5} fill={ink(color)} />
-              </svg>
-              {outgoing?.has(entry.oid) && <OutgoingIcon />}
-              {entry.labels.map(label => {
-                const Icon = label.kind === 'heads' ? GitBranch : label.kind === 'remotes' ? Cloud : Tag;
-                return <span key={label.kind + label.name} className="graph-ref" title={label.name}><Icon size={12} />{label.name}</span>;
-              })}
               <span className="truncate flex-1">{entry.subject || entry.oid.slice(0, 8)}</span>
               <span className="muted truncate graph-author">{entry.author} · {time}</span>
               <code className="muted">{entry.oid.slice(0, 8)}</code>
@@ -252,9 +297,12 @@ export function CommitGraph({ memory, project, history, paused, open, saved, lin
           </div>;
         })}
       </div>}
-    {details && history && <GraphFiles key={details.target} id={id} history={history} {...details}
+    {current && history && <GraphFiles key={current.target} id={id} history={history} target={current.target} logPage={'g' + page}
+      label={current.subject} title={[current.oid.slice(0, 8), current.subject, current.author].join(' · ')}
       enabled={!paused} link={link} open={open}
-      saved={saved?.selection.project === id && saved.selection.target === details.target && saved.selection.history === history ? saved : undefined} />}
+      saved={saved?.selection.project === id && saved.selection.target === current.target && saved.selection.history === history ? saved : undefined} />}
+    {base && history && <GraphComparison branch={base} head={head} id={id} history={history} selection={anchor}
+      choose={compare} disabled={paused} saved={saved} open={open} link={link} />}
     </div>
   </section>;
 }

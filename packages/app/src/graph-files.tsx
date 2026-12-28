@@ -31,9 +31,12 @@ export function GraphFiles({ title, saved, open, ...props }: GraphFileView & Omi
   const selected = saved?.selection;
   useLayoutEffect(() => {
     const body = panel.current!.parentElement!;
-    measure(body.clientHeight);
-    const observer = new ResizeObserver(([entry]) => measure(Math.floor(entry!.contentRect.height)));
+    const comparison = body.querySelector('.graph-comparison');
+    const update = () => measure(body.clientHeight - (comparison?.clientHeight ?? 0));
+    update();
+    const observer = new ResizeObserver(update);
     observer.observe(body);
+    if (comparison) observer.observe(comparison);
     return () => observer.disconnect();
   }, []);
   const min = 76;

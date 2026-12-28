@@ -400,7 +400,9 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
   }
   function closeComparison() {
     if (saving || pending || transferring) return;
-    setNav(removeLocations(nav, (item, id) => id === selected && !!comparisonSource(item), fallback('comparison')));
+    const fromGraph = graph && historical && (/^[gr]/.test(historical.logPage) || memory.graphFile?.selection.target === historical.target);
+    setNav(removeLocations(nav, (item, id) => id === selected && !!comparisonSource(item),
+      fromGraph ? { kind: 'graph' } : fallback('comparison')));
   }
   function close(item: FileTab, unpinned = false) {
     if (saving || pending || transferring || !local.includes(item)) return;

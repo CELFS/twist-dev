@@ -32,13 +32,14 @@ export function outgoingIds(tracking: Project['tracking'], refs?: Pick<HistoryRe
   if (ids.size === tracking.ahead && refs.outgoing.every(id => /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(id))) return ids;
 }
 
-export function ComparisonPicker({ bases, value, disabled, choose, trigger }: {
+export function ComparisonPicker({ bases, value, disabled, choose, trigger, summary }: {
+  summary?: (target: string) => string;
   bases: HistoryRefs['bases']; value: string; disabled: boolean; choose: (target: string) => void; trigger?: React.ReactElement;
 }) {
   const { t } = useLocale();
   return <SelectMenu label={t('compareTarget')} value={value} disabled={disabled} onChange={choose} trigger={trigger}
     options={bases.map(base => ({
-      value: base.target, label: base.name, trailing: base.local ?
+      value: base.target, label: summary ? base.name + ' · ' + summary(base.target) : base.name, trailing: base.local ?
         <GitBranch size={14} aria-label={t('localBranch')} /> : <Cloud size={14} aria-label={t('remoteBranch')} />,
     }))} />;
 }

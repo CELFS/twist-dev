@@ -171,6 +171,9 @@ const included = [
   ['0.1.45', 'checkColumnEditing', 'files'],
   ['0.1.45', 'checkFindAndJump', 'files'],
   ['0.1.45', 'checkInputRecovery', 'files'],
+  ['0.1.46', 'checkGraphRelations', 'git'],
+  ['0.1.46', 'checkGraphUpstreams', 'git'],
+  ['0.1.46', 'checkGraphRanges', 'git'],
 ] as const;
 
 export function archiveStore(db: DatabaseSync) {

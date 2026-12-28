@@ -22,14 +22,33 @@
 .graph-body { display: flex; flex: 1; flex-direction: column; min-height: 84px; }
 .graph-body:has(.graph-files) { min-height: 160px; }
 .graph-rows { flex: 1; min-height: 84px; overflow: auto; }
-.graph-line { min-width: 250px; height: 28px; padding-inline: 4px; }
+.graph-line { position: relative; width: min-content; min-width: max(250px, 100%); height: 28px; padding-inline: 4px; }
 .graph-line:hover { background: var(--hover); }
 .graph-line[aria-current="true"] { background: var(--selected); }
 .graph-node { flex: 1; min-width: min-content; text-align: left; white-space: nowrap; cursor: pointer; }
-.graph-node > svg { flex: none; }
+.graph-node::before { content: ''; position: absolute; inset: 0; }
+.graph-line > :is(.graph-branch, .icon-button, .graph-ref) { position: relative; z-index: 1; }
+.graph-line > svg { flex: none; }
 .graph-node > span.flex-1 { width: 128px; min-width: 128px; max-width: 56cqw; }
 .graph-author { max-width: 210px; }
-.graph-ref { flex: none; color: var(--accent); max-width: 142px; overflow: hidden; }
+.graph-ref { flex: none; width: max-content; color: var(--accent); max-width: 142px; overflow: hidden; }
+.graph-ref svg { flex: none; }
+.graph-freshness { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 8px; padding-inline: 6px; font-size: 11px; }
+.graph-branch, .graph-counts { display: inline-flex; flex: none; align-items: center; white-space: nowrap; }
+.graph-branch { width: max-content; gap: 3px; padding-inline: 4px; border-radius: 4px; background: var(--surface); }
+.graph-branch[data-linked="true"] { outline: 1px dashed var(--accent); }
+.graph-branch[data-selected="true"] { outline: 1px solid var(--accent); background: var(--selected); }
+.graph-counts { font-variant-numeric: tabular-nums; }
+.graph-counts button, .graph-relation, .graph-only { padding: 2px 3px; border-radius: 4px; }
+.graph-counts button:disabled, .graph-only:disabled { color: var(--muted); }
+.graph-relation[data-missing="true"] { color: var(--graph-2); }
+:is(.graph-counts, .graph-branch, .graph-comparison) button:enabled { cursor: pointer; }
+:is(.graph-counts, .graph-branch, .graph-comparison) button:enabled:hover { background: var(--hover); text-decoration: underline; }
+.graph-body:has(.graph-comparison) { min-height: 240px; }
+.graph-comparison { flex: none; min-height: 72px; max-height: 30%; overflow: auto; padding: 4px 0; border-top: 1px solid var(--line); }
+.graph-comparison p { padding: 2px 6px; font-size: 11px; }
+.graph-comparison button[aria-pressed="true"] { color: var(--accent); background: var(--selected); }
+.graph-range-item { display: flex; width: 100%; align-items: center; gap: 8px; padding: 3px 8px; }
 .graph-files, .graph-file-dialog { display: flex; flex-direction: column; min-height: 0; }
 .graph-files { position: relative; flex: none; border-top: 1px solid var(--line); padding: 4px 6px; }
 .graph-files > .resize-handle { --handle-size: 9px; top: -5px; }
@@ -43,4 +62,5 @@
 @container (max-width: 520px) {
   .graph-author { display: none; }
   .graph-ref { max-width: 86px; }
+  .graph-branch { font-size: 11px; }
 }

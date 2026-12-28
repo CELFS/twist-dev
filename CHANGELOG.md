@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.46
+
+- See which branches the current branch includes and how far each local branch is ahead of or behind its upstream, using local Git data.
+- Select a branch to highlight its track or open a count to inspect commits and read-only diffs in either direction. Resume the comparison when switching clients.
+
 ## 0.1.45
 
 - Access common editing commands from the context menu and command palette, toggle column selection and jump back to the last edit in a file.

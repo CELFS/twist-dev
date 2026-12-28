@@ -1,10 +1,10 @@
 export interface NodeRef { oid: string; parents: string[] }
-export interface Link { from: number; to: number; merge: boolean; color: number }
+export interface Link { from: number; to: number; merge: boolean; color: number; active: boolean }
 
 const paletteSize = 10;
 
 // Keep the pending parent IDs at a page boundary, never the earlier commit objects.
-export function graphLanes(entries: NodeRef[], incoming: readonly string[] = [], colors: readonly number[] = []) {
+export function graphLanes(entries: NodeRef[], incoming: readonly string[] = [], colors: readonly number[] = [], track?: string) {
   const lanes = [...incoming];
   const tracks = new Map(lanes.map((id, i) => [id, colors[i] ?? i % paletteSize]));
   function nextColor() {
@@ -32,11 +32,14 @@ export function graphLanes(entries: NodeRef[], incoming: readonly string[] = [],
     const index = new Map(lanes.map((id, i) => [id, i]));
     const edges: Link[] = [];
     prior.forEach((id, from) => {
-      if (id !== oid) edges.push({ from, to: index.get(id)!, merge: false, color: tracks.get(id)! });
+      if (id !== oid) edges.push({ from, to: index.get(id)!, merge: false, active: id === track, color: tracks.get(id)! });
     });
-    unique.forEach((id, i) => edges.push({ from: lane, to: index.get(id)!, merge: i > 0, color: i ? tracks.get(id)! : color }));
+    unique.forEach((id, i) => edges.push({ from: lane, to: index.get(id)!, merge: i > 0, active: oid === track && !i, color: i ? tracks.get(id)! : color }));
     width = Math.max(width, prior.length, lanes.length);
-    return { lane, edges, continuing, color };
+    // Follow first parents by identity. Colors can repeat on unrelated lanes.
+    const active = oid === track;
+    if (active) track = unique[0];
+    return { lane, edges, continuing, color, active };
   });
-  return { rows, width, next: lanes, colors: lanes.map(id => tracks.get(id)!) };
+  return { rows, width, track, next: lanes, colors: lanes.map(id => tracks.get(id)!) };
 }
