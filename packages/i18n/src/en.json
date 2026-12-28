@@ -145,7 +145,7 @@
   "stagedChanges": "Staged Changes",
   "conflicts": "Merge Changes",
   "commitMessage": "Commit message",
-  "commitStaged": "Commit staged changes",
+  "commitStaged": "Commit",
   "remote": "Remote",
   "fetchRemote": "Fetch",
   "pullBranch": "Pull",
