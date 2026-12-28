@@ -14,13 +14,14 @@ export function clearViewport(terminal: Terminal) {
   terminal.write('\x1b[' + terminal.rows + ';1H' + '\n'.repeat(cursorY) + '\x1b[1;' + (cursorX + 1) + 'H');
 }
 
-export default function TerminalView({ session, floating, selected, controls, onFocus }: {
-  session: string; floating: boolean; selected: boolean; controls: React.RefObject<TerminalControls>; onFocus: () => void;
+export default function TerminalView({ session, exited, floating, selected, controls, onFocus }: {
+  session: string; exited: boolean; floating: boolean; selected: boolean; controls: React.RefObject<TerminalControls>; onFocus: () => void;
 }) {
   const { t } = useLocale();
   const container = useRef<HTMLDivElement>(null);
   const [status, setStatus] = useState('connecting');
   const isSelected = useEffectEvent(() => selected);
+  const hasExited = useEffectEvent(() => exited);
   const isFloating = useEffectEvent(() => floating);
   const fitPanel = useRef<() => void>(undefined);
   useEffect(() => {
@@ -48,7 +49,7 @@ export default function TerminalView({ session, floating, selected, controls, on
       const size = fit.proposeDimensions();
       if (!size || !Number.isFinite(size.cols) || !Number.isFinite(size.rows)) return;
       const cols = Math.min(size.cols, 600), rows = Math.min(size.rows, 300);
-      if (ended) {
+      if (ended || hasExited()) {
         if (ready && (cols !== terminal.cols || rows !== terminal.rows)) terminal.resize(cols, rows);
         return;
       }
@@ -93,7 +94,8 @@ export default function TerminalView({ session, floating, selected, controls, on
       focus() { if (!disposed && !isFloating()) terminal.focus(); },
     });
     function write(data: string) {
-      if (ended || disposed || !ready || !send || !document.hasFocus() || !host.contains(document.activeElement)) return;
+      if (ended || disposed || !ready || !send || hasExited() || !isSelected() || isFloating() ||
+        !document.hasFocus() || !host.contains(document.activeElement)) return;
       // Keep even escaped paste frames below the WebSocket message limit.
       for (let from = 0; from < data.length;) {
         let end = Math.min(data.length, from + 8192);
@@ -104,8 +106,9 @@ export default function TerminalView({ session, floating, selected, controls, on
     }
     const input = terminal.onData(write);
     terminal.attachCustomKeyEventHandler(event => {
-      if (event.type !== 'keydown' || event.isComposing || !event.ctrlKey || event.altKey || event.metaKey ||
+      if (event.type !== 'keydown' || !event.ctrlKey || event.altKey || event.metaKey ||
         event.shiftKey || event.key.toLowerCase() !== 'c') return true;
+      if (event.isComposing || event.keyCode === 229) return false;
       // Leave native copy shortcuts to the platform. macOS copies with Command+C.
       if (navigator.platform.startsWith('Mac') || !terminal.hasSelection()) {
         event.preventDefault();

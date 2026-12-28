@@ -22,6 +22,11 @@ export interface OpenFile {
   project: number; path: string; preview: boolean; pinned: boolean; closed: boolean;
   editing: boolean; file?: FileDraft; editor?: EditorPosition;
 }
+export interface TerminalLayout {
+  listed: boolean;
+  listWidth?: number;
+  ratio: number;
+}
 export interface WorkspaceView {
   workspace?: string;
   tabs?: OpenFile[];
@@ -31,6 +36,7 @@ export interface WorkspaceView {
   bottom: string;
   terminal: string;
   terminalSplit?: string[];
+  terminalLayout?: TerminalLayout;
   log?: number;
   logPosition?: LogPosition;
   editing?: boolean;
@@ -276,6 +282,7 @@ export interface TerminalSession {
   number: number;
   project: number | null;
   path: string;
+  cwd?: string;
   clients: number;
   joins: number;
 }

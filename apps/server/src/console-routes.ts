@@ -100,9 +100,9 @@ export function consoleRoutes(app: FastifyInstance, storage: () => ReturnType<ty
         if (data.exited) terminals.clear(data.session);
         else {
           const { info } = terminals.get(data.session);
-          if (data.clients < info.clients || data.joins !== info.joins) throw new ProjectError('outdated');
+          if (data.clients !== info.clients || data.joins !== info.joins) throw new ProjectError('outdated');
           if (info.service) {
-            await projects().stopService(info.project!, info.id, data.joins);
+            await projects().stopService(info.project!, info.id, data);
             terminals.clear(info.id);
           } else await terminals.endShell(info.id);
         }
@@ -110,8 +110,8 @@ export function consoleRoutes(app: FastifyInstance, storage: () => ReturnType<ty
       }
       case 'end': {
         const session = terminals.get(data.session);
-        if (session.info.service) await projects().stopService(session.info.project!, data.session);
-        else await terminals.endShell(data.session);
+        if (!session.info.service) throw new ProjectError('outdated');
+        await projects().stopService(session.info.project!, data.session);
         return {};
       }
       case 'attach': {

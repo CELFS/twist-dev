@@ -26,7 +26,9 @@ const view = fields({
     project: id, path: text, preview: flag, pinned: flag, closed: flag, editing: flag, file, editor,
   }, ['project', 'path', 'preview', 'pinned', 'closed', 'editing']) },
   selected: id, tab: { enum: ['files', 'search', 'git'] }, right: { enum: ['details', 'review', 'files'] },
-  bottom: { enum: ['terminal', 'logs', 'tasks'] }, terminal: text, log: id,
+  bottom: { enum: ['terminal', 'logs', 'tasks'] }, terminal: { type: 'string', pattern: '^(|[0-9a-f]{48})$' }, log: id,
+  terminalLayout: fields({ listed: flag, listWidth: number,
+    ratio: { type: 'number', exclusiveMinimum: 0, exclusiveMaximum: 1 } }, ['listed', 'ratio']),
   terminalSplit: { type: 'array', minItems: 2, maxItems: 2, uniqueItems: true,
     items: { type: 'string', pattern: '^[0-9a-f]{48}$' } },
   expandedFolders: { type: 'array', items: text, uniqueItems: true },
@@ -100,6 +102,7 @@ export function switchClients(app: FastifyInstance, dev: boolean, connections: M
       if (tab.preview) previews.add(tab.project);
     }
     const { source, selected, tabs } = data.view;
+    if (data.view.terminalSplit && !data.view.terminalSplit.includes(data.view.terminal)) return reply.code(400).send();
     if (source?.kind === 'file' && (!safePath(source.path) || (tabs && !tabs.some(tab =>
       tab.project === selected && tab.path === source.path && !tab.closed)))) return reply.code(400).send();
     if (data.view.file && data.view.source?.kind !== 'file') return reply.code(400).send();

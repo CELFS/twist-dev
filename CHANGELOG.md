@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.37
+
+- Follow each shell’s current directory and check its starting directory in the pane and session list.
+- Restore split panes, focus, pane proportions and the session list after reloading or switching clients.
+- Recheck viewers before removing a session and keep the last service screen read-only.
+
 ## 0.1.36
 
 - Navigate the commit graph with the keyboard and compare the current commit with a local or remote-tracking branch.

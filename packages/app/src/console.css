@@ -37,6 +37,7 @@
 .terminal-caption, .terminal-title, .session-label, .session-item { align-items: center; gap: 4px; }
 .terminal-caption { height: 24px; flex-shrink: 0; padding-inline: 6px 2px; color: var(--muted); }
 .terminal-title { flex: 1; cursor: pointer; }
+.terminal-directory { flex: 1 0 50%; min-width: 0; text-align: right; margin-inline-start: 4px; }
 .terminal-pane[data-active] .terminal-caption { color: var(--accent); background: var(--selected); }
 .terminal-workspace .icon-button { flex-shrink: 0; width: 23px; height: 22px; }
 .session-rail {

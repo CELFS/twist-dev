@@ -1,16 +1,17 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Columns2, Terminal, Trash2, X } from 'lucide-react';
 import { useLocale } from '@twist/i18n';
-import type { Project, TerminalSession } from '@twist/types';
+import type { Project, TerminalLayout, TerminalSession } from '@twist/types';
 import { IconButton, Loading, ResizeHandle } from '@twist/ui';
 
 const TerminalView = lazy(() => import('./terminal-view'));
 export type TerminalControls = Map<string, { focus(): void; clear(): void }>;
 
-export function TerminalPanes({ sessions, projects, panes, selected, floating, listed, controls,
+export function TerminalPanes({ sessions, projects, panes, selected, floating, layout, resize, controls,
   activate, detach, remove, start, busy }: {
   sessions: TerminalSession[]; projects: Project[]; panes: TerminalSession[]; selected: string;
-  floating: boolean; listed: boolean; controls: React.RefObject<TerminalControls>; busy: boolean;
+  floating: boolean; layout: TerminalLayout; resize: (change: Partial<TerminalLayout>) => void;
+  controls: React.RefObject<TerminalControls>; busy: boolean;
   activate: (id: string, split?: boolean) => void; detach: (id: string) => void;
   remove: (session: TerminalSession) => void; start: (project: Project) => void;
 }) {
@@ -19,10 +20,10 @@ export function TerminalPanes({ sessions, projects, panes, selected, floating, l
   const host = useRef<HTMLDivElement>(null);
   const workspace = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
-  const [listWidth, setListWidth] = useState<number>();
+  const { listWidth, ratio } = layout;
+  const listed = layout.listed || !selected;
   const [listPreview, setListPreview] = useState<number | null>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
-  const [ratio, setRatio] = useState(0.5);
   const [preview, setPreview] = useState<number | null>(null);
   useEffect(() => {
     const observer = new ResizeObserver(entries => {
@@ -39,6 +40,10 @@ export function TerminalPanes({ sessions, projects, panes, selected, floating, l
   useEffect(() => {
     bar.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, [selected, sessions.length, listed]);
+  useEffect(() => {
+    if (selected && !floating && (document.activeElement === document.body ||
+      document.activeElement?.closest('.terminal-workspace'))) controls.current.get(selected)?.focus();
+  }, [selected, panes.length, controls]);
   const stacked = size.width < 420;
   const total = Math.floor(stacked ? size.height : size.width);
   const min = Math.min(stacked ? 64 : 140, Math.floor(total / 2));
@@ -57,6 +62,10 @@ export function TerminalPanes({ sessions, projects, panes, selected, floating, l
       projects.find(p => p.id === s.project)?.name ?? s.path.split('/').at(-1);
     return [s.name || project, s.service && t('service')].filter(Boolean).join(' · ');
   }
+  function directory(s: TerminalSession) {
+    const start = t('terminalStartPath', { path: s.path });
+    return s.service ? start : [t('terminalCurrentPath', { path: s.cwd || t('terminalPathUnknown') }), start].join('\n');
+  }
   function focus(id: string) {
     activate(id);
     controls.current.get(id)?.focus();
@@ -71,8 +80,11 @@ export function TerminalPanes({ sessions, projects, panes, selected, floating, l
         return <section key={s.id} className="terminal-pane" data-active={s.id === selected || undefined}
           id={'terminal-' + s.id} style={{ flex: index === 0 && panes.length === 2 ? '0 0 ' + value + 'px' : 1 }}>
           <div className="terminal-caption">
-            <button type="button" className="terminal-title" title={s.path} onClick={() => focus(s.id)}>
+            <button type="button" className="terminal-title" title={directory(s)} onClick={() => focus(s.id)}>
               #{s.number}<span className="truncate">{title}</span>
+              {!s.service && <span className="terminal-directory truncate" dir="rtl">
+                <bdi dir="ltr">{s.cwd || t('terminalPathUnknown')}</bdi>
+              </span>}
             </button>
             {exit && <>
               <span role="status" className="truncate" title={exit}>{exit}</span>
@@ -82,19 +94,19 @@ export function TerminalPanes({ sessions, projects, panes, selected, floating, l
             <IconButton label={t('detachTerminal') + ' #' + s.number} onClick={() => detach(s.id)}><X size={14} /></IconButton>
           </div>
           <Suspense fallback={<Loading label={t('loading')} />}>
-            <TerminalView session={s.id} floating={floating} selected={selected === s.id} controls={controls}
+            <TerminalView session={s.id} exited={!!s.exit} floating={floating} selected={selected === s.id} controls={controls}
               onFocus={() => { if (s.id !== selected) activate(s.id); }} />
           </Suspense>
           {!index && panes.length === 2 && <ResizeHandle label={t('resize', { panel: t('terminal') })}
             target={'terminal-' + s.id} axis={stacked ? 'y' : 'x'} reverse={false} value={value} min={min}
-            max={total - min} disabled={total <= min * 2} onPreview={setPreview} onCommit={n => setRatio(n / total)} />}
+            max={total - min} disabled={total <= min * 2} onPreview={setPreview} onCommit={n => resize({ ratio: n / total })} />}
         </section>;
       })}
     </div>
     {showList && <div className="session-rail" style={{ flexBasis: listSize }}>
       <ResizeHandle label={t('resize', { panel: t('terminalList') })} target="terminal-list"
         axis="x" reverse value={listSize} min={listMin} max={listMax} disabled={listMax === listMin}
-        onPreview={setListPreview} onCommit={setListWidth} />
+        onPreview={setListPreview} onCommit={listWidth => resize({ listWidth })} />
       <div id="terminal-list" className="session-list custom-scrollbar" ref={bar}
         role="group" aria-label={t('terminalList')}>
         {sessions.map(s => {
@@ -102,7 +114,7 @@ export function TerminalPanes({ sessions, projects, panes, selected, floating, l
           const clients = t('terminalClients', { count: s.clients });
           return <div className="session-item" key={s.id}>
             <button type="button" className="session-select" onClick={() => focus(s.id)} aria-pressed={selected === s.id}
-              title={[title, s.path, clients].join(' · ')}>
+              title={[[title, clients].join(' · '), directory(s)].join('\n')}>
               <span className="session-label">#{s.number}<span className="truncate">{title}</span></span>
               {s.exit && <span className="muted">{t('failed')} · {s.exit.signal ?? s.exit.exitCode}</span>}
               {s.clients > 1 && <span className="accent">{clients}</span>}

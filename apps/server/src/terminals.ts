@@ -13,7 +13,7 @@ type Screen = Extract<ConsoleFrame, { type: 'screen' }>;
 type Send = (frame: ConsoleFrame) => void;
 type Size = { cols: number; rows: number };
 
-async function stopShell(shell: IPty, exited: () => boolean, children: Set<number>) {
+async function stopShell(shell: IPty, exited: () => boolean, children: Set<number>, verify: () => void) {
   if (exited()) return;
   shell.resume();
   // Interactive shells can put foreground jobs in a separate process group.
@@ -33,8 +33,20 @@ async function stopShell(shell: IPty, exited: () => boolean, children: Set<numbe
       size = owned.size;
       for (const { pid, parent } of rows) if (owned.has(parent)) owned.add(pid);
     }
-    if (rows.some(({ pid, file }) => owned.has(pid) &&
-      /(^|\/)(git(?:-.+)?|npm|pnpm|yarn|bun|pip3?)$/.test(file))) throw new ProjectError('busy');
+    for (const { pid, file } of rows) {
+      if (!owned.has(pid)) continue;
+      // Package managers can replace their process title or run as a Node script.
+      if (/(^|\/)(git(?:-.+)?|npm|pnpm|yarn|bun|pip3?)$/.test(file) ||
+        /^(?:npm|pnpm|yarn|bun)\s/.test(file)) throw new ProjectError('busy');
+      if (!/(^|\/)node(?:js)?$/.test(file)) continue;
+      const command = await run('/bin/ps', ['-ww', '-p', String(pid), '-o', 'args='], { timeout: 1000 }).catch(() => null);
+      if (exited()) return;
+      if (!command) throw new ProjectError('terminalStillRunning');
+      if (/(?:^|[\/\s])(?:npm(?:-cli)?|pnpm|yarn)(?:\.[cm]?js)?(?=\s|$)/.test(command.stdout)) {
+        throw new ProjectError('busy');
+      }
+    }
+    verify();
     for (const pid of owned) {
       if (pid <= 1 || pid === shell.pid || pid === process.pid) continue;
       children.add(pid);
@@ -52,7 +64,7 @@ function createSession(info: TerminalSession, changed: () => void, remove: (fina
   const screen = new headless.Terminal({ ...size, scrollback: 2000, allowProposedApi: true });
   const snapshot = new serializer.SerializeAddon();
   screen.loadAddon(snapshot);
-  const viewers = new Map<Send, { owner: string | Send; size?: Size }>();
+  const viewers = new Map<Send, { owner: string | Send; ready: boolean; size?: Size }>();
   const audience = () => new Set([...viewers.values()].map(view => view.owner)).size;
   const marker = randomBytes(16).toString('hex');
   const shell = service ?? pty.spawn('/bin/zsh', ['-d', '-i'], {
@@ -67,12 +79,25 @@ function createSession(info: TerminalSession, changed: () => void, remove: (fina
   let revision = 0;
   let editing = false;
   let lineOpen = false;
+  let directoryChanged = false;
   // A builtin can run without a child process. Never infer an interactive shell is idle from ps alone.
   // ZLE reports an empty primary input buffer independently of the prompt or paste mode.
   if (!service) {
+    info.cwd = info.path;
     screen.parser.registerOscHandler(6971, data => {
       if (!data.startsWith(marker + ':')) return false;
       const state = data.slice(marker.length + 1);
+      if (state.startsWith('cwd:')) {
+        const value = state.slice(4);
+        const path = value.startsWith('/') && value.length <= 4096 &&
+          !/[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/.test(value) ? value : '';
+        if (info.cwd !== path) {
+          info.cwd = path;
+          directoryChanged = true;
+        }
+        return true;
+      }
+      if (state !== 'idle' && state !== 'pending' && state !== 'busy') return false;
       lineOpen = state === 'idle' || state === 'pending';
       editing = state === 'idle';
       revision++;
@@ -81,7 +106,7 @@ function createSession(info: TerminalSession, changed: () => void, remove: (fina
   }
   const idleCandidate = () => !service && editing && !ending && !exited && info.clients <= 1 && !buffered && !paused;
   function emit(frame: ConsoleFrame) {
-    for (const send of viewers.keys()) send(frame);
+    for (const [send, view] of viewers) if (view.ready) send(frame);
   }
   function resize() {
     if (exited || ending) return;
@@ -104,6 +129,10 @@ function createSession(info: TerminalSession, changed: () => void, remove: (fina
     screen.write(text, () => {
       if (exited && !service) return;
       buffered -= text.length;
+      if (directoryChanged) {
+        directoryChanged = false;
+        changed();
+      }
       emit({ type: 'output', text });
       if (!exited && paused && buffered < 64 * 1024) { shell.resume(); paused = false; }
     });
@@ -165,22 +194,25 @@ function createSession(info: TerminalSession, changed: () => void, remove: (fina
     },
     attach(send: Send, viewer?: string) {
       if (ending || exited) throw new ProjectError('outdated');
+      // Count the viewer before a removal can race the queued screen snapshot.
+      const view = { owner: viewer || send, ready: false };
+      viewers.set(send, view);
+      const clients = audience();
+      if (clients > info.clients) info.joins++;
+      if (clients !== info.clients) {
+        info.clients = clients;
+        changed();
+      }
       // Serialize at a parser boundary so pending bytes are neither lost nor replayed twice.
       let detached = false;
       screen.write('', () => {
-        if ((exited && !service) || ending || detached) return;
-        viewers.set(send, { owner: viewer || send });
+        if ((exited && !service) || detached) return;
+        view.ready = true;
         send({ type: 'screen', text: snapshot.serialize(), cols: screen.cols, rows: screen.rows });
-        if (!exited) {
-          const clients = audience();
-          if (clients > info.clients) info.joins++;
-          info.clients = clients;
-          changed();
-        }
       });
       return {
         input(text: string) {
-          if (viewers.has(send) && !ending && !exited) {
+          if (view.ready && !detached && !ending && !exited) {
             revision++;
             editing = false;
             // Do not let an earlier queued prompt overtake subsequent input.
@@ -190,22 +222,28 @@ function createSession(info: TerminalSession, changed: () => void, remove: (fina
         },
         fit(cols: number, rows: number) {
           const view = viewers.get(send);
-          if (!view) return;
+          if (!view?.ready) return;
           view.size = { cols, rows };
           resize();
         },
         detach() {
           detached = true;
           if (!viewers.delete(send) || exited) return;
-          info.clients = audience();
+          const clients = audience();
           resize();
-          changed();
+          if (clients !== info.clients) {
+            info.clients = clients;
+            changed();
+          }
         },
       };
     },
     end(children = new Set<number>()) {
       if (service) throw new ProjectError('outdated');
-      ending ??= stopShell(shell, () => exited, children).finally(() => { ending = undefined; });
+      const { clients, joins } = info;
+      ending ??= stopShell(shell, () => exited, children, () => {
+        if (clients !== info.clients || joins !== info.joins) throw new ProjectError('outdated');
+      }).finally(() => { ending = undefined; });
       return ending;
     },
   };

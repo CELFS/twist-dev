@@ -4,6 +4,20 @@ typeset -gr _twist_marker="$TWIST_PTY_MARKER"
 unset ZDOTDIR TWIST_PTY_MARKER
 PROMPT='%m %1~ %# '
 
+# Keep directory reports separate from ZLE, including when cd redirects its output.
+typeset -g _twist_pwd=$PWD
+_twist_directory() {
+  (( ZSH_SUBSHELL )) && return 0
+  [[ $PWD == "$_twist_pwd" ]] && return 0
+  local dir=${PWD:A}
+  # Never pass terminal control characters through an OSC payload.
+  [[ $dir == *[[:cntrl:]]* ]] && dir=''
+  print -rn -- $'\e]6971;'"${_twist_marker}:cwd:$dir"$'\a' > /dev/tty && typeset -g _twist_pwd=$PWD
+}
+autoload -Uz add-zsh-hook
+add-zsh-hook chpwd _twist_directory
+add-zsh-hook precmd _twist_directory
+
 # Report editor state only. Never include the command line in the control sequence.
 _twist_edit_state() {
   local state=busy
