@@ -145,7 +145,7 @@ function Version({ revision, previews, owners, version, versions, select, busy, 
     {!items.length && <p className="muted">{t('noReleaseChecks')}</p>}
     {items.length > 0 && summary && <Section name={t('releaseOverview')}><p className="muted">{t(summary)}</p></Section>}
     {mark.isError && <p className="error" role="alert">{t('reviewChanged')}</p>}
-    {items.map(item => {
+    {items.map((item, index) => {
       const { scope } = item;
       const text = (value: string) => item.localized ? t(value) : value;
       const title = text(item.title);
@@ -154,7 +154,11 @@ function Version({ revision, previews, owners, version, versions, select, busy, 
           disabled={mark.isPending || detail.isPlaceholderData || busy}
           onChange={() => mark.mutate({ scope, version, id: item.id, revision: item.revision, passed: !item.passed })} />
         <details>
-          <summary title={title}><span className="truncate">{title}</span><ChevronDown size={14} /></summary>
+          <summary title={title}>
+            <span className="truncate">{title}</span>
+            <span className="check-number muted tabular-nums" style={{ width: String(items.length).length + 'ch' }}>{index + 1}</span>
+            <ChevronDown size={14} />
+          </summary>
           <div className="review-section">
             <p className="muted">{text(item.note)}</p>
             <button className="action" disabled={busy || !available(scope)} onClick={() => visit(scope, item.page)}>

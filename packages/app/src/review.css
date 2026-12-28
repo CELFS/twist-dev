@@ -26,8 +26,9 @@
 .check-version > .review-options { padding-block: 5px; }
 .check-row { display: grid; grid-template-columns: 19px minmax(0, 1fr); align-items: start; }
 .check-row > input { cursor: pointer; width: 14px; height: 14px; margin-block: 10px; }
-.check-row summary { font-weight: 500; justify-content: space-between; }
-.check-row details[open] > summary > span { white-space: normal; overflow-wrap: anywhere; }
+.check-row summary { font-weight: 500; }
+.check-number { margin-left: auto; flex: none; text-align: right; }
+.check-row details[open] > summary > .truncate { white-space: normal; overflow-wrap: anywhere; }
 .check-row .action { white-space: normal; overflow-wrap: anywhere; text-align: left; }
 .review-batch > .review-section { border-top: 0; }
 .review-panel details > .review-section { margin-bottom: 8px; }

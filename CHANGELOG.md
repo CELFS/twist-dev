@@ -12,6 +12,7 @@
 - Use the project header’s plus menu to add a project or create a group. Hover over a group name or count, or tab to the pencil to rename. Expanding or collapsing a group no longer keeps the pencil visible.
 - Stop a managed service directly from its red project button or its terminal. The last screen and exit status remain read-only until the next run. Independent shells still ask before ending.
 - Open package.json and permitted .env.local files from Details for the selected project or worktree. Protected files stay locked. Environment contents stay out of session snapshots and require an explicit open after restart.
+- Number review items from 1 within each version. Expanding or checking an item keeps its position and number.
 - Keep right sidebar tabs left-aligned as the pane resizes. Reclaim the window controls’ space in native macOS full screen.
 - Track CPU and resident memory in the status bar. Desktop includes Electron and the local service. Web identifies service-only samples.
 
