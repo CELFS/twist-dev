@@ -725,5 +725,21 @@
   "checkReport": "周报隐私",
   "checkReportNote": "周报只收录选中的工作和待办。",
   "checkReportSteps": "新建一条私人想法，再跨项目勾选记录并导出本周周报。",
-  "checkReportExpected": "周报不含私人想法，原始记录保持不变。"
+  "checkReportExpected": "周报不含私人想法，原始记录保持不变。",
+  "flows": "开发流程",
+  "template": "流程模板",
+  "run": "执行记录",
+  "flowSource": "参考原文",
+  "flowFile": "相对项目根目录的文件路径",
+  "startFlow": "新建执行记录",
+  "evidence": "图文证据",
+  "releaseSummary24": "复用项目流程模板，每次执行分别保存步骤和证据。",
+  "checkTemplate": "复用流程步骤",
+  "checkTemplateNote": "参考原文仅以文本形式保存。",
+  "checkTemplateSteps": "保存含参考原文的模板，为其中一步关联文件和验收项。",
+  "checkTemplateExpected": "重新打开后可查看原文、文件和验收项，不会执行任何命令。",
+  "checkRun": "独立执行记录",
+  "checkRunNote": "每次执行分别记录步骤进度。",
+  "checkRunSteps": "从同一模板新建两次执行记录，为第一条关联证据并完成一个步骤后保存。",
+  "checkRunExpected": "另一条执行记录和原模板保持不变。"
 }

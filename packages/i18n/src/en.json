@@ -725,5 +725,21 @@
   "checkReport": "Report privacy",
   "checkReportNote": "Reports only include selected work and to-dos.",
   "checkReportSteps": "Create a private idea, then select entries across projects and export the week.",
-  "checkReportExpected": "Private ideas are absent from the report. Source entries remain intact."
+  "checkReportExpected": "Private ideas are absent from the report. Source entries remain intact.",
+  "flows": "Workflows",
+  "template": "Workflow template",
+  "run": "Run",
+  "flowSource": "Reference text",
+  "flowFile": "Project-relative file path",
+  "startFlow": "Start a new run",
+  "evidence": "Image evidence",
+  "releaseSummary24": "Reuse project workflows while keeping separate steps and evidence for each run.",
+  "checkTemplate": "Reusable steps",
+  "checkTemplateNote": "References are saved as text only.",
+  "checkTemplateSteps": "Save a template with reference text and a step linked to a file and a check.",
+  "checkTemplateExpected": "The original text, file and check appear on reopening. No command runs.",
+  "checkRun": "Separate runs",
+  "checkRunNote": "Runs keep their own steps.",
+  "checkRunSteps": "Start two runs and attach evidence to one. Complete its first step and save.",
+  "checkRunExpected": "The other run and the template are unchanged."
 }

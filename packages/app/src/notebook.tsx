@@ -7,6 +7,7 @@ import { Loading, Modal, SelectMenu } from '@twist/ui';
 import { request } from './review-archive';
 import { useReviewDraft } from './review-draft';
 import { Report, dateKey } from './report';
+import { Workflow, startRun } from './workflow';
 import { NoteBlocks } from './note-blocks';
 
 export async function notes<T>(body: object, signal?: AbortSignal): Promise<T> {
@@ -17,8 +18,8 @@ export async function notes<T>(body: object, signal?: AbortSignal): Promise<T> {
   return result.json();
 }
 
-export function Notebook({ daily, project, version, scopes, close }: {
-  daily: boolean; project: Project; version: string; scopes: string[]; close: () => void;
+export function Notebook({ flow, daily, project, version, scopes, close }: {
+  flow: boolean; daily: boolean; project: Project; version: string; scopes: string[]; close: () => void;
 }) {
   const { t } = useLocale();
   const [report, showReport] = useState(false);
@@ -30,7 +31,7 @@ export function Notebook({ daily, project, version, scopes, close }: {
     queryFn: ({ signal }) => notes<NoteIndex[]>({ action: 'list', project: project.id }, signal) });
   const current = useQuery({ queryKey: ['note', project.id, id], enabled: !!id, gcTime: 0,
     queryFn: ({ signal }) => notes<Note>({ action: 'read', project: project.id, id }, signal) });
-  const blank: Note = { id: 0, revision: 0, project: project.id, kind: daily ? 'work' : 'capture', day: dateKey(new Date()), done: false, version, title: '', check: '', blocks: [] };
+  const blank: Note = { id: 0, revision: 0, project: project.id, steps: [], original: '', template: 0, kind: flow ? 'template' : daily ? 'work' : 'capture', day: dateKey(new Date()), done: false, version, title: '', check: '', blocks: [] };
   const note = draft ?? current.data ?? blank;
   const checks = useQuery({ queryKey: ['noteChecks', scopes, note.version], gcTime: 0,
     enabled: /^\d+\.\d+\.\d+$/.test(note.version),
@@ -61,21 +62,23 @@ export function Notebook({ daily, project, version, scopes, close }: {
     value: a.scope + '/' + i.id, label: i.localized ? t(i.title) : i.title,
   }))) ?? [];
   const kinds = ['work', 'todo', 'private'] as const;
-  return <Modal title={t(daily ? 'daily' : 'noteCapture')} description={project.name} closeLabel={t('close')} onDismiss={() => leave(close)}>
+  return <Modal title={t(flow ? 'flows' : daily ? 'daily' : 'noteCapture')} description={project.name} closeLabel={t('close')} onDismiss={() => leave(close)}>
     <div className="review-focus">
       <nav className="custom-scrollbar">
         <button className="action" onClick={() => choose(0)}>+ {t('noteNew')}</button>
         {daily && <button className="action" onClick={() => showReport(true)}>{t('weekly')}</button>}
         <input className="review-path" aria-label={t('search')} value={filter} placeholder={t('search')} onChange={e => search(e.target.value)} />
         {list.isError && <p className="error">{t('noteError')}</p>}
-        {list.data?.filter(n => (daily ? kinds.some(k => n.kind === k) : n.kind === 'capture') && [n.day, n.version, n.title, n.words].join(' ').toLowerCase().includes(filter.toLowerCase())).map(n =>
-          <button key={n.id} aria-current={id === n.id} onClick={() => choose(n.id)}>{daily && n.day + ' · ' + t(n.kind) + (n.done ? ' ✓ ' : ' ')}{n.version} · {n.title}</button>)}
+        {list.data?.filter(n => (flow ? n.kind === 'template' || n.kind === 'run' : daily ? kinds.some(k => n.kind === k) : n.kind === 'capture') && [n.day, n.version, n.title, n.words].join(' ').toLowerCase().includes(filter.toLowerCase())).map(n =>
+          <button key={n.id} aria-current={id === n.id} onClick={() => choose(n.id)}>{flow && t(n.kind) + ' · ' + (n.kind === 'run' ? n.day + ' #' + n.id + ' · ' : '')}{daily && n.day + ' · ' + t(n.kind) + (n.done ? ' ✓ ' : ' ')}{n.version} · {n.title}</button>)}
       </nav>
       {id && !current.data ? current.isError ? <p className="error">{t('noteError')}</p> : <Loading label={t('loading')} /> :
         <fieldset className="review-panel custom-scrollbar" disabled={loading || save.isPending} key={id}>
           <div className="review-options">
             <button className="action primary" onClick={() => save.mutate()}
-              disabled={!draft || !note.title.trim() || (daily ? !note.day : !note.version.trim() || !note.blocks.some(b => b.value.trim()))}>{t('save')}</button>
+              disabled={!draft || !note.title.trim() || (flow ? !note.steps.length || note.steps.some(s => !s.title.trim()) : daily ? !note.day : !note.version.trim() || !note.blocks.some(b => b.value.trim()))}>{t('save')}</button>
+            {flow && note.kind === 'template' && !!note.id && <button className="action" disabled={!!draft}
+              onClick={() => { edit(startRun(note, dateKey(new Date()))); select(0); }}>{t('startFlow')}</button>}
             {save.error && <span role="alert" className="error">{t(save.error.message === 'reviewChanged' ? 'reviewChanged' : 'noteError')}</span>}
           </div>
           {daily && <div className="review-options">
@@ -90,12 +93,14 @@ export function Notebook({ daily, project, version, scopes, close }: {
           </div>}
           <label>{t('noteTitle')}<input className="review-path" maxLength={256} value={note.title} onChange={e => change({ title: e.target.value })} /></label>
           <label>{t('appVersion')}<input className="review-path" maxLength={40} value={note.version}
-            onChange={e => change({ version: e.target.value, check: '' })} /></label>
+            onChange={e => change({ version: e.target.value, check: '', steps: note.steps.map(s => ({ ...s, check: '' })) })} /></label>
+          {flow ? <Workflow note={note} change={change} links={links} captures={(list.data ?? []).filter(n => n.kind === 'capture')} /> : <>
           <div className="review-options">{t('review')}
             <SelectMenu label={t('review')} value={note.check || '-'} onChange={value => change({ check: value === '-' ? '' : value })}
               options={[{ value: '-', label: t('noteUnlinked') }, ...links]} />
           </div>
           <NoteBlocks blocks={note.blocks} loading={load} change={blocks => change({ blocks })} />
+          </>}
         </fieldset>}
     </div>
     {report && <Report close={() => showReport(false)} />}

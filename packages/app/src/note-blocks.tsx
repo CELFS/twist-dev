@@ -52,7 +52,7 @@ async function imageBlock(file: File): Promise<NoteBlock> {
   } finally { bitmap.close(); }
 }
 
-function Screenshot({ value }: { value: string }) {
+export function Screenshot({ value }: { value: string }) {
   const { t } = useLocale();
   const [failed, setFailed] = useState(false);
   const target = useRef<HTMLCanvasElement>(null);

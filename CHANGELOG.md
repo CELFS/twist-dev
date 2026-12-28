@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.24
+
+- Save reusable project workflows with the original text as a reference. Record ordered steps, file references, guidance and associated checks without running commands or changing source documents.
+- Start a separate run for each version, track completion per step and attach image evidence. Existing runs keep their original steps when the template changes.
+
 ## 0.1.23
 
 - Keep daily work, to-dos and private ideas with a project and version. Search titles and written notes, and reuse ordered blocks from saved image notes.

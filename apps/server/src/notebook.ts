@@ -1,10 +1,15 @@
 import type { DatabaseSync } from 'node:sqlite';
 import type { FastifyInstance } from 'fastify';
 import { routes } from '@twist/core';
+import { safePath, sensitive } from './git/changes.mjs';
 import type { Note } from '@twist/types';
 import type { openPreferences } from './preferences.ts';
 
 function valid(note: Note) {
+  if (note.kind === 'template' || note.kind === 'run') {
+    return note.title.trim() && note.steps.length && !note.blocks.length && note.steps.every(s =>
+      s.title.trim() && (!s.file || safePath(s.file) && !sensitive(s.file)));
+  }
   const daily = note.kind !== 'capture';
   if (daily && (!/^\d{4}-\d{2}-\d{2}$/.test(note.day) || !Number.isFinite(Date.parse(note.day)) ||
     new Date(note.day).toISOString().slice(0, 10) !== note.day)) return false;
@@ -21,13 +26,14 @@ export function notebook(db: DatabaseSync) {
   ) STRICT`);
   const list = db.prepare('SELECT id,project,revision,metadata FROM notebook WHERE project=? ORDER BY id DESC');
   const read = db.prepare('SELECT * FROM notebook WHERE project=? AND id=?');
+  const kind = db.prepare("SELECT json_extract(metadata, '$.kind') AS kind FROM notebook WHERE project=? AND id=?");
   const create = db.prepare('INSERT INTO notebook(project,revision,metadata,blocks) VALUES (?,1,?,?)');
   const update = db.prepare('UPDATE notebook SET revision=revision+1,metadata=?,blocks=? WHERE project=? AND id=? AND revision=?');
   const unpack = (row: Record<string, unknown>) => ({
-    day: '', done: false, ...JSON.parse(String(row.metadata)), id: row.id, project: row.project, revision: row.revision,
+    day: '', done: false, steps: [], original: '', template: 0, ...JSON.parse(String(row.metadata)), id: row.id, project: row.project, revision: row.revision,
   });
   return {
-    list: (project: number) => list.all(project).map(unpack),
+    list: (project: number) => list.all(project).map(unpack).map(({ original, steps, ...index }) => index),
     read(project: number, id: number): Note | undefined {
       const row = read.get(project, id);
       if (row) {
@@ -37,6 +43,8 @@ export function notebook(db: DatabaseSync) {
     },
     save(note: Note) {
       if (!valid(note)) return;
+      if (note.kind === 'run' && !note.id && kind.get(note.project, note.template)?.kind !== 'template') return;
+      if (note.steps.some(step => step.evidence && kind.get(note.project, step.evidence)?.kind !== 'capture')) return;
       const { id, project, revision, blocks, ...rest } = note;
       const meta = JSON.stringify({ ...rest, words: blocks.filter(b => b.kind !== 'image').map(b => b.value).join(' ') });
       const data = JSON.stringify(blocks);
@@ -53,7 +61,12 @@ export function notebookRoutes(app: FastifyInstance, storage: () => ReturnType<t
     type: 'object', properties, required: Object.keys(properties), additionalProperties: false,
   });
   const note = fields({ id: number, project: number, revision: number, version: text, title: text, check: text,
-    day: { type: 'string', maxLength: 10 }, done: { type: 'boolean' }, kind: { enum: ['capture', 'work', 'todo', 'private'] }, blocks: { type: 'array', maxItems: 200, items: fields({
+    original: { type: 'string', maxLength: 200000 }, template: number,
+    steps: { type: 'array', maxItems: 200, items: fields({
+      title: text, instruction: { type: 'string', maxLength: 4096 }, file: { type: 'string', maxLength: 1024 },
+      done: { type: 'boolean' }, evidence: number, check: text,
+    }) },
+    day: { type: 'string', maxLength: 10 }, done: { type: 'boolean' }, kind: { enum: ['capture', 'work', 'todo', 'private', 'template', 'run'] }, blocks: { type: 'array', maxItems: 200, items: fields({
       kind: { enum: ['image', 'mark', 'text'] }, value: { type: 'string', maxLength: 8 * 1024 * 1024 },
     }) },
   });

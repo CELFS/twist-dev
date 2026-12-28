@@ -102,7 +102,7 @@ function Archive(props: Props & { catalog: Catalog; scopes: string[] }) {
   const { catalog, scopes, choice, choose } = props;
   const versions = [...new Set(catalog.archives.filter(a => scopes.includes(a.scope)).map(a => a.version))]
     .sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
-  const [notes, showNotes] = useState<'daily' | 'capture'>();
+  const [notes, showNotes] = useState<'daily' | 'capture' | 'flow'>();
   const [local, setLocal] = useState<string>();
   const release = props.current === undefined ? local : choice.scope && scopes.includes(choice.scope) ? choice.release : undefined;
   const previews = scopes.includes('app') ? catalog.previewVersions ?? [] : [];
@@ -112,8 +112,9 @@ function Archive(props: Props & { catalog: Catalog; scopes: string[] }) {
   const records = project && <>
     <button className="action" onClick={() => showNotes('capture')}>{t('noteCapture')}</button>
     <button className="action" onClick={() => showNotes('daily')}>{t('daily')}</button>
+    <button className="action" onClick={() => showNotes('flow')}>{t('flows')}</button>
     {notes && <Suspense fallback={<Loading compact label={t('loading')} />}>
-      <Notebook daily={notes === 'daily'} project={project} version={version ?? ''} scopes={scopes} close={() => showNotes(undefined)} />
+      <Notebook flow={notes === 'flow'} daily={notes === 'daily'} project={project} version={version ?? ''} scopes={scopes} close={() => showNotes(undefined)} />
     </Suspense>}
   </>;
   if (!version || !versions.length) return <>{records}<p className="muted">{t('noReleaseChecks')}</p></>;

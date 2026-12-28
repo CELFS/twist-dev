@@ -286,8 +286,12 @@ export type ConsoleFrame =
   | { type: 'logs'; text: string; offset: number; reset: boolean; source: string };
 
 export type NoteBlock = { kind: 'text' | 'mark' | 'image'; value: string };
+export interface WorkflowStep {
+  title: string; file: string; instruction: string; check: string; evidence: number; done: boolean;
+}
 export interface Note {
   id: number; revision: number; project: number; version: string; title: string;
-  check: string; blocks: NoteBlock[]; kind: 'capture' | 'work' | 'todo' | 'private'; day: string; done: boolean;
+  original: string; steps: WorkflowStep[]; template: number;
+  check: string; blocks: NoteBlock[]; kind: 'capture' | 'work' | 'todo' | 'private' | 'template' | 'run'; day: string; done: boolean;
 }
 export type NoteIndex = Omit<Note, 'blocks'> & { words?: string };
