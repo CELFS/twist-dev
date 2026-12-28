@@ -88,7 +88,7 @@ export default function TerminalView({ session, floating, clearScreen }: {
     clearScreen.current = () => {
       if (ready && !disposed) clearViewport(terminal);
     };
-    const input = terminal.onData(data => {
+    function write(data: string) {
       if (ended || disposed || !ready || !send || !document.hasFocus() || !host.contains(document.activeElement)) return;
       // Keep even escaped paste frames below the WebSocket message limit.
       for (let from = 0; from < data.length;) {
@@ -97,6 +97,18 @@ export default function TerminalView({ session, floating, clearScreen }: {
         send(['input', data.slice(from, end)]);
         from = end;
       }
+    }
+    const input = terminal.onData(write);
+    terminal.attachCustomKeyEventHandler(event => {
+      if (event.type !== 'keydown' || event.isComposing || !event.ctrlKey || event.altKey || event.metaKey ||
+        event.shiftKey || event.key.toLowerCase() !== 'c') return true;
+      // Leave native copy shortcuts and selected text to the platform.
+      if (!terminal.hasSelection()) {
+        event.preventDefault();
+        event.stopPropagation();
+        if (!event.repeat) write('\x03');
+      }
+      return false;
     });
     return () => {
       disposed = true;
