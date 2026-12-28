@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import serveStatic from '@fastify/static';
 import { loopback, servicePort, serviceOrigin, webOrigin } from '@twist/core';
 import { createService } from './service.ts';
-import { buildId, listenForControl, root, storage } from './control.ts';
+import { alive, buildId, listenForControl, root, storage } from './control.ts';
 
 const dev = process.argv.includes('--dev');
 const mode = dev ? 'development' : process.argv.includes('--background') ? 'background' : 'foreground';
@@ -16,24 +16,48 @@ async function start() {
   const managed = mode === 'background' && !!buildId;
   let idle: NodeJS.Timeout | undefined;
   let launching = false;
-  const { app, openStorage, busy, prepareUpdate, selectDropped } = await createService(join(storage, 'twist.sqlite'), dev, count => {
+  let retiring = false;
+  let owner: number | undefined;
+  let detached = false;
+  const owned = managed && process.argv.includes('--desktop');
+  const { app, openStorage, busy, prepareUpdate, prepareClose, selectDropped } = await createService(join(storage, 'twist.sqlite'), dev, count => {
     if (!managed || closing) return;
     launching = false;
+    detached = count === 0;
     clearTimeout(idle);
-    if (!count) scheduleExit();
+    if (!count) scheduleExit(owned ? 30000 : 5000);
   });
   function scheduleExit(delay = 5000) {
     clearTimeout(idle);
-    idle = setTimeout(() => {
+    idle = setTimeout(async () => {
       launching = false;
-      if (busy()) scheduleExit();
-      else void shutdown();
+      if (closing) return;
+      if (retiring) return scheduleExit();
+      // Refreshes drop the WebSocket too. Keep the workspace while its native owner is alive.
+      if (owned && owner && alive(owner)) return scheduleExit();
+      if (!busy()) return void shutdown();
+      if (!owned) return scheduleExit();
+      const result = await retire(true);
+      if (result === 'ready') await shutdown();
+      else if (!closing && detached) scheduleExit();
     }, delay).unref();
   }
-  function activate(build: string) {
+  async function retire(orphan: boolean) {
+    if (retiring || closing || (launching && orphan)) return 'busy' as const;
+    retiring = true;
+    try { return await prepareClose(orphan); }
+    finally { retiring = false; }
+  }
+  function activate(build: string, desktop?: number) {
+    if (retiring || closing) return 'busy';
     if (build !== buildId) return launching || busy() ? 'busy' : 'replace';
+    if (owned && desktop) {
+      if (owner && desktop !== owner && alive(owner)) return 'busy';
+      owner = desktop;
+    }
     // Keep the listener alive between the launcher handshake and the first WebSocket.
     launching = true;
+    detached = true;
     scheduleExit(20000);
     return 'reuse';
   }
@@ -64,7 +88,8 @@ async function start() {
     openStorage();
     controller = await listenForControl(mode, shutdown, managed ? activate : undefined,
       managed ? async confirmed => launching ? 'busy' : prepareUpdate(confirmed, () => launching) : undefined,
-      managed ? selectDropped : undefined);
+      managed ? selectDropped : undefined,
+      owned ? async desktop => desktop === owner ? retire(false) : 'busy' : undefined);
     if (managed && buildId) activate(buildId);
     for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {
       process.once(signal, () => void shutdown());

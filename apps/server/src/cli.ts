@@ -1,11 +1,14 @@
 // From the workspace root after pnpm build, run pnpm service:start, service:status or service:stop.
 import { fork } from 'node:child_process';
 import { setTimeout as wait } from 'node:timers/promises';
+import { connect } from 'node:net';
 import { serviceOrigin, webOrigin } from '@twist/core';
 import { buildId, control } from './control.ts';
 
 async function start() {
-  const child = fork(new URL('./main.js', import.meta.url), ['--background'], {
+  const args = ['--background'];
+  if (buildId && process.argv[3] === '--desktop') args.push('--desktop');
+  const child = fork(new URL('./main.js', import.meta.url), args, {
     detached: true,
     stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
     execArgv: [],
@@ -29,9 +32,24 @@ async function start() {
   throw new Error(result === 'EADDRINUSE' ? `Another process is using ${serviceOrigin}.` : result);
 }
 
+function portReleased() {
+  const address = new URL(serviceOrigin);
+  return new Promise<boolean>(resolve => {
+    const socket = connect({ host: address.hostname, port: Number(address.port) });
+    function finish(free: boolean) {
+      socket.destroy();
+      resolve(free);
+    }
+    socket.setTimeout(1000, () => finish(false));
+    socket.once('connect', () => finish(false));
+    socket.once('error', (error: NodeJS.ErrnoException) => finish(error.code === 'ECONNREFUSED'));
+  });
+}
+
 async function run(command: string | undefined) {
-  if ((command === 'prepare-update' || command === 'confirm-restart') && buildId) {
-    console.log(await control(command));
+  if ((command === 'prepare-update' || command === 'confirm-restart' || command === 'desktop-close') && buildId) {
+    const result = await control(command);
+    console.log(command === 'desktop-close' && result === 'stopped' && !await portReleased() ? 'busy' : result);
     return;
   }
   if (command !== 'start' && command !== 'stop' && command !== 'status') {

@@ -1,6 +1,7 @@
 import { app, dialog, Menu, MenuItem, nativeImage, type BrowserWindow } from 'electron';
 import { execFile } from 'node:child_process';
 import { join } from 'node:path';
+import { setTimeout as wait } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { serviceOrigin, type RestartGuard } from '@twist/core';
 import { localExecutable } from './local-build';
@@ -11,7 +12,7 @@ export const blockers = {
   clients: 'updateClients', sessions: 'restartSessions', work: 'updateWork', handoff: 'updateHandoff',
 } as const;
 
-export function setupAbout(window: BrowserWindow, command: (action: 'prepare-update' | 'confirm-restart') => Promise<string>,
+export function setupAbout(window: BrowserWindow, command: (action: 'prepare-update' | 'confirm-restart' | 'desktop-close') => Promise<string>,
   restore: () => Promise<unknown>, resources: string) {
   const languages = new Map([['zh', zh], ['en', en]]);
   let language = new Intl.Locale(app.getLocale()).language;
@@ -25,9 +26,57 @@ export function setupAbout(window: BrowserWindow, command: (action: 'prepare-upd
   contents.ipc.on('restart-state', (event, locale, state) => {
     if (event.senderFrame !== contents.mainFrame || event.senderFrame.url !== serviceOrigin + '/') return;
     if (languages.has(locale)) language = locale;
-    guard = state === 'clear' || state === 'drafts' || state === 'handoff' ? state : 'busy';
+    guard = state === 'clear' || state === 'offline' || state === 'drafts' || state === 'handoff' ? state : 'busy';
   });
-  window.on('close', event => { if (active && !quitting) event.preventDefault(); });
+  let attempt = 0;
+  let checked = 0;
+  contents.ipc.on('close-checked', (event, id) => {
+    if (event.senderFrame === contents.mainFrame && event.senderFrame.url === serviceOrigin + '/' && id === attempt) checked = id;
+  });
+  // Both the last window button and Cmd+Q pass through close. Reloading the page does not.
+  window.on('close', event => {
+    if (quitting || installing) return;
+    event.preventDefault();
+    if (active) return;
+    active = true;
+    void closeWorkbench().finally(() => { if (!quitting) active = false; });
+  });
+
+  async function closeWorkbench() {
+    let warning: keyof typeof en | undefined;
+    window.setEnabled(false);
+    window.setProgressBar(2);
+    try {
+      if (!contents.isCrashed()) {
+        contents.send('close-check', ++attempt);
+        for (let i = 0; i < 100 && (checked !== attempt || guard === 'busy'); i++) await wait(50);
+        if (checked !== attempt || guard === 'busy') warning = 'terminalStillRunning';
+        else if (guard === 'drafts') warning = 'branchDrafts';
+        else if (guard === 'handoff') warning = 'updateHandoff';
+      }
+      if (!warning) {
+        const result = await command('desktop-close');
+        if (result !== 'stopped' && result !== 'shared') {
+          warning = result === 'handoff' ? 'updateHandoff' : result === 'sessions' ? 'restartSessions' : 'terminalStillRunning';
+        }
+        if (guard === 'drafts') warning = 'branchDrafts';
+      }
+    } catch { warning = 'consoleFailed'; }
+    finally {
+      if (!window.isDestroyed()) {
+        window.setEnabled(true);
+        window.setProgressBar(-1);
+      }
+    }
+    if (window.isDestroyed()) return;
+    if (warning) {
+      await dialog.showMessageBox(window, { type: 'warning', message: t('close'), detail: t(warning), buttons: [t('close')] });
+      return;
+    }
+    quitting = true;
+    window.close();
+    if (!window.isDestroyed()) quitting = false;
+  }
 
   async function about() {
     if (active || installing) return;

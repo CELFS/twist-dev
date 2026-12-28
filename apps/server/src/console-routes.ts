@@ -29,7 +29,7 @@ function sameOrigin(request: FastifyRequest) {
 }
 
 export function consoleRoutes(app: FastifyInstance, storage: () => ReturnType<typeof openPreferences>,
-  projects: () => ReturnType<typeof createProjects>, changed: () => void) {
+  projects: () => ReturnType<typeof createProjects>, changed: () => void, draining: () => boolean) {
   const terminals = createTerminals(changed);
   const grants = new Map<string, { target: StreamTarget; origin: string; expires: number }>();
   const streams = new Map<WebSocket, StreamTarget | undefined>();
@@ -161,7 +161,7 @@ export function consoleRoutes(app: FastifyInstance, storage: () => ReturnType<ty
       unsubscribe?.();
     });
     socket.on('message', (raw, binary) => {
-      if (binary || closed || socket.readyState !== socket.OPEN) return socket.close(1008);
+      if (binary || closed || draining() || socket.readyState !== socket.OPEN) return socket.close(1008);
       try {
         const frame = JSON.parse(raw.toString());
         if (!streams.get(socket)) {

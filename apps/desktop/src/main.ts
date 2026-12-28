@@ -19,7 +19,7 @@ const resources = realpathSync(process.resourcesPath);
 const sampleUsage = appMeter(() => app.getAppMetrics());
 let opening = false;
 
-async function serviceCommand(command: 'start' | 'prepare-update' | 'confirm-restart') {
+async function serviceCommand(command: 'start' | 'prepare-update' | 'confirm-restart' | 'desktop-close') {
   const runtime = join(resources, 'runtime');
   const bin = join(runtime, 'bin');
   const cli = join(runtime, 'apps', 'server', 'dist', 'cli.js');
@@ -28,7 +28,7 @@ async function serviceCommand(command: 'start' | 'prepare-update' | 'confirm-res
   delete env.NODE_OPTIONS;
   delete env.NODE_PATH;
   env.PATH = [bin, env.PATH, '/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/bin'].filter(Boolean).join(':');
-  const { stdout } = await promisify(execFile)(join(bin, 'node'), [cli, command], { cwd: runtime, env, timeout: 20000 });
+  const { stdout } = await promisify(execFile)(join(bin, 'node'), [cli, command, '--desktop'], { cwd: runtime, env, timeout: command === 'desktop-close' ? 35000 : 20000 });
   return stdout.trim();
 }
 

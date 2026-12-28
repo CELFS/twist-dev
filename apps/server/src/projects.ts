@@ -436,6 +436,11 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
     }) : snapshot,
     busy: () => runner.busy() || writing.size > 0 || previews.read().some(task => task.state !== 'failed'),
     previews,
+    writing: () => writing.size > 0 || runner.installingAny(),
+    async drain() {
+      previews.cancelAll();
+      await runner.drain();
+    },
     subscribeLog: runner.logs.subscribe,
     stopService(id: number, session: string) {
       const key = id + '/' + session;

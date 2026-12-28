@@ -39,7 +39,7 @@ export interface UpdateStatus {
   build: number;
   progress: number;
 }
-export type RestartGuard = 'busy' | 'drafts' | 'handoff' | 'clear';
+export type RestartGuard = 'busy' | 'offline' | 'drafts' | 'handoff' | 'clear';
 export interface UpdateBridge {
   guard: (language: string, state: RestartGuard) => void;
   watch: (callback: (status: UpdateStatus) => void) => () => void;

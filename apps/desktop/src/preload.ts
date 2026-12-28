@@ -22,6 +22,8 @@ if (process.isMainFrame) {
     },
   });
   contextBridge.exposeInMainWorld('twistUsage', (pid: number) => ipcRenderer.invoke('tool-usage', pid));
+  // Acknowledge after earlier input and draft-state IPC have reached the main process.
+  ipcRenderer.on('close-check', (_, attempt) => ipcRenderer.send('close-checked', attempt));
   const updates: UpdateBridge = {
     guard: (language, state) => ipcRenderer.send('restart-state', language, state),
     watch(callback) {

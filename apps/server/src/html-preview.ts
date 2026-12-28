@@ -55,7 +55,12 @@ export function previewPath(host: string, prefix: string, request: {
 export function htmlPreviews() {
   const openPages = new Set<Server>();
   return {
-    close() { for (const instance of openPages) instance.close(); },
+    close() {
+      for (const instance of openPages) {
+        instance.close();
+        instance.closeAllConnections();
+      }
+    },
     async launch(project: Checkout, page: string) {
       if (!/\.html?$/i.test(page)) throw new ProjectError('invalidRequest');
       if (openPages.size >= 8) throw new ProjectError('previewBusy');

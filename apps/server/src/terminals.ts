@@ -11,21 +11,29 @@ type Screen = Extract<ConsoleFrame, { type: 'screen' }>;
 type Send = (frame: ConsoleFrame) => void;
 type Size = { cols: number; rows: number };
 
-async function stopShell(shell: IPty, exited: () => boolean) {
+async function stopShell(shell: IPty, exited: () => boolean, children?: Set<number>) {
   if (exited()) return;
   shell.resume();
   // Interactive shells can put foreground jobs in a separate process group.
   const tty = (shell as IPty & { ptsName?: string }).ptsName?.match(/^\/dev\/(ttys\d+)$/)?.[1];
   if (tty) {
-    const result = await run('/bin/ps', ['-t', tty, '-o', 'pid='], { timeout: 1000 }).catch(() => null);
-    const ids = result?.stdout.trim().split(/\s+/).map(Number) ?? [];
-    if (!exited() && ids.includes(shell.pid)) {
-      for (const pid of ids) {
-        if (pid <= 1 || pid === shell.pid || pid === process.pid) continue;
-        try { process.kill(pid, 'SIGHUP'); } catch {}
-      }
+    const result = await run('/bin/ps', ['-t', tty, '-o', 'pid=,ppid=,comm='], { timeout: 1000 }).catch(() => null);
+    if (exited()) return;
+    const rows = result?.stdout.trim().split('\n').map(line => line.trim().split(/\s+/)) ?? [];
+    if (children && !rows.some(([pid]) => Number(pid) === shell.pid)) throw new ProjectError('terminalStillRunning');
+    const owned = new Set([shell.pid]);
+    for (let size = 0; size !== owned.size;) {
+      size = owned.size;
+      for (const [pid, parent] of rows) if (owned.has(Number(parent))) owned.add(Number(pid));
     }
-  }
+    if (children && rows.some(([pid, , file]) => owned.has(Number(pid)) &&
+      /(^|\/)(git(?:-.+)?|npm|pnpm|yarn|bun|pip3?)$/.test(file ?? ''))) throw new ProjectError('busy');
+    for (const pid of owned) {
+      if (pid <= 1 || pid === shell.pid || pid === process.pid) continue;
+      children?.add(pid);
+      try { process.kill(pid, 'SIGHUP'); } catch {}
+    }
+  } else if (children) throw new ProjectError('terminalStillRunning');
   if (exited()) return;
   shell.kill('SIGHUP');
   for (let attempt = 0; !exited() && attempt < 40; attempt++) await wait(50);
@@ -160,9 +168,9 @@ function createSession(info: TerminalSession, changed: () => void, remove: (fina
         },
       };
     },
-    end() {
+    end(children?: Set<number>) {
       if (service) throw new ProjectError('outdated');
-      ending ??= stopShell(shell, () => exited).finally(() => { ending = undefined; });
+      ending ??= stopShell(shell, () => exited, children).finally(() => { ending = undefined; });
       return ending;
     },
   };
@@ -173,6 +181,15 @@ export function createTerminals(changed: () => void) {
   // Retain only the latest service screen per project in memory. It owns no PTY or restart lock.
   const finished = new Map<string, { info: TerminalSession; screen: Promise<Screen> }>();
   const starting = new Set<ReturnType<typeof createSession>>();
+  // A retry may need to wait for children whose original shell is already gone.
+  const children = new Set<number>();
+  function childrenAlive() {
+    for (const pid of children) {
+      try { process.kill(pid, 0); }
+      catch (error) { if ((error as NodeJS.ErrnoException).code === 'ESRCH') children.delete(pid); }
+    }
+    return children.size > 0;
+  }
   let next = 0;
   let closing = false;
   function get(id: string) {
@@ -219,7 +236,13 @@ export function createTerminals(changed: () => void) {
       session.info.name = name.trim();
       changed();
     },
-    busy: () => sessions.size > 0 || starting.size > 0,
+    busy: () => sessions.size > 0 || starting.size > 0 || childrenAlive(),
+    async drain() {
+      const shells = [...sessions.values()].filter(s => !s.info.service);
+      const results = await Promise.allSettled(shells.map(session => session.end(children)));
+      for (let i = 0; i < 40 && childrenAlive(); i++) await wait(50);
+      if (childrenAlive() || results.some(result => result.status === 'rejected')) throw new ProjectError('terminalStillRunning');
+    },
     async idleSessions() {
       const list = [...sessions.values()];
       if (starting.size || !list.length || !(await Promise.all(list.map(s => s.idle()))).every(Boolean)) return;

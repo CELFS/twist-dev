@@ -106,6 +106,11 @@ export function createPreviews(snapshot: () => Project[], broadcast: () => void,
       broadcast();
       pump();
     },
+    cancelAll() {
+      tasks.clear();
+      waiting.length = 0;
+      broadcast();
+    },
     close() {
       closed = true;
       tasks.clear();

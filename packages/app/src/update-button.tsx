@@ -9,8 +9,8 @@ declare global {
   interface Window { twistUpdate?: UpdateBridge }
 }
 
-export function UpdateButton({ drafts, busy, transferring, terminals }: {
-  drafts: boolean; busy: boolean; transferring: boolean; terminals: boolean;
+export function UpdateButton({ drafts, busy, offline, transferring, terminals }: {
+  drafts: boolean; busy: boolean; offline: boolean; transferring: boolean; terminals: boolean;
 }) {
   const { t, i18n } = useLocale();
   const [status, setStatus] = useState<UpdateStatus>();
@@ -18,8 +18,8 @@ export function UpdateButton({ drafts, busy, transferring, terminals }: {
   const [notice, setNotice] = useState(false);
   const mutations = useIsMutating();
   const updates = window.twistUpdate;
-  const guard = drafts ? 'drafts' : transferring ? 'handoff' : busy || mutations || status?.phase === 'downloading' ||
-    status?.phase === 'verifying' ? 'busy' : 'clear';
+  const guard = busy ? 'busy' : drafts ? 'drafts' : transferring ? 'handoff' : mutations || status?.phase === 'downloading' ||
+    status?.phase === 'verifying' ? 'busy' : offline ? 'offline' : 'clear';
   useLayoutEffect(() => updates?.guard(i18n.language, guard), [updates, i18n.language, guard]);
   useEffect(() => updates?.watch(setStatus), [updates]);
   useEffect(() => {
@@ -39,7 +39,7 @@ export function UpdateButton({ drafts, busy, transferring, terminals }: {
   const installing = phase === 'installing';
   const working = phase === 'downloading' || phase === 'verifying' || installing;
   const label = t(ready ? 'updateReady' : 'updateAvailable', { version, build });
-  const blocked = drafts || busy || transferring || terminals || mutations > 0;
+  const blocked = drafts || busy || offline || transferring || terminals || mutations > 0;
   const message = installing ? 'updateInstalling' : phase === 'failed' ? 'updateFailed' :
     phase === 'verifying' ? 'updateVerifying' : phase === 'downloading' ? 'updateDownloading' :
     drafts ? 'updateDrafts' : blocked || phase === 'blocked' ? 'updateBlocked' : 'updateConfirm';

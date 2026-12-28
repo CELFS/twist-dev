@@ -5,6 +5,7 @@ import { workspaceRoutes } from './workspace-routes.ts';
 import Fastify from 'fastify';
 import websocket from '@fastify/websocket';
 import type { WebSocket } from 'ws';
+import { setTimeout as wait } from 'node:timers/promises';
 import { clients, languages, routes, serviceOrigin, servicePort, themes, webOrigin } from '@twist/core';
 import type { ClientKind, PreferenceChange, ServiceSample, WorkspaceSnapshot } from '@twist/types';
 import { openPreferences } from './preferences.ts';
@@ -36,12 +37,15 @@ export async function createService(database: string, dev: boolean, clientsChang
   let shuttingDown = false;
   let restarting = false;
   let requests = 0;
+  let webDisconnected = 0;
   let preferencesRevision = 0;
   // A client can leave while its last save, Git operation or process launch is still pending.
   app.addHook('onRoute', route => {
     if (route.method !== 'POST' && route.method !== 'PATCH') return;
     const handle = route.handler;
     route.handler = async function (request, reply) {
+      // A body may finish uploading after the control socket started draining.
+      if (restarting || shuttingDown) return reply.code(503).send();
       requests++;
       try { return await handle.call(this, request, reply); }
       finally { requests--; }
@@ -151,7 +155,7 @@ export async function createService(database: string, dev: boolean, clientsChang
     openStorage();
     return projects!;
   };
-  const sessions = consoleRoutes(app, openStorage, registry, broadcast);
+  const sessions = consoleRoutes(app, openStorage, registry, broadcast, () => restarting || shuttingDown);
   const switching = switchClients(app, dev, connections);
   const branches = branchGuard(connections, broadcast, () => switching.busy() || shuttingDown);
   projectRoutes(app, registry, openStorage, broadcast);
@@ -178,7 +182,7 @@ export async function createService(database: string, dev: boolean, clientsChang
       }
     },
   }, (socket, request) => {
-    if (branches.current()) return socket.close(1013);
+    if (restarting || shuttingDown || branches.current()) return socket.close(1013);
     connections.set(socket, request.query.client);
     socket.on('message', data => branches.receive(socket, data.toString()));
     clientsChanged?.(connections.size);
@@ -191,6 +195,7 @@ export async function createService(database: string, dev: boolean, clientsChang
     socket.on('close', () => {
       meters.delete(socket);
       pendingPongs.delete(socket);
+      if (connections.get(socket) === 'web') webDisconnected = Date.now();
       if (connections.delete(socket)) {
         clientsChanged?.(connections.size);
         broadcast();
@@ -279,6 +284,27 @@ export async function createService(database: string, dev: boolean, clientsChang
       checking = false;
     }
   }
+  async function prepareClose(orphan: boolean) {
+    if (checking || restarting || shuttingDown) return 'busy' as const;
+    if (connections.size > (orphan ? 0 : 1) || [...connections.values()].includes('web')) return 'shared' as const;
+    if (Date.now() - webDisconnected < 5000) return 'handoff' as const;
+    if (switching.busy()) return 'handoff' as const;
+    if (orphan && sessions.streaming()) return 'sessions' as const;
+    restarting = true;
+    try {
+      // Let accepted saves, Git commands, search workers and installs finish before any signals.
+      for (let i = 0; i < 120 && (requests || projects?.writing()); i++) await wait(100);
+      if (requests || projects?.writing()) return 'work' as const;
+      if (switching.busy()) return 'handoff' as const;
+      const results = await Promise.allSettled([projects?.drain(), sessions.terminals.drain()]);
+      if (results.some(r => r.status === 'rejected') || sessions.terminals.busy() || projects?.busy()) {
+        return 'sessions' as const;
+      }
+      shuttingDown = true;
+      return 'ready' as const;
+    } finally { restarting = false; }
+  }
+
   async function selectDropped(paths: unknown) {
     if (shuttingDown || restarting || switching.busy() || ![...connections.values()].includes('desktop')) {
       throw new Error('busy');
@@ -287,5 +313,5 @@ export async function createService(database: string, dev: boolean, clientsChang
     try { return await registry().selectDropped(paths); }
     finally { requests--; }
   }
-  return { app, openStorage, busy, prepareUpdate, selectDropped };
+  return { app, openStorage, busy, prepareUpdate, prepareClose, selectDropped };
 }

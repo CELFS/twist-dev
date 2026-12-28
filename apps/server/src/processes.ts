@@ -74,6 +74,15 @@ export function processes(changed: () => void, terminals: ReturnType<typeof crea
   const logs = processLogs();
   const jobs = new Map<number, Job>();
   const failed = new Set<number>();
+  // A PTY leader may exit before the service listening in its process group.
+  const retiring = new Set<number>();
+  function groupsAlive() {
+    for (const group of retiring) {
+      try { process.kill(-group, 0); }
+      catch (error) { if ((error as NodeJS.ErrnoException).code === 'ESRCH') retiring.delete(group); }
+    }
+    return retiring.size > 0;
+  }
   const tasks = new Map<number, Project['task']>();
   let closing = false;
 
@@ -150,10 +159,12 @@ export function processes(changed: () => void, terminals: ReturnType<typeof crea
       }
     }
     try {
+      if (!job.install) retiring.add(pid);
       signal('SIGTERM');
       for (let i = 0; i < 40 && jobs.get(id) === job; i++) await wait(50);
       if (jobs.get(id) === job) throw new ProjectError('terminalStillRunning');
     } finally {
+      groupsAlive();
       job.stopping = false;
       changed();
     }
@@ -164,7 +175,18 @@ export function processes(changed: () => void, terminals: ReturnType<typeof crea
     owns: (id: number, session: string) => jobs.get(id)?.session === session,
     installing: (id: number) => !!jobs.get(id)?.install,
     active: (id: number) => jobs.has(id),
-    busy: () => jobs.size > 0,
+    busy: () => jobs.size > 0 || groupsAlive(),
+    installingAny: () => [...jobs.values()].some(job => job.install),
+    async drain() {
+      if ([...jobs.values()].some(job => job.install)) throw new ProjectError('busy');
+      // An acceptance task may already be stopping the same child.
+      for (let i = 0; i < 40 && [...jobs.values()].some(job => job.stopping); i++) await wait(50);
+      const stopped = await Promise.allSettled([...jobs.keys()].map(stop));
+      for (let i = 0; i < 40 && groupsAlive(); i++) await wait(50);
+      if (stopped.some(result => result.status === 'rejected') || jobs.size || groupsAlive()) {
+        throw new ProjectError('terminalStillRunning');
+      }
+    },
     async close() {
       closing = true;
       await Promise.all([...jobs.keys()].map(stop));
