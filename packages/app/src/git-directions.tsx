@@ -35,7 +35,7 @@ export function DirectionButton({ action, count, label, disabled, loading, run }
 }
 
 export function TrackingCounts({ git, drafts, disabled, zeros }: {
-  git: Git; drafts: boolean; disabled?: boolean; zeros?: boolean;
+  git: Git; drafts: boolean; disabled?: boolean; zeros?: boolean | 'arrow';
 }) {
   const { t } = useLocale();
   const { project, status, progress } = git;
@@ -51,8 +51,10 @@ export function TrackingCounts({ git, drafts, disabled, zeros }: {
         typeof resolved === 'string' || !!(pull && (drafts || project.changeCounts?.staged || project.changeCounts?.changes)) ||
         !!(tracking.ahead && tracking.behind);
       const label = [t(action), count, project.name, project.branch, tracking.upstream].join(' · ');
-      return <DirectionButton key={action} action={action} count={count} label={label} disabled={blocked}
-        loading={progress?.action === action} run={() => git.runTracked(action)} />;
+      const arrowOnly = zeros === 'arrow' && !count;
+      return <DirectionButton key={action} action={action} count={arrowOnly ? undefined : count} label={label}
+        disabled={blocked || arrowOnly} loading={zeros !== 'arrow' && progress?.action === action}
+        run={() => git.runTracked(action)} />;
     })}
   </span>;
 }

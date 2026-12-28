@@ -47,8 +47,7 @@ export function BranchStatus({ git, drafts, openGit }: { git: Git; drafts: boole
     </button>
     {open && <BranchPicker project={project} version={version} drafts={drafts} dirty={!!status.files.length}
       dismiss={dismiss} switchTo={target => git.run({ action: 'switchBranch', target, projectVersion, version })} />}
-    {tracking && !!(tracking.ahead || tracking.behind) &&
-      <TrackingCounts git={git} drafts={drafts} disabled={open || !ready} />}
+    <TrackingCounts git={git} drafts={drafts} disabled={open || !ready} zeros="arrow" />
     {branch && <IconButton label={label} disabled={open || !allowed} loading={!!progress && 'remote' in progress}
       onClick={() => {
         if (open || !allowed || !target?.version || !action) return;
