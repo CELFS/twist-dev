@@ -17,8 +17,8 @@ async function transfer(target: ClientKind, data: { ticket: string } | { view: W
   return response;
 }
 
-export function ClientSwitch({ client, ticket, connected, saving, capture, resume, onBusy }: {
-  client: ClientKind; ticket?: string; connected: boolean; saving: boolean;
+export function ClientSwitch({ client, ticket, connected, saving, privateDraft, capture, resume, onBusy }: {
+  client: ClientKind; ticket?: string; connected: boolean; saving: boolean; privateDraft?: string;
   capture: () => WorkspaceView; resume: (view: WorkspaceView) => void;
   onBusy: (busy: boolean) => void;
 }) {
@@ -63,8 +63,8 @@ export function ClientSwitch({ client, ticket, connected, saving, capture, resum
     finally { setOpening(false); }
   }
   return <>
-    <IconButton className="icon-button client-switch" label={t('switchClient', { target: t(target) })}
-      disabled={!connected || opening || saving} aria-busy={opening} onClick={open}>
+    <IconButton className="icon-button client-switch" label={privateDraft ? privateDraft + ' · ' + t('saveBeforeRestore') : t('switchClient', { target: t(target) })}
+      disabled={!connected || opening || saving || !!privateDraft} aria-busy={opening} onClick={open}>
       <Icon size={17} aria-hidden />
       {opening ? <Spinner size={14} /> : <ArrowRightLeft size={14} aria-hidden />}
     </IconButton>

@@ -1,9 +1,10 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ChevronDown, Circle, CircleAlert, CircleCheck, CircleDashed, CircleStop, ClipboardCheck, Copy, ExternalLink, Folder, FolderOpen, GitBranch,
-  FolderPlus, GripVertical, Logs, Terminal, Play, Plus, RotateCw, Settings, Square,
+  FolderPlus, GripVertical, LockKeyhole, Logs, Terminal, Play, Plus, RotateCw, Settings, Square,
 } from 'lucide-react';
-import type { useProjectAction } from '@twist/client';
+import { workspaceRequest, type useProjectAction } from '@twist/client';
+import { routes } from '@twist/core';
 import { useLocale } from '@twist/i18n';
 import type { ClientKind, Project, ProjectAction, ProjectGroup, Selection } from '@twist/types';
 import { useGitWrites } from './git-panel';
@@ -14,6 +15,7 @@ import type { useServiceStop } from './service-stop';
 import type { Review } from './review-panel';
 import { takeProjects, useFileDrop } from './project-drop';
 import { useProjectGroups } from './project-groups';
+import { localEnvFile } from './file-tabs';
 import './projects.css';
 
 const ProjectDialog = lazy(() => import('./project-dialog').then(module => ({ default: module.ProjectDialog })));
@@ -44,20 +46,46 @@ interface RowProps extends OutputActions {
 
 type ProjectMutation = ReturnType<typeof useProjectAction>;
 
-export function ProjectDetails({ project, mutation, client, homepage }: {
+export function ProjectDetails({ project, mutation, client, homepage, open, opened, blocked, notify }: {
   project?: Project; mutation: ProjectMutation; client: ClientKind; homepage?: string;
+  open: (path: string, permanent?: boolean) => void; opened: string[]; blocked: boolean; notify: Notify;
 }) {
   const { t } = useLocale();
+  const request = useRef<AbortController | null>(null);
+  useLayoutEffect(() => () => request.current?.abort(),
+    [project?.id, project?.path, project?.version, project?.packageState, project?.envFiles?.join(), blocked]);
   if (!project) return <p className="empty">{t('noDetails')}</p>;
   const host = homepage && new URL(homepage).hostname;
   const label = t('openSiteHint') + ' · ' + homepage;
   const link = <>{host}<ExternalLink size={13} aria-hidden /></>;
-  const details = [
+  async function show(path: string, permanent: boolean) {
+    if (!project || blocked || project.state === 'missing') return;
+    request.current?.abort();
+    if (opened.includes(path)) return open(path, permanent);
+    const controller = request.current = new AbortController();
+    try {
+      // Check access before replacing a preview. The editor reads its own live copy.
+      await workspaceRequest(routes.files, project.id, { action: 'read', path, version: '' }, controller.signal);
+      if (!controller.signal.aborted) open(path, permanent);
+    } catch {
+      if (!controller.signal.aborted) notify('fileFailed', path, project.id);
+    }
+  }
+  function file(path: string) {
+    const hint = t('openChangedFile', { path });
+    return <button key={path} type="button" className="detail-file" aria-label={hint} title={hint}
+      disabled={blocked || project?.state === 'missing'} onClick={event => void show(path, event.detail > 1)}>{path}</button>;
+  }
+  const manifest = project.packageState === 'packageFound' || project.packageState === 'badPackage';
+  const details: [string, ReactNode][] = [
     [t('branch'), [project.branch, project.commit].filter(Boolean).join(' · ')],
     [t('service'), t(project.state)], [t('port'), project.port],
     [t('startScript'), project.script ? project.manager + ' run ' + project.script : project.automatic && project.port ? 'next dev' : null],
     [t('environmentFiles'), project.envFiles === undefined ? null : project.envFiles === null ? t('scanFailed') :
-      project.envFiles.join(' · ') || t('fileAbsent')],
+      !project.envFiles.length ? t('fileAbsent') : <div className="flex flex-wrap gap-x-2 gap-y-1">
+        {project.envFiles.map(path => path === localEnvFile ? file(path) :
+          <div key={path} className="min-w-0" title={t('protectedFile')}>{path} <LockKeyhole size={12} className="inline" aria-label={t('protectedFile')} /></div>)}
+      </div>],
     ['package.json', project.packageState && t(project.packageState)],
     [t('memory'), project.memory !== undefined ? project.memory + ' MiB' : null],
   ];
@@ -80,7 +108,9 @@ export function ProjectDetails({ project, mutation, client, homepage }: {
           <Folder size={13} aria-hidden />{project.path}
         </IconButton>
       </div>
-      {details.map(([label, value]) => value ? <div key={label}><span>{label}</span>{value}</div> : null)}
+      {details.map(([label, value]) => value ? <div key={label}>
+        <span>{label === 'package.json' && manifest ? file(label) : label}</span>{value}
+      </div> : null)}
     </div>
   );
 }

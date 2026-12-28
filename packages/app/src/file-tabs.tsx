@@ -14,7 +14,11 @@ export function fileTab({ project, path, preview = false, pinned = false, closed
 
 export type FileTab = ReturnType<typeof fileTab>;
 
+// This is the only environment file eligible for an explicit, permission-checked read.
+export const localEnvFile = '.env.local';
+
 export function snapshotTab({ editing, draft, position, ...tab }: FileTab): OpenFile {
+  if (tab.path === localEnvFile) return { ...tab, editing: false };
   return { ...tab, editing: editing.current, file: draft.current, editor: position.current };
 }
 

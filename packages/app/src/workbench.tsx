@@ -23,7 +23,7 @@ import { HistoryTree } from './history-tree';
 import { FileView, useFilePanel } from './file-panel';
 import { WorkspaceMenu, savedWorkspaces, type Resolved } from './workspace-menu';
 import { captureProfile, resolveProfile, type BoundProfile } from './workspace-profile';
-import { FileTabs, closeTab, fileTab, openTab, pinTab, snapshotTab, fileLists, type FileTab } from './file-tabs';
+import { FileTabs, closeTab, fileTab, localEnvFile, openTab, pinTab, snapshotTab, fileLists, type FileTab } from './file-tabs';
 import { fileSession, lastWorkspace } from './file-session';
 import { EditorStatus, type ReportMetrics } from './editor-status';
 import type { Replacement } from './search-replace';
@@ -143,7 +143,7 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
     setSession({ save, connect });
     setSelected(selected);
     setTabs(next);
-    setSource(file ? { kind: 'file', path: file } : undefined);
+    setSource(file && file !== localEnvFile ? { kind: 'file', path: file } : undefined);
   }
   useLayoutEffect(() => {
     if (!original?.projects.length || session) return;
@@ -201,7 +201,8 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
 
   function capture(): WorkspaceView {
     return {
-      workspace: space?.name, selected, tab, right, expandedFolders: [...expandedFolders], filter, expanded, source, wrapped, review: review.choice,
+      workspace: space?.name, selected, tab, right, expandedFolders: [...expandedFolders], filter, expanded,
+      source: path === localEnvFile ? undefined : source, wrapped, review: review.choice,
       bottom: output.panel, terminal: output.selected, log: output.log,
       logPosition: output.logPosition.current, tabs: tabs.map(snapshotTab),
       diff: source?.kind === 'diff' || historical ? position.current : undefined,
@@ -228,7 +229,7 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
       setJump(undefined);
       setTabs(restored);
       position.current = view.diff ?? {};
-      setSource(view.source);
+      setSource(view.source?.kind === 'file' && view.source.path === localEnvFile ? undefined : view.source);
       setVisit(n => n + 1);
     }
     const restored = (view.tabs ?? []).map(fileTab);
@@ -264,7 +265,7 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
       setTabs(all => unpinned ? all.filter(t => !removed.has(t)) : closeTab(all, item));
       if (active && removed.has(active)) {
         setJump(undefined);
-        const others = lists.strip.filter(tab => !removed.has(tab));
+        const others = lists.strip.filter(tab => !removed.has(tab) && tab.path !== localEnvFile);
         const next = others.at(-1);
         setSource(next ? { kind: 'file', path: next.path } : undefined);
       }
@@ -474,6 +475,7 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
         </button>
         {quick && <FileSearch key={space?.name} {...search} dismiss={() => setQuick(false)} />}
         <ClientSwitch client={client} ticket={ticket} connected={!disabled} saving={saving}
+          privateDraft={tabs.find(item => item.path === localEnvFile && item.draft.current)?.path}
           capture={capture} resume={resume} onBusy={setTransferring} />
         <div role="group" aria-label={t('layout')} className="flex items-center gap-1">
           {panelKeys.map((panel, i) => {
@@ -585,6 +587,8 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
           <Pane label={t('right')} value={right} onChange={setRight} order={layout.rightOrder}
             reorder={disabled ? undefined : ids => save({ rightOrder: ids as Layout['rightOrder'] })} tabs={[
             { id: 'details', label: t('details'), icon: Info, content: <ProjectDetails project={current} mutation={projectAction}
+              key={graphKey} open={open} opened={lists.strip.map(item => item.path)} notify={notices.notify}
+              blocked={fileTabs.saving || !!check || git.progress?.action === 'switchBranch'}
               client={client} homepage={current && state && projectHomepage(current, projects, state.review)} /> },
             { id: 'review', label: t('review'), icon: ClipboardCheck, content: review.panel },
             { id: 'files', label: t('files'), icon: Files, content: <FileTabs key={graphKey} {...fileTabs} sidebar /> },
