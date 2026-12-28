@@ -365,7 +365,7 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
   };
   const files = useFilePanel({
     branch: current?.branch, id: leftVisible && tab === 'files' ? current?.id : undefined, expandedFolders, setExpandedFolders,
-    selected: source?.kind === 'file' ? source.path : undefined,
+    selected: active && source?.kind === 'file' ? source : undefined,
     open,
   });
   const picker = projects.length > 0 && <div className="source-picker">
@@ -541,7 +541,7 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
               <CommitGraph key={graphKey} project={current} git={git} drafts={blocked(current.id)} paused={git.busy || git.stale} history={git.status?.history}
                 open={next => navigate(next, current.id)} />
             </Suspense>}
-            {active && <FileView metrics={metrics} key={JSON.stringify([visit, active.project, active.path, current?.branch])}
+            {active && <FileView metrics={metrics} reveal={files.reveal} key={JSON.stringify([visit, active.project, active.path, current?.branch])}
               jump={jump} trackText={leftVisible && tab === 'search'} draft={active.draft} position={active.position} editing={active.editing}
               id={active.project} path={active.path} connected={!!current && current.state !== 'missing'}
               paused={!!pending || replacing || check?.id === active.project || git.progress?.action === 'switchBranch'} report={report} {...viewer} close={() => close(active)} />}

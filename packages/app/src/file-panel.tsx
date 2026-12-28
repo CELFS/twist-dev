@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createRef, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Pencil, RefreshCw, Save, WrapText, X } from 'lucide-react';
 import { workspaceRequest } from '@twist/client';
 import { routes } from '@twist/core';
@@ -6,21 +6,30 @@ import { useLocale } from '@twist/i18n';
 import type { EditorPosition, FileContent, FileDraft } from '@twist/types';
 import { IconButton, Loading, Modal, Spinner } from '@twist/ui';
 import { HtmlPreview } from './html-preview';
-import { FileTree } from './file-tree';
+import { FileTree, revealRow, type FileTarget } from './file-tree';
 import { useLiveRead } from './live';
 import type { ReportMetrics } from './editor-status';
 
 const CodeEditor = lazy(() => import('./code-editor'));
 
 export function useFilePanel({ id, branch, selected, open, expandedFolders, setExpandedFolders }: {
-  id?: number; branch?: string; selected?: string; open: (path: string, permanent?: boolean) => void;
+  id?: number; branch?: string; selected?: { path: string }; open: (path: string, permanent?: boolean) => void;
   expandedFolders: Set<string>; setExpandedFolders: React.Dispatch<React.SetStateAction<Set<string>>>;
 }) {
   const { t } = useLocale();
   const [retry, setRetry] = useState(0);
   const [pending, setPending] = useState(0);
-  function toggle(path: string) {
+  const row = useMemo(() => createRef<HTMLButtonElement>(), [id, branch, selected]);
+  const [target, setTarget] = useState<FileTarget>();
+  const reveal = useCallback((ready: boolean) => {
+    if (!ready || id === undefined || !selected) return setTarget(undefined);
+    // Repeated clicks in the editor can use the mounted row without re-rendering the tree.
+    if (row.current) return revealRow(row.current);
+    setTarget({ path: selected.path, row });
+  }, [id, row, selected]);
+  function toggle(path: string, expandOnly = false) {
     setExpandedFolders(current => {
+      if (expandOnly && current.has(path)) return current;
       const next = new Set(current);
       if (next.has(path)) next.delete(path);
       else next.add(path);
@@ -28,16 +37,19 @@ export function useFilePanel({ id, branch, selected, open, expandedFolders, setE
     });
   }
   return {
+    reveal,
     tools: id !== undefined && <IconButton label={t('refresh')} loading={pending > 0}
       onClick={() => setRetry(n => n + 1)}><RefreshCw size={14} /></IconButton>,
     content: id !== undefined && <div className="source-panel">
-      <FileTree key={JSON.stringify([id, branch])} id={id} path="" selected={selected} open={open} expandedFolders={expandedFolders}
+      <FileTree key={JSON.stringify([id, branch])} id={id} path="" open={open} expandedFolders={expandedFolders}
+        target={target?.row === row ? target : undefined}
         toggle={toggle} retry={retry} setPending={setPending} />
     </div>,
   };
 }
 
-export function FileView({ metrics, id, path, jump, trackText, connected, paused, close, report, wrapped, toggle, draft, position, editing }: {
+export function FileView({ metrics, id, path, jump, trackText, connected, paused, close, report, reveal, wrapped, toggle, draft, position, editing }: {
+  reveal: (ready: boolean) => void;
   metrics: React.RefObject<ReportMetrics | null>;
   trackText?: boolean;
   jump?: { match?: string; lineNumber: number; column: number; endLine?: number; endColumn?: number };
@@ -55,7 +67,10 @@ export function FileView({ metrics, id, path, jump, trackText, connected, paused
   const [cancel, setCancel] = useState(false);
   useLayoutEffect(() => { editing.current = edit; }, [edit, editing]);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<string>();
+  // A restored tab or draft may no longer have a readable file in this checkout.
+  const readable = connected && error === '';
+  useLayoutEffect(() => { reveal(readable); }, [reveal, readable]);
   const [retry, setRetry] = useState(0);
   const [auto, setAuto] = useState(() => {
     // A transferred draft must be compared with the current disk version before any write.
@@ -190,6 +205,7 @@ export function FileView({ metrics, id, path, jump, trackText, connected, paused
       <IconButton label={t('refresh')} onClick={() => setRetry(n => n + 1)}><RefreshCw size={14} /></IconButton></p>}
     {base ? <Suspense fallback={<Loading label={t('loading')} />}>
       <CodeEditor metrics={metrics} path={path} jump={jump} text={text} compare={disk?.text} editable={edit && !paused && !cancel} wrap={wrapped} position={position}
+        reveal={readable && !disk ? () => reveal(true) : undefined}
         change={value => { latest.current.dirty = value !== base.text; setText(value); }} save={() => void save()} />
     </Suspense> : !error && <Loading label={t('loading')} />}
   </div>;

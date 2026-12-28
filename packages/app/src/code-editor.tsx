@@ -37,13 +37,14 @@ interface Props {
   jump?: { match?: string; lineNumber: number; column: number; endLine?: number; endColumn?: number };
   path: string; text: string; compare?: string; editable: boolean; wrap: boolean;
   change: (text: string) => void; save: () => void;
+  reveal?: () => void;
   position: React.RefObject<EditorPosition | undefined>;
 }
 
 // Keep selections local to the open tab. Client handoff only carries the primary cursor.
 const selections = new WeakMap<Props['position'], NonNullable<ReturnType<editor.ICodeEditor['getSelections']>>>();
 
-export default function CodeEditor({ metrics, path, jump, text, compare, editable, wrap, change, save, position }: Props) {
+export default function CodeEditor({ metrics, path, jump, text, compare, editable, wrap, change, save, position, reveal }: Props) {
   const { t } = useLocale();
   const host = useRef<HTMLDivElement>(null);
   const instance = useRef<editor.IStandaloneCodeEditor | null>(null);
@@ -221,5 +222,7 @@ export default function CodeEditor({ metrics, path, jump, text, compare, editabl
   useEffect(() => {
     if (compare !== undefined && original.current?.getValue() !== compare) original.current?.setValue(compare);
   }, [compare]);
-  return <div className="monaco-host" ref={host} />;
+  return <div className="monaco-host" ref={host} onPointerDownCapture={event => {
+    if (event.isPrimary && event.button === 0) reveal?.();
+  }} />;
 }

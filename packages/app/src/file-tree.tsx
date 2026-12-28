@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { workspaceRequest } from '@twist/client';
 import { routes } from '@twist/core';
@@ -9,12 +9,30 @@ import { HtmlPreview } from './html-preview';
 import { ChangeIcon } from './change-icon';
 import { useLiveRead } from './live';
 
+export interface FileTarget {
+  path: string; row: React.RefObject<HTMLButtonElement | null>;
+}
+
+export function revealRow(item: HTMLButtonElement) {
+  const pane = item.closest('.pane-content');
+  if (!pane) return;
+  const bounds = pane.getBoundingClientRect();
+  const rect = item.getBoundingClientRect();
+  if (rect.top < bounds.top) pane.scrollTop += rect.top - bounds.top;
+  else if (rect.bottom > bounds.bottom) pane.scrollTop += rect.bottom - bounds.bottom;
+}
+
 export function FileTree({ path, ...tree }: {
-  id: number; path: string; selected?: string; open: (path: string, permanent?: boolean) => void;
-  expandedFolders: Set<string>; toggle: (path: string) => void; retry: number;
+  id: number; path: string; target?: FileTarget; open: (path: string, permanent?: boolean) => void;
+  expandedFolders: Set<string>; toggle: (path: string, expandOnly?: boolean) => void; retry: number;
   setPending: React.Dispatch<React.SetStateAction<number>>;
 }) {
-  const { id, selected, open, expandedFolders, toggle, retry, setPending } = tree;
+  const { id, target, open, expandedFolders, toggle, retry, setPending } = tree;
+  const selected = target?.path;
+  const separator = selected?.indexOf('/', path ? path.length + 1 : 0) ?? -1;
+  const folder = separator < 0 ? undefined : selected?.slice(0, separator);
+  const directory = useRef<HTMLButtonElement>(null);
+  const handled = useRef<typeof target>(undefined);
   const { t } = useLocale();
   const [entries, setEntries] = useState<DirectoryItem[]>();
   const [error, setError] = useState('');
@@ -32,6 +50,18 @@ export function FileTree({ path, ...tree }: {
       if (manual) setPending(n => n - 1);
     }
   });
+  // Only advance through entries returned by this directory. Polls must not undo a manual collapse.
+  useLayoutEffect(() => {
+    if (!target || handled.current === target) return;
+    if (folder) {
+      if (!directory.current) return;
+      if (!expandedFolders.has(folder)) toggle(folder, true);
+    } else {
+      if (!target.row.current) return;
+      revealRow(target.row.current);
+    }
+    handled.current = target;
+  }, [target, entries, error]);
   if (error) return <p className="error" role="alert">{t(error)}</p>;
   if (!entries) return <Loading label={t('loading')} compact />;
   if (!entries.length) return <p className="muted px-1 py-1">{t('emptyFolder')}</p>;
@@ -39,7 +69,7 @@ export function FileTree({ path, ...tree }: {
     const full = path ? path + '/' + item.name : item.name;
     const label = <span className="truncate">{item.name}</span>;
     if (!item.directory) {
-      const file = <button key={full} className="file-entry" title={full}
+      const file = <button key={full} className="file-entry" title={full} ref={full === selected ? target?.row : undefined}
       aria-pressed={full === selected} onClick={() => open(full)} onDoubleClick={() => open(full, true)}>
       <ChangeIcon name={item.name} />{label}
       </button>;
@@ -48,11 +78,12 @@ export function FileTree({ path, ...tree }: {
       </div> : file;
     }
     const expanded = expandedFolders.has(full);
+    const ancestor = full === folder;
     return <div key={full}>
-      <button className="file-entry change-folder" aria-expanded={expanded} title={full} onClick={() => toggle(full)}>
+      <button className="file-entry change-folder" aria-expanded={expanded} title={full} ref={ancestor ? directory : undefined} onClick={() => toggle(full)}>
         <ChevronDown size={13} aria-hidden />{label}
       </button>
-      {expanded && <div className="change-children"><FileTree {...tree} path={full} /></div>}
+      {expanded && <div className="change-children"><FileTree {...tree} target={ancestor ? target : undefined} path={full} /></div>}
     </div>;
   });
 }
