@@ -1,5 +1,86 @@
 # Changelog
 
+## 0.1.16
+
+- Run multiple named terminals per checkout, interact with managed services and reconnect to live sessions.
+- Browse reviews by project and version, track individual checks and keep batch actions separate.
+- Remember sidebar tab order and preserve panel widths after fast resizing.
+- Switch local branches with worktree and draft checks, sync or publish branches and inspect services, tasks and editor diagnostics from the status bar.
+
+## 0.1.15
+
+- Keep console tools on the tab bar, compact dialogs and show editor position, selection counts and Git activity.
+- Create groups explicitly, reorder projects by dragging and open reviews from project rows.
+- Filter commit history by the selected checkout or all projects and show upstream counts on collapsed rows.
+
+## 0.1.14
+
+- Import versioned review checklists and keep existing results when updating a checklist.
+- Open quick search below the toolbar and switch between the selected project and all projects.
+
+## 0.1.13
+
+- Organize projects into shared, collapsible groups with drag and drop.
+- Show the application version beside the product name in the toolbar.
+
+## 0.1.12
+
+- Find files by name or path and search text within one project or across projects.
+- Show incoming and outgoing commit counts on the pull and push controls and balance status bar spacing.
+
+## 0.1.11
+
+- Preview files in a reusable tab, keep individual drafts and pin files for later access.
+- Collapse the bottom panel without ending sessions and share Git sync indicators across views.
+
+## 0.1.10
+
+- Launch verified local builds from a fixed entry point and switch builds on restart without overwriting a running app.
+- Tighten workspace margins and blend the compact status bar into the window background.
+
+## 0.1.9
+
+- Check for compatible GitHub releases, verify downloaded updates and protect active work during app and service restarts.
+- Prevent a crash when opening the macOS About dialog, reduce panel gaps and keep sidebar focus rings for keyboard navigation.
+
+## 0.1.8
+
+- Integrate native macOS window controls into the toolbar and share a gradient background across the workspace.
+- Round the main panel, align panel gaps and keep resized widths stable while preferences sync.
+
+## 0.1.7
+
+- Inset the sidebars and bottom panel and move file refresh into the tab bar.
+
+## 0.1.6
+
+- Browse a filterable history tree across repositories and worktrees, compare branches and open read-only commit diffs.
+- Indent nested staging actions beneath their change groups.
+
+## 0.1.5
+
+- Share loading indicators and Git status, show staged and unstaged counts separately and stage or unstage directories.
+- Remember the selected sidebar tab across projects and show the app version.
+- Browse commit history, recall commit messages with the arrow keys and confirm reverts before creating reverse commits.
+
+## 0.1.4
+
+- Expand folders in place, share file icons across views and preview hidden panels on hover.
+- Show upstream counts for projects and worktrees, publish branches and sync clean branches from the Git panel.
+
+## 0.1.3
+
+- Show Git change counts, switch between tree and flat views and act on individual files.
+
+## 0.1.2
+
+- Select projects by clicking their rows, align project actions and move removal into project settings.
+
+## 0.1.1
+
+- Preserve the workspace layout in narrow windows and avoid accidental text selection in controls.
+- Align desktop and workspace versions, simplify client switching and credit CELFS in the macOS app.
+
 ## 0.1.0 (Unreleased)
 
 - Open the same local workspace in a browser and an Electron desktop window.
@@ -27,3 +108,4 @@
 - Release the packaged service port when idle, preserve active sessions across upgrades and reduce the size of the bundled Node.js executable.
 - Switch between desktop and browser from the top bar with the current project, editor, Git view, terminal, logs and review selection.
 - Label the start, stop and browser actions on project and worktree rows.
+- Move local service details to the status bar, simplify project actions and allow narrower windows.
