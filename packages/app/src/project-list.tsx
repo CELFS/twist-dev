@@ -6,7 +6,7 @@ import {
 import { workspaceRequest, type useProjectAction } from '@twist/client';
 import { routes } from '@twist/core';
 import { useLocale } from '@twist/i18n';
-import type { ClientKind, Project, ProjectAction, ProjectGroup, Selection } from '@twist/types';
+import type { ClientKind, PreviewTask, Project, ProjectAction, ProjectGroup, Selection } from '@twist/types';
 import { useGitWrites } from './git-panel';
 import { ActionMenu, IconButton, Loading, SelectMenu, Spinner } from '@twist/ui';
 import type { Notify } from './project-notices';
@@ -146,20 +146,23 @@ function ProjectTitle({ project, disabled, send, notify, select, selected, child
   );
 }
 
-function ProjectService({ project, edit, disabled }: Pick<RowProps, 'project' | 'edit' | 'disabled'>) {
+function ProjectService({ project, edit, disabled, task }: Pick<RowProps, 'project' | 'edit' | 'disabled'> & {
+  task?: PreviewTask;
+}) {
   const { t } = useLocale();
   const { port, url, state, memory, pid } = project;
   const actual = (url && new URL(url).port) || port;
-  const pending = state === 'starting' || state === 'stopping' || state === 'installing';
+  const progress = task && !task.error ? t(task.state) : undefined;
+  const pending = !!progress || state === 'starting' || state === 'stopping' || state === 'installing';
   const Icon = state === 'running' || state === 'external' ? CircleCheck :
     state === 'off' ? CircleDashed : state === 'stopped' ? CircleStop : pending ? Circle : CircleAlert;
-  const detail = [t(state), url, memory !== undefined && memory + ' MiB', pid && 'PID ' + pid].filter(Boolean).join(' · ');
+  const detail = [t(state), task?.error ? t(task.error) : progress, url, memory !== undefined && memory + ' MiB', pid && 'PID ' + pid].filter(Boolean).join(' · ');
   const label = [t('port') + ' ' + actual, actual !== port && t('projectSettings') + ' · ' + port,
     project.managed ? t('busy') : state === 'missing' ? t(state) : actual === port && t('projectSettings')].filter(Boolean).join(' · ');
   return <div className="service-line" data-state={state} title={detail}>
-    <span className="service-state">
-      {pending ? <Spinner size={13} /> : <Icon size={13} aria-hidden />}
-      <span className="truncate">{t(state)}</span>
+    <span className="service-state" role="status">
+      {task?.error ? <CircleAlert size={13} className="error" aria-hidden /> : pending ? <Spinner size={13} /> : <Icon size={13} aria-hidden />}
+      <span className="truncate">{progress || t(state)}</span>
     </span>
     {port && <button type="button" className="project-port" aria-label={label}
       title={[url, label].filter(Boolean).join(' · ')} disabled={disabled || project.managed || state === 'missing'}
@@ -181,6 +184,13 @@ function ProjectRow({ project: p, notify, gitWrites, deselect, connected, select
   const progress = connected && (gitWrites.get(p.id) ?? p.gitProgress);
   const service = stopService(p.id);
   const task = review.tasks.find(item => item.id === p.id);
+  // Opening an already running site also goes through the preview queue.
+  const opening = !!p.url && (task?.state === 'queued' || task?.state === 'starting');
+  const previousError = useRef(task?.error);
+  useEffect(() => {
+    if (task?.error && previousError.current !== task.error) notify(task.error, p.name, p.id);
+    previousError.current = task?.error;
+  }, [task?.error, notify, p.id, p.name]);
   return (
     <div className="project-row" data-selected={selected} data-tree={!!p.parent}
       onClick={event => {
@@ -216,11 +226,10 @@ function ProjectRow({ project: p, notify, gitWrites, deselect, connected, select
           </div>}
         </div>
       </div>
-      <ProjectService project={p} edit={edit} disabled={disabled} />
+      <ProjectService project={p} edit={edit} disabled={disabled} task={opening ? undefined : task} />
       <div className="project-notices">
         {p.changed && p.state !== 'missing' && <span className="error">{t('changedScript')}</span>}
         {p.task && <span role="status">{t(p.task)}</span>}
-        {task && <span role="status" className={task.error ? 'error' : 'accent'}>{t(task.error ?? task.state)}</span>}
       </div>
       <div className="row-tools">
         <IconButton label={t('review') + ' · ' + p.name} disabled={disabled || review.busy}
@@ -245,8 +254,10 @@ function ProjectRow({ project: p, notify, gitWrites, deselect, connected, select
           <button className="action primary service-action" title={t('start')} aria-label={t('start')} disabled={!canStart || p.state === 'occupied'}
             onClick={() => send({ action: 'start', ...row }, () => openService(p))}><Play size={14} /><span>{t('start')}</span></button>}
         {p.port && <button className={p.url ? 'action primary site-action' : 'action site-action'} title={t('openSiteHint')} aria-label={t('openSite')}
-          disabled={disabled || review.busy || !review.ready(p)}
-          onClick={() => review.open(p)}><ExternalLink size={14} /><span>{t('openSite')}</span></button>}
+          aria-busy={opening} disabled={disabled || review.busy || !review.ready(p)}
+          onClick={() => review.open(p)}>
+          {opening ? <Spinner size={14} /> : <ExternalLink size={14} />}<span>{t('openSite')}</span>
+        </button>}
       </div>
       {!p.managed && p.state !== 'external' && (p.needsInstall || p.canCopyEnv) &&
         <div className="setup">
