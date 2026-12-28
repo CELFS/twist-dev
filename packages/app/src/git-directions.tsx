@@ -28,7 +28,7 @@ export function DirectionButton({ action, count, label, disabled, loading, run }
   return <IconButton className="icon-button git-direction" label={label} disabled={disabled} loading={loading}
     onClick={event => {
       event.stopPropagation();
-      if (!disabled && !loading) run();
+      if (!disabled && !loading && event.detail <= 1) run();
     }}>
     {count !== undefined && <span>{count}</span>}<Icon size={14} aria-hidden />
   </IconButton>;

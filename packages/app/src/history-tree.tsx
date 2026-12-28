@@ -8,13 +8,13 @@ import type { HistoryRefs, Project } from '@twist/types';
 import { IconButton, Loading, SelectMenu, Spinner, ToggleMenu } from '@twist/ui';
 import { PublishConfirmation, useGit, type Git } from './git-panel';
 import { TrackingCounts } from './git-directions';
-import { HistoryError, HistoryFiles, HistoryList, useCommitHistory, type HistoryView } from './git-history';
+import { ComparisonPicker, HistoryError, HistoryFiles, HistoryList, useCommitHistory, type HistoryView } from './git-history';
 
 interface TreeProps extends HistoryView {
-  currentId?: number; projects: Project[]; current: Git; editingProjects: Set<number>; visible: boolean;
+  currentId?: number; projects: Project[]; current: Git; drafts: (id: number) => boolean; visible: boolean;
 }
 
-export function HistoryTree({ currentId, projects, editingProjects, ...props }: TreeProps) {
+export function HistoryTree({ currentId, projects, drafts, ...props }: TreeProps) {
   const { t } = useLocale();
   const [expanded, expand] = useState(false);
   const [selected, select] = useState<number>();
@@ -60,7 +60,7 @@ export function HistoryTree({ currentId, projects, editingProjects, ...props }: 
       <div className="history-list custom-scrollbar">
         {!count && <p className="history-note">{t('noRepository')}</p>}
         {repos.map(project => <RepositoryRow key={project.id} {...props} project={project}
-          editing={editingProjects.has(project.id)} hidden={!included(project)} active={selected === project.id}
+          editing={included(project) && drafts(project.id)} hidden={!included(project)} active={selected === project.id}
           select={() => select(project.id)}
           isolate={all ? () => hide(repos.filter(p => p !== project).map(p => p.id)) : undefined} />)}
       </div>
@@ -68,7 +68,7 @@ export function HistoryTree({ currentId, projects, editingProjects, ...props }: 
   </section>;
 }
 
-interface RowProps extends Omit<TreeProps, 'currentId' | 'projects' | 'editingProjects'> {
+interface RowProps extends Omit<TreeProps, 'currentId' | 'projects' | 'drafts'> {
   editing: boolean;
   project: Project; hidden: boolean; active: boolean; select: () => void; isolate?: () => void;
 }
@@ -161,21 +161,24 @@ interface BranchProps extends HistoryView {
 function BranchState({ project, git, refs, ready, compare, toggle, editing, ...view }: BranchProps) {
   const { t } = useLocale();
   const [remote, choose] = useState('');
+  const [comparison, compareWith] = useState('');
   const [request, confirm] = useState<{ remote: string; version: string }>();
-  const { head, remote: config, history } = git.status!;
+  const { head, hash, files, remote: config, history } = git.status!;
   const targets = config?.targets ?? [];
   const target = targets.find(item => item.upstream) ?? targets.find(item => item.name === remote) ??
     targets.find(item => item.publish && refs.bases.some(base => base.remote === item.name)) ??
     targets.find(item => item.publish) ?? targets[0];
-  const base = refs.bases.find(item => !item.remote || item.remote === target?.name);
+  const base = comparison ? refs.bases.find(item => item.target === comparison) :
+    refs.bases.find(item => item.remote === '' || (target && item.remote === target.name));
   const tracked = refs.upstream;
   const counts = target?.counts ?? (project.tracking?.upstream === tracked ? project.tracking : undefined);
   const alreadyExists = target && Object.values(refs.labels).some(names => names.includes(target.name + '/' + head));
-  const publish = !tracked && config?.unpublished && target?.publish && target.version && !alreadyExists;
+  const publish = !tracked && config?.unpublished && target?.publish && target.version && !alreadyExists &&
+    project.branch === head && project.commit === hash && !project.tracking && !files.some(file => file.conflict);
   const allowed = ready && publish && request && request.version === target.version && request.remote === target.name;
-  const label = base && t('compareBranches', { branch: head, base: base.name });
+  const label = base && t('compareBranches', { branch: head === '(detached)' ? hash : head, base: base.name });
   const busy = git.progress?.action === 'publishBranch' && git.progress.remote === target?.name;
-  if (!project.branch || !git.status?.hash) return null;
+  if (!hash) return null;
   return <>
     {!tracked && config?.unpublished && targets.length > 1 && target &&
       <SelectMenu label={t('remote')} value={target.name} disabled={!ready} onChange={choose}
@@ -191,9 +194,11 @@ function BranchState({ project, git, refs, ready, compare, toggle, editing, ...v
       {project.tracking?.upstream === tracked && !!(project.tracking.ahead || project.tracking.behind) &&
         <TrackingCounts git={git} drafts={editing} disabled={!ready} zeros />}
     </div>}
-    {base && <button className="history-line history-compare" title={label} aria-expanded={compare} onClick={toggle}>
-      <ChevronDown size={13} aria-hidden /><GitCompare size={15} aria-hidden /><span className="truncate">{label}</span>
+    {!!refs.bases.length && <button className="history-line history-compare" title={label} aria-expanded={compare} onClick={toggle}>
+      <ChevronDown size={13} aria-hidden /><GitCompare size={15} aria-hidden /><span className="truncate">{label ?? t('compareTarget')}</span>
     </button>}
+    {compare && !!refs.bases.length && <ComparisonPicker bases={refs.bases} value={base?.target ?? t('compareTarget')}
+      disabled={!ready} choose={compareWith} />}
     {base && compare && <HistoryFiles {...view} id={project.id} history={history} enabled={ready}
       label={label!} target={base.target} logPage="" />}
     {request && <PublishConfirmation branch={head} remote={request.remote} project={project} allowed={!!allowed}

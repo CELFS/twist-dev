@@ -48,7 +48,8 @@ export function useFilePanel({ id, branch, selected, open, expandedFolders, setE
   };
 }
 
-export function FileView({ metrics, id, path, jump, trackText, connected, paused, close, report, reveal, wrapped, toggle, draft, position, editing }: {
+export function FileView({ metrics, id, path, jump, trackText, connected, paused, close, report, reveal, wrapped, toggle, draft, position, editing, fileHistory }: {
+  fileHistory?: React.ReactNode;
   reveal: (ready: boolean) => void;
   metrics: React.RefObject<ReportMetrics | null>;
   trackText?: boolean;
@@ -162,6 +163,7 @@ export function FileView({ metrics, id, path, jump, trackText, connected, paused
         <span className="truncate">{path}</span>
         {dirty && <span role="img" aria-label={t('unsavedChanges')}>*</span>}
       </span>
+      {fileHistory}
       <HtmlPreview id={id} path={path} disabled={dirty || saving || !connected || paused} />
       {edit ? <>
         <label className="flex items-center gap-1">

@@ -28,12 +28,12 @@ export function BranchStatus({ git, drafts, openGit, graph }: {
     if (wasOpen.current && !open && document.hasFocus()) trigger.current?.focus({ preventScroll: true });
     wasOpen.current = open;
   }, [picker, open, dismiss]);
-  const { target, actions, syncAction, blocked, diverged, counts } = remoteControls(git);
+  const { target, actions, syncAction, blocked, diverged, counts } = remoteControls(git, drafts);
   const publish = actions.includes('publishBranch') && !tracking;
   const tracked = tracking && target?.upstream && tracking.upstream === target.name + '/' + target.upstream &&
     counts?.ahead === tracking.ahead && counts.behind === tracking.behind;
   const action = publish ? 'publishBranch' : tracked ? syncAction : undefined;
-  const allowed = ready && !!action && !blocked(action) && (action !== 'pullBranch' || !drafts);
+  const allowed = ready && !!action && !blocked(action);
   const label = progress ? t(progressLabels[progress.action]) : publish ? t('publishTo', { branch, remote: target?.name }) :
     diverged ? t('diverged') : !target?.upstream ? t('noUpstream') :
       [t(action ?? 'branchSync'), target.name + '/' + target.upstream].join(' · ');

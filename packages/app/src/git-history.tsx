@@ -1,11 +1,11 @@
 import { Fragment, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import { ArrowUp, ChevronDown, CircleUserRound, RefreshCw, Undo2 } from 'lucide-react';
+import { ArrowUp, ChevronDown, CircleUserRound, Cloud, GitBranch, RefreshCw, Undo2 } from 'lucide-react';
 import { workspaceRequest } from '@twist/client';
 import { routes } from '@twist/core';
 import { useLocale } from '@twist/i18n';
 import type { HistoryEntry, HistoryFile, HistoryPage, HistoryRefs, HistorySelection, Project } from '@twist/types';
-import { IconButton, Loading, Modal, Spinner, Tooltip } from '@twist/ui';
+import { IconButton, Loading, Modal, SelectMenu, Spinner, Tooltip } from '@twist/ui';
 import { ChangeIcon } from './change-icon';
 import { DirectoryRows, organize, type FolderState } from './change-files';
 import { WorktreeSource, type SourceLink } from './worktree-source';
@@ -27,8 +27,20 @@ export function useCommitHistory(id: number | undefined, version: string | undef
 
 export type History = ReturnType<typeof useCommitHistory>;
 export function outgoingIds(tracking: Project['tracking'], refs?: Pick<HistoryRefs, 'upstream' | 'outgoing'>) {
-  return tracking && tracking.upstream === refs?.upstream && tracking.ahead === refs.outgoing?.length
-    ? new Set(refs.outgoing) : undefined;
+  if (!tracking || tracking.upstream !== refs?.upstream || tracking.ahead !== refs.outgoing?.length) return;
+  const ids = new Set(refs.outgoing);
+  if (ids.size === tracking.ahead && refs.outgoing.every(id => /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(id))) return ids;
+}
+
+export function ComparisonPicker({ bases, value, disabled, choose, trigger }: {
+  bases: HistoryRefs['bases']; value: string; disabled: boolean; choose: (target: string) => void; trigger?: React.ReactElement;
+}) {
+  const { t } = useLocale();
+  return <SelectMenu label={t('compareTarget')} value={value} disabled={disabled} onChange={choose} trigger={trigger}
+    options={bases.map(base => ({
+      value: base.target, label: base.name, trailing: base.local ?
+        <GitBranch size={14} aria-label={t('localBranch')} /> : <Cloud size={14} aria-label={t('remoteBranch')} />,
+    }))} />;
 }
 
 export function OutgoingIcon() {
@@ -77,7 +89,7 @@ export function HistoryFileList({ id, history, target, logPage, label, enabled, 
     const name = file.path.split('/').at(-1)!;
     const current = selected?.project === id && selected.file === file.id;
     return <div key={file.id} className="history-line history-file" data-active={current} ref={current ? active : undefined}>
-      <button className="history-summary" disabled={file.blocked} aria-pressed={current}
+      <button className="history-summary" disabled={!enabled || file.blocked} aria-pressed={current}
         title={file.blocked ? t('protectedFile') : title} onClick={() => open(entry)}>
         <ChangeIcon name={name} /><span className="truncate flex-1">{tree ? name : title}</span>
         <span className="change-state" data-state={file.state}>{file.state}</span>

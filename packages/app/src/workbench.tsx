@@ -22,6 +22,7 @@ import { ReviewDraft } from './review-draft';
 import { useReview } from './review-panel';
 import { GitPanel, resolveDiff, useGit } from './git-panel';
 import { HistoryTree } from './history-tree';
+import { FileHistory } from './file-history';
 import type { GraphFileState } from './graph-files';
 import { FileView, useFilePanel } from './file-panel';
 import { WorkspaceMenu, savedWorkspaces, type Resolved } from './workspace-menu';
@@ -369,14 +370,19 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
       }, permanent);
     },
   };
-  const viewer = { close: () => navigate(), wrapped, toggle: () => setWrapped(v => !v) };
+  const logPath = active?.path ?? diff?.file.old ?? diff?.file.path;
+  const fileHistory = logPath && logPath !== localEnvFile && current?.commit && git.status &&
+    <FileHistory key={git.status.history} id={current.id} path={logPath} version={git.status.history}
+      disabled={git.busy || git.stale || !!pending || saving || transferring || !!check || replacing}
+      open={selection => navigate(selection, current.id)} />;
+  const viewer = { close: () => navigate(), wrapped, toggle: () => setWrapped(v => !v), fileHistory };
   const checkout = historical ? owner : diff ? current : undefined;
   const comparison = checkout && (historical || diff) ? {
     side: historical ? undefined : diff?.side,
     path: historical?.path ?? diff!.file.path,
     label: t(historical ? (historical.logPage === '' ? 'diffCompare' : 'diffHistory') :
       diff!.side === 'staged' ? 'diffIndex' : diff!.side === 'changes' ? 'diffWorktree' : 'diffConflict'),
-    close: historical?.logPage.startsWith('g') ? showGraph : viewer.close,
+    close: historical && (historical.logPage.startsWith('g') || graphFile?.selection === historical) ? showGraph : viewer.close,
   } : undefined;
   const retained = active && savedHistory?.selection.project === active.project ? {
     label: t(savedHistory.selection.logPage === '' ? 'diffCompare' : 'diffHistory'),
@@ -557,13 +563,13 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
             { id: 'search', label: t('search'), icon: Search, content: <>{picker}
               {leftVisible && tab === 'search' && <FileSearch key={space?.name} {...search} />}</> },
             { id: 'git', label: t('git'), icon: GitBranch, content: <>{picker}
-              {current && (current.branch || current.commit) ? <GitPanel key={current.id} git={git} graph={showGraph}
+              {current && (current.branch || current.commit) ? <GitPanel key={current.id} git={git} graph={showGraph} drafts={blocked(current.id)}
                 editingPaths={local.filter(item => item.draft.current || (saving && active === item)).map(item => item.path)}
                 openFile={path => navigate({ kind: 'file', path })}
                 selected={source?.kind === 'diff' ? source : undefined} open={next => navigate(next)} /> :
                 <div className="git-changes custom-scrollbar">{empty(t('noRepository'))}</div>}
               <HistoryTree link={sourceLink} currentId={current?.id} projects={projects} current={git} visible={leftVisible && tab === 'git'}
-                editingProjects={new Set(tabs.filter(item => item.draft.current || (saving && active === item)).map(item => item.project))}
+                drafts={blocked}
                 selected={historical} open={next => navigate(next)} /></> },
           ]} />
           {handle('left')}

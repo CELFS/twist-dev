@@ -61,6 +61,12 @@
 .history-ref { max-width: 38%; flex-shrink: 0; color: var(--accent); font-size: 12px; }
 .history-ref::before { content: '❬'; }
 .history-ref::after { content: '❭'; }
+.dialog:has(.file-history) > p { overflow-wrap: anywhere; }
+.file-history { max-height: 60dvh; overflow: auto; font-size: 13px; }
+.file-history > button:not(.action) { width: 100%; text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+.file-history > button:enabled:hover { cursor: pointer; background: var(--hover); }
+.file-history .history-line { padding: 0; }
+.file-history .muted { font-size: 12px; }
 .tip.commit-tip {
   display: grid; gap: 5px; padding: 10px 12px; overflow: auto; overflow-wrap: anywhere;
   max-width: min(360px, var(--radix-tooltip-content-available-width));
@@ -173,6 +179,7 @@
 .git-diff .added { color: light-dark(#11623e, #93e2b5); background: light-dark(#e0f7e6, #112b22); }
 .git-diff .removed { color: light-dark(#9c2a29, #ffada4); background: light-dark(#ffe6e5, #371f24); }
 .git-diff .hunk { color: light-dark(#185898, #86bdff); background: light-dark(#e2f0ff, #142338); }
+.git-diff [aria-current="true"] { box-shadow: inset 3px 0 var(--accent); }
 .editor-bar[data-history="true"] { flex-wrap: wrap; gap: 5px; }
 .editor-bar[data-history="true"] > span { flex: 1 1 10ch; }
 .editor-bar[data-history="true"] .choice { flex: none; gap: 2px; padding: 2px; }

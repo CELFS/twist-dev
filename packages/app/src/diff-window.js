@@ -27,7 +27,7 @@ function rowLayout(total, height) {
   return { top, measure, rowAt };
 }
 
-export async function showDiff(output, signal, load, position, fail, wrapButton, labels) {
+export async function showDiff(output, signal, load, position, fail, wrapButton, labels, navigate) {
   const first = await load(0, '', signal);
   if (signal.aborted) return;
   const { total, pageSize, version } = first;
@@ -35,7 +35,7 @@ export async function showDiff(output, signal, load, position, fail, wrapButton,
     output.textContent = labels.noDiff;
     return;
   }
-  const pages = new Map([[0, first.rows]]);
+  const pages = new Map([[0, first]]);
   const pending = new Map();
   const box = document.createElement('div');
   const style = getComputedStyle(output);
@@ -47,6 +47,23 @@ export async function showDiff(output, signal, load, position, fail, wrapButton,
   let restore = position;
   let left = position.left || 0;
   let wrappedPosition;
+  let selected, selectedTop, previous, next;
+  function jump(row) {
+    if (signal.aborted || row === undefined) return;
+    selected = row;
+    restore = { row };
+    schedule();
+  }
+  function directions(row) {
+    const changes = pages.get(Math.floor(row / pageSize))?.changes;
+    const before = changes?.findLast(index => index < row);
+    const after = changes?.find(index => index > row);
+    if (before === previous && after === next) return;
+    previous = before;
+    next = after;
+    navigate({ previous:before === undefined ? undefined : () => jump(before),
+      next:after === undefined ? undefined : () => jump(after) });
+  }
 
   // 超出浏览器布局高度时压缩滚动距离，行高保持不变。
   function scale() {
@@ -74,7 +91,7 @@ export async function showDiff(output, signal, load, position, fail, wrapButton,
       if (result.version !== version || result.total !== total || result.page !== page) {
         throw Error('staleGit');
       }
-      pages.set(page, result.rows);
+      pages.set(page, result);
       start = -1;
       schedule();
     } catch (error) {
@@ -103,6 +120,7 @@ export async function showDiff(output, signal, load, position, fail, wrapButton,
       start = -1;
     }
     const row = Math.min(current.row || 0, total - 1);
+    directions(selected ?? row);
     const from = Math.max(0, row - overscan);
     const to = Math.min(total, row + Math.ceil(output.clientHeight / height) + overscan);
     if (start === from && end === to && scale() === 1 && !restore) return;
@@ -121,10 +139,11 @@ export async function showDiff(output, signal, load, position, fail, wrapButton,
     }
     const fragment = document.createDocumentFragment();
     for (let i = start; i < end; i++) {
-      const data = pages.get(Math.floor(i / pageSize))?.[i % pageSize];
+      const data = pages.get(Math.floor(i / pageSize))?.rows[i % pageSize];
       if (!data) continue;
       const span = document.createElement('span');
       span.dataset.row = i;
+      if (i === selected) span.setAttribute('aria-current', 'true');
       if (data[2]) span.dataset.line = data[2];
       if (output.dataset.history && ['context', 'added', 'removed'].includes(data[0])) {
         const number = line => String(line ?? '').padStart(6);
@@ -154,6 +173,7 @@ export async function showDiff(output, signal, load, position, fail, wrapButton,
     const top = offset / ratio;
     for (const span of box.children) span.style.top = (layout.top(Number(span.dataset.row)) + top - offset) + 'px';
     output.scrollTop = top;
+    if (selected !== undefined) selectedTop = output.scrollTop;
     if (!wrapped && wrappedPosition) wrappedPosition.top ??= output.scrollTop;
     if (pages.has(Math.floor(row / pageSize))) {
       restore = null;
@@ -169,6 +189,10 @@ export async function showDiff(output, signal, load, position, fail, wrapButton,
   observer.observe(output);
   wrapButton.addEventListener('click', schedule, { signal });
   output.addEventListener('scroll', () => {
+    if (!restore && selected !== undefined && selectedTop !== output.scrollTop) {
+      selected = undefined;
+      start = -1;
+    }
     if (!restore) Object.assign(position, anchor(), { left:left || output.scrollLeft });
     schedule();
   }, { signal });

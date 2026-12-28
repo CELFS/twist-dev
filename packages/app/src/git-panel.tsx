@@ -221,7 +221,7 @@ export function PublishConfirmation({ branch, remote, project, allowed, dismiss,
   </Modal>;
 }
 
-export function remoteControls({ status, remoteName: remote, busy, stale }: Git) {
+export function remoteControls({ project, status, remoteName: remote, busy, stale }: Git, drafts: boolean) {
   const targets = status?.remote?.targets ?? [];
   const target = targets.find(r => r.name === remote) ?? targets.find(r => r.upstream) ?? targets[0];
   const actions: RemoteAction['action'][] = !target?.version ? [] :
@@ -233,18 +233,23 @@ export function remoteControls({ status, remoteName: remote, busy, stale }: Git)
   const syncAction: 'pushBranch' | 'pullBranch' | undefined = !pending || diverged ? undefined : pending.ahead ? 'pushBranch' : 'pullBranch';
   const disabled = busy || stale;
   function blocked(action: RemoteAction['action']) {
-    return disabled || !actions.includes(action) || (action === 'pullBranch' && !!status?.files.length) ||
-      (action === 'pushBranch' && !target?.push);
+    if (disabled || !actions.includes(action) || !project || !status || !project.branch ||
+      project.branch !== status.head || project.commit !== status.hash) return true;
+    if (action === 'fetchRemote') return false;
+    if (action === 'publishBranch') return !!project.tracking || status.files.some(file => file.conflict);
+    const resolved = trackedAction(project, status, action);
+    return (action === 'pullBranch' && drafts) || typeof resolved === 'string' || resolved.remote !== target?.name;
   }
   return { targets, target, actions, counts, pending, diverged, syncAction, disabled, blocked };
 }
 
 interface PanelProps {
   git: Git; selected?: DiffSelection; open: (diff: DiffSelection) => void;
+  drafts: boolean;
   graph: () => void; openFile: (path: string) => void; editingPaths?: string[];
 }
 
-export function GitPanel({ git, selected, open, openFile, editingPaths, graph }: PanelProps) {
+export function GitPanel({ git, selected, open, openFile, editingPaths, graph, drafts }: PanelProps) {
   const history = useCommitHistory(git.project?.id, git.status?.history, git.enabled && !git.busy && !git.stale);
   const { t } = useLocale();
   const { setRemote } = git;
@@ -257,7 +262,7 @@ export function GitPanel({ git, selected, open, openFile, editingPaths, graph }:
   const [expanded, expand] = useState(false);
   const progress = git.progress;
   const remoteWrite = progress && 'remote' in progress ? progress : undefined;
-  const { targets, target, actions, counts, pending, diverged, syncAction, disabled, blocked } = remoteControls(git);
+  const { targets, target, actions, counts, pending, diverged, syncAction, disabled, blocked } = remoteControls(git, drafts);
   const incoming = pending && t('incomingCommits', { count: pending.behind });
   const outgoing = pending && t('outgoingCommits', { count: pending.ahead });
   function runRemote(action: RemoteAction['action'], sync = false) {
@@ -303,8 +308,7 @@ export function GitPanel({ git, selected, open, openFile, editingPaths, graph }:
           const count = name === 'pullBranch' ? counts?.behind : name === 'pushBranch' ? counts?.ahead : undefined;
           const label = count === undefined ? t(name) : [t(name), count, target.name + '/' + target.upstream].join(' · ');
           if (name === 'pullBranch' || name === 'pushBranch') return <DirectionButton key={name} action={name}
-            label={label} count={count || undefined} disabled={blocked(name) || diverged || status.files.some(file => file.conflict) ||
-              (name === 'pullBranch' && !!editingPaths?.length)}
+            label={label} count={count || undefined} disabled={blocked(name)}
             run={() => runRemote(name)} loading={remoteWrite?.action === name && remoteWrite.remote === target.name} />;
           const Icon = remoteIcons[name];
           return <IconButton key={name} label={label} disabled={blocked(name)} onClick={() => runRemote(name)}

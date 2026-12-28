@@ -14,7 +14,9 @@ export function cachedPage(key, version, page) {
 }
 
 function result({ version, total, pages }, page) {
-  return { version, total, pageSize, page, rows:JSON.parse(pages.get(page).toString()) };
+  const { data, changes, next } = pages.get(page);
+  return { version, total, pageSize, page, rows:JSON.parse(data.toString()),
+    changes:next.row === undefined ? changes : [...changes, next.row] };
 }
 
 // Keep hunk counters across stream chunks and page boundaries, including split long lines.
@@ -72,23 +74,34 @@ function historyRows(mode, append) {
 export function diffPages(page, added, mode) {
   const pages = new Map();
   let bytes = 0, total = 0, rows = [], pending = '', continuation;
+  // Each page keeps the nearest change on either side, even outside the cached window.
+  let changes = [], next = {}, changing = false;
   let targetLine = added ? 1 : 0;
+  let inPatch = !!mode || added;
   function flush() {
     const index = Math.floor((total - 1) / pageSize);
     if (rows.length) {
       const data = Buffer.from(JSON.stringify(rows));
-      pages.set(index, data);
+      pages.set(index, { data, changes, next });
       bytes += data.length;
       // 回滚查看上一页时，也能复用目标页前面的内容。
       while (index < page && bytes > budget / 2) {
         const oldest = pages.keys().next().value;
-        bytes -= pages.get(oldest).length;
+        bytes -= pages.get(oldest).data.length;
         pages.delete(oldest);
       }
     }
     rows = [];
+    changes = changes.slice(-1);
   }
   function append(row) {
+    const changed = inPatch && (row[0] === 'added' || row[0] === 'removed');
+    if (changed && !changing) {
+      next.row = total;
+      next = {};
+      changes.push(total);
+    }
+    if (row[0] !== 'no-newline' && (changed || !row[1].startsWith('\\ '))) changing = changed;
     if (bytes < budget) rows.push(row);
     if (++total % pageSize === 0) flush();
   }
@@ -101,7 +114,10 @@ export function diffPages(page, added, mode) {
     // Track the new side across chunks and pages. Headers and deleted lines have no source text.
     const first = continuation === undefined;
     const header = first && kind === 'hunk' && /^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(text);
-    if (header) targetLine = Number(header[1]);
+    if (header) {
+      inPatch = true;
+      targetLine = Number(header[1]);
+    }
     const source = first && targetLine && (added || text[0] === '+' || text[0] === ' ');
     continuation = more ? kind : undefined;
     append(source ? [kind, text, targetLine] : [kind, text]);
@@ -135,7 +151,7 @@ export function diffPages(page, added, mode) {
         total++;
       }
       if (rows.length) flush();
-      if (!total && !page) pages.set(0, Buffer.from('[]'));
+      if (!total && !page) pages.set(0, { data:Buffer.from('[]'), changes, next });
       if (!pages.has(page)) throw Error();
       const entry = { pages, version, total };
       const drop = id => {

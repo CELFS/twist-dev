@@ -37,7 +37,7 @@ const view = fields({
     fields({ kind: { const: 'file' }, path: text }),
     fields({ kind: { const: 'diff' }, path: text, draft: text, side: { enum: ['changes', 'staged', 'conflict'] } }),
     fields({ kind: { const: 'history' }, project: id, history: digest, target: digest, file: digest,
-      logPage: { type: 'string', pattern: '^(|g?(?:0|[1-9][0-9]{0,5}))$' }, path: text, label: text }),
+      logPage: { type: 'string', pattern: '^(|g?(?:0|[1-9][0-9]{0,5})|f[0-9a-f]{40}(?:[0-9a-f]{24})?)$' }, path: text, label: text }),
   ] },
   file, editor,
   diff: fields({ mode: { enum: ['hunks', 'full'] }, row: number, within: number, left: number, bottom: flag }, []),

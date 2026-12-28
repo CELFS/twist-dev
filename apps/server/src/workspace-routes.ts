@@ -95,7 +95,7 @@ export function workspaceRoutes(app: FastifyInstance, registry: () => ReturnType
         if (Object.keys(data).length !== keys.length + 1 || keys.some(k => !Object.hasOwn(data, k))) return reply.code(400).send();
       }
       const write = git ? !['viewChanges', 'viewGraph', 'viewBranches', 'viewDiff', 'viewHistory', 'viewHistoryRefs',
-        'viewHistoryFiles', 'viewHistoryDiff', 'viewHistorySource'].includes(action) : action === 'save';
+        'viewFileHistory', 'viewHistoryFiles', 'viewHistoryDiff', 'viewHistorySource'].includes(action) : action === 'save';
       const remote = git && data.remote && (action === 'fetchRemote' || action === 'pullBranch' ||
         action === 'pushBranch' || action === 'publishBranch') ?
         { action, remote: data.remote, sync: data.sync === '1' } as const : undefined;
@@ -104,8 +104,8 @@ export function workspaceRoutes(app: FastifyInstance, registry: () => ReturnType
       if (!write) reply.raw.once('close', () => controller.abort());
       try {
         return await registry().access(id, git && write ? 'git' : write, async project => {
-          if (git && action === 'switchBranch') {
-            if (project.version !== data.projectVersion) throw new ProjectError('outdated');
+          if (git && ['switchBranch', 'pullBranch', 'revertCommit'].includes(action)) {
+            if (action === 'switchBranch' && project.version !== data.projectVersion) throw new ProjectError('outdated');
             return branches.run(id, check => projectChanges({ ...project, check }, { ...data, id: raw }, controller.signal));
           }
           if (git && (action === 'restoreFile' || action === 'restoreGroup')) {

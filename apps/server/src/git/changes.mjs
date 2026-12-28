@@ -579,6 +579,7 @@ changeActions.add('unstageDirectory');
 changeActions.add('viewBranches');
 changeActions.add('switchBranch');
 changeActions.add('viewHistory');
+changeActions.add('viewFileHistory');
 changeActions.add('viewGraph');
 changeActions.add('viewHistoryRefs');
 changeActions.add('viewHistoryFiles');
@@ -631,6 +632,64 @@ async function viewHistory(project, tree, request, signal) {
   return { ...page, pending };
 }
 
+function historyFile(target, record, path, old) {
+  const state = record.split(' ').at(-1)[0];
+  check(path && (state !== 'R' || old));
+  const blocked = [path, old].some(name => name && (!safePath(name) || sensitive(name))) ||
+    !/^:(000000|100644|100755) (000000|100644|100755) /.test(record);
+  return { id:digest(target, record, old, path), path, old, state, blocked };
+}
+
+async function viewFileHistory(project, tree, request, signal) {
+  const state = await historyHead(tree, signal);
+  check(historyVersion(tree, state) === request.version && objectId.test(state.oid));
+  check(safePath(request.path) && !sensitive(request.path), restricted);
+  check(!(await filteredPaths(tree.cwd, [request.path], signal, true)).size, restricted);
+  // With --follow, --skip can count commits before path filtering. Resume from the
+  // previous page's last parent and use the path as it was on that side of a rename.
+  if (request.before) {
+    const base = await historyGit(tree, ['merge-base', request.before, state.oid], signal).catch(() => '');
+    check(base.trim() === request.before);
+  }
+  // Follow the same first-parent comparisons shown by the viewer, including merge commits.
+  const raw = await historyGit(tree, ['log', '--first-parent', '--diff-merges=first-parent', '--follow',
+    '--no-show-signature', '--no-notes', '--no-decorate', '--no-color', '--no-ext-diff', '--no-textconv',
+    '--find-renames', '--raw', '--no-abbrev', '-z', '--format=%H%x00%an%x00%at%x00%s',
+    '--max-count=' + (historySize + 1), request.before ? request.before + '^1' : state.oid, '--', request.path], signal);
+  const fields = raw.split('\0');
+  check(fields.pop() === '');
+  const entries = [];
+  let expected = request.path;
+  let more = false;
+  for (let i = 0; i < fields.length;) {
+    if (entries.length === historySize) { more = true; break; }
+    const oid = fields[i++], author = fields[i++], time = Number(fields[i++]) * 1000, subject = fields[i++];
+    check(objectId.test(oid) && Number.isFinite(new Date(time).getTime()));
+    const record = fields[i++].trimStart();
+    const old = / [RC]\d+$/.test(record) ? fields[i++] : undefined;
+    const path = fields[i++];
+    check(path === expected, restricted);
+    if (old) expected = old;
+    const target = digest('file', request.version, oid);
+    let file = historyFile(target, record, path, old);
+    if (file.blocked) {
+      check(entries.length, restricted);
+      break;
+    }
+    // --follow may report a copy where the commit's rename-only diff reports an addition.
+    if (file.state === 'C') {
+      const [, mode, , after] = record.split(' ');
+      file = historyFile(target, ':000000 ' + mode + ' ' + '0'.repeat(after.length) + ' ' + after + ' A', path);
+    }
+    entries.push({ oid, author, time, subject, target, file });
+    // An earlier file with the same name, or the origin of a copy, is a separate history.
+    if (file.state === 'A') break;
+  }
+  await project.verify();
+  check(historyVersion(tree, await historyHead(tree, signal)) === request.version);
+  return { entries, more };
+}
+
 async function outgoingCommits(tree, state, upstream, tip, signal) {
   if (!upstream || state.upstream !== upstream || !objectId.test(tip) || !objectId.test(state.oid) ||
       state.head === '(detached)') return;
@@ -641,29 +700,38 @@ async function outgoingCommits(tree, state, upstream, tip, signal) {
   if (ids.every(id => objectId.test(id))) return ids;
 }
 
+function comparisonBase(history, ref, oid, remote) {
+  const local = ref.startsWith('refs/heads/');
+  return { name:ref.slice(local ? 'refs/heads/'.length : 'refs/remotes/'.length), local, remote, oid,
+    target:digest(history, ref, oid) };
+}
+
 async function historyRefs(tree, state, signal, includeOutgoing = false) {
   const branch = 'refs/heads/' + state.head;
   const prefix = 'refs/remotes/';
   const raw = await historyGit(tree, ['for-each-ref', '--format=%(refname)%00%(objectname)%00%(symref)%00%(upstream)',
-    prefix, branch], signal);
+    prefix, 'refs/heads/'], signal);
   const labels = {}, refs = new Map(), defaults = new Map();
   let tracked;
   for (const row of raw.split('\n')) {
     const [name, oid, link, upstream] = row.split('\0');
     if (name === branch && state.head !== '(detached)') tracked = upstream;
-    if (!name.startsWith(prefix) || !objectId.test(oid)) continue;
+    if (!objectId.test(oid)) continue;
     if (link) {
-      if (name.endsWith('/HEAD')) defaults.set(name.slice(prefix.length, -5), link);
+      if (name.startsWith(prefix) && name.endsWith('/HEAD')) defaults.set(name.slice(prefix.length, -5), link);
       continue;
     }
     refs.set(name, oid);
-    (labels[oid] ??= []).push(name.slice(prefix.length));
+    if (name.startsWith(prefix)) (labels[oid] ??= []).push(name.slice(prefix.length));
   }
   const bases = [];
+  const included = new Set();
+  const history = historyVersion(tree, state);
   function add(name, remote) {
     const oid = refs.get(name);
-    if (oid) bases.push({ name:name.slice(prefix.length), remote, oid,
-      target:digest(historyVersion(tree, state), name, oid) });
+    if (!oid || included.has(name) || name === branch || state.oid === '(initial)') return;
+    included.add(name);
+    bases.push(comparisonBase(history, name, oid, remote));
   }
   if (tracked) add(tracked, '');
   else if (state.head !== '(detached)' && state.oid !== '(initial)') {
@@ -672,33 +740,44 @@ async function historyRefs(tree, state, signal, includeOutgoing = false) {
       if (names.includes(remote) && name.startsWith(prefix + remote + '/')) add(name, remote);
     }
   }
-  const upstream = tracked && refs.has(tracked) ? tracked.slice(prefix.length) : undefined;
+  for (const name of refs.keys()) add(name);
+  const upstream = tracked && refs.has(tracked) ? tracked.replace(/^refs\/(heads|remotes)\//, '') : undefined;
   const outgoing = includeOutgoing ? await outgoingCommits(tree, state, upstream, refs.get(tracked), signal) : undefined;
   return { labels, bases, upstream, outgoing };
 }
 
 async function graphPage(tree, state, page, signal) {
   const refs = () => historyGit(tree, ['for-each-ref', '--sort=refname',
-    '--format=%(refname)%00%(objectname)%00%(symref)%00%(*objectname)', 'refs/heads/', 'refs/remotes/', 'refs/tags/'], signal);
+    '--format=%(refname)%00%(objectname)%00%(symref)%00%(*objectname)%00%(upstream)', 'refs/heads/', 'refs/remotes/', 'refs/tags/'], signal);
   const before = await refs();
   const labels = new Map();
-  let upstreamTip;
+  const bases = [];
+  const history = historyVersion(tree, state);
+  const branch = 'refs/heads/' + state.head;
+  let tracked;
+  const tips = new Map();
   for (const record of before.split('\n')) {
-    const [ref, id, link, peeled] = record.split('\0');
-    if (!link && ref === 'refs/remotes/' + state.upstream) upstreamTip = id;
+    const [ref, id, link, peeled, upstream] = record.split('\0');
+    if (ref === branch) tracked = upstream;
     const oid = peeled || id;
     if (link || !objectId.test(oid)) continue;
     const [, kind, ...parts] = ref.split('/');
+    if (kind !== 'tags' && ref !== branch && state.oid !== '(initial)') {
+      tips.set(ref, id);
+      bases.push(comparisonBase(history, ref, id));
+    }
     if (!labels.has(oid)) labels.set(oid, []);
     labels.get(oid).push({ kind, name:parts.join('/') });
   }
-  const revision = digest(historyVersion(tree, state), before);
+  // Keep existing page and bookmark revisions independent of upstream configuration.
+  const revision = digest(history, before.replace(/\0[^\0\n]*\n/g, '\n'));
   const count = 80;
   const tip = state.oid === '(initial)' ? [] : [state.oid];
   const raw = await historyGit(tree, ['log', '--topo-order', '--no-show-signature', '--no-notes', '--no-patch',
     '--no-color', '--no-decorate', '--format=%H%x00%P%x00%an%x00%at%x00%s', '-z', '--skip=' + page * count,
     '--max-count=' + (count + 1), '--branches', '--remotes', ...tip, '--'], signal);
-  const outgoing = await outgoingCommits(tree, state, state.upstream, upstreamTip, signal);
+  const upstream = tracked?.replace(/^refs\/(heads|remotes)\//, '');
+  const outgoing = await outgoingCommits(tree, state, upstream, tips.get(tracked), signal);
   check(before === await refs() && historyVersion(tree, await historyHead(tree, signal)) === historyVersion(tree, state));
   const fields = raw.split('\0');
   check(fields.pop() === '' && fields.length % 5 === 0);
@@ -711,10 +790,18 @@ async function graphPage(tree, state, page, signal) {
     entries.push({ oid, parents, author, time, subject, labels:labels.get(oid) ?? [], head:oid === state.oid,
       target:digest('graph', revision, page, oid) });
   }
-  return { entries, more:fields.length > count * 5, revision, upstream:state.upstream, outgoing };
+  return { entries, more:fields.length > count * 5, revision, upstream:state.upstream, outgoing, bases };
 }
 
 async function historyRange(tree, state, request, signal) {
+  if (request.logPage.startsWith('f')) {
+    const oid = request.logPage.slice(1);
+    check(objectId.test(oid) && request.target === digest('file', request.history, oid) && objectId.test(state.oid));
+    const base = await historyGit(tree, ['merge-base', oid, state.oid], signal).catch(() => '');
+    check(base.trim() === oid);
+    const parents = await historyGit(tree, ['rev-list', '--parents', '-1', oid, '--'], signal);
+    return parents.trim() === oid ? ['--root', oid] : [oid + '^1', oid];
+  }
   if (request.logPage.startsWith('g')) {
     const { entries } = await graphPage(tree, state, Number(request.logPage.slice(1)), signal);
     const entry = entries.find(item => item.target === request.target);
@@ -755,12 +842,9 @@ async function historyDetail(project, request, signal) {
     const record = fields[i++], state = record.split(' ').at(-1)[0];
     const old = state === 'R' ? fields[i++] : undefined;
     const path = fields[i++];
-    check(path && (state !== 'R' || old));
-    const blocked = [path, old].some(name => name && (!safePath(name) || sensitive(name))) ||
-      !/^:(000000|100644|100755) (000000|100644|100755) /.test(record);
-    const id = digest(request.target, record, old, path);
-    files.push({ id, path, old, state, blocked });
-    if (id === request.file) {
+    const file = historyFile(request.target, record, path, old);
+    files.push(file);
+    if (file.id === request.file) {
       const [, , before, after] = record.split(' ');
       check(objectId.test(before) && objectId.test(after));
       if (before === after) unchangedBlob = after;
@@ -912,6 +996,8 @@ async function revertCommit(project, tree, { version, oid, page }) {
     check(entries.some(entry => entry.oid === oid && entry.singleParent), 'revertUnsafe');
     await checkRevertPaths(tree, oid);
     await verifyRevert(project, tree, version);
+    check(project.check, 'branchClients');
+    project.check();
     try {
       await git(tree.cwd, ['-c', 'submodule.recurse=false', '-c', 'merge.renames=false',
         'revert', '--no-edit', '--no-rerere-autoupdate', oid], undefined, { localOnly:true, timeout:60000 });
@@ -936,6 +1022,10 @@ async function remoteOperation(project, tree, request) {
   const release = lockRepository(tree);
   try {
     await runRemote(request, async args => {
+      if (request.action === 'pullBranch') {
+        check(project.check, 'branchClients');
+        project.check();
+      }
       const result = await git(tree.cwd, args, undefined, { timeout:30000 });
       if (args[0] === 'fetch') fetchTimes.set(tree.repoKey, Date.now());
       return result;
@@ -945,11 +1035,13 @@ async function remoteOperation(project, tree, request) {
       if (request.action !== 'fetchRemote') await checkOperation(current);
       const state = await status(current);
       check(state.head !== '(detached)', 'detached');
+      if (request.action !== 'fetchRemote') check(!state.files.some(file => file.conflict), 'operationPending');
       return { tree:current, state };
     });
   } catch (error) {
     if (error instanceof ChangeError) throw error;
     if (error instanceof TargetError) throw new ChangeError(error.message);
+    if (error.message === 'branchClients') throw new ChangeError(error.message);
     throw new ChangeError('remoteFailed');
   } finally {
     release();
@@ -997,6 +1089,10 @@ export async function projectChanges(project, request, signal = new AbortControl
     if (action === 'viewChanges' && Object.hasOwn(request, 'version')) keys.push('version');
     if (remoteActions.has(action)) keys.push('remote', 'version');
     if (action === 'commitStaged') keys.push('message', 'version');
+    if (action === 'viewFileHistory') {
+      keys.push('version', 'path', 'before');
+      check(/^[0-9a-f]{64}$/.test(request.version) && (!request.before || objectId.test(request.before)), 'invalidRequest');
+    }
     if (action === 'viewHistory' || action === 'viewGraph' || action === 'revertCommit') {
       keys.push('version', 'page');
       check(/^[0-9a-f]{64}$/.test(request.version) && /^(0|[1-9]\d{0,5})$/.test(request.page), 'invalidRequest');
@@ -1010,7 +1106,7 @@ export async function projectChanges(project, request, signal = new AbortControl
       check(/^[0-9a-f]{64}$/.test(request.history), 'invalidRequest');
       if (action !== 'viewHistoryRefs') {
         keys.push('target', 'logPage');
-        check(/^[0-9a-f]{64}$/.test(request.target) && /^(|g?(?:0|[1-9]\d{0,5}))$/.test(request.logPage), 'invalidRequest');
+        check(/^[0-9a-f]{64}$/.test(request.target) && /^(|g?(?:0|[1-9]\d{0,5})|f[0-9a-f]{40}(?:[0-9a-f]{24})?)$/.test(request.logPage), 'invalidRequest');
       }
       if (action === 'viewHistorySource') {
         keys.push('file');
@@ -1058,6 +1154,7 @@ export async function projectChanges(project, request, signal = new AbortControl
       return {};
     }
     if (action === 'viewHistory') return await viewHistory(project, tree, request, signal);
+    if (action === 'viewFileHistory') return await viewFileHistory(project, tree, request, signal);
     if (action === 'revertCommit') {
       await revertCommit(project, tree, request);
       return {};

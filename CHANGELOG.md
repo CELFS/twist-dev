@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.36
+
+- Navigate the commit graph with the keyboard and compare the current commit with a local or remote-tracking branch.
+- Open a file’s history from the editor or a working tree diff, follow renames and jump between changes in long diffs.
+- Recheck drafts across connected clients before pulling or reverting a commit.
+
 ## 0.1.35
 
 - Search editor commands with F1 or the keyboard button, jump between matching brackets and see the cursor count when editing multiple lines.
