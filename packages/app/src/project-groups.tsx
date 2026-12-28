@@ -1,12 +1,19 @@
-import { useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react';
+import { memo, useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { ChevronDown, GripVertical, Pencil } from 'lucide-react';
 import { useLocale } from '@twist/i18n';
 import type { ProjectGroup } from '@twist/types';
 import { IconButton, Modal } from '@twist/ui';
+import { GroupDisclosure } from './group-disclosure';
 
 type Drag = number | string;
 type Edge = 'before' | 'after' | 'join';
 type Edit = { name: string; before: ProjectGroup[]; trigger?: HTMLButtonElement };
+
+const GroupRows = memo(function GroupRows({ ids, row }: {
+  ids: number[]; row: (id: number) => ReactNode;
+}) {
+  return <>{ids.map(row)}</>;
+});
 
 export function regroup(groups: ProjectGroup[], ids: number[], name: string, target?: number, after = false) {
   return groups.map(group => {
@@ -90,7 +97,11 @@ export function useProjectGroups(groups: ProjectGroup[], disabled: boolean, erro
     delete list.dataset.pointer;
     list.querySelector('.group-name[data-hovered]')?.removeAttribute('data-hovered');
   }
-  function list(filter: string, render: (id: number, start: (event: DragEvent) => void) => ReactNode) {
+  function list(filter: string, local: ((groups: ProjectGroup[]) => void) | undefined,
+    render: (id: number, start: (event: DragEvent) => void) => ReactNode) {
+    const row = (id: number) => <div key={id} className="project-block" {...zone(id)}>
+      {render(id, start(id))}
+    </div>;
     return <div onDragEnd={clear} className="group-list"
       onPointerMoveCapture={event => {
         if (event.pointerType === 'touch') return;
@@ -113,45 +124,45 @@ export function useProjectGroups(groups: ProjectGroup[], disabled: boolean, erro
         if (group) save(drag.before, regroup(drag.before.filter(g => g !== group), group.ids, ''));
         clear();
       }}>{t('dissolveGroup')}</div>}
-      {groups.map(group => {
-        const { name, collapsed, ids } = group;
-        if (filter && name !== filter && !drag) return null;
-        if (!name && !ids.length && !drag) return null;
-        function toggle() {
-          save(groups, groups.map(g => g === group ? { ...g, collapsed: !collapsed } : g));
-        }
-        return <section className="project-rows" key={name}>
-          {(!!name || groups.length > 1 || !!drag) && <div className="group-heading project-block" {...zone(name)}>
-            {name && <span className="grip" title={t('moveGroup')} draggable={!disabled} onDragStart={start(name)}>
-              <GripVertical size={14} />
-            </span>}
-            <div className="group-name"
-              onPointerLeave={event => { delete event.currentTarget.dataset.hovered; }}
-              onPointerCancel={event => { delete event.currentTarget.dataset.hovered; }}
-              onClickCapture={event => { delete event.currentTarget.dataset.hovered; }}>
-              <button className="group-label" title={name || t('ungrouped')} aria-expanded={!collapsed}
+      <GroupDisclosure key={local ? 'local' : 'shared'} groups={groups} local={local}>
+        {(visible, collapse) => visible.map(group => {
+          const { name, collapsed, ids } = group;
+          if (filter && name !== filter && !drag) return null;
+          if (!name && !ids.length && !drag) return null;
+          function toggle() {
+            collapse(name);
+          }
+          return <section className="project-rows" key={name}>
+            {(!!name || groups.length > 1 || !!drag) && <div className="group-heading project-block" {...zone(name)}>
+              {name && <span className="grip" title={t('moveGroup')} draggable={!disabled} onDragStart={start(name)}>
+                <GripVertical size={14} />
+              </span>}
+              <div className="group-name"
+                onPointerLeave={event => { delete event.currentTarget.dataset.hovered; }}
+                onPointerCancel={event => { delete event.currentTarget.dataset.hovered; }}
+                onClickCapture={event => { delete event.currentTarget.dataset.hovered; }}>
+                <button className="group-label" title={name || t('ungrouped')} aria-expanded={!collapsed}
+                  disabled={disabled || !name} onClick={toggle}>
+                  <span className="truncate">{name || t('ungrouped')}</span>
+                  <span className="change-group-count">{ids.length}</span>
+                </button>
+                {name && <IconButton label={t('renameGroup')} disabled={disabled} onClick={event => {
+                  const button = event.currentTarget;
+                  edit(name, event.detail === 0 ? button : button.parentElement?.querySelector<HTMLButtonElement>('.group-label') ?? undefined);
+                }}>
+                  <Pencil size={13} />
+                </IconButton>}
+              </div>
+              <button className="group-toggle" aria-expanded={!collapsed} aria-label={name || t('ungrouped')}
                 disabled={disabled || !name} onClick={toggle}>
-                <span className="truncate">{name || t('ungrouped')}</span>
-                <span className="change-group-count">{ids.length}</span>
+                {drop?.to === name && drop.edge === 'join' && <span className="truncate">{t('joinGroup')}</span>}
+                {name && <ChevronDown className="ml-auto shrink-0" size={14} />}
               </button>
-              {name && <IconButton label={t('renameGroup')} disabled={disabled} onClick={event => {
-                const button = event.currentTarget;
-                edit(name, event.detail === 0 ? button : button.parentElement?.querySelector<HTMLButtonElement>('.group-label') ?? undefined);
-              }}>
-                <Pencil size={13} />
-              </IconButton>}
-            </div>
-            <button className="group-toggle" aria-expanded={!collapsed} aria-label={name || t('ungrouped')}
-              disabled={disabled || !name} onClick={toggle}>
-              {drop?.to === name && drop.edge === 'join' && <span className="truncate">{t('joinGroup')}</span>}
-              {name && <ChevronDown className="ml-auto shrink-0" size={14} />}
-            </button>
-          </div>}
-          {!collapsed && ids.map(id => <div key={id} className="project-block" {...zone(id)}>
-            {render(id, start(id))}
-          </div>)}
-        </section>;
-      })}
+            </div>}
+            {!collapsed && <GroupRows ids={ids} row={row} />}
+          </section>;
+        })}
+      </GroupDisclosure>
     </div>;
   }
   const title = t(editing?.name ? 'renameGroup' : 'createGroup');

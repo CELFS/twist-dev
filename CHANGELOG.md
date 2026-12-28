@@ -9,6 +9,7 @@
 - Keep the local branch picker open when switching apps, preserve its scroll position and recheck the selected target on refresh. A green dot marks the current branch.
 - Align project names beside the drag handles. Projects with additional worktrees show a branch icon, count and expand control next to Copy.
 - Show the rename pencil only when moving over a project group name, count or edit control, or focusing it with the keyboard.
+- Expand and collapse groups immediately, combining repeated clicks while the last change saves. Save visibility without rescanning projects or rewriting their order.
 - Load the editor icon font with the first file so folding arrows appear even before opening a JSON file.
 - Let in-flight file and Git requests finish before restarting from About. Recheck active work and connected clients before closing.
 - Bring the top-right tools closer together while keeping panel controls and search at their existing height.

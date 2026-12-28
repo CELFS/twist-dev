@@ -7,7 +7,7 @@ import { createPreviews } from './previews.ts';
 import { choose, digest, environments, identity, importer, manifest, ProjectError, registered, run } from './directories.ts';
 import type { createTerminals } from './terminals.ts';
 import { availablePort, listening, processes } from './processes.ts';
-import type { Entry, ProjectStore } from './project-store.ts';
+import { sameGroupOrder, type Entry, type ProjectStore } from './project-store.ts';
 import { copyEnvironment, environmentSource, verifyInstall } from './setup.ts';
 
 type ManagedAction = Exclude<ProjectAction, ReviewAction | { action: 'openHomepage' }>;
@@ -300,11 +300,11 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
   }
 
   async function apply(action: Exclude<ManagedAction, { action: 'choose' }>, current = () => true) {
-    const entries = store.entries();
     if (action.action === 'organize') {
       if (!store.organize(action.before, action.groups)) throw new ProjectError('outdated');
       return;
     }
+    const entries = store.entries();
     if (action.action === 'import') {
       const folders = picker.take(action.token, action.indexes);
       const taken = new Set(entries.map(e => e.port ?? 0));
@@ -505,6 +505,12 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
         previews.cancel(action.id);
       }
       await serial(async () => {
+        // Disclosure changes only group metadata. The broadcast reads it directly from SQLite.
+        if (action.action === 'organize' && sameGroupOrder(action.before, action.groups)) {
+          try { await apply(action); }
+          finally { broadcast(); }
+          return;
+        }
         if (action.action !== 'stop' && action.action !== 'move') await scan();
         try { await apply(action); }
         finally {

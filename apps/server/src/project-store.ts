@@ -35,6 +35,11 @@ export function migrateProjects(db: DatabaseSync) {
   `);
 }
 
+export function sameGroupOrder(before: ProjectGroup[], next: ProjectGroup[]) {
+  return before.length === next.length && before.every((g, i) =>
+    g.name === next[i]?.name && g.ids.join() === next[i]?.ids.join());
+}
+
 export function projectStore(db: DatabaseSync) {
   const list = db.prepare('SELECT * FROM projects ORDER BY position, id');
   const insert = db.prepare(`INSERT INTO projects
@@ -44,6 +49,7 @@ export function projectStore(db: DatabaseSync) {
   const remove = db.prepare('DELETE FROM projects WHERE id=?');
   const order = db.prepare('UPDATE projects SET position=? WHERE id=?');
   const categories = db.prepare('SELECT name, collapsed FROM project_groups ORDER BY position, name');
+  const collapse = db.prepare('UPDATE project_groups SET collapsed=? WHERE name=?');
   const addGroup = db.prepare('INSERT OR IGNORE INTO project_groups VALUES (?, (SELECT coalesce(max(position), 0)+1 FROM project_groups), ?)');
   const move = db.prepare('UPDATE projects SET category=?, position=? WHERE id=? AND parent IS NULL');
   function groups(): ProjectGroup[] {
@@ -67,8 +73,16 @@ export function projectStore(db: DatabaseSync) {
     groups,
     organize(before: ProjectGroup[], next: ProjectGroup[]) {
       const current = groups();
-      if (current.length !== before.length || current.some((g, i) => g.name !== before[i]?.name ||
-        g.collapsed !== before[i]?.collapsed || g.ids.join() !== before[i]?.ids.join())) return false;
+      if (!sameGroupOrder(current, before) || current.some((g, i) => g.collapsed !== before[i]?.collapsed)) return false;
+      if (sameGroupOrder(current, next)) {
+        if (next.at(-1)?.collapsed) return false;
+        transaction(() => {
+          next.forEach((g, i) => {
+            if (g.collapsed !== current[i]?.collapsed) collapse.run(Number(g.collapsed), g.name);
+          });
+        });
+        return true;
+      }
       const ids = (items: ProjectGroup[]) => items.flatMap(g => g.ids).sort((a, b) => a - b).join();
       if (ids(current) !== ids(next) || new Set(next.map(g => g.name)).size !== next.length ||
         next.at(-1)?.name !== '' || next.at(-1)?.collapsed ||

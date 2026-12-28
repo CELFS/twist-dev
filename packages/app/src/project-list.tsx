@@ -332,7 +332,7 @@ export function ProjectList({ notify, mutation, projects, selected, select, conn
       {!roots.length && !groups.length ? <div className="project-empty rounded-lg border">
         <img src="/twist-dev.svg" width="30" height="30" alt="" />
         {connected ? <p>{t('noProjects')}</p> : <Loading label={t('connecting')} />}
-      </div> : organizer.list(group, (id, onDrag) => {
+      </div> : organizer.list(group, organize, (id, onDrag) => {
           const p = projects.find(p => p.id === id && !p.parent);
           if (!p) return null;
           const trees = projects.filter(child => child.parent === p.id);
