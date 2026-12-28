@@ -5,6 +5,7 @@
 - Focus on a version checklist without changing the workspace layout. Step through a feature, open its configured page in the browser and compare the actual and expected results.
 - Link local commits to a check and inspect their changed files in a read-only diff. Keep project and worktree history separate.
 - Record reproduction steps and results, request rework, then retest and copy a report. Keep manual outcomes and issue history across imports and reject stale edits.
+- Restart from the macOS application menu or About. Quit Completely asks before ending managed terminals, services, tasks and the local backend, and stops if drafts, writes or shared clients need attention. Standard Quit and Cmd+Q remain available.
 
 ## 0.1.20
 

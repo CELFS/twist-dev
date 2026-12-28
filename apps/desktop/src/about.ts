@@ -25,7 +25,11 @@ export function setupAbout(window: BrowserWindow, command: (action: 'prepare-upd
   contents.on('did-start-loading', () => { guard = 'busy'; });
   contents.ipc.on('restart-state', (event, locale, state) => {
     if (event.senderFrame !== contents.mainFrame || event.senderFrame.url !== serviceOrigin + '/') return;
-    if (languages.has(locale)) language = locale;
+    if (languages.has(locale) && language !== locale) {
+      language = locale;
+      restartItem.label = t('restartApp');
+      quitItem.label = t('quitCompletely') + '…';
+    }
     guard = state === 'clear' || state === 'offline' || state === 'drafts' || state === 'handoff' ? state : 'busy';
   });
   let attempt = 0;
@@ -48,19 +52,37 @@ export function setupAbout(window: BrowserWindow, command: (action: 'prepare-upd
     return checked === attempt && guard !== 'busy';
   }
 
-  async function closeWorkbench() {
+  async function quitCompletely() {
+    if (active || installing || quitting) return;
+    active = true;
+    try {
+      const quit = t('quitCompletely');
+      const { response } = await dialog.showMessageBox(window, {
+        type: 'warning', message: quit, detail: t('quitCompletelyDetail'),
+        buttons: [t('restartCancel'), quit], defaultId: 0, cancelId: 0,
+      });
+      if (response === 1 && !window.isDestroyed()) await closeWorkbench(true);
+    } finally {
+      if (!quitting) active = false;
+    }
+  }
+
+  async function closeWorkbench(complete = false) {
     let warning: keyof typeof en | undefined;
     window.setEnabled(false);
     window.setProgressBar(2);
     try {
-      if (!contents.isCrashed()) {
+      if (complete && contents.isCrashed()) warning = 'consoleFailed';
+      else if (!contents.isCrashed()) {
         if (!await checkRenderer()) warning = 'terminalStillRunning';
         else if (guard === 'drafts') warning = 'branchDrafts';
         else if (guard === 'handoff') warning = 'updateHandoff';
       }
       if (!warning) {
         const result = await command('desktop-close');
-        if (result !== 'stopped' && result !== 'shared') {
+        // Ordinary quit can leave a shared backend running. Complete quit needs a verified stop.
+        if (complete && (result === 'shared' || result === 'clients')) warning = 'quitShared';
+        else if (result !== 'stopped' && result !== 'shared') {
           warning = result === 'handoff' ? 'updateHandoff' : result === 'sessions' ? 'restartSessions' : 'terminalStillRunning';
         }
         if (guard === 'drafts') warning = 'branchDrafts';
@@ -74,31 +96,34 @@ export function setupAbout(window: BrowserWindow, command: (action: 'prepare-upd
     }
     if (window.isDestroyed()) return;
     if (warning) {
-      await dialog.showMessageBox(window, { type: 'warning', message: t('close'), detail: t(warning), buttons: [t('close')] });
+      await dialog.showMessageBox(window, { type: 'warning', message: t(complete ? 'quitCompletely' : 'close'), detail: t(warning), buttons: [t('close')] });
       return;
     }
     quitting = true;
+    if (complete) return app.quit();
     window.close();
     if (!window.isDestroyed()) quitting = false;
   }
 
-  async function about() {
-    if (active || installing) return;
+  async function restartWorkbench(showAbout: boolean) {
+    if (active || installing || quitting) return;
     active = true;
     let preparing = false;
     try {
-      const plist = join(resources, '../Info.plist');
-      const field = async (name: string) => (await promisify(execFile)('/usr/bin/plutil', ['-extract', name, 'raw', plist])).stdout.trim();
-      const [copyright, version] = await Promise.all([field('NSHumanReadableCopyright'), field('CFBundleVersion')]);
-      // Read the running app's icon directly. The macOS file icon loader traps on the large size.
-      const icon = nativeImage.createFromNamedImage('NSImageNameApplicationIcon');
       const restart = t('restartApp');
-      const { response } = await dialog.showMessageBox(window, {
-        type: 'none', icon: icon.isEmpty() ? undefined : icon, message: app.getName(),
-        detail: t('appVersion') + ' ' + app.getVersion() + ' (' + version + ')\n' + copyright,
-        buttons: [t('close'), restart], defaultId: 0, cancelId: 0,
-      });
-      if (response !== 1) return;
+      if (showAbout) {
+        const plist = join(resources, '../Info.plist');
+        const field = async (name: string) => (await promisify(execFile)('/usr/bin/plutil', ['-extract', name, 'raw', plist])).stdout.trim();
+        const [copyright, version] = await Promise.all([field('NSHumanReadableCopyright'), field('CFBundleVersion')]);
+        // Read the running app's icon directly. The macOS file icon loader traps on the large size.
+        const icon = nativeImage.createFromNamedImage('NSImageNameApplicationIcon');
+        const { response } = await dialog.showMessageBox(window, {
+          type: 'none', icon: icon.isEmpty() ? undefined : icon, message: app.getName(),
+          detail: t('appVersion') + ' ' + app.getVersion() + ' (' + version + ')\n' + copyright,
+          buttons: [t('close'), restart], defaultId: 0, cancelId: 0,
+        });
+        if (response !== 1) return;
+      }
       const warn = (message: keyof typeof en) => dialog.showMessageBox(window, {
         type: 'warning', message: restart, detail: t(message), buttons: [t('close')],
       });
@@ -142,12 +167,17 @@ export function setupAbout(window: BrowserWindow, command: (action: 'prepare-upd
     }
   }
 
+  const restartItem = new MenuItem({ label: t('restartApp'), click: () => void restartWorkbench(false) });
+  const quitItem = new MenuItem({ label: t('quitCompletely') + '…', click: () => void quitCompletely() });
   const menu = Menu.getApplicationMenu();
   const group = menu?.items[0]?.submenu;
   const original = group?.items.find(item => item.role === 'about');
   if (menu && group && original) {
     original.visible = false;
-    group.insert(0, new MenuItem({ label: original.label, click: () => void about() }));
+    group.insert(0, new MenuItem({ label: original.label, click: () => void restartWorkbench(true) }));
+    group.insert(1, restartItem);
+    const quit = group.items.findIndex(item => item.role === 'quit');
+    if (quit >= 0) group.insert(quit, quitItem);
     Menu.setApplicationMenu(menu);
   }
   return {

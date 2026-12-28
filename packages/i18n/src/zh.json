@@ -678,5 +678,8 @@
   "checkRetest": "返工与复测",
   "checkRetestNote": "人工验收结果与导入的检查步骤分开保存。",
   "checkRetestSteps": "填写复现步骤和实际结果，保存为需要返工，再标为待复测并复制报告。",
-  "checkRetestExpected": "报告包含版本、预期结果和实际结果。只有人工验收才能标记通过。"
+  "checkRetestExpected": "报告包含版本、预期结果和实际结果。只有人工验收才能标记通过。",
+  "quitCompletely": "完全退出",
+  "quitCompletelyDetail": "将关闭 Twist Dev 及其本地后台，结束受管终端、项目服务和任务。正在执行的命令会中断，未提交的终端输入将丢失。",
+  "quitShared": "本地后台由其他实例管理或仍有客户端连接。请先检查其他窗口和浏览器连接。"
 }

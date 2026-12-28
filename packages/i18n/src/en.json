@@ -678,5 +678,8 @@
   "checkRetest": "Rework and retest",
   "checkRetestNote": "The manual result is stored independently of imported steps.",
   "checkRetestSteps": "Record steps and the actual result, save for rework, mark ready for retest and copy the report.",
-  "checkRetestExpected": "The report includes the version and both outcomes. Only manual verification counts as a pass."
+  "checkRetestExpected": "The report includes the version and both outcomes. Only manual verification counts as a pass.",
+  "quitCompletely": "Quit Completely",
+  "quitCompletelyDetail": "This will close Twist Dev and its local backend, ending managed terminals, project services and tasks. Running commands will be interrupted and unsubmitted terminal input will be lost.",
+  "quitShared": "The local backend belongs to another instance or still has connected clients. Check other windows and browser connections first."
 }
