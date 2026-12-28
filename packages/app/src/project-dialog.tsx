@@ -4,7 +4,7 @@ import { useLocale } from '@twist/i18n';
 import type { Manager, Project, ProjectAction, Selection } from '@twist/types';
 import { Choice, Modal, SelectMenu } from '@twist/ui';
 
-export type DialogState = { kind: 'add' } | { kind: 'save'; project: Project } | {
+export type DialogState = { kind: 'add' } | { kind: 'save'; project: Project; focusPort?: boolean } | {
   kind: 'remove' | 'install' | 'syncEnv';
   project: Project;
 };
@@ -63,10 +63,17 @@ function RemoveProject({ project, busy, remove }: Pick<Props, 'busy' | 'remove'>
   </button>;
 }
 
-function ProjectSettings({ project, busy, send, close, remove }: Props & { project: Project }) {
+function ProjectSettings({ project, dialog, busy, send, close, remove }: Props & { project: Project }) {
   const { t } = useLocale();
   const [name, setName] = useState(project.name);
   const [group, setGroup] = useState(project.group);
+  const portField = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (dialog.kind === 'save' && dialog.focusPort) {
+      portField.current?.focus();
+      portField.current?.select();
+    }
+  }, [dialog]);
   const [port, setPort] = useState(String(project.port ?? ''));
   const [manager, setManager] = useState<Manager>(project.manager);
   const [script, setScript] = useState(project.port ? project.script || '@auto' : '');
@@ -86,7 +93,7 @@ function ProjectSettings({ project, busy, send, close, remove }: Props & { proje
       {options.length > 1 || project.port ? <>
         <div>{t('startScript')}<SelectMenu label={t('startScript')} value={script} options={options} onChange={setScript} /></div>
         {script && <>
-          <label>{t('port')}<input inputMode="numeric" value={port} onChange={e => setPort(e.target.value)} /></label>
+          <label>{t('port')}<input ref={portField} inputMode="numeric" value={port} onChange={e => setPort(e.target.value)} /></label>
           {script !== '@auto' && <>
             <Choice label={t('manager')} disabled={busy} value={manager} onChange={setManager}
               choices={(['npm', 'pnpm', 'yarn'] as const).map(value => ({ value, label: value }))} />

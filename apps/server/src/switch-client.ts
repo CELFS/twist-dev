@@ -29,10 +29,11 @@ const view = fields({
   filter: text, expanded: ids, wrapped: flag, editing: flag,
   logPosition: fields({ id, query: text, follow: flag, top: number }),
   source: { oneOf: [
+    fields({ kind: { const: 'graph' } }),
     fields({ kind: { const: 'file' }, path: text }),
     fields({ kind: { const: 'diff' }, path: text, draft: text, side: { enum: ['changes', 'staged', 'conflict'] } }),
     fields({ kind: { const: 'history' }, project: id, history: digest, target: digest, file: digest,
-      logPage: { type: 'string', pattern: '^(|0|[1-9][0-9]{0,5})$' }, path: text, label: text }),
+      logPage: { type: 'string', pattern: '^(|g?(?:0|[1-9][0-9]{0,5}))$' }, path: text, label: text }),
   ] },
   file, editor,
   diff: fields({ row: number, within: number, left: number, bottom: flag }, []),

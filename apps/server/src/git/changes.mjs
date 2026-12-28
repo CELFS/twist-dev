@@ -536,6 +536,7 @@ changeActions.add('unstageDirectory');
 changeActions.add('viewBranches');
 changeActions.add('switchBranch');
 changeActions.add('viewHistory');
+changeActions.add('viewGraph');
 changeActions.add('viewHistoryRefs');
 changeActions.add('viewHistoryFiles');
 changeActions.add('viewHistoryDiff');
@@ -620,7 +621,47 @@ async function historyRefs(tree, state, signal) {
   return { labels, bases, upstream:tracked && refs.has(tracked) ? tracked.slice(prefix.length) : undefined };
 }
 
+async function graphPage(tree, state, page, signal) {
+  const refs = () => historyGit(tree, ['for-each-ref', '--sort=refname',
+    '--format=%(refname)%00%(objectname)%00%(symref)%00%(*objectname)', 'refs/heads/', 'refs/remotes/', 'refs/tags/'], signal);
+  const before = await refs();
+  const labels = new Map();
+  for (const record of before.split('\n')) {
+    const [ref, id, link, peeled] = record.split('\0');
+    const oid = peeled || id;
+    if (link || !objectId.test(oid)) continue;
+    const [, kind, ...parts] = ref.split('/');
+    if (!labels.has(oid)) labels.set(oid, []);
+    labels.get(oid).push({ kind, name:parts.join('/') });
+  }
+  const revision = digest(historyVersion(tree, state), before);
+  const count = 80;
+  const tip = state.oid === '(initial)' ? [] : [state.oid];
+  const raw = await historyGit(tree, ['log', '--topo-order', '--no-show-signature', '--no-notes', '--no-patch',
+    '--no-color', '--no-decorate', '--format=%H%x00%P%x00%an%x00%at%x00%s', '-z', '--skip=' + page * count,
+    '--max-count=' + (count + 1), '--branches', '--remotes', ...tip, '--'], signal);
+  check(before === await refs() && historyVersion(tree, await historyHead(tree, signal)) === historyVersion(tree, state));
+  const fields = raw.split('\0');
+  check(fields.pop() === '' && fields.length % 5 === 0);
+  const entries = [];
+  for (let i = 0; i < fields.length && entries.length < count; i += 5) {
+    const [oid, rawParents, author, stamp, subject] = fields.slice(i, i + 5);
+    const parents = rawParents ? rawParents.split(' ') : [];
+    const time = Number(stamp) * 1000;
+    check(objectId.test(oid) && parents.every(parent => objectId.test(parent)) && Number.isFinite(new Date(time).getTime()));
+    entries.push({ oid, parents, author, time, subject, labels:labels.get(oid) ?? [], head:oid === state.oid,
+      target:digest('graph', revision, page, oid) });
+  }
+  return { entries, more:fields.length > count * 5, revision };
+}
+
 async function historyRange(tree, state, request, signal) {
+  if (request.logPage.startsWith('g')) {
+    const { entries } = await graphPage(tree, state, Number(request.logPage.slice(1)), signal);
+    const entry = entries.find(item => item.target === request.target);
+    check(entry);
+    return entry.parents.length ? [entry.oid + '^1', entry.oid] : ['--root', entry.oid];
+  }
   if (request.logPage === '') {
     const { bases } = await historyRefs(tree, state, signal);
     const base = bases.find(item => item.target === request.target);
@@ -662,8 +703,9 @@ async function historyDetail(project, request, signal) {
   check(!file.blocked && !files.some(item => item.path.startsWith(file.path + '/')), restricted);
   check(!(await filteredPaths(tree.cwd, [file.path], signal, true)).size, restricted);
   const page = Number(request.page);
+  const sourcePath = file.state === 'D' ? undefined : file.path;
   const hit = request.version && cachedPage(file.id, request.version, page);
-  if (hit) return hit;
+  if (hit) return { ...hit, sourcePath };
   const command = gitCommand([...args, '-p', ...range, '--', file.path]);
   command.env.GIT_ALLOW_PROTOCOL = '';
   command.env.GIT_NO_REPLACE_OBJECTS = '1';
@@ -672,7 +714,7 @@ async function historyDetail(project, request, signal) {
   const version = digest(file.id, patch.digest('hex'));
   check(!request.version || request.version === version);
   await project.verify();
-  return pages.finish(file.id, version, page);
+  return { ...pages.finish(file.id, version, page), sourcePath };
 }
 
 async function verifyRevert(project, tree, version) {
@@ -834,7 +876,9 @@ async function viewDiff(project, request, signal) {
     if (request.stamp) check((await fileVersion(tree, file)).stamp === request.stamp);
     signal.throwIfAborted();
     await project.verify();
-    return detail.hit || detail.pages.finish(detail.key, detail.version, page);
+    const result = detail.hit || detail.pages.finish(detail.key, detail.version, page);
+    const sourcePath = deleted(file) || (request.side === 'staged' && file.xy[0] === 'D') ? undefined : file.path;
+    return { ...result, sourcePath };
   } finally {
     previews--;
   }
@@ -856,7 +900,7 @@ export async function projectChanges(project, request, signal = new AbortControl
     if (action === 'viewChanges' && Object.hasOwn(request, 'version')) keys.push('version');
     if (remoteActions.has(action)) keys.push('remote', 'version');
     if (action === 'commitStaged') keys.push('message', 'version');
-    if (action === 'viewHistory' || action === 'revertCommit') {
+    if (action === 'viewHistory' || action === 'viewGraph' || action === 'revertCommit') {
       keys.push('version', 'page');
       check(/^[0-9a-f]{64}$/.test(request.version) && /^(0|[1-9]\d{0,5})$/.test(request.page), 'invalidRequest');
       if (action === 'revertCommit') {
@@ -869,7 +913,7 @@ export async function projectChanges(project, request, signal = new AbortControl
       check(/^[0-9a-f]{64}$/.test(request.history), 'invalidRequest');
       if (action !== 'viewHistoryRefs') {
         keys.push('target', 'logPage');
-        check(/^[0-9a-f]{64}$/.test(request.target) && /^(|0|[1-9]\d{0,5})$/.test(request.logPage), 'invalidRequest');
+        check(/^[0-9a-f]{64}$/.test(request.target) && /^(|g?(?:0|[1-9]\d{0,5}))$/.test(request.logPage), 'invalidRequest');
       }
       if (action === 'viewHistoryDiff') {
         keys.push('file', 'version', 'page');
@@ -890,6 +934,13 @@ export async function projectChanges(project, request, signal = new AbortControl
     check(Object.keys(request).length === keys.length && keys.every(k => typeof request[k] === 'string'), 'invalidRequest');
     if (action === 'viewDiff') return await viewDiff(project, request, signal);
     const tree = await worktree(project, signal);
+    if (action === 'viewGraph') {
+      const state = await historyHead(tree, signal);
+      check(historyVersion(tree, state) === request.version);
+      const result = await graphPage(tree, state, Number(request.page), signal);
+      await project.verify();
+      return result;
+    }
     if (action === 'viewBranches') {
       const state = await status(tree, signal, undefined, true);
       check(historyVersion(tree, state) === request.version);

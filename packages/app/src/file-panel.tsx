@@ -40,7 +40,7 @@ export function useFilePanel({ id, branch, selected, open, expandedFolders, setE
 export function FileView({ metrics, id, path, jump, trackText, connected, paused, close, report, wrapped, toggle, draft, position, editing }: {
   metrics: React.RefObject<ReportMetrics | null>;
   trackText?: boolean;
-  jump?: { lineNumber: number; column: number; endLine?: number; endColumn?: number };
+  jump?: { match?: string; lineNumber: number; column: number; endLine?: number; endColumn?: number };
   editing: React.RefObject<boolean>;
   draft: React.RefObject<FileDraft | undefined>; position: React.RefObject<EditorPosition | undefined>;
   id: number; path: string; connected: boolean; paused: boolean; close: () => void;

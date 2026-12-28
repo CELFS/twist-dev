@@ -599,5 +599,22 @@
   "replaceNotice": "Checked matches will be saved to disk. Changes to existing drafts will stay unsaved. A conflict stops the remaining writes.",
   "replaceDraft": "Unsaved draft",
   "replaceStopped": "Stopped after {{count}} replacements.",
-  "replaceSelected": "Replace {{count}} selected matches"
+  "replaceSelected": "Replace {{count}} selected matches",
+  "commitGraph": "Commit graph",
+  "graphPrev": "Newer commits",
+  "graphNext": "Older commits",
+  "graphMarks": "Commit bookmarks",
+  "graphGroup": "Group for new bookmarks",
+  "graphAllMarks": "All bookmarks",
+  "markCommit": "Bookmark commit",
+  "unmarkCommit": "Remove bookmark",
+  "graphWide": "Too many parallel branches to draw safely.",
+  "graphMoved": "References changed. Check the saved commit hash in the current history.",
+  "diffCompare": "(Branch comparison)",
+  "diffHistory": "(History)",
+  "diffIndex": "(Staged)",
+  "diffWorktree": "(Working tree)",
+  "diffConflict": "(Conflict)",
+  "editWorktreeFile": "Edit current worktree file",
+  "sourceUnavailable": "No source file to open for this change"
 }

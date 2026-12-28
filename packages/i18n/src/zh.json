@@ -599,5 +599,22 @@
   "replaceNotice": "确认后将写入勾选的更改，已有草稿仅更新草稿。遇到冲突会停止后续写入。",
   "replaceDraft": "未保存草稿",
   "replaceStopped": "已替换 {{count}} 处，操作已停止。",
-  "replaceSelected": "替换选中的 {{count}} 处"
+  "replaceSelected": "替换选中的 {{count}} 处",
+  "commitGraph": "提交图",
+  "graphPrev": "较新提交",
+  "graphNext": "更早提交",
+  "graphMarks": "提交书签",
+  "graphGroup": "新书签分组",
+  "graphAllMarks": "全部书签",
+  "markCommit": "添加提交书签",
+  "unmarkCommit": "移除书签",
+  "graphWide": "并行分支过多，暂无法安全绘制。",
+  "graphMoved": "引用已变更，请按书签哈希核对当前历史。",
+  "diffCompare": "（分支比较）",
+  "diffHistory": "（历史）",
+  "diffIndex": "（已暂存）",
+  "diffWorktree": "（工作树）",
+  "diffConflict": "（冲突）",
+  "editWorktreeFile": "编辑当前工作树中的源文件",
+  "sourceUnavailable": "此变更没有可打开的源文件"
 }

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useMutationState, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
-import { ArrowDown, ArrowUp, Check, ChevronDown, CloudUpload, FolderTree, List, Minus, Plus, RefreshCw } from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, ChevronDown, CloudUpload, FolderTree, GitGraph, List, Minus, Plus, RefreshCw } from 'lucide-react';
 import { workspaceRequest } from '@twist/client';
 import { routes } from '@twist/core';
 import { useLocale } from '@twist/i18n';
@@ -215,10 +215,10 @@ export function remoteControls({ status, remoteName: remote, busy, stale }: Git)
 
 interface PanelProps {
   git: Git; selected?: DiffSelection; open: (diff: DiffSelection) => void;
-  openFile: (path: string) => void; editingPaths?: string[];
+  graph: () => void; openFile: (path: string) => void; editingPaths?: string[];
 }
 
-export function GitPanel({ git, selected, open, openFile, editingPaths }: PanelProps) {
+export function GitPanel({ git, selected, open, openFile, editingPaths, graph }: PanelProps) {
   const history = useCommitHistory(git.project?.id, git.status?.history, git.enabled && !git.busy && !git.stale);
   const { t } = useLocale();
   const { setRemote } = git;
@@ -251,6 +251,9 @@ export function GitPanel({ git, selected, open, openFile, editingPaths }: PanelP
         <span className="truncate" title={status?.head}>{status?.head}</span>
       </strong>
       <small className="muted">{status?.hash}</small>
+      <IconButton label={t('commitGraph')} onClick={graph} disabled={!status?.history}>
+        <GitGraph size={15} />
+      </IconButton>
       <IconButton label={t(git.tree ? 'showChangeList' : 'showChangeTree')} onClick={() => git.setTree(!git.tree)}>
         {git.tree ? <List size={15} /> : <FolderTree size={15} />}
       </IconButton>

@@ -177,6 +177,7 @@
 .open-files .icon-button { flex-shrink: 0; width: 22px; height: 24px; }
 .file-strip { position: sticky; top: 0; z-index: 1; background: var(--panel); padding-block: 2px; overflow-x: auto; border-bottom: 1px solid var(--line); }
 .file-strip > div { flex-shrink: 0; max-width: 210px; }
+.file-strip > .diff-tab { height: 29px; gap: 5px; max-width: min(285px, 100%); }
 .file-strip ~ .editor-panel { height: calc(100% - 34px); }
 
 .topbar { position: relative; }

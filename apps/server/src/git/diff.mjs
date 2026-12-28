@@ -20,6 +20,7 @@ function result({ version, total, pages }, page) {
 export function diffPages(page, added) {
   const pages = new Map();
   let bytes = 0, total = 0, rows = [], pending = '', continuation;
+  let targetLine = added ? 1 : 0;
   function flush() {
     const index = Math.floor((total - 1) / pageSize);
     if (rows.length) {
@@ -39,8 +40,14 @@ export function diffPages(page, added) {
     if (added && continuation === undefined) text = '+' + text;
     const kind = continuation ?? (text.startsWith('+') ? 'added' : text.startsWith('-') ? 'removed' :
       text.startsWith('@@') ? 'hunk' : '');
+    // Track the new side across chunks and pages. Headers and deleted lines have no source text.
+    const first = continuation === undefined;
+    const header = first && kind === 'hunk' && /^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(text);
+    if (header) targetLine = Number(header[1]);
+    const source = first && targetLine && (added || text[0] === '+' || text[0] === ' ');
     continuation = more ? kind : undefined;
-    if (bytes < budget) rows.push([kind, text]);
+    if (bytes < budget) rows.push(source ? [kind, text, targetLine] : [kind, text]);
+    if (source) targetLine++;
     if (++total % pageSize === 0) flush();
   }
   return {

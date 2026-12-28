@@ -125,6 +125,7 @@ export async function showDiff(output, signal, load, position, fail, wrapButton,
       if (!data) continue;
       const span = document.createElement('span');
       span.dataset.row = i;
+      if (data[2]) span.dataset.line = data[2];
       span.className = data[0];
       span.textContent = data[0] === 'empty' ? labels.emptyFile : data[1];
       fragment.append(span);

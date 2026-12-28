@@ -34,7 +34,7 @@ export interface WorkspaceView {
   filter: string;
   expanded: number[];
   wrapped: boolean;
-  source?: { kind: 'diff'; draft: string; side: ChangeSide; path: string } | { kind: 'file'; path: string } | HistorySelection;
+  source?: { kind: 'graph' } | { kind: 'diff'; draft: string; side: ChangeSide; path: string } | { kind: 'file'; path: string } | HistorySelection;
   file?: FileDraft;
   editor?: EditorPosition;
   diff?: DiffPosition;
@@ -210,6 +210,11 @@ export interface HistoryRefs {
   upstream?: string;
 }
 export interface HistoryFile { id: string; path: string; state: string; blocked: boolean }
+export interface GraphEntry {
+  oid: string; parents: string[]; target: string; subject: string; author: string; time: number; head: boolean;
+  labels: { kind: 'heads' | 'remotes' | 'tags'; name: string }[];
+}
+export interface GraphPage { entries: GraphEntry[]; more: boolean; revision: string }
 export interface HistorySelection {
   kind: 'history'; project: number; history: string; target: string; logPage: string;
   file: string; path: string; label: string;
@@ -219,7 +224,8 @@ export interface DiffPage {
   total: number;
   pageSize: number;
   page: number;
-  rows: [string, string][];
+  sourcePath?: string;
+  rows: [string, string, number?][];
 }
 export interface LocalBranch { name: string; target: string; occupied: boolean; current: boolean }
 export type GitAction =

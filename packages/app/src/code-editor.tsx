@@ -1,5 +1,7 @@
 import { useEffect, useEffectEvent, useRef } from 'react';
 import { editor, KeyCode, KeyMod, MarkerSeverity } from 'monaco-editor/editor';
+import 'monaco-editor/editor/contrib/folding/browser/folding.js';
+import { scriptFolding } from './script-folding';
 import { watchEditor, type ReportMetrics } from './editor-status';
 import type { EditorPosition } from '@twist/types';
 import EditorWorker from 'monaco-editor/editor/editor.worker.js?worker';
@@ -20,12 +22,13 @@ globalThis.MonacoEnvironment = {
 
 const languages: Record<string, string> = {
   ts: 'typescript', tsx: 'typescript', js: 'javascript', mjs: 'javascript', jsx: 'javascript',
+  cjs: 'javascript', cts: 'typescript', mts: 'typescript',
   json: 'json', css: 'css', html: 'html', md: 'markdown', yaml: 'yaml', yml: 'yaml', sh: 'shell',
 };
 
 interface Props {
   metrics: React.RefObject<ReportMetrics | null>;
-  jump?: { lineNumber: number; column: number; endLine?: number; endColumn?: number };
+  jump?: { match?: string; lineNumber: number; column: number; endLine?: number; endColumn?: number };
   path: string; text: string; compare?: string; editable: boolean; wrap: boolean;
   change: (text: string) => void; save: () => void;
   position: React.RefObject<EditorPosition | undefined>;
@@ -50,11 +53,19 @@ export default function CodeEditor({ metrics, path, jump, text, compare, editabl
     const observer = new MutationObserver(theme);
     observer.observe(root, { attributes: true, attributeFilter: ['data-theme'] });
     media.addEventListener('change', theme);
-    const language = languages[path.split('.').pop() ?? ''] ?? 'plaintext';
+    const language = languages[path.split('.').pop()?.toLowerCase() ?? ''] ?? 'plaintext';
     const model = editor.createModel(text, language);
     modelText.current = text;
-    const options = {
-      automaticLayout: true, minimap: { enabled: false }, readOnly: !editable,
+    const folding = !comparing && (language === 'javascript' || language === 'typescript')
+      ? scriptFolding(model, path) : undefined;
+    const columns = (width: number) => width < 480 ? 30 : width < 760 ? 55 : 90;
+    let maxColumn = columns(host.current!.clientWidth);
+    const options: editor.IStandaloneEditorConstructionOptions = {
+      automaticLayout: true, readOnly: !editable,
+      minimap: { enabled: !comparing, size: 'fit', showSlider: 'always', maxColumn,
+        renderCharacters: false, showRegionSectionHeaders: false, showMarkSectionHeaders: false },
+      lineNumbers: 'on', lineNumbersMinChars: 3, renderLineHighlight: 'all',
+      folding: true, foldingStrategy: 'auto', showFoldingControls: 'always',
       scrollBeyondLastLine: false, fontSize: 13, padding: { top: 10 }, links: false,
     };
     const diff = comparing ? editor.createDiffEditor(host.current!, {
@@ -67,6 +78,11 @@ export default function CodeEditor({ metrics, path, jump, text, compare, editabl
     }
     const view = diff?.getModifiedEditor() ?? editor.create(host.current!, { ...options, model });
     instance.current = view;
+    const resizeMap = !diff ? view.onDidLayoutChange(({ width }) => {
+      if (maxColumn === columns(width)) return;
+      maxColumn = columns(width);
+      view.updateOptions({ minimap: { maxColumn } });
+    }) : undefined;
     if (position.current) {
       view.setPosition(position.current);
       view.setScrollPosition({ scrollTop: position.current.top, scrollLeft: position.current.left });
@@ -114,6 +130,8 @@ export default function CodeEditor({ metrics, path, jump, text, compare, editabl
       observer.disconnect();
       media.removeEventListener('change', theme);
       stopMetrics?.();
+      resizeMap?.dispose();
+      folding?.dispose();
       cursor.dispose();
       scroll.dispose();
       listener.dispose();
@@ -148,14 +166,31 @@ export default function CodeEditor({ metrics, path, jump, text, compare, editabl
   useEffect(() => {
     if (!jump) return;
     const view = instance.current!;
-    view.revealPositionInCenter(jump);
     if (!jump.endLine || !jump.endColumn) {
-      view.setPosition(jump);
+      const model = view.getModel()!;
+      const point = model.validatePosition(jump);
+      let lineNumber = point.lineNumber;
+      if (jump.match) {
+        // Nearby edits can move the selected patch line. Bound the lookup even for large files.
+        search: for (let offset = 0; offset <= 200; offset++) {
+          for (const line of [point.lineNumber + offset, point.lineNumber - offset]) {
+            if (line >= 1 && line <= model.getLineCount() && model.getLineLength(line) === jump.match.length &&
+              model.getLineContent(line) === jump.match) {
+              lineNumber = line;
+              break search;
+            }
+          }
+        }
+      }
+      const target = { lineNumber, column: point.column };
+      view.setPosition(target);
+      view.revealPositionInCenter(target);
       return;
     }
     const range = { startLineNumber: jump.lineNumber, startColumn: jump.column,
       endLineNumber: jump.endLine, endColumn: jump.endColumn };
     view.setSelection(range);
+    view.revealPositionInCenter(jump);
     if (jump.lineNumber === jump.endLine && jump.column === jump.endColumn) {
       const marker = view.createDecorationsCollection([{ range, options: { beforeContentClassName: 'search-zero' } }]);
       const cursor = view.onDidChangeCursorPosition(() => marker.clear());

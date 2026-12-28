@@ -1,0 +1,25 @@
+.commit-graph {
+  display: flex; flex-direction: column; gap: 4px; min-height: 0; flex: 1;
+  height: calc(100% - 34px); container-type: inline-size; font-size: 12px;
+}
+.graph-heading, .graph-marks, .graph-line, .graph-node, .graph-ref {
+  display: flex; align-items: center; gap: 5px; min-width: 0;
+}
+.graph-heading, .graph-marks { padding-inline: 6px; flex-wrap: wrap; }
+.graph-heading strong { margin-right: auto; }
+.graph-marks { max-height: 28%; overflow: auto; }
+.graph-marks input { width: 10rem; padding: 4px; border: 1px solid var(--line); border-radius: 5px; }
+.graph-rows { flex: 1; min-height: 84px; overflow: auto; }
+.graph-line { min-width: 250px; height: 28px; padding-inline: 4px; }
+.graph-line:hover { background: var(--hover); }
+.graph-line[aria-current="true"] { background: var(--selected); }
+.graph-node { flex: 1; min-width: min-content; text-align: left; white-space: nowrap; cursor: pointer; }
+.graph-node > svg { flex: none; }
+.graph-node > span.flex-1 { width: 128px; min-width: 128px; max-width: 56cqw; }
+.graph-author { max-width: 210px; }
+.graph-ref { flex: none; color: var(--accent); max-width: 142px; overflow: hidden; }
+.graph-files { max-height: 40%; overflow: auto; border-top: 1px solid var(--line); padding: 6px; }
+@container (max-width: 520px) {
+  .graph-author { display: none; }
+  .graph-ref { max-width: 86px; }
+}

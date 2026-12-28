@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.19
+
+- Browse a paginated commit graph with merge lanes, local and remote refs, grouped bookmarks and read-only file diffs.
+- Navigate regular files with the minimap, line numbers and folding controls. Follow a locked diff to the current worktree file when available.
+- Align service state and port details with project actions, expand worktrees from the name column and jump to editable port settings.
+
 ## 0.1.18
 
 - Search within a relative directory or open tabs, including drafts. Filter paths and results with include and exclude patterns.
