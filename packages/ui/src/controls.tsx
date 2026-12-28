@@ -38,9 +38,10 @@ export function IconButton({ label, hint, children, loading, ...props }: Compone
   );
 }
 
-export function Modal({ trigger, title, description, closeLabel, children, onDismiss }: {
+export function Modal({ trigger, title, description, closeLabel, children, onDismiss, onOverlayClick }: {
   trigger?: ReactElement;
   onDismiss?: () => void;
+  onOverlayClick?: () => void;
   title: string;
   description: string;
   closeLabel: string;
@@ -50,8 +51,11 @@ export function Modal({ trigger, title, description, closeLabel, children, onDis
     <Dialog.Root open={onDismiss ? true : undefined} onOpenChange={open => { if (!open) onDismiss?.(); }}>
       {trigger && <Dialog.Trigger asChild>{trigger}</Dialog.Trigger>}
       <Dialog.Portal>
-        <Dialog.Overlay className="dialog-overlay" />
-        <Dialog.Content className="dialog panel custom-scrollbar">
+        <Dialog.Overlay className="dialog-overlay" onClick={onOverlayClick && (event => {
+          if (event.target === event.currentTarget && event.button === 0 && !event.ctrlKey) onOverlayClick();
+        })} />
+        <Dialog.Content className="dialog panel custom-scrollbar"
+          onPointerDownOutside={onOverlayClick && (event => event.preventDefault())}>
           <div className="flex items-center justify-between">
             <Dialog.Title className="text-base font-semibold">{title}</Dialog.Title>
             <Dialog.Close type="button" className="icon-button shrink-0" aria-label={closeLabel}>

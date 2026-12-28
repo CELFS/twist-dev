@@ -175,6 +175,7 @@ body:has([role="dialog"], [role="menu"]) .topbar[data-native] { -webkit-app-regi
 .status-action:hover:not(:disabled) { color: var(--accent); }
 .status-action:disabled { cursor: default; }
 .branch-status .icon-button { width: 24px; height: 24px; }
+.branch-tree .menu-item[aria-current="true"] { opacity: 1; }
 .statusbar > :is(.service-summary, .service-trigger) { flex-shrink: 0; }
 
 .dialog:has(.workspace-options[data-compact]) > p { display: none; }

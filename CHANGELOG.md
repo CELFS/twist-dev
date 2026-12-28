@@ -6,6 +6,7 @@
 - Give the Add Project drop area more room and align Add selected to its lower right. Keep dialog close buttons accessible without showing a tooltip.
 - Use icon color alone for hover feedback in the main toolbar and left sidebar header, keeping active tabs underlined.
 - Increase the click area of the Commit History heading across the Git panel, with a separate filter control when viewing all projects.
+- Keep the local branch picker open when switching apps, preserve its scroll position and recheck the selected target on refresh. A green dot marks the current branch.
 - Load the editor icon font with the first file so folding arrows appear even before opening a JSON file.
 - Let in-flight file and Git requests finish before restarting from About. Recheck active work and connected clients before closing.
 - Bring the top-right tools closer together while keeping panel controls and search at their existing height.

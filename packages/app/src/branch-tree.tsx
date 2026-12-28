@@ -32,7 +32,7 @@ export function BranchTree({ items, current, target, choose }: {
     return new Set(parts.slice(1).map((_, i) => parts.slice(0, i + 1).join('/')));
   });
   const selected = useRef<HTMLButtonElement>(null);
-  useLayoutEffect(() => { selected.current?.scrollIntoView({ block: 'nearest' }); }, [tree]);
+  useLayoutEffect(() => { selected.current?.scrollIntoView({ block: 'nearest' }); }, [current]);
 
   function rows(nodes: Branches, prefix = '', depth = 0): ReactNode {
     return [...nodes.keys()].sort().map(name => {
@@ -64,13 +64,16 @@ export function BranchTree({ items, current, target, choose }: {
         className={className} style={style} title={label} aria-label={label} aria-current={node.current}
         aria-pressed={target === node} disabled={disabled} data-disabled={disabled || undefined}
         data-highlighted={target === node || undefined} onClick={() => { if (!disabled) choose(node); }}>
-        <Icon size={14} className="shrink-0" aria-hidden /><bdi className="truncate">{name}</bdi>
+        {node.current ? <span className="grid size-3.5 shrink-0 place-items-center" aria-hidden>
+          <span className="size-2 rounded-full bg-[var(--accent)]" />
+        </span> : <Icon size={14} className="shrink-0" aria-hidden />}
+        <bdi className="truncate">{name}</bdi>
         {hint && <span className="muted ml-auto truncate">{hint}</span>}
       </button>;
     });
   }
 
-  return <div role="group" aria-label={t('branchTarget')} className="custom-scrollbar my-3 h-[min(40dvh,320px)] overflow-auto"
+  return <div role="group" aria-label={t('branchTarget')} className="branch-tree custom-scrollbar my-3 h-[min(40dvh,320px)] overflow-auto"
     onKeyDown={event => {
       if (!['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) return;
       const buttons = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('button:enabled')];

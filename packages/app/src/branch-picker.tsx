@@ -21,8 +21,10 @@ export function BranchPicker({ project, version, drafts, dirty, dismiss, switchT
       { action: 'viewBranches', version, projectVersion }, signal),
   });
   const reason = drafts ? 'branchDrafts' : dirty ? 'branchDirty' : branches.error?.message;
-  const target = pending && !reason && !branches.isFetching && branches.data?.includes(pending) &&
-    !pending.current && !pending.occupied && pending.name !== branch ? pending : undefined;
+  const target = pending && !reason ? branches.data?.find(item =>
+    item.target === pending.target && item.name === pending.name &&
+    !item.current && !item.occupied && item.name !== branch) : undefined;
+  const readyTarget = branches.fetchStatus === 'idle' ? target : undefined;
 
   const close = useCallback(() => {
     active.current = undefined;
@@ -30,41 +32,32 @@ export function BranchPicker({ project, version, drafts, dirty, dismiss, switchT
   }, [dismiss]);
 
   useLayoutEffect(() => {
-    active.current = target;
+    active.current = readyTarget;
     if (!target) choose(undefined);
     return () => { active.current = undefined; };
-  }, [target]);
-  useLayoutEffect(() => {
-    function visibility() { if (document.hidden) close(); }
-    window.addEventListener('blur', close);
-    document.addEventListener('visibilitychange', visibility);
-    return () => {
-      window.removeEventListener('blur', close);
-      document.removeEventListener('visibilitychange', visibility);
-    };
-  }, [close]);
+  }, [target, readyTarget]);
 
   return <Modal title={t('switchBranch')} description={project.name + ' · ' + project.path}
-    closeLabel={t('close')} onDismiss={close}>
+    closeLabel={t('close')} onDismiss={close} onOverlayClick={close}>
     <div className="flex gap-2 text-sm">
       <span className="muted shrink-0">{t('branchCurrent')}</span>
       <bdi>{branch || commit}</bdi>
     </div>
     {reason ? <p role="status" className="my-3 text-sm">{t(reason)}</p> :
-      branches.isFetching ? <Loading label={t('loading')} compact /> :
-        <BranchTree items={branches.data ?? []} current={branch} target={target} choose={choose} />}
+      !branches.data ? <Loading label={t('loading')} compact /> :
+        <BranchTree items={branches.data} current={branch} target={target} choose={choose} />}
     <div className="flex gap-2 text-sm" aria-live="polite">
       <span className="muted shrink-0">{t('branchTarget')}</span>
       <bdi key={target?.target} className="custom-scrollbar h-10 min-w-0 overflow-auto" title={target?.name}>{target?.name ?? '—'}</bdi>
     </div>
     <div className="mt-3 flex justify-end gap-2">
       <button type="button" className="action" onClick={close}>{t('cancel')}</button>
-      <button type="button" className="action primary" disabled={!target}
+      <button type="button" className="action primary" disabled={!readyTarget}
         onKeyDown={event => { if (event.repeat && (event.key === 'Enter' || event.key === ' ')) event.preventDefault(); }}
         onClick={event => {
-          if (!target || active.current !== target || event.detail > 1) return;
+          if (!readyTarget || active.current !== readyTarget || event.detail > 1) return;
           close();
-          switchTo(target.target);
+          switchTo(readyTarget.target);
         }}>{t('confirmBranchSwitch')}</button>
     </div>
   </Modal>;
