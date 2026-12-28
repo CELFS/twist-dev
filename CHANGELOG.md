@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.27
+
+- Middle-click a file tab to close it. Keep selections across tabs and use editor shortcuts for comments, line operations, multiple selections, navigation and search.
+- Highlight supported environment files in preview and edit mode. Cancel edits to return to preview or save directly, with conflict checks for external changes.
+- Keep custom macOS menu items in the native menu language and shorten the English Git button to Commit.
+- Inspect commit details on hover or focus. Green arrows mark commits missing from the current upstream. Use upstream counts to pull or push from the corresponding checkout.
+- Jump to a changed project from its group heading. See selected names in green, with a branch icon and aligned service status for linked worktrees.
+
 ## 0.1.26
 
 - Discard unstaged edits to one tracked file or all eligible files in the current checkout. Review the affected paths before restoring from the index. Staged content and untracked files stay intact.
