@@ -16,7 +16,7 @@ function Banner({ notice, dismiss }: { notice: Notice; dismiss: (id: number) => 
     const timer = window.setTimeout(() => dismiss(notice.id), 4500);
     return () => window.clearTimeout(timer);
   }, [notice.id, hover, focus, dismiss]);
-  const success = notice.message === 'copyName';
+  const success = notice.message === 'copyName' || notice.message === 'fileCopied';
   const Icon = success ? Check : CircleAlert;
   const label = [t(notice.message), notice.name].filter(Boolean).join(' · ');
   return <div className="project-banner panel" onPointerEnter={() => setHover(true)} onPointerLeave={() => setHover(false)}
@@ -35,7 +35,7 @@ export function useProjectNotices(projects: Project[], connected: boolean) {
   const seq = useRef(0);
   const [items, setItems] = useState<Notice[]>([]);
   const notify = useCallback<Notify>((message, name, project) => {
-    const key = JSON.stringify([project, message === 'copyFailed' || message === 'copyName' ? 'copy' : message, name]);
+    const key = JSON.stringify([project, message === 'copyFailed' || message === 'copyName' || message === 'fileCopied' ? 'copy' : message, name]);
     const next = { key, message, name, project, id: ++seq.current };
     setItems(old => [...old.filter(n => n.key !== key), next].slice(-3));
   }, []);

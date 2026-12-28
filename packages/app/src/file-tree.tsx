@@ -7,6 +7,7 @@ import type { DirectoryItem } from '@twist/types';
 import { Loading } from '@twist/ui';
 import { HtmlPreview } from './html-preview';
 import { ChangeIcon } from './change-icon';
+import type { useFileActions } from './file-actions';
 import { useLiveRead } from './live';
 
 export interface FileTarget {
@@ -24,6 +25,7 @@ export function revealRow(item: HTMLButtonElement) {
 }
 
 export function FileTree({ path, ...tree }: {
+  menu: ReturnType<typeof useFileActions>['menu'];
   id: number; path: string; target?: FileTarget; open: (path: string, permanent?: boolean) => void;
   expandedFolders: Set<string>; toggle: (path: string, expandOnly?: boolean) => void; retry: number;
   setPending: React.Dispatch<React.SetStateAction<number>>;
@@ -68,9 +70,15 @@ export function FileTree({ path, ...tree }: {
   if (!entries.length) return <p className="muted px-1 py-1">{t('emptyFolder')}</p>;
   return entries.map(item => {
     const full = path ? path + '/' + item.name : item.name;
+    const menu = {
+      onContextMenu: (event: React.MouseEvent) => tree.menu(event, full, item.directory),
+      onKeyDown: (event: React.KeyboardEvent) => {
+        if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) tree.menu(event, full, item.directory);
+      },
+    };
     const label = <span className="truncate">{item.name}</span>;
     if (!item.directory) {
-      const file = <button key={full} className="file-entry" title={full} ref={full === selected ? target?.row : undefined}
+      const file = <button {...menu} key={full} className="file-entry" title={full} ref={full === selected ? target?.row : undefined}
       aria-pressed={full === selected} onClick={() => open(full)} onDoubleClick={() => open(full, true)}>
       <ChangeIcon name={item.name} />{label}
       </button>;
@@ -81,7 +89,7 @@ export function FileTree({ path, ...tree }: {
     const expanded = expandedFolders.has(full);
     const ancestor = full === folder;
     return <div key={full}>
-      <button className="file-entry change-folder" aria-expanded={expanded} title={full} ref={ancestor ? directory : undefined} onClick={() => toggle(full)}>
+      <button {...menu} className="file-entry change-folder" aria-expanded={expanded} title={full} ref={ancestor ? directory : undefined} onClick={() => toggle(full)}>
         <ChevronDown size={13} aria-hidden />{label}
       </button>
       {expanded && <div className="change-children"><FileTree {...tree} target={ancestor ? target : undefined} path={full} /></div>}

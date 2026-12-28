@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.48
+
+- Create, rename, move and copy files from the project tree. Copy names and paths or reveal items in Finder.
+- Keep folders expanded per project, locate an open file in the tree, close other unpinned tabs and reopen recently closed files.
+- See when a file moves or disappears, with checks for conflicting drafts and existing destinations.
+
 ## 0.1.47
 
 - Search local and remote branches, switch to a tracking branch or jump to its linked worktree.

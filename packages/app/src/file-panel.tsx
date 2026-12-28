@@ -7,14 +7,16 @@ import type { EditorPosition, FileContent, FileDraft } from '@twist/types';
 import { IconButton, Loading, Modal, Spinner } from '@twist/ui';
 import { HtmlPreview } from './html-preview';
 import { FileTree, revealRow, type FileTarget } from './file-tree';
+import type { useFileActions } from './file-actions';
 import { useLiveRead } from './live';
 import type { EditorModels } from './editor-models';
 import type { ReportMetrics } from './editor-status';
 
 const CodeEditor = lazy(() => import('./code-editor'));
 
-export function useFilePanel({ memory, id, branch, selected, open, expandedFolders, setExpandedFolders }: {
+export function useFilePanel({ actions, memory, id, branch, selected, open, expandedFolders, setExpandedFolders }: {
   memory: { treeTop: number; treePath?: string };
+  actions: ReturnType<typeof useFileActions>;
   id?: number; branch?: string; selected?: { path: string }; open: (path: string, permanent?: boolean) => void;
   expandedFolders: Set<string>; setExpandedFolders: React.Dispatch<React.SetStateAction<Set<string>>>;
 }) {
@@ -79,10 +81,10 @@ export function useFilePanel({ memory, id, branch, selected, open, expandedFolde
   }
   return {
     reveal,
-    tools: id !== undefined && <IconButton label={t('refresh')} loading={pending > 0}
-      onClick={() => setRetry(n => n + 1)}><RefreshCw size={14} /></IconButton>,
+    tools: id !== undefined && <>{actions.create}<IconButton label={t('refresh')} loading={pending > 0}
+      onClick={() => setRetry(n => n + 1)}><RefreshCw size={14} /></IconButton></>,
     content: id !== undefined && <div ref={panel} className="source-panel">
-      <FileTree key={JSON.stringify([id, branch])} id={id} path="" open={open} expandedFolders={expandedFolders}
+      <FileTree menu={actions.menu} key={JSON.stringify([id, branch])} id={id} path="" open={open} expandedFolders={expandedFolders}
         target={target?.row === row ? target : undefined}
         toggle={toggle} retry={retry} setPending={setPending} />
     </div>,
@@ -158,7 +160,16 @@ export function FileView({ models, metrics, id, path, jump, trackText, connected
       }
       setError('');
     } catch (err) {
-      if (!signal.aborted) setError((err as Error).message);
+      if (signal.aborted || latest.current.saving) return;
+      const message = (err as Error).message;
+      if (message === 'fileMissing') {
+        setDisk(undefined);
+        if (!latest.current.dirty) {
+          setBase(undefined);
+          setText('');
+        }
+      }
+      setError(message);
     }
   });
 

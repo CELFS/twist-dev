@@ -1,25 +1,30 @@
 import { constants } from 'node:buffer';
-import { watch, type FSWatcher } from 'node:fs';
+import { lstatSync, watch, type FSWatcher } from 'node:fs';
 import { dirname, join } from 'node:path';
 import type { FastifyInstance } from 'fastify';
 import { routes } from '@twist/core';
-import type { FileRequest } from '@twist/types';
+import type { FileMutation, FileRequest } from '@twist/types';
 import { ProjectError } from './directories.ts';
 import { searchFiles } from './search.ts';
 import { searchInWorker } from './search-dispatch.ts';
 import { htmlPreviews } from './html-preview.ts';
+import { changeFile, inspectEntry } from './file-actions.ts';
 import { projectFiles } from './files.ts';
 import { ChangeError, projectChanges } from './git/changes.mjs';
 import type { branchGuard } from './branch-guard.ts';
 import type { createProjects } from './projects.ts';
 
 type Body = Record<string, string>;
-const actions = { previewHtml: ['path'], list: ['path'], read: ['path', 'version'], save: ['path', 'version', 'text'] };
+const destination = ['path', 'to', 'version', 'projectVersion'];
+const actions = {
+  create: ['path', 'projectVersion'], copy: destination, move: destination, inspect: ['path'], reveal: ['path'],
+  previewHtml: ['path'], list: ['path'], read: ['path', 'version'], save: ['path', 'version', 'text'],
+};
 
 export function workspaceRoutes(app: FastifyInstance, registry: () => ReturnType<typeof createProjects>, notify: (id: number) => void,
   branches: ReturnType<typeof branchGuard>) {
   const previews = htmlPreviews();
-  const watches = new Map<string, { watcher: FSWatcher; expires: number }>();
+  const watches = new Map<string, { watcher: FSWatcher; expires: number; inode: bigint }>();
   const pending = new Map<number, NodeJS.Timeout>();
   function invalidate(id: number) {
     if (!pending.has(id)) pending.set(id, setTimeout(() => {
@@ -32,14 +37,22 @@ export function workspaceRoutes(app: FastifyInstance, registry: () => ReturnType
     const key = JSON.stringify([id, dir, recursive]);
     const lease = watches.get(key);
     const expires = Date.now() + 25000;
-    if (lease) { lease.expires = expires; return; }
     try {
+      // A replacement directory at the same path needs a fresh inode watch.
+      const stat = lstatSync(dir, { bigint: true });
+      if (!stat.isDirectory()) return;
+      const inode = stat.ino;
+      if (lease?.inode === inode) { lease.expires = expires; return; }
+      if (lease) { lease.watcher.close(); watches.delete(key); }
       const watcher = watch(dir, { persistent: false, recursive }, (_, name) => {
         if (name && /(^|\/)(node_modules|\.next|dist|\.git)(\/|$)/.test(name)) return;
         invalidate(id);
       });
-      watcher.on('error', () => { watcher.close(); watches.delete(key); });
-      watches.set(key, { watcher, expires });
+      watcher.on('error', () => {
+        watcher.close();
+        if (watches.get(key)?.watcher === watcher) watches.delete(key);
+      });
+      watches.set(key, { watcher, expires, inode });
     } catch {
       // Clients also revalidate versions periodically if the platform cannot watch this directory.
     }
@@ -55,6 +68,8 @@ export function workspaceRoutes(app: FastifyInstance, registry: () => ReturnType
     clearInterval(cleanup);
     for (const timer of pending.values()) clearTimeout(timer);
     for (const lease of watches.values()) lease.watcher.close();
+    watches.clear();
+    pending.clear();
   });
   for (const route of [routes.git, routes.files, routes.search]) {
     const git = route === routes.git;
@@ -94,8 +109,9 @@ export function workspaceRoutes(app: FastifyInstance, registry: () => ReturnType
         const keys = actions[action as keyof typeof actions];
         if (Object.keys(data).length !== keys.length + 1 || keys.some(k => !Object.hasOwn(data, k))) return reply.code(400).send();
       }
+      const mutate = !git && (action === 'create' || action === 'move' || action === 'copy');
       const write = git ? !['viewChanges', 'viewGraph', 'viewBranches', 'viewDiff', 'viewHistory', 'viewHistoryRefs',
-        'viewFileHistory', 'viewHistoryFiles', 'viewHistoryDiff', 'viewHistorySource'].includes(action) : action === 'save';
+        'viewFileHistory', 'viewHistoryFiles', 'viewHistoryDiff', 'viewHistorySource'].includes(action) : mutate || action === 'save';
       const remote = git && data.remote && (action === 'fetchRemote' || action === 'pullBranch' ||
         action === 'pushBranch' || action === 'publishBranch') ?
         { action, remote: data.remote, sync: data.sync === '1' } as const : undefined;
@@ -118,6 +134,8 @@ export function workspaceRoutes(app: FastifyInstance, registry: () => ReturnType
             if (repo.common !== repo.gitDir) observe(id, repo.common);
           });
           if (action === 'previewHtml') return previews.launch(project, data.path!);
+          if (mutate) return changeFile(project, data as FileMutation, (paths, work) => branches.run(id, work, paths));
+          if (action === 'inspect' || action === 'reveal') return inspectEntry(project, data.path!, action === 'reveal');
           const result = await projectFiles(project, data as FileRequest, controller.signal);
           if (!write) {
             const path = join(project.path, data.path!);
@@ -126,6 +144,9 @@ export function workspaceRoutes(app: FastifyInstance, registry: () => ReturnType
           return result;
         }, git && (action === 'commitStaged' || action === 'switchBranch') ? { action } : remote);
       } catch (error) {
+        if (!git && ['read', 'inspect', 'reveal'].includes(action) && (error as NodeJS.ErrnoException).code === 'ENOENT') {
+          return reply.code(409).send({ error: 'fileMissing' });
+        }
         const code = error instanceof ProjectError || error instanceof ChangeError ? error.message : git ? 'gitFailed' : 'fileFailed';
         return reply.code(409).send({ error: code });
       } finally {

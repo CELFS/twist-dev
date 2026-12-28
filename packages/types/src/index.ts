@@ -340,6 +340,10 @@ export type GitAction =
   | { action: 'fetchRemote' | 'pullBranch' | 'pushBranch' | 'publishBranch'; remote: string; version: string };
 export interface FileContent { text: string; version: string }
 export interface DirectoryItem { name: string; directory: boolean }
+export type FileMutation = { projectVersion: string } & (
+  | { action: 'create'; path: string }
+  | { action: 'move' | 'copy'; path: string; to: string; version: string }
+);
 export type FileRequest =
   | { action: 'list'; path: string }
   | { action: 'read'; path: string; version: string }

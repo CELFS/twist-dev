@@ -1,8 +1,9 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Circle, CopyX, Folder, GitGraph, LockKeyhole, Pin, PinOff, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Circle, CopyX, Folder, FolderTree, GitGraph, History, LockKeyhole, Pin, PinOff, X } from 'lucide-react';
 import { useLocale } from '@twist/i18n';
 import type { ChangeSide, OpenFile } from '@twist/types';
 import { ActionMenu, IconButton } from '@twist/ui';
+import type { useFileActions } from './file-actions';
 import { useFileDrag } from './file-order';
 import { ChangeIcon } from './change-icon';
 
@@ -35,6 +36,25 @@ export function closeTab(tabs: FileTab[], item: FileTab) {
   return item.pinned ? tabs.map(t => t === item ? fileTab({
     project: t.project, path: t.path, pinned: true, closed: true, order: { pinned: t.order?.pinned },
   }) : t) : tabs.filter(t => t !== item);
+}
+
+type ClosedFile = Pick<FileTab, 'project' | 'path'>;
+
+// Keep only paths, never drafts or editor models. Reopening always goes through the reader.
+export function rememberTabs(old: ClosedFile[], project: number, targets: FileTab[]) {
+  const recent = targets.filter(t => t.path !== localEnvFile).reverse().map(({ path }) => ({ project, path }));
+  const seen = new Set(recent.map(t => t.path));
+  return [
+    ...recent, ...old.filter(t => t.project === project && !seen.has(t.path)),
+  ].slice(0, 20).concat(old.filter(t => t.project !== project));
+}
+
+export function relocateTab(all: FileTab[], project: number, previous: string, path: string) {
+  const from = all.find(t => t.project === project && t.path === previous);
+  const existing = all.find(t => t.project === project && t.path === path);
+  if (!from || existing?.draft.current || from.draft.current) return all;
+  return all.filter(t => t !== existing).map(t => t === from ?
+    { ...t, path, pinned: t.pinned || !!existing?.pinned } : t);
 }
 
 export function pinTab(tabs: FileTab[], item: FileTab) {
@@ -72,6 +92,10 @@ export function fileLists(tabs: FileTab[], setTabs: (change: (all: FileTab[]) =>
 interface TabProps {
   group: string;
   back?: () => void; forward?: () => void;
+  closeOthers: (item: FileTab) => void;
+  locate: (item: FileTab) => void;
+  reopen?: () => void;
+  locations: ReturnType<typeof useFileActions>['locations'];
   lists: ReturnType<typeof fileLists>;
   closeUnpinned: (item: FileTab) => void;
   comparison?: { side?: ChangeSide; path: string; label: string; show?: () => void; close: () => void };
@@ -82,7 +106,7 @@ interface TabProps {
 }
 
 export function FileTabs(props: TabProps) {
-  const { lists, sidebar } = props;
+  const { lists, sidebar, reopen, saving } = props;
   const { t } = useLocale();
   const home = !props.path && !props.graph?.active && (!props.comparison || !!props.comparison.show);
   const focused = useRef<HTMLElement | null>(null);
@@ -103,16 +127,19 @@ export function FileTabs(props: TabProps) {
     </button>
     <IconButton label={t('navigateBack')} disabled={!props.back || props.saving} onClick={props.back}><ArrowLeft size={14} /></IconButton>
     <IconButton label={t('navigateForward')} disabled={!props.forward || props.saving} onClick={props.forward}><ArrowRight size={14} /></IconButton>
-    {(!!lists.strip.length || props.graph || props.comparison) && <FileGroup key={props.group} {...props} list="strip" />}
+    {(reopen || !!lists.strip.length || props.graph || props.comparison) && <FileGroup key={props.group} {...props} list="strip" />}
   </div>;
-  if (!lists.pinned.length && !lists.opened.length) return <p className="empty">{t('noOpenFiles')}</p>;
   return <>
+    {reopen && <button type="button" className="action" disabled={saving} onClick={reopen}>
+      <History size={14} />{t('reopenFile')}
+    </button>}
+    {!lists.pinned.length && !lists.opened.length && <p className="empty">{t('noOpenFiles')}</p>}
     {!!lists.pinned.length && <FileGroup {...props} list="pinned" />}
     {!!lists.opened.length && <FileGroup {...props} list="opened" />}
   </>;
 }
 
-function FileGroup({ lists, list, path, graph, comparison, sidebar, saving, open, pin, close, closeUnpinned }: TabProps & { list: List }) {
+function FileGroup({ lists, list, path, graph, comparison, sidebar, saving, open, pin, close, closeUnpinned, closeOthers, reopen, locate, locations }: TabProps & { list: List }) {
   const { t } = useLocale();
   const visible = lists[list];
   const [menu, show] = useState<{ path: string; left: number; top: number; target: HTMLElement }>();
@@ -138,7 +165,7 @@ function FileGroup({ lists, list, path, graph, comparison, sidebar, saving, open
   const marker = comparison?.side === 'changes' ? t('unstagedChanges') :
     comparison?.side === 'staged' ? t('stagedChanges') : undefined;
   const source = comparison && [t('readOnly'), comparison.path, marker ?? comparison.label].join(' · ');
-  if (!visible.length && !graph && !comparison) return null;
+  if (!visible.length && !graph && !comparison && !reopen) return null;
   const heading = t(list === 'pinned' ? 'pinnedFiles' : 'openFiles');
   function closeButton(onClick: () => void) {
     return <button type="button" className="icon-button" aria-label={t('close')} title="" disabled={saving} onClick={onClick}>
@@ -151,8 +178,13 @@ function FileGroup({ lists, list, path, graph, comparison, sidebar, saving, open
       trigger={<span aria-hidden style={{ position: 'fixed', left: menu.left, top: menu.top, pointerEvents: 'none' }} />}
       items={[
         { label: t(item.pinned ? 'unpinFile' : 'pinFile'), icon: item.pinned ? <PinOff size={14} /> : <Pin size={14} />, run: () => pin(item) },
+        { label: t('locateFile'), icon: <FolderTree size={14} />, run: () => locate(item) },
+        ...locations(item.path),
+        { label: t('closeOtherFiles'), icon: <CopyX size={14} />, run: () => closeOthers(item) },
+        ...(reopen ? [{ label: t('reopenFile'), icon: <History size={14} />, run: reopen }] : []),
         { label: t('closeUnpinnedFiles'), icon: <CopyX size={14} />, run: () => closeUnpinned(item) },
       ]} />}
+    {!sidebar && reopen && <IconButton label={t('reopenFile')} disabled={saving} onClick={reopen}><History size={15} /></IconButton>}
     {comparison && <div ref={comparison.show ? undefined : active} data-selected={!comparison.show} className="diff-tab" aria-current={comparison.show ? undefined : 'page'}
       role="group" title={source} aria-label={source}>
       <button type="button" disabled={saving} aria-label={source} aria-pressed={!comparison.show} onClick={comparison.show}>

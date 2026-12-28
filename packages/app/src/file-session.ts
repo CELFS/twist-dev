@@ -68,7 +68,34 @@ export function fileSession(name: string, projects: Project[], initial: FileTab[
   const workspace = record(currentSpace);
   try { sessionStorage.setItem(currentSpace, name); } catch {}
   const selection = record('twist.files.selection:' + name);
+  const trees = new Map<number, { store: ReturnType<typeof record>; folders: Set<string> }>();
   const records = new Map<number, { path: string; store: ReturnType<typeof record> }>();
+  function tree(id?: number) {
+    if (!id) return;
+    const cached = trees.get(id);
+    if (cached) return cached;
+    const root = records.get(id)?.path;
+    if (!root) return;
+    const store = record('twist.files.tree:' + JSON.stringify([name, id, root]));
+    let folders = new Set<string>();
+    try {
+      const paths = JSON.parse(store.value ?? '[]');
+      if (Array.isArray(paths)) folders = new Set(paths.filter(valid));
+    } catch {}
+    const entry = { store, folders };
+    trees.set(id, entry);
+    return entry;
+  }
+  const folders = {
+    read: (id?: number) => tree(id)?.folders ?? new Set<string>(),
+    save(id: number | undefined, expanded: Set<string>) {
+      const entry = tree(id);
+      if (entry && entry.folders !== expanded) {
+        entry.folders = expanded;
+        entry.store.write(JSON.stringify([...expanded]));
+      }
+    },
+  };
   const tabs: FileTab[] = [];
   function connect(project: Project, seed: FileTab[], override: boolean) {
     const { id, path: root } = project;
@@ -103,8 +130,11 @@ export function fileSession(name: string, projects: Project[], initial: FileTab[
   }
   const file = tabs.find(t => t.project === selected && t.path === path && !t.closed)?.path;
   return {
-    tabs, selected, file,
-    connect(projects: Project[]) { return projects.flatMap(p => connect(p, [], false)); },
+    tabs, selected, file, folders,
+    connect(projects: Project[]) {
+      for (const id of trees.keys()) if (!projects.some(p => p.id === id)) trees.delete(id);
+      return projects.flatMap(p => connect(p, [], false));
+    },
     save(all: FileTab[], active: number | undefined, source: string | undefined) {
       const groups = new Map<number, FileTab[]>();
       for (const item of all) {
