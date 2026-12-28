@@ -18,7 +18,8 @@ export async function notes<T>(body: object, signal?: AbortSignal): Promise<T> {
   return result.json();
 }
 
-export function Notebook({ flow, daily, project, version, scopes, close }: {
+export function Notebook({ flow, daily, project, version, scopes, close, linked }: {
+  linked?: { check: string; title: string };
   flow: boolean; daily: boolean; project: Project; version: string; scopes: string[]; close: () => void;
 }) {
   const { t } = useLocale();
@@ -31,7 +32,7 @@ export function Notebook({ flow, daily, project, version, scopes, close }: {
     queryFn: ({ signal }) => notes<NoteIndex[]>({ action: 'list', project: project.id }, signal) });
   const current = useQuery({ queryKey: ['note', project.id, id], enabled: !!id, gcTime: 0,
     queryFn: ({ signal }) => notes<Note>({ action: 'read', project: project.id, id }, signal) });
-  const blank: Note = { id: 0, revision: 0, project: project.id, steps: [], original: '', template: 0, kind: flow ? 'template' : daily ? 'work' : 'capture', day: dateKey(new Date()), done: false, version, title: '', check: '', blocks: [] };
+  const blank: Note = { id: 0, revision: 0, project: project.id, steps: [], original: '', template: 0, kind: flow ? 'template' : daily ? 'work' : 'capture', day: dateKey(new Date()), done: false, version, title: linked?.title.slice(0, 256) ?? '', check: linked?.check ?? '', blocks: [] };
   const note = draft ?? current.data ?? blank;
   const checks = useQuery({ queryKey: ['noteChecks', scopes, note.version], gcTime: 0,
     enabled: /^\d+\.\d+\.\d+$/.test(note.version),
@@ -69,7 +70,7 @@ export function Notebook({ flow, daily, project, version, scopes, close }: {
         {daily && <button className="action" onClick={() => showReport(true)}>{t('weekly')}</button>}
         <input className="review-path" aria-label={t('search')} value={filter} placeholder={t('search')} onChange={e => search(e.target.value)} />
         {list.isError && <p className="error">{t('noteError')}</p>}
-        {list.data?.filter(n => (flow ? n.kind === 'template' || n.kind === 'run' : daily ? kinds.some(k => n.kind === k) : n.kind === 'capture') && [n.day, n.version, n.title, n.words].join(' ').toLowerCase().includes(filter.toLowerCase())).map(n =>
+        {list.data?.filter(n => (!linked || n.version === version && n.check === linked.check) && (flow ? n.kind === 'template' || n.kind === 'run' : daily ? kinds.some(k => n.kind === k) : n.kind === 'capture') && [n.day, n.version, n.title, n.words].join(' ').toLowerCase().includes(filter.toLowerCase())).map(n =>
           <button key={n.id} aria-current={id === n.id} onClick={() => choose(n.id)}>{flow && t(n.kind) + ' · ' + (n.kind === 'run' ? n.day + ' #' + n.id + ' · ' : '')}{daily && n.day + ' · ' + t(n.kind) + (n.done ? ' ✓ ' : ' ')}{n.version} · {n.title}</button>)}
       </nav>
       {id && !current.data ? current.isError ? <p className="error">{t('noteError')}</p> : <Loading label={t('loading')} /> :
@@ -92,11 +93,11 @@ export function Notebook({ flow, daily, project, version, scopes, close }: {
             {reuse.isError && <span className="error">{t('noteError')}</span>}
           </div>}
           <label>{t('noteTitle')}<input className="review-path" maxLength={256} value={note.title} onChange={e => change({ title: e.target.value })} /></label>
-          <label>{t('appVersion')}<input className="review-path" maxLength={40} value={note.version}
+          <label>{t('appVersion')}<input className="review-path" maxLength={40} readOnly={!!linked} value={note.version}
             onChange={e => change({ version: e.target.value, check: '', steps: note.steps.map(s => ({ ...s, check: '' })) })} /></label>
           {flow ? <Workflow note={note} change={change} links={links} captures={(list.data ?? []).filter(n => n.kind === 'capture')} /> : <>
           <div className="review-options">{t('review')}
-            <SelectMenu label={t('review')} value={note.check || '-'} onChange={value => change({ check: value === '-' ? '' : value })}
+            <SelectMenu label={t('review')} disabled={!!linked} value={note.check || '-'} onChange={value => change({ check: value === '-' ? '' : value })}
               options={[{ value: '-', label: t('noteUnlinked') }, ...links]} />
           </div>
           <NoteBlocks blocks={note.blocks} loading={load} change={blocks => change({ blocks })} />

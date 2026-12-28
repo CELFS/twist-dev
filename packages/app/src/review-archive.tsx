@@ -3,8 +3,9 @@ import { ChevronDown, ExternalLink } from 'lucide-react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { routes } from '@twist/core';
 import { useLocale } from '@twist/i18n';
-import type { Project, ProjectGroup, ReviewArchive } from '@twist/types';
-import { Loading, SelectMenu } from '@twist/ui';
+import type { Project, ProjectGroup, ReviewArchive, ReviewTarget } from '@twist/types';
+import { pageTitle, ReviewInstructions, ReviewResults, ReviewState } from './review-results';
+import { IconButton, Loading, SelectMenu } from '@twist/ui';
 
 const Notebook = lazy(() => import('./notebook').then(m => ({ default: m.Notebook })));
 const ReviewFocus = lazy(() => import('./review-focus').then(m => ({ default: m.ReviewFocus })));
@@ -21,8 +22,8 @@ interface Props {
   projects: Project[]; groups: ProjectGroup[]; revision: number; settings: number; current?: number; busy: boolean;
   choice: { scope?: string; release?: string };
   choose: (change: { scope?: string; release?: string }) => void;
-  visit: (scope: string, page: string) => void;
-  available: (scope: string) => boolean;
+  visit: (scope: string, page: string, target?: ReviewTarget) => void;
+  available: (scope: string, target?: ReviewTarget) => boolean;
 }
 
 export async function request<T>(data: object, signal?: AbortSignal): Promise<T> {
@@ -104,10 +105,11 @@ function Archive(props: Props & { catalog: Catalog; scopes: string[] }) {
     .sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
   const [notes, showNotes] = useState<'daily' | 'capture' | 'flow'>();
   const [local, setLocal] = useState<string>();
+  const [focused, pin] = useState<string>();
   const release = props.current === undefined ? local : choice.scope && scopes.includes(choice.scope) ? choice.release : undefined;
   const previews = scopes.includes('app') ? catalog.previewVersions ?? [] : [];
   const latest = versions[0];
-  const version = release ?? (latest && previews.includes(latest) && versions.includes(TWIST_VERSION) ? TWIST_VERSION : latest);
+  const version = focused ?? release ?? (latest && previews.includes(latest) && versions.includes(TWIST_VERSION) ? TWIST_VERSION : latest);
   const project = props.projects.find(p => scopes.includes('project:' + p.id));
   const records = project && <>
     <button className="action" onClick={() => showNotes('capture')}>{t('noteCapture')}</button>
@@ -119,18 +121,18 @@ function Archive(props: Props & { catalog: Catalog; scopes: string[] }) {
   </>;
   if (!version || !versions.length) return <>{records}<p className="muted">{t('noReleaseChecks')}</p></>;
   const owners = scopes.filter(scope => catalog.archives.some(a => a.scope === scope && a.version === version));
-  return <>{records}<Version project={project} key={JSON.stringify([owners, version])} {...props} previews={previews} owners={owners} version={version} versions={owners.length ? versions : [version, ...versions]}
+  return <>{records}<Version project={project} key={JSON.stringify([scopes, version])} {...props} focus={!!focused} pin={pin} previews={previews} owners={owners} version={version} versions={owners.length ? versions : [version, ...versions]}
     select={next => {
       setLocal(next);
       choose({ scope: scopes[0], release: next });
     }} /></>;
 }
 
-function Version({ project, revision, previews, owners, version, versions, select, busy, visit, available }: Props & {
+function Version({ project, projects, focus, pin, revision, previews, owners, version, versions, select, busy, visit, available }: Props & {
+  focus: boolean; pin: (version?: string) => void;
   project?: Project; previews: string[]; owners: string[]; version: string; versions: string[]; select: (value: string) => void;
 }) {
   const { t } = useLocale();
-  const [focus, setFocus] = useState(false);
   // Imported and built-in checks keep their original write keys, even in a shared version.
   const detail = useQuery<ReviewArchive[]>({
     placeholderData: previous => previous,
@@ -138,20 +140,21 @@ function Version({ project, revision, previews, owners, version, versions, selec
     queryFn: ({ signal }) => Promise.all(owners.map(scope => request<ReviewArchive>({ action: 'read', scope, version }, signal))),
   });
   const mark = useMutation({
-    mutationFn: (data: object) => request({ ...data, action: 'mark' }), retry: false,
-    onError: () => { void detail.refetch(); },
+    mutationFn: (data: object) => request({ ...data, action: 'status' }), retry: false,
+    onSettled: () => { void detail.refetch(); },
   });
   if (detail.isError) return <button className="action" onClick={() => void detail.refetch()}>{t('refresh')}</button>;
   if (owners.length && !detail.data) return <Loading label={t('loading')} compact />;
   const items = (detail.data ?? []).flatMap(a => a.items.map(item => ({ ...item, scope: a.scope })));
   const summary = detail.data?.find(a => a.summary)?.summary;
-  const done = items.filter(i => i.passed).length;
+  const done = items.filter(i => i.status === 'passed').length;
+  const runs = (detail.data ?? []).flatMap(a => a.runs);
   const label = (value: string) => previews.includes(value) ? t('reviewPreviewVersion', { version: value }) : value;
   return <section className="check-version">
     <div className="review-options">
       {versions.length > 1 ? <SelectMenu label={t('reviewVersion')} value={version} onChange={select}
         options={versions.map(value => ({ value, label: label(value) }))} /> : <strong>{label(version)}</strong>}
-      {items.length > 0 && <button className="action" onClick={() => setFocus(true)}>{t('reviewFocus')}</button>}
+      {items.length > 0 && <button className="action" onClick={() => pin(version)}>{t('reviewFocus')}</button>}
       {items.length > 0 && <span className="ml-auto muted tabular-nums" aria-label={t('releaseChecks', { done, count: items.length })}>
         {done} / {items.length}
       </span>}
@@ -159,19 +162,19 @@ function Version({ project, revision, previews, owners, version, versions, selec
     {items.length > 0 && previews.includes(version) && <p className="muted">{t('reviewPreviewApp')}</p>}
     {!items.length && <p className="muted">{t('noReleaseChecks')}</p>}
     {items.length > 0 && summary && <Section name={t('releaseOverview')}><p className="muted">{t(summary)}</p></Section>}
+    {runs.length > 0 && <ReviewResults runs={runs} version={version} />}
     {mark.isError && <p className="error" role="alert">{t('reviewChanged')}</p>}
     {focus && items.length > 0 && <Suspense fallback={<Loading compact label={t('loading')} />}>
-      <ReviewFocus items={items} version={version} project={project} busy={busy} visit={visit} available={available}
-        close={() => setFocus(false)} refresh={() => void detail.refetch()} />
+      <ReviewFocus runs={runs} items={items} projects={projects} version={version} project={project} busy={busy} visit={visit} available={available}
+        close={() => pin()} refresh={() => void detail.refetch()} />
     </Suspense>}
     {items.map((item, index) => {
       const { scope } = item;
       const text = (value: string) => item.localized ? t(value) : value;
-      const title = text(item.title);
+      const title = pageTitle(text(item.title), item.pageInfo);
       return <div className="check-row" key={scope + '/' + item.id}>
-        <input type="checkbox" aria-label={t('manualPass') + ' · ' + title} checked={item.passed}
-          disabled={mark.isPending || detail.isPlaceholderData || busy}
-          onChange={() => mark.mutate({ scope, version, id: item.id, revision: item.revision, passed: !item.passed })} />
+        <ReviewState title={title} status={item.status} disabled={mark.isPending || detail.isPlaceholderData || busy}
+          change={status => mark.mutate({ scope, version, id: item.id, revision: item.revision, status })} />
         <details>
           <summary title={title}>
             <span className="truncate">{title}</span>
@@ -179,14 +182,13 @@ function Version({ project, revision, previews, owners, version, versions, selec
             <ChevronDown size={14} />
           </summary>
           <div className="review-section">
-            <p className="muted">{text(item.note)}</p>
-            <button className="action" disabled={busy || !available(scope)} onClick={() => visit(scope, item.page)}>
-              <ExternalLink size={13} />{t('reviewPage')} · {scope === 'app' ? t(item.page) : item.page}
-            </button>
-            <p><strong>{t('reviewSteps')}</strong> · {text(item.steps)}</p>
-            <p><strong>{t('reviewExpected')}</strong> · {text(item.expected)}</p>
+            <ReviewInstructions item={item} />
           </div>
         </details>
+        <IconButton label={t('reviewPage') + ' · ' + (scope === 'app' ? t(item.page) : item.page)}
+          disabled={busy || !available(scope, item.pageInfo)} onClick={() => visit(scope, item.page, item.pageInfo)}>
+          <ExternalLink size={14} />
+        </IconButton>
       </div>;
     })}
   </section>;

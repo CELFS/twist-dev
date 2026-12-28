@@ -1,9 +1,9 @@
 import { lazy, Suspense, useState } from 'react';
 import { ChevronDown, ExternalLink, Play, Settings2, Square } from 'lucide-react';
 import { useProjectAction } from '@twist/client';
-import { emptyReview, previewPath, reviewTargets } from '@twist/core';
+import { emptyReview, previewPath, reviewTargetMatches, reviewTargets } from '@twist/core';
 import { useLocale } from '@twist/i18n';
-import type { Project, WorkspaceSnapshot, WorkspaceView } from '@twist/types';
+import type { Project, ReviewTarget, WorkspaceSnapshot, WorkspaceView } from '@twist/types';
 import { IconButton, Loading, SelectMenu } from '@twist/ui';
 import { ReviewChecklist } from './review-archive';
 import './review.css';
@@ -64,15 +64,20 @@ export function useReview(state: WorkspaceSnapshot | undefined, show: () => void
       name, rows: roots.filter(p => p.group === name),
     })),
   ];
-  function recommendations(scope: string) {
+  function recommendations(scope: string, target?: ReviewTarget) {
     const group = config.groups.find(g => 'group:' + g.id === scope);
+    if (target) {
+      return projects.filter(p => p.id === target.project && p.port && ready(p) &&
+        reviewTargetMatches(settings, scope, target, p.parent));
+    }
     return (group ? linked(group.sites) : projects.filter(p => 'project:' + p.id === scope && p.port)).filter(ready);
   }
-  function openPage(scope: string, page: string) {
+  function openPage(scope: string, page: string, target?: ReviewTarget) {
     if (scope === 'app') return visit(page);
-    const rows = recommendations(scope);
+    const rows = recommendations(scope, target);
     if (!rows.length || busy) return;
-    const prefix = choice.language && choice.language !== config.defaultLanguage ? '/' + choice.language : '';
+    const language = target?.language ?? choice.language;
+    const prefix = language && language !== config.defaultLanguage ? '/' + language : '';
     mutation.mutate({ action: 'preview', revision, path: prefix + page,
       targets: rows.map(({ id, version }) => ({ id, version })) }, { onError: show });
   }
@@ -86,7 +91,7 @@ export function useReview(state: WorkspaceSnapshot | undefined, show: () => void
     panel: <div className="review-panel">
       {state && <ReviewChecklist revision={state.archiveRevision} settings={revision} current={current} projects={projects} groups={state.groups}
         choice={choice} choose={update} busy={busy} visit={openPage}
-        available={scope => scope === 'app' || !!recommendations(scope).length} />}
+        available={(scope, target) => scope === 'app' || !!recommendations(scope, target).length} />}
       {error && <p className="error" role="alert">{t(error)}</p>}
       <details className="review-batch">
         <summary><ChevronDown size={14} />{t('batchReview')}</summary>

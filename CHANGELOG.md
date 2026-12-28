@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.39
+
+- Group release checks by representative page using local Markdown and Git changes, with separate rows for independent risks.
+- Track manual reviews with three states and keep earlier feedback, retests and linked screenshots.
+- Inspect upload records, asset links, hashes, type checks and builds separately from manual progress.
+
 ## 0.1.38
 
 - Restore panel layouts, project groups and file tabs when switching workspaces or continuing in another client.

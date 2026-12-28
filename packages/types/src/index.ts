@@ -69,15 +69,42 @@ export interface ProjectGroup { name: string; collapsed: boolean; ids: number[] 
 export interface ReviewItem {
   id: string; title: string; note: string; page: string; steps: string; expected: string;
 }
+export type ReviewStatus = 'open' | 'processing' | 'passed';
+export interface ReviewTarget {
+  project: number;
+  site: string;
+  language: string;
+}
+export interface ReviewPage extends ReviewTarget {
+  template: string;
+  risk: string;
+  sources: string[];
+  samples: string[];
+}
+export interface ReviewProof {
+  category: 'upload' | 'reference' | 'hash' | 'typecheck' | 'build';
+  result: 'passed' | 'failed' | 'unknown' | 'skipped';
+  location: string;
+  evidence: string;
+  at: number;
+}
+export interface ReviewRun extends ReviewTarget {
+  commit: string;
+  gaps: string[];
+  proofs: ReviewProof[];
+}
 export interface ReviewFeedback {
   commits: string[];
   repro: string;
   actual: string;
-  status: 'open' | 'rework' | 'retest' | 'passed';
+  status: ReviewStatus | 'rework' | 'retest';
 }
 export interface ReviewArchive {
   summary?: string;
-  scope: string; version: string; items: (ReviewItem & { feedback?: ReviewFeedback; passed: boolean; localized: boolean; revision: number })[];
+  runs: ReviewRun[];
+  scope: string; version: string; items: (ReviewItem & {
+    pageInfo?: ReviewPage; feedback?: ReviewFeedback; status: ReviewStatus; passed: boolean; localized: boolean; revision: number;
+  })[];
 }
 export interface WorkspaceSnapshot {
   branchCheck?: { id: number; token: string; restorePaths?: string[] };

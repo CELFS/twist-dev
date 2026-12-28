@@ -120,6 +120,37 @@ Add trusted projects first. Check the suggested matches by folder name and selec
 
 Checks can reference groups, individual sites, or both. Each project is selected once. Use an empty `versions` array when there is no checklist. **Export JSON** saves the review definitions without local project bindings. Review names, folder names, paths and notes before sharing the file.
 
+#### Page reviews and preflight checks
+
+Open a release in **Review**. Use the page icon to visit a sample or expand the row for its prerequisites, steps, expected results and sources. **Not started**, **In progress** and **Completed** apply to the whole row. Save feedback in **Focus review** and use the linked capture notebook to add screenshots. Keep an issue in progress through rework and retesting. Only a person marks it completed. Earlier feedback and retest events remain in the history.
+
+With the local service running, use `pnpm review:import --list` from the source checkout to identify the project or release group. The existing checklist import still accepts JSON on standard input. To generate page reviews, run `pnpm review:import --generate <config.json>` with a trusted local JSON file. Keep it outside shared source control. Use one configuration per target and release.
+
+| Field | Value |
+| --- | --- |
+| `scope`, `project`, `version` | The listed `project:<id>` or `group:<id>`, numeric project or worktree ID and three-part release number. |
+| `root`, `site`, `language` | Registered folder relative to the configuration file or absolute. Supply a bound site ID for groups. A worktree uses its parent's site. An optional configured language controls the preview prefix. |
+| `requirements`, `tasks`, `delivery` | Arrays of Markdown file names relative to the project root, read in this order. Use ordinary files without symbolic links. |
+| `base`, `pages` | Full ancestor commit ID and an array of page rules. Give each rule a local `page` path and optional `title`, `template`, `risk` and `files` array of exact project-relative paths. Changed files add matching pages and commit references. Without a base, only local changes since HEAD are matched. |
+| `uploads`, `assets` | A project-relative JSON file listing uploaded URLs for the release and an array of assets. Each asset has a source `file`, an exact public HTTPS `url` and an optional expected lowercase `sha256`. |
+| `typecheck`, `build` | Names of reviewed package scripts for the two checks. |
+
+Use a Markdown heading with a relative page link, a quoted prerequisite and one action and observable result per bullet. Append ` | risk` to the heading to separate an independent scenario.
+
+```markdown
+## [Search](/search)
+> Start with an empty query.
+- Enter a matching term => Matching rows appear.
+- Clear the query => All rows return.
+```
+
+The first page with a shared template represents that set. Reuse the same template and risk identifiers on later runs. New steps and sources join existing rows, including when only part of the release is supplied. Missing information and unmapped files are listed for review. Documents and Git changes never specify commands to run.
+
+Generation checks the upload list and exact URL references locally. Each run replaces the target's preflight summary without changing manual progress. Expand **Preflight checks** for the version, commit when available, time, location and evidence. Skipped and unverified checks do not count as passes.
+
+- Add `--run` only after reviewing the project, scripts, hooks and their permissions. This runs the configured scripts with the registered package manager. Scripts can change files or access the network. If the script signature changes, review and save the project settings again.
+- Add `--fetch` only to authorize requests to the configured public asset URLs found in the specified source files. Use direct HTTPS links without credentials, query strings or fragments. Requests do not follow redirects. Hash comparison reads up to 64 MiB per asset.
+
 ### Preparing a worktree
 
 For automatic Next.js worktrees, review the target and branch before confirming either action.

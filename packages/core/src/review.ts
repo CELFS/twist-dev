@@ -1,4 +1,4 @@
-import type { ReviewConfig, ReviewSettings } from '@twist/types';
+import type { ReviewConfig, ReviewSettings, ReviewTarget } from '@twist/types';
 
 export const emptyReview: ReviewSettings = {
   revision: 0, bindings: {},
@@ -117,4 +117,13 @@ export function importReview(files: unknown[], current: ReviewConfig) {
 
 export function reviewTargets(config: ReviewConfig, check: ReviewConfig['versions'][number]['checks'][number]) {
   return [...new Set([...check.sites, ...config.groups.filter(g => check.groups.includes(g.id)).flatMap(g => g.sites)])];
+}
+
+// Site bindings belong to the parent project. The actual preview stays on the selected worktree.
+export function reviewTargetMatches(settings: ReviewSettings, scope: string, target: ReviewTarget, parent: number | null) {
+  const { config, bindings } = settings;
+  const { project, site, language } = target;
+  const group = config.groups.find(g => scope === 'group:' + g.id);
+  return (group ? group.sites.includes(site) : scope === 'project:' + project) &&
+    (!site || bindings[site] === (parent ?? project)) && (!language || Object.hasOwn(config.languages, language));
 }
