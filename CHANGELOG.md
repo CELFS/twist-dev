@@ -5,6 +5,8 @@
 - Clear a command line or customize the prompt without leaving an idle shell marked busy. On macOS, Ctrl+C interrupts the focused command even with text selected, and Command+C still copies.
 - Recheck connections when removing a session. Reconnecting the same window no longer looks like a second viewer. The removal button stays available with the session list hidden.
 - Protect writes and track processes still exiting. Release macOS terminal resources when sessions end, show only relevant actions before quitting and keep an update ready if you cancel or locate a task.
+- Keep both Git arrows in the status bar. A direction with no commits hides its count and stays disabled. Open the current worktree’s commit graph next to Sync.
+- Recheck macOS full-screen spacing when showing, restoring or reloading a window. The logo uses the space reserved for window controls only in full screen.
 
 ## 0.1.30
 
