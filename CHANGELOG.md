@@ -9,7 +9,7 @@
 - Open the HTTPS homepage shown in project details without starting the local service.
 - Show brief project feedback above the status bar. Use the bell to revisit changed launch scripts until their settings are reviewed.
 - Drop folders or .code-workspace files from Finder onto the project list or Add Project dialog. Review paths and duplicates before importing. The web client keeps the system picker.
-- Use the project header’s plus menu to add a project or create a group. Counts sit next to group names, with rename available on hover or keyboard focus.
+- Use the project header’s plus menu to add a project or create a group. Hover over a group name or count, or tab to the pencil to rename. Expanding or collapsing a group no longer keeps the pencil visible.
 - Stop a managed service directly from its red project button or its terminal. The last screen and exit status remain read-only until the next run. Independent shells still ask before ending.
 - Inspect environment filenames and package.json status for the selected project or worktree in Details. Environment values stay private.
 - Keep right sidebar tabs left-aligned as the pane resizes. Reclaim the window controls’ space in native macOS full screen.

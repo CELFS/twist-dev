@@ -1,4 +1,4 @@
-import { useState, type DragEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { ChevronDown, GripVertical, Pencil } from 'lucide-react';
 import { useLocale } from '@twist/i18n';
 import type { ProjectGroup } from '@twist/types';
@@ -6,7 +6,7 @@ import { IconButton, Modal } from '@twist/ui';
 
 type Drag = number | string;
 type Edge = 'before' | 'after' | 'join';
-type Edit = { name: string; before: ProjectGroup[] };
+type Edit = { name: string; before: ProjectGroup[]; trigger?: HTMLButtonElement };
 
 export function regroup(groups: ProjectGroup[], ids: number[], name: string, target?: number, after = false) {
   return groups.map(group => {
@@ -28,10 +28,16 @@ export function useProjectGroups(groups: ProjectGroup[], disabled: boolean, erro
   const [drag, setDrag] = useState<{ from: Drag; before: ProjectGroup[] }>();
   const [drop, setDrop] = useState<{ to: Drag; edge: Edge }>();
   const [editing, setEditing] = useState<Edit>();
+  const returnFocus = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (editing) return;
+    returnFocus.current?.focus({ preventScroll: true });
+    returnFocus.current = null;
+  }, [editing]);
   const [value, setValue] = useState('');
   const name = value.trim();
-  function edit(initial = '') {
-    setEditing({ name: initial, before: groups });
+  function edit(initial = '', trigger?: HTMLButtonElement) {
+    setEditing({ name: initial, before: groups, trigger });
     setValue(initial);
   }
   function clear() { setDrag(undefined); setDrop(undefined); }
@@ -105,7 +111,10 @@ export function useProjectGroups(groups: ProjectGroup[], disabled: boolean, erro
                 <span className="truncate">{name || t('ungrouped')}</span>
                 <span className="change-group-count">{ids.length}</span>
               </button>
-              {name && <IconButton label={t('renameGroup')} disabled={disabled} onClick={() => edit(name)}>
+              {name && <IconButton label={t('renameGroup')} disabled={disabled} onClick={event => {
+                const button = event.currentTarget;
+                edit(name, event.detail === 0 ? button : button.parentElement?.querySelector<HTMLButtonElement>('.group-label') ?? undefined);
+              }}>
                 <Pencil size={13} />
               </IconButton>}
             </div>
@@ -128,7 +137,11 @@ export function useProjectGroups(groups: ProjectGroup[], disabled: boolean, erro
     list,
     create: () => edit(),
     modal: editing && <Modal title={title} description={t('groupName')} closeLabel={t('close')}
-      onDismiss={() => { if (!disabled) setEditing(undefined); }}>
+      onDismiss={() => {
+        if (disabled) return;
+        returnFocus.current = editing.trigger ?? null;
+        setEditing(undefined);
+      }}>
       <form className="project-form" onSubmit={e => {
         e.preventDefault();
         if (!valid || disabled) return;
