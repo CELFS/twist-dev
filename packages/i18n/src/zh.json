@@ -1069,5 +1069,18 @@
   "checkReviewRounds": "历轮复测与人工确认",
   "checkReviewRoundsNote": "使用两扇窗口查看同一条处理中的验收项。",
   "checkReviewRoundsSteps": "断开外网，补充复测反馈并保存。更新验收步骤，再从另一窗口提交旧反馈。展开历史记录，复测通过后手动标为已完成。",
-  "checkReviewRoundsExpected": "本地服务可用时仍可保存。历次反馈和当时的步骤、预期可回看，旧反馈无法覆盖新记录，只有人工确认后才计入已完成。"
+  "checkReviewRoundsExpected": "本地服务可用时仍可保存。历次反馈和当时的步骤、预期可回看，旧反馈无法覆盖新记录，只有人工确认后才计入已完成。",
+  "releaseSummary41": "长验收清单在展开时加载操作说明，工作区更新时复用未变化的行。",
+  "checkChecklistRows": "双端长验收清单",
+  "checkChecklistRowsNote": "在桌面和网页打开同一份长验收清单。",
+  "checkChecklistRowsSteps": "用键盘展开一项，在另一端修改状态，回看复测记录。收起再展开该项，切换主题和语言，缩窄面板。",
+  "checkChecklistRowsExpected": "当前项位置保持稳定，操作说明和进度反映最新修订。页面入口指向当前项目，状态菜单仍可用。",
+  "checkWorkspaceContinuity": "跨端草稿与导航",
+  "checkWorkspaceContinuityNote": "使用包含长提交图和大文件差异的临时工作区。",
+  "checkWorkspaceContinuitySteps": "保留文件草稿和提交描述，在提交图翻页，调整文件列表高度，打开差异。在另一端接续，再切换工作区并返回。",
+  "checkWorkspaceContinuityExpected": "草稿留在各自项目，差异恢复到选中的改动。调整大小和关闭弹窗后，提交图和文件列表仍可操作。",
+  "checkIdleSessions": "终端和日志回收",
+  "checkIdleSessionsNote": "准备分屏终端和持续输出的临时服务。",
+  "checkIdleSessionsSteps": "重连后关闭一个视图，检查另一端。停止服务，回看最后输出，关闭其余会话和日志视图，再打开工作区。",
+  "checkIdleSessionsExpected": "关闭视图不影响共享会话。最后画面只读，已关闭的会话不会恢复，重新打开工作区不重放命令。"
 }

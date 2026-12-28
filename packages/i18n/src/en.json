@@ -1069,5 +1069,18 @@
   "checkReviewRounds": "Retest history and manual approval",
   "checkReviewRoundsNote": "Open the same check in progress in two windows.",
   "checkReviewRoundsSteps": "Disconnect from the internet and save another retest result. Update the steps and submit older feedback from the other window. Expand the history, verify the fix and mark the check complete.",
-  "checkReviewRoundsExpected": "Saving works while the local service is available. Earlier feedback, steps and expectations remain visible. Stale results cannot overwrite newer records. Only manual approval counts toward completion."
+  "checkReviewRoundsExpected": "Saving works while the local service is available. Earlier feedback, steps and expectations remain visible. Stale results cannot overwrite newer records. Only manual approval counts toward completion.",
+  "releaseSummary41": "Long checklists load instructions on expansion and reuse unchanged rows across workspace updates.",
+  "checkChecklistRows": "Long checklists across clients",
+  "checkChecklistRowsNote": "Open the same long checklist on desktop and web.",
+  "checkChecklistRowsSteps": "Expand an item with the keyboard, change its status in the other client and revisit its history. Collapse and reopen the item. Switch themes and languages and narrow the panel.",
+  "checkChecklistRowsExpected": "The selected item keeps its place. Its instructions and progress reflect the latest revision. Page actions use the current project and the status menu remains accessible.",
+  "checkWorkspaceContinuity": "Drafts and navigation across clients",
+  "checkWorkspaceContinuityNote": "Use a disposable workspace with a long commit graph and a large diff.",
+  "checkWorkspaceContinuitySteps": "Keep a file draft and a commit message. Page through the graph, resize the file list and open a diff. Continue in the other client and switch workspaces and back.",
+  "checkWorkspaceContinuityExpected": "Drafts stay with their projects. The diff resumes at the selected change. Resizing and closing dialogs leave the graph and file list usable.",
+  "checkIdleSessions": "Terminal and log cleanup",
+  "checkIdleSessionsNote": "Use split terminals and a disposable service with continuous output.",
+  "checkIdleSessionsSteps": "Reconnect, close a view and check the other client. Stop the service, revisit its last output and close the remaining sessions and log views. Reopen the workspace.",
+  "checkIdleSessionsExpected": "Closing a view leaves shared sessions running. The last screen is read-only. Closed sessions stay closed and reopening the workspace does not replay commands."
 }

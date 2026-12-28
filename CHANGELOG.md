@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.41
+
+- Render review instructions only when a checklist row is expanded on desktop and web.
+- Reuse unchanged rows during workspace updates while keeping page actions tied to the current project.
+- Skip change indexing when displaying unchanged file contents in history.
+- Add built-in checks for long checklists, workspace handoffs and terminal cleanup.
+
 ## 0.1.40
 
 - Link review feedback to the original task locally and record verified fix commits from the matching checkout.

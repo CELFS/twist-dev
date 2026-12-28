@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState, type ReactNode } from 'react';
+import { lazy, memo, Suspense, useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown, ExternalLink } from 'lucide-react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { routes } from '@twist/core';
@@ -143,9 +143,14 @@ function Version({ project, projects, focus, pin, revision, previews, owners, ve
     mutationFn: (data: object) => request({ ...data, action: 'status' }), retry: false, networkMode: 'always',
     onSettled: () => { void detail.refetch(); },
   });
+  const items = useMemo(() => (detail.data ?? []).flatMap(a =>
+    a.items.map(item => ({ ...item, scope: a.scope }))), [detail.data]);
+  // Keep idle rows stable across workspace updates, but always visit with the latest project bindings.
+  const currentVisit = useRef(visit);
+  useLayoutEffect(() => { currentVisit.current = visit; }, [visit]);
+  const openPage = useCallback<Props['visit']>((...args) => currentVisit.current(...args), []);
   if (detail.isError && !detail.data) return <button className="action" onClick={() => void detail.refetch()}>{t('refresh')}</button>;
   if (owners.length && !detail.data) return <Loading label={t('loading')} compact />;
-  const items = (detail.data ?? []).flatMap(a => a.items.map(item => ({ ...item, scope: a.scope })));
   const summary = detail.data?.find(a => a.summary)?.summary;
   const done = items.filter(i => i.status === 'passed').length;
   const runs = (detail.data ?? []).flatMap(a => a.runs);
@@ -169,28 +174,34 @@ function Version({ project, projects, focus, pin, revision, previews, owners, ve
       <ReviewFocus runs={runs} items={items} projects={projects} version={version} project={project} busy={busy} visit={visit} available={available}
         close={() => pin()} refresh={() => void detail.refetch()} />
     </Suspense>}
-    {items.map((item, index) => {
-      const { scope } = item;
-      const text = (value: string) => item.localized ? t(value) : value;
-      const title = pageTitle(text(item.title), item.pageInfo);
-      return <div className="check-row" key={scope + '/' + item.id}>
-        <ReviewState title={title} status={item.status} disabled={mark.isPending || detail.isPlaceholderData || busy}
-          change={status => mark.mutate({ scope, version, id: item.id, revision: item.revision, status })} />
-        <details>
-          <summary title={title}>
-            <span className="truncate">{title}</span>
-            <span className="check-number muted tabular-nums" style={{ width: String(items.length).length + 'ch' }}>{index + 1}</span>
-            <ChevronDown size={14} />
-          </summary>
-          <div className="review-section">
-            <ReviewInstructions item={item} />
-          </div>
-        </details>
-        <IconButton label={t('reviewPage') + ' · ' + (scope === 'app' ? t(item.page) : item.page)}
-          disabled={busy || !available(scope, item.pageInfo)} onClick={() => visit(scope, item.page, item.pageInfo)}>
-          <ExternalLink size={14} />
-        </IconButton>
-      </div>;
-    })}
+    {items.map((item, index) => <CheckRow key={item.scope + '/' + item.id} item={item} version={version}
+      index={index} digits={String(items.length).length} mark={mark.mutate} visit={openPage}
+      disabled={mark.isPending || detail.isPlaceholderData || busy} canVisit={!busy && available(item.scope, item.pageInfo)} />)}
   </section>;
 }
+
+const CheckRow = memo(function CheckRow({ item, version, index, digits, mark, visit, disabled, canVisit }: {
+  item: ReviewArchive['items'][number] & { scope: string }; version: string; index: number; digits: number;
+  mark: (data: object) => void; visit: Props['visit']; disabled: boolean; canVisit: boolean;
+}) {
+  const { t } = useLocale();
+  const [open, expand] = useState(false);
+  const { scope, id, revision, page, pageInfo } = item;
+  const title = pageTitle(item.localized ? t(item.title) : item.title, pageInfo);
+  return <div className="check-row">
+    <ReviewState title={title} status={item.status} disabled={disabled}
+      change={status => mark({ scope, version, id, revision, status })} />
+    <details onToggle={event => expand(event.currentTarget.open)}>
+      <summary title={title}>
+        <span className="truncate">{title}</span>
+        <span className="check-number muted tabular-nums" style={{ width: digits + 'ch' }}>{index + 1}</span>
+        <ChevronDown size={14} />
+      </summary>
+      {open && <div className="review-section"><ReviewInstructions item={item} /></div>}
+    </details>
+    <IconButton label={t('reviewPage') + ' · ' + (scope === 'app' ? t(page) : page)}
+      disabled={!canVisit} onClick={() => visit(scope, page, pageInfo)}>
+      <ExternalLink size={14} />
+    </IconButton>
+  </div>;
+});

@@ -102,10 +102,14 @@ export function diffPages(page, added, mode) {
       changes.push(total);
     }
     if (row[0] !== 'no-newline' && (changed || !row[1].startsWith('\\ '))) changing = changed;
+    store(row);
+  }
+  function store(row) {
     if (bytes < budget) rows.push(row);
     if (++total % pageSize === 0) flush();
   }
-  const history = mode && historyRows(mode, append);
+  // An unchanged blob contains only context rows, so it has no changes to index.
+  const history = mode && historyRows(mode, mode === 'blob' ? store : append);
   function emit(text, more) {
     if (history) return history.emit(text, more);
     if (added && continuation === undefined) text = '+' + text;
