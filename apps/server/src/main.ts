@@ -16,11 +16,10 @@ async function start() {
   const managed = mode === 'background' && !!buildId;
   let idle: NodeJS.Timeout | undefined;
   let launching = false;
-  let retiring = false;
   let owner: number | undefined;
-  let detached = false;
+  let detached = true;
   const owned = managed && process.argv.includes('--desktop');
-  const { app, openStorage, busy, prepareUpdate, prepareClose, selectDropped } = await createService(join(storage, 'twist.sqlite'), dev, count => {
+  const { app, openStorage, busy, stopping, prepareUpdate, prepareClose, selectDropped } = await createService(join(storage, 'twist.sqlite'), dev, count => {
     if (!managed || closing) return;
     launching = false;
     detached = count === 0;
@@ -29,29 +28,27 @@ async function start() {
   });
   function scheduleExit(delay = 5000) {
     clearTimeout(idle);
-    idle = setTimeout(async () => {
+    const timer = setTimeout(async () => {
+      if (idle !== timer || closing || !detached) return;
       launching = false;
-      if (closing) return;
-      if (retiring) return scheduleExit();
-      // Refreshes drop the WebSocket too. Keep the workspace while its native owner is alive.
-      if (owned && owner && alive(owner)) return scheduleExit();
-      if (!busy()) return void shutdown();
-      if (!owned) return scheduleExit();
-      const result = await retire(true);
-      if (result === 'ready') await shutdown();
-      else if (!closing && detached) scheduleExit();
+      try {
+        // Refreshes drop the WebSocket too. Keep the workspace while its native owner is alive.
+        if (owned && owner && alive(owner)) return;
+        if (!owned && busy()) return;
+        await requestStop();
+      } catch (error) {
+        console.error('Unable to retire the local service', error);
+      } finally {
+        if (idle === timer && !closing && detached) scheduleExit();
+      }
     }, delay).unref();
-  }
-  async function retire(orphan: boolean, confirmed = false) {
-    if (retiring || closing || (launching && orphan)) return 'busy' as const;
-    retiring = true;
-    try { return await prepareClose(orphan, confirmed); }
-    finally { retiring = false; }
+    idle = timer;
   }
   function activate(build: string, desktop?: number) {
-    if (retiring || closing) return 'busy';
-    if (build !== buildId) return launching || busy() ? 'busy' : 'replace';
+    if (stopping() || closing) return 'busy';
+    if (build !== buildId) return launching || busy() || (owned && owner && alive(owner)) ? 'busy' : 'replace';
     if (owned && desktop) {
+      if (!detached && desktop === owner) return 'reuse';
       if (owner && desktop !== owner && alive(owner)) return 'busy';
       owner = desktop;
     }
@@ -64,7 +61,7 @@ async function start() {
   let controller: Awaited<ReturnType<typeof listenForControl>> | undefined;
   let closing: Promise<void> | undefined;
   async function requestStop() {
-    if (await retire(true) !== 'ready') return false;
+    if (closing || launching || await prepareClose(true) !== 'ready') return false;
     await shutdown();
     return true;
   }
@@ -94,7 +91,7 @@ async function start() {
     controller = await listenForControl(mode, shutdown, requestStop, managed ? activate : undefined,
       managed ? async confirmed => launching ? 'busy' : prepareUpdate(confirmed, () => launching) : undefined,
       managed ? selectDropped : undefined,
-      owned ? async (desktop, confirmed) => desktop === owner ? retire(false, confirmed) : 'busy' : undefined);
+      owned ? async (desktop, confirmed) => desktop === owner && !closing ? prepareClose(false, confirmed) : 'busy' : undefined);
     if (managed && buildId) activate(buildId);
     for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {
       process.on(signal, () => {

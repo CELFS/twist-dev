@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.32
+
+- Drag the divider to resize the terminal session list. Hover over a session or focus it with the keyboard to reveal split and remove actions.
+- Release an empty local service when the desktop disconnects before closing. Keep other clients, unfinished writes and active terminals safe during shutdown and reconnection.
+- Track remaining processes when a service exits on its own. Release terminal and log subscriptions, file watchers and pending reads on shutdown.
+- Include the packaged startup fix and bounded retry dialog in the macOS download. Report a failed health request separately from a port conflict.
+
 ## 0.1.31
 
 - Clear a command line or customize the prompt without leaving an idle shell marked busy. On macOS, Ctrl+C interrupts the focused command even with text selected, and Command+C still copies.

@@ -86,10 +86,14 @@ export function processes(changed: () => void, terminals: ReturnType<typeof crea
   const tasks = new Map<number, Project['task']>();
   let closing = false;
 
+  function retiringProject(id: number) {
+    return groupsAlive() && [...retiring.values()].includes(id);
+  }
+
   async function status(entry: Entry): Promise<Status> {
     const { id, path, port } = entry;
     const job = jobs.get(id);
-    if (job?.stopping) return { state: 'stopping' };
+    if (job?.stopping || (!job && retiringProject(id))) return { state: 'stopping' };
     if (job?.install) return { state: 'installing' };
     const task = tasks.get(id);
     if (!port) return { state: 'off', task };
@@ -107,7 +111,7 @@ export function processes(changed: () => void, terminals: ReturnType<typeof crea
 
   function start(entry: Entry, install: boolean) {
     const { id, manager, script, path, port } = entry;
-    if (closing || jobs.has(id)) throw new ProjectError('busy');
+    if (closing || jobs.has(id) || retiringProject(id)) throw new ProjectError('busy');
     const [tool, args]: [string, string[]] = install ? ['pnpm', ['install', '--frozen-lockfile']] :
       script ? [manager, ['run', script]] :
         [process.execPath, [join(path, 'node_modules/next/dist/bin/next'), 'dev', '--hostname', 'localhost', '--port', String(port)]];
@@ -134,6 +138,11 @@ export function processes(changed: () => void, terminals: ReturnType<typeof crea
     function finish(success: boolean) {
       if (jobs.get(id) !== job) return;
       jobs.delete(id);
+      // A service can also exit from Ctrl+C or on its own, without going through stop().
+      if (!install && job.pid && job.pid > 1) {
+        retiring.set(job.pid, id);
+        groupsAlive();
+      }
       if (install) tasks.set(id, success ? 'installed' : 'installFailed');
       else if (!job.stopping) failed.add(id);
       resolve();
@@ -174,7 +183,7 @@ export function processes(changed: () => void, terminals: ReturnType<typeof crea
     status, start, stop, logs,
     owns: (id: number, session: string) => jobs.get(id)?.session === session,
     installing: (id: number) => !!jobs.get(id)?.install,
-    active: (id: number) => jobs.has(id),
+    active: (id: number) => jobs.has(id) || retiringProject(id),
     busy: () => jobs.size > 0 || groupsAlive(),
     retiringProjects() {
       groupsAlive();

@@ -70,6 +70,9 @@ async function run(command: string | undefined) {
   if (command === 'stop' && mode === 'busy') {
     throw new Error('Close connected clients and finish active work before stopping the service.');
   }
+  if (command === 'stop' && mode === 'stopped' && !await portReleased()) {
+    throw new Error('Local service port is still in use.');
+  }
   if (mode === 'busy' || mode === 'legacy') {
     console.log('update-pending');
     return;

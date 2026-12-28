@@ -35,6 +35,7 @@ export function consoleRoutes(app: FastifyInstance, storage: () => ReturnType<ty
   const streams = new Map<WebSocket, StreamTarget | undefined>();
   const viewers = new WeakMap<WebSocket, string>();
   const pending = new Set<WebSocket>();
+  const releases = new Map<WebSocket, () => void>();
   let choosing = false;
   let closed = false;
 
@@ -153,6 +154,7 @@ export function consoleRoutes(app: FastifyInstance, storage: () => ReturnType<ty
       if (!sameOrigin(request) || closed) return reply.code(403).send();
     },
   }, (socket, request) => {
+    if (closed || draining()) return socket.close(1013);
     streams.set(socket, undefined);
     if (request.query.viewer) viewers.set(socket, request.query.viewer);
     const deadline = setTimeout(() => socket.terminate(), 10000);
@@ -172,13 +174,16 @@ export function consoleRoutes(app: FastifyInstance, storage: () => ReturnType<ty
     }
     socket.on('pong', () => pending.delete(socket));
     socket.on('error', () => socket.terminate());
-    socket.on('close', () => {
+    function release() {
+      if (!releases.delete(socket)) return;
       clearTimeout(deadline);
       pending.delete(socket);
       streams.delete(socket);
       terminal?.detach();
       unsubscribe?.();
-    });
+    }
+    releases.set(socket, release);
+    socket.once('close', release);
     socket.on('message', (raw, binary) => {
       if (binary || closed || socket.readyState !== socket.OPEN) return socket.close(1008);
       try {
@@ -223,7 +228,10 @@ export function consoleRoutes(app: FastifyInstance, storage: () => ReturnType<ty
     closed = true;
     clearInterval(heartbeat);
     grants.clear();
-    for (const socket of streams.keys()) socket.terminate();
+    for (const [socket, release] of releases) {
+      release();
+      socket.terminate();
+    }
     await terminals.close();
   });
   return {

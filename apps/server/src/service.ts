@@ -29,6 +29,7 @@ export async function createService(database: string, dev: boolean, clientsChang
   const incremental = new WeakSet<WebSocket>();
   const viewers = new WeakMap<WebSocket, string>();
   const pendingPongs = new Set<WebSocket>();
+  let closeDeadline: NodeJS.Timeout | undefined;
   let preferences: ReturnType<typeof openPreferences> | undefined;
   let projects: ReturnType<typeof createProjects> | undefined;
   function openStorage() {
@@ -85,17 +86,22 @@ export async function createService(database: string, dev: boolean, clientsChang
     clearInterval(sampling);
     // Give the normal close handshake a chance, even if a peer stopped responding.
     if (connections.size) {
-      setTimeout(() => {
+      closeDeadline = setTimeout(() => {
         for (const socket of connections.keys()) socket.terminate();
       }, 1000).unref();
     }
   });
   app.addHook('onClose', async () => {
     // WebSocket close events can arrive after Fastify has stopped listening.
+    clearTimeout(closeDeadline);
+    for (const socket of connections.keys()) socket.terminate();
     connections.clear();
     pendingPongs.clear();
-    await projects?.close();
-    preferences?.close();
+    meters.clear();
+    previous = undefined;
+    consent = undefined;
+    try { await projects?.close(); }
+    finally { preferences?.close(); }
   });
   app.addHook('onRequest', async (request, reply) => {
     if (shuttingDown || restarting) return reply.code(503).send();
@@ -196,6 +202,7 @@ export async function createService(database: string, dev: boolean, clientsChang
       projects?.refreshCounts(projects.snapshot().map(p => p.id));
     }
     socket.on('pong', () => pendingPongs.delete(socket));
+    socket.on('error', () => socket.terminate());
     socket.on('close', () => {
       meters.delete(socket);
       pendingPongs.delete(socket);
@@ -260,8 +267,12 @@ export async function createService(database: string, dev: boolean, clientsChang
     function blocker() {
       if (shuttingDown || launching()) return 'busy' as const;
       if (switching.busy()) return 'handoff' as const;
-      // A disconnected window can leave the backend intact, but cannot authorize a stop.
-      if ((!orphan && (!client || !connections.has(client))) || sessions.shared(owner) ||
+      // Only an owner-verified close may retire an empty backend after the page disconnected.
+      // A missing viewer can never confirm ending a shell or a pending operation.
+      if (!orphan && !client && (!close || connections.size || sessions.busy() || projects?.busy() || requests)) {
+        return close ? 'shared' as const : 'clients' as const;
+      }
+      if ((!orphan && client && !connections.has(client)) || sessions.shared(owner) ||
         [...connections].some(([socket, kind]) => orphan || kind !== 'desktop' || (viewers.get(socket) ?? socket) !== identity)) {
         return close ? 'shared' as const : 'clients' as const;
       }
@@ -332,5 +343,5 @@ export async function createService(database: string, dev: boolean, clientsChang
     try { return await registry().selectDropped(paths); }
     finally { requests--; }
   }
-  return { app, openStorage, busy, prepareUpdate, prepareClose, selectDropped };
+  return { app, openStorage, busy, stopping: () => checking || shuttingDown, prepareUpdate, prepareClose, selectDropped };
 }

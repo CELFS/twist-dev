@@ -33,7 +33,7 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
   let rescan = false;
   let sampling = false;
   const pendingCounts = new Set<number>();
-  let counting = false;
+  let counting: Promise<void> | undefined;
 
   function serial<T>(action: () => Promise<T>) {
     const job = queue.then(async () => {
@@ -95,8 +95,7 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
   function refreshCounts(ids: number[]) {
     for (const id of ids) pendingCounts.add(id);
     if (counting || closing || !observed() || !pendingCounts.size) return;
-    counting = true;
-    void readCounts().catch(() => {}).finally(() => { counting = false; });
+    counting = readCounts().catch(() => {}).finally(() => { counting = undefined; });
   }
 
   async function readCounts() {
@@ -415,7 +414,9 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
     return false;
   }), id => serial(async () => {
     const entry = store.entries().find(p => p.id === id);
-    if (entry && runner.active(id) && (await runner.status(entry)).state !== 'installing') await runner.stop(id);
+    if (!entry || !runner.active(id)) return;
+    const { state } = await runner.status(entry);
+    if (state !== 'installing' && state !== 'stopping') await runner.stop(id);
   }));
 
   const interval = setInterval(() => {
@@ -538,9 +539,12 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
       clearInterval(interval);
       clearInterval(probe);
       clearTimeout(timer);
-      await runner.close();
-      await queue;
       for (const watcher of watches.values()) watcher.close();
+      watches.clear();
+      pendingCounts.clear();
+      changedRefs.clear();
+      await Promise.all([queue, counting]);
+      await runner.close();
     },
   };
 }

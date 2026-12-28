@@ -79,7 +79,7 @@ function sendCommand(action: Command): Promise<Result> {
           resolve('legacy');
         } else if (response.headers['x-twist-dev'] !== '1' || response.statusCode !== 200) {
           reject(new Error('Unexpected response from the local control socket.'));
-        } else if ((closing || restarting) && result === 'stopped') {
+        } else if ((closing || restarting || action === 'stop' && response.headers['x-twist-pid']) && result === 'stopped') {
           resolve(waitForExit(Number(response.headers['x-twist-pid'])));
         } else if (closing && result === 'shared') {
           resolve('shared');
@@ -172,6 +172,7 @@ export async function listenForControl(mode: RunMode, shutdown: () => Promise<vo
     }
     if (req.method === 'POST' && req.url === '/stop') {
       req.setTimeout(stopTimeout);
+      res.setHeader('X-Twist-Pid', process.pid);
       void requestStop().then(stopped => res.end(stopped ? 'stopped' : 'busy'), () => res.writeHead(500).end());
       return;
     }

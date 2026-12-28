@@ -42,8 +42,8 @@ async function startPackagedService() {
     let reason: keyof typeof en = 'consoleFailed';
     try {
       const result = await serviceCommand('start');
-      reason = 'updatePort';
       const health = await fetch(serviceOrigin + routes.health, { redirect: 'error', signal: AbortSignal.timeout(5000) });
+      reason = 'updatePort';
       const info = health.ok && await health.json();
       if (info?.service === 'twist-dev') {
         if (result !== 'update-pending' && info.build === build) return build as string;
