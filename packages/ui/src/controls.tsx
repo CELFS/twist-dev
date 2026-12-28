@@ -72,7 +72,7 @@ export function Modal({ trigger, title, description, closeLabel, children, onDis
 
 export function SelectMenu({ label, options, value, onChange, disabled, trigger, onOpenChange, message }: {
   label: string;
-  options: { value: string; label: string; disabled?: boolean }[];
+  options: { value: string; label: string; disabled?: boolean; trailing?: ReactNode }[];
   trigger?: ReactElement;
   onOpenChange?: (open: boolean) => void;
   message?: ReactNode;
@@ -80,6 +80,7 @@ export function SelectMenu({ label, options, value, onChange, disabled, trigger,
   onChange: (value: string) => void;
   disabled?: boolean;
 }) {
+  const align = options.some(option => option.trailing);
   return (
     <Menu.Root onOpenChange={onOpenChange}>
       {trigger ? <Menu.Trigger asChild disabled={disabled}>{trigger}</Menu.Trigger> :
@@ -92,9 +93,13 @@ export function SelectMenu({ label, options, value, onChange, disabled, trigger,
           {message}
           <Menu.RadioGroup value={value} onValueChange={onChange}>
             {options.map(option => (
-              <Menu.RadioItem key={option.value} value={option.value} className="menu-item" disabled={option.disabled} title={option.label}>
+              <Menu.RadioItem key={option.value} value={option.value} className="menu-item" disabled={option.disabled}
+                textValue={option.label} title={option.label}>
                 <span className="min-w-0 flex-1 truncate">{option.label}</span>
-                <Menu.ItemIndicator className="shrink-0"><Check size={14} aria-hidden /></Menu.ItemIndicator>
+                {option.trailing}
+                <Menu.ItemIndicator forceMount={align || undefined} className="shrink-0 data-[state=unchecked]:invisible">
+                  <Check size={14} aria-hidden />
+                </Menu.ItemIndicator>
               </Menu.RadioItem>
             ))}
           </Menu.RadioGroup>

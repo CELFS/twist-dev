@@ -109,6 +109,11 @@ function FileGroup({ lists, list, path, graph, comparison, sidebar, saving, open
   const source = comparison && [t('readOnly'), comparison.path, marker ?? comparison.label].join(' · ');
   if (!visible.length && !graph && !comparison) return null;
   const heading = t(list === 'pinned' ? 'pinnedFiles' : 'openFiles');
+  function closeButton(onClick: () => void) {
+    return <button type="button" className="icon-button" aria-label={t('close')} title="" disabled={saving} onClick={onClick}>
+      <X size={14} aria-hidden />
+    </button>;
+  }
   return <div {...drag.zone} className={sidebar ? 'open-files' : 'open-files file-strip custom-scrollbar'} role="group" aria-label={heading}>
     {sidebar && <h3>{heading}</h3>}
     {menu && item && !saving && <ActionMenu context={{ dismiss: () => show(undefined), target: menu.target }}
@@ -129,13 +134,13 @@ function FileGroup({ lists, list, path, graph, comparison, sidebar, saving, open
         {marker ? <Circle size={10} fill={comparison.side === 'staged' ? 'currentColor' : 'none'} aria-hidden /> :
           <span className="shrink-0">{comparison.label}</span>}
       </>}
-      <IconButton label={t('close')} disabled={saving} onClick={comparison.close}><X size={14} /></IconButton>
+      {closeButton(comparison.close)}
     </div>}
     {!sidebar && graph && <div data-selected={graph.active}>
       <button type="button" aria-pressed={graph.active} onClick={graph.show} disabled={saving}>
         <GitGraph size={14} />{t('commitGraph')}
       </button>
-      <IconButton label={t('close')} disabled={saving} onClick={graph.close}><X size={14} /></IconButton>
+      {closeButton(graph.close)}
     </div>}
     {visible.map(tab => {
       const { path: name, pinned, preview, closed } = tab;
@@ -172,7 +177,7 @@ function FileGroup({ lists, list, path, graph, comparison, sidebar, saving, open
           {dirty && <span aria-hidden>*</span>}
           {pinned && <Pin size={13} fill="currentColor" aria-label={t('pinnedFiles')} />}
         </button>
-        {!closed && <IconButton label={t('close')} disabled={saving} onClick={() => close(tab)}><X size={14} /></IconButton>}
+        {!closed && closeButton(() => close(tab))}
       </div>;
     })}
   </div>;

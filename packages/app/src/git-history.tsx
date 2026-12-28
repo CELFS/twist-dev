@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState } from 'react';
+import { Fragment, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { ArrowUp, ChevronDown, CircleUserRound, RefreshCw, Undo2 } from 'lucide-react';
 import { workspaceRequest } from '@twist/client';
@@ -7,6 +7,7 @@ import { useLocale } from '@twist/i18n';
 import type { HistoryEntry, HistoryFile, HistoryPage, HistoryRefs, HistorySelection, Project } from '@twist/types';
 import { IconButton, Loading, Modal, Spinner, Tooltip } from '@twist/ui';
 import { ChangeIcon } from './change-icon';
+import { DirectoryRows, organize, type FolderState } from './change-files';
 import { WorktreeSource, type SourceLink } from './worktree-source';
 import type { Git } from './git-panel';
 
@@ -40,36 +41,54 @@ export interface HistoryView {
   selected?: HistorySelection;
   open: (next: HistorySelection) => void;
 }
-interface FileProps extends HistoryView {
+export interface HistoryFileProps extends HistoryView {
   id: number; history: string; target: string; logPage: string; label: string; enabled: boolean;
 }
 
-export function HistoryFiles({ id, history, target, logPage, label, enabled, open, selected, link }: FileProps) {
-  const { t } = useLocale();
-  const query = useQuery({
+export function useHistoryFiles({ id, history, target, logPage, enabled }: Omit<HistoryFileProps, 'open'>) {
+  return useQuery({
     queryKey: ['historyFiles', id, history, target, logPage], enabled,
     retry: false, gcTime: 0, networkMode: 'always', staleTime: Infinity,
     queryFn: ({ signal }) => workspaceRequest<HistoryFile[]>(routes.git, id,
       { action: 'viewHistoryFiles', history, target, logPage }, signal),
   });
+}
+
+export function HistoryFiles(props: HistoryFileProps) {
+  const query = useHistoryFiles(props);
+  return <HistoryFileList {...props} query={query} />;
+}
+
+export function HistoryFileList({ id, history, target, logPage, label, enabled, open, selected, link, query, tree, folders }: HistoryFileProps & {
+  query: ReturnType<typeof useHistoryFiles>; tree?: boolean; folders?: FolderState;
+}) {
+  const { t } = useLocale();
+  const active = useRef<HTMLDivElement>(null);
+  const dir = useMemo(() => tree && query.data ? organize(query.data, true) : undefined, [tree, query.data]);
+  useLayoutEffect(() => {
+    if (tree !== undefined) active.current?.scrollIntoView({ block: 'nearest' });
+  }, [tree, selected, query.data]);
   if (query.error) return <HistoryError message={query.error.message} retry={() => query.refetch()} />;
   if (!query.data) return <Loading compact label={t('loading')} />;
   if (!query.data.length) return <p className="history-note">{t('noDiff')}</p>;
-  return <div className="history-children">
-    {query.data.map(file => {
-      const entry: HistorySelection = { kind: 'history', project: id, history, target, logPage, label, file: file.id, path: file.path };
-      const title = file.old ? file.old + ' → ' + file.path : file.path;
-      return <div key={file.id} className="history-line history-file" data-active={selected?.project === id && selected.file === file.id}>
-        <button className="history-summary" disabled={file.blocked} aria-pressed={selected?.project === id && selected.file === file.id}
-          title={file.blocked ? t('protectedFile') : title} onClick={() => open(entry)}>
-          <ChangeIcon name={file.path.split('/').at(-1)!} /><span className="truncate flex-1">{title}</span>
-          <span className="change-state" data-state={file.state}>{file.state}</span>
-        </button>
-        {link && !file.blocked && file.state !== 'D' && <span className="history-tools">
-          <WorktreeSource link={link} id={id} path={file.path} history={entry} available={enabled} />
-        </span>}
-      </div>;
-    })}
+  function row(file: HistoryFile) {
+    const entry: HistorySelection = { kind: 'history', project: id, history, target, logPage, label, file: file.id, path: file.path };
+    const title = file.old ? file.old + ' → ' + file.path : file.path;
+    const name = file.path.split('/').at(-1)!;
+    const current = selected?.project === id && selected.file === file.id;
+    return <div key={file.id} className="history-line history-file" data-active={current} ref={current ? active : undefined}>
+      <button className="history-summary" disabled={file.blocked} aria-pressed={current}
+        title={file.blocked ? t('protectedFile') : title} onClick={() => open(entry)}>
+        <ChangeIcon name={name} /><span className="truncate flex-1">{tree ? name : title}</span>
+        <span className="change-state" data-state={file.state}>{file.state}</span>
+      </button>
+      {link && !file.blocked && file.state !== 'D' && <span className="history-tools">
+        <WorktreeSource link={link} id={id} path={file.path} history={entry} available={enabled} />
+      </span>}
+    </div>;
+  }
+  return <div className={dir ? 'change-tree' : 'history-children'}>
+    {dir ? <DirectoryRows dir={dir} row={row} folders={folders} /> : query.data.map(row)}
   </div>;
 }
 

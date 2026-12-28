@@ -1,13 +1,13 @@
 import { useMemo, useState } from 'react';
 import { useMutation, useMutationState, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
-import { Check, ChevronDown, CloudUpload, FolderTree, GitGraph, List, Minus, Plus, RefreshCw, Undo2 } from 'lucide-react';
+import { Check, ChevronDown, CloudUpload, GitGraph, Minus, Plus, RefreshCw, Undo2 } from 'lucide-react';
 import { workspaceRequest } from '@twist/client';
 import { routes } from '@twist/core';
 import { useLocale } from '@twist/i18n';
 import type { Change, ChangeSide, GitAction, GitStatus, Project } from '@twist/types';
 import { IconButton, Loading, Modal, SelectMenu, Spinner } from '@twist/ui';
 import { useLiveRead } from './live';
-import { ChangeFiles, type ChangeActions } from './change-files';
+import { ChangeFiles, ChangeViewButton, type ChangeActions } from './change-files';
 import { useCommitHistory } from './git-history';
 import { useCommitMessage } from './commit-message';
 import { DirectionButton, trackedAction, type Direction } from './git-directions';
@@ -291,9 +291,7 @@ export function GitPanel({ git, selected, open, openFile, editingPaths, graph }:
       <IconButton label={t('commitGraph')} onClick={graph} disabled={!status?.history}>
         <GitGraph size={15} />
       </IconButton>
-      <IconButton label={t(git.tree ? 'showChangeList' : 'showChangeTree')} onClick={() => git.setTree(!git.tree)}>
-        {git.tree ? <List size={15} /> : <FolderTree size={15} />}
-      </IconButton>
+      <ChangeViewButton tree={git.tree} setTree={git.setTree} />
     </div>
     {error && <p role="alert" className="error">{t(error)}</p>}
     {!status && !error && <Loading label={t('loading')} />}
@@ -322,7 +320,7 @@ export function GitPanel({ git, selected, open, openFile, editingPaths, graph }:
       }}>
         <div className="commit-field">
           <textarea className="custom-scrollbar" aria-label={t('commitMessage')} placeholder={t('commitMessage')}
-            readOnly={progress?.action === 'switchBranch'} rows={expanded ? 5 : 1} {...input.props} />
+            readOnly={progress?.action === 'switchBranch'} rows={1} {...input.props} />
           <IconButton label={t(expanded ? 'collapseCommit' : 'expandCommit')} aria-expanded={expanded}
             onClick={() => expand(!expanded)}><ChevronDown size={15} /></IconButton>
         </div>

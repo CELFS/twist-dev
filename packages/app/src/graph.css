@@ -1,4 +1,14 @@
 .commit-graph {
+  --graph-0: var(--accent);
+  --graph-1: light-dark(#145d99, #65afff);
+  --graph-2: light-dark(#a4471d, #ffad65);
+  --graph-3: light-dark(#7742a2, #caa3f7);
+  --graph-4: light-dark(#b42458, #ff8eb3);
+  --graph-5: light-dark(#627600, #b9df61);
+  --graph-6: light-dark(#00758a, #58deee);
+  --graph-7: light-dark(#926000, #ffda65);
+  --graph-8: light-dark(#5346bf, #a7a4ff);
+  --graph-9: light-dark(#b42437, #ff817b);
   display: flex; flex-direction: column; gap: 4px; min-height: 0; flex: 1;
   height: calc(100% - 34px); container-type: inline-size; font-size: 12px;
 }
@@ -9,6 +19,8 @@
 .graph-heading strong { margin-right: auto; }
 .graph-marks { max-height: 28%; overflow: auto; }
 .graph-marks input { width: 10rem; padding: 4px; border: 1px solid var(--line); border-radius: 5px; }
+.graph-body { display: flex; flex: 1; flex-direction: column; min-height: 84px; }
+.graph-body:has(.graph-files) { min-height: 160px; }
 .graph-rows { flex: 1; min-height: 84px; overflow: auto; }
 .graph-line { min-width: 250px; height: 28px; padding-inline: 4px; }
 .graph-line:hover { background: var(--hover); }
@@ -18,7 +30,16 @@
 .graph-node > span.flex-1 { width: 128px; min-width: 128px; max-width: 56cqw; }
 .graph-author { max-width: 210px; }
 .graph-ref { flex: none; color: var(--accent); max-width: 142px; overflow: hidden; }
-.graph-files { max-height: 40%; overflow: auto; border-top: 1px solid var(--line); padding: 6px; }
+.graph-files, .graph-file-dialog { display: flex; flex-direction: column; min-height: 0; }
+.graph-files { position: relative; flex: none; border-top: 1px solid var(--line); padding: 4px 6px; }
+.graph-files > .resize-handle { --handle-size: 9px; top: -5px; }
+:is(.graph-files, .graph-file-dialog) .icon-button { flex: none; width: 22px; height: 22px; }
+.graph-file-list { flex: 1; min-height: 0; overflow: auto; }
+.graph-file-list .history-file[data-active="true"] { background: var(--selected); }
+.graph-file-list button:enabled { cursor: pointer; }
+.dialog:has(.graph-file-dialog) { display: flex; flex-direction: column; width: min(1100px, 95vw); height: 85dvh; }
+.dialog:has(.graph-file-dialog) > p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.graph-file-dialog { flex: 1; font-size: 13px; }
 @container (max-width: 520px) {
   .graph-author { display: none; }
   .graph-ref { max-width: 86px; }

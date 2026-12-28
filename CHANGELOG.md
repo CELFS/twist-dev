@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.33
+
+- Follow branches in the commit graph with distinct colors that stay with each line through merges, column shifts and page changes.
+- Switch between full paths and a folder tree for a commit’s changed files. Drag the divider to resize the list or open it in a larger dialog.
+- See staged and working tree counts in the Git project picker. Close file, history and graph tabs without a redundant tooltip.
+- The commit message field grows and shrinks with wrapped text up to five lines. Scroll through longer messages or expand the field to see the full draft.
+
 ## 0.1.32
 
 - Drag the divider to resize the terminal session list. Hover over a session or focus it with the keyboard to reveal split and remove actions.

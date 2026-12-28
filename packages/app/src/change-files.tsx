@@ -1,21 +1,28 @@
 import { useMemo, useState, type ReactNode } from 'react';
-import { ChevronDown, FileSymlink, Minus, Plus, Undo2 } from 'lucide-react';
+import { ChevronDown, FileSymlink, FolderTree, List, Minus, Plus, Undo2 } from 'lucide-react';
 import { useLocale } from '@twist/i18n';
-import type { Change, ChangeSide, GitAction } from '@twist/types';
+import type { Change, ChangeSide, GitAction, HistoryFile } from '@twist/types';
 import { IconButton } from '@twist/ui';
 import { ChangeIcon } from './change-icon';
 
-interface Directory {
+export function ChangeViewButton({ tree, setTree }: { tree: boolean; setTree: (tree: boolean) => void }) {
+  const { t } = useLocale();
+  return <IconButton label={t(tree ? 'showChangeList' : 'showChangeTree')} onClick={() => setTree(!tree)}>
+    {tree ? <List size={15} /> : <FolderTree size={15} />}
+  </IconButton>;
+}
+
+interface Directory<T> {
   path: string;
   member?: string;
-  directories: Map<string, Directory>;
-  files: Change[];
+  directories: Map<string, Directory<T>>;
+  files: T[];
 }
 
 const names = new Intl.Collator(undefined, { numeric: true });
 
-function organize(files: Change[], tree: boolean) {
-  const root: Directory = { path: '', directories: new Map(), files: [] };
+export function organize<T extends Change | HistoryFile>(files: T[], tree: boolean) {
+  const root: Directory<T> = { path: '', directories: new Map(), files: [] };
   for (const file of [...files].sort((a, b) => names.compare(a.path, b.path))) {
     let dir = root;
     const folders = tree ? file.path.split('/').slice(0, -1) : [];
@@ -26,17 +33,20 @@ function organize(files: Change[], tree: boolean) {
         dir.directories.set(name, next);
       }
       dir = next;
-      if (file.version && !file.old) dir.member ??= file.id;
+      if ('version' in file && file.version && !file.old) dir.member ??= file.id;
     }
     dir.files.push(file);
   }
   return root;
 }
 
-function DirectoryRows({ dir, row, action }: {
-  dir: Directory; row: (file: Change) => ReactNode; action: (dir: Directory) => ReactNode;
+export interface FolderState { closed: Set<string>; setClosed: (paths: Set<string>) => void }
+
+export function DirectoryRows<T>({ dir, row, action, folders }: {
+  dir: Directory<T>; row: (file: T) => ReactNode; action?: (dir: Directory<T>) => ReactNode; folders?: FolderState;
 }) {
-  const [closed, setClosed] = useState<Set<string>>(() => new Set());
+  const [local, update] = useState<Set<string>>(() => new Set());
+  const { closed, setClosed } = folders ?? { closed: local, setClosed: update };
   return <>
     {[...dir.directories.values()].map(child => {
       while (!child.files.length && child.directories.size === 1) child = child.directories.values().next().value!;
@@ -52,9 +62,9 @@ function DirectoryRows({ dir, row, action }: {
           }}>
             <ChevronDown size={13} aria-hidden /><span className="truncate">{path.slice(dir.path ? dir.path.length + 1 : 0)}</span>
           </button>
-          {action(child)}
+          {action?.(child)}
         </div>
-        {expanded && <div className="change-children"><DirectoryRows dir={child} row={row} action={action} /></div>}
+        {expanded && <div className="change-children"><DirectoryRows dir={child} row={row} action={action} folders={folders} /></div>}
       </div>;
     })}
     {dir.files.map(row)}
@@ -78,7 +88,7 @@ export function ChangeFiles({ files, tree, side, selected, disabled, editingPath
   const dir = useMemo(() => organize(files, tree), [files, tree]);
   const stage = side === 'changes';
   const Icon = stage ? Plus : Minus;
-  function directoryAction({ path, member }: Directory) {
+  function directoryAction({ path, member }: Directory<Change>) {
     if (side === 'conflict') return null;
     const action = stage ? 'stageDirectory' : 'unstageDirectory';
     const depth = String(path.split('/').length);

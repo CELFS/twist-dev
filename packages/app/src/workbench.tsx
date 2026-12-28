@@ -17,10 +17,12 @@ import { usePanelPreview } from './panel-preview';
 import { useConsole } from './console-panel';
 import { useProjectNotices } from './project-notices';
 import { ProjectDetails, ProjectList } from './project-list';
+import { ChangeCounts, visibleChanges } from './project-changes';
 import { ReviewDraft } from './review-draft';
 import { useReview } from './review-panel';
 import { GitPanel, resolveDiff, useGit } from './git-panel';
 import { HistoryTree } from './history-tree';
+import type { GraphFileState } from './graph-files';
 import { FileView, useFilePanel } from './file-panel';
 import { WorkspaceMenu, savedWorkspaces, type Resolved } from './workspace-menu';
 import { captureProfile, resolveProfile, type BoundProfile } from './workspace-profile';
@@ -201,6 +203,7 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
   }, [check?.token, guarded]);
   const diff = source?.kind === 'diff' && git.status ? resolveDiff(git.status, source) : undefined;
   const [savedHistory, keepHistory] = useState<{ selection: HistorySelection; position: DiffPosition }>();
+  const [graphFile, rememberFile] = useState<GraphFileState>();
   const sourceRequest = useRef<AbortController | null>(null);
   useLayoutEffect(() => () => sourceRequest.current?.abort(), [source, selected, visit, tab, leftVisible]);
   const historical = source?.kind === 'history' ? source : undefined;
@@ -400,9 +403,13 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
     open,
   });
   const picker = projects.length > 0 && <div className="source-picker">
-    <SelectMenu label={t('projects')} options={projects.map(p => ({
-      value: String(p.id), label: [p.name, p.branch || p.commit].filter(Boolean).join(' · '),
-    }))} value={current ? String(current.id) : t('projects')} onChange={id => select(Number(id))} disabled={saving} />
+    <SelectMenu label={t('projects')} options={projects.map(p => {
+      const counts = tab === 'git' && visibleChanges(p);
+      return {
+        value: String(p.id), label: [p.name, p.branch || p.commit].filter(Boolean).join(' · '),
+        trailing: counts && <ChangeCounts counts={counts} />,
+      };
+    })} value={current ? String(current.id) : t('projects')} onChange={id => select(Number(id))} disabled={saving} />
   </div>;
 
   function toggle(panel: Panel) {
@@ -570,7 +577,10 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
             </p>}
             {graphActive && graph && current && git.status && <Suspense fallback={<Loading label={t('loading')} />}>
               <CommitGraph key={graphKey} project={current} git={git} drafts={blocked(current.id)} paused={git.busy || git.stale} history={git.status?.history}
-                open={next => navigate(next, current.id)} />
+                link={sourceLink} saved={graphFile} open={next => {
+                  rememberFile(next);
+                  navigate(next.selection, current.id);
+                }} />
             </Suspense>}
             {active && <FileView metrics={metrics} reveal={files.reveal} key={JSON.stringify([visit, active.project, active.path, current?.branch])}
               jump={jump} trackText={leftVisible && tab === 'search'} draft={active.draft} position={active.position} editing={active.editing}

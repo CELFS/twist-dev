@@ -6,13 +6,14 @@ import { routes } from '@twist/core';
 import { useLocale } from '@twist/i18n';
 import type { GraphPage, Project } from '@twist/types';
 import { IconButton, Loading, SelectMenu } from '@twist/ui';
-import { HistoryError, HistoryFiles, OutgoingIcon, outgoingIds, type HistoryView } from './git-history';
+import { HistoryError, OutgoingIcon, outgoingIds } from './git-history';
+import { GraphFiles, type GraphFileView } from './graph-files';
 import { graphLanes } from './graph-lanes';
 import { TrackingCounts } from './git-directions';
 import type { Git } from './git-panel';
 import './graph.css';
 
-interface Anchor { page: number; lanes: string[]; revision?: string; oid?: string }
+interface Anchor { page: number; lanes: string[]; colors?: number[]; revision?: string; oid?: string }
 interface Mark extends Anchor { group: string; oid: string }
 const first: Anchor = { page: 0, lanes: [] };
 function read<T>(storage: Storage, key: string, empty: T): T {
@@ -20,9 +21,9 @@ function read<T>(storage: Storage, key: string, empty: T): T {
   catch { return empty; }
 }
 function x(lane: number) { return lane * 14 + 9; }
-function ink(lane: number) { return ['var(--accent)', 'var(--muted)', 'var(--ink)'][lane % 3]; }
+function ink(color: number) { return 'var(--graph-' + color + ')'; }
 
-export function CommitGraph({ project, history, paused, open, git, drafts }: HistoryView & {
+export function CommitGraph({ project, history, paused, open, saved, link, git, drafts }: GraphFileView & {
   git: Git; drafts: boolean;
   project: Project; history?: string; paused: boolean;
 }) {
@@ -39,7 +40,7 @@ export function CommitGraph({ project, history, paused, open, git, drafts }: His
   const trail = useRef(pages);
   const scroll = useRef<HTMLDivElement>(null);
   const { id, tracking } = project;
-  const { page, lanes, oid } = anchor;
+  const { page, lanes, colors, oid } = anchor;
   const query = useQuery({
     queryKey: ['graph', id, history, tracking, project.fetchedAt, page],
     enabled: !!history && !paused, retry: false, gcTime: 0, networkMode: 'always',
@@ -51,8 +52,8 @@ export function CommitGraph({ project, history, paused, open, git, drafts }: His
   const changed = !!data && !!anchor.revision && anchor.revision !== data.revision;
   const current = !changed && data?.entries.find(item => item.oid === oid);
   const graph = useMemo(() => {
-    try { return graphLanes(data?.entries ?? [], lanes); } catch { return undefined; }
-  }, [data, lanes]);
+    try { return graphLanes(data?.entries ?? [], lanes, colors); } catch { return undefined; }
+  }, [data, lanes, colors]);
   useEffect(() => {
     if (!history || paused) return;
     return watchProject(id, () => { void query.refetch(); });
@@ -82,7 +83,7 @@ export function CommitGraph({ project, history, paused, open, git, drafts }: His
       store(marks.filter(m => m !== existing));
       if (existing.group === group && !marks.some(m => m !== existing && m.group === group)) choose('');
     }
-    else store([...marks, { group: name.trim() || group, oid: hash, page, lanes, revision: data?.revision }]);
+    else store([...marks, { group: name.trim() || group, oid: hash, page, lanes, colors, revision: data?.revision }]);
   }
   return <section className="commit-graph">
     <div className="graph-heading">
@@ -99,7 +100,7 @@ export function CommitGraph({ project, history, paused, open, git, drafts }: His
         trail.current.set(page, { ...anchor, revision: data!.revision });
         if (trail.current.size > 256) trail.current.delete(trail.current.keys().next().value!);
         try { sessionStorage.setItem(trailKey, JSON.stringify([...trail.current])); } catch {}
-        move({ page: page + 1, lanes: graph!.next, revision: data!.revision });
+        move({ page: page + 1, lanes: graph!.next, colors: graph!.colors, revision: data!.revision });
       }}><ChevronRight size={15} /></IconButton>
     </div>
     {bookmarks && <div className="graph-marks custom-scrollbar">
@@ -117,26 +118,27 @@ export function CommitGraph({ project, history, paused, open, git, drafts }: His
       </div>)}
     </div>}
     {error && <p role="alert" className="error">{t(error)}</p>}
+    <div className="graph-body">
     {query.error ? <HistoryError message={query.error.message} retry={() => query.refetch()} /> :
       !data || changed ? <Loading label={t('loading')} /> : !graph ? <p className="error">{t('graphWide')}</p> :
       !data.entries.length ? <p className="empty">{t('noCommits')}</p> :
       <div ref={scroll} className="graph-rows custom-scrollbar">
         {data.entries.map((entry, index) => {
-          const { lane, edges, continuing } = graph.rows[index]!;
+          const { lane, edges, continuing, color } = graph.rows[index]!;
           const marked = marks.some(m => m.oid === entry.oid);
           const time = new Date(entry.time).toLocaleString(i18n.language);
           return <div className="graph-line" key={entry.oid} aria-current={oid === entry.oid}>
             <button type="button" className="graph-node" disabled={paused}
               title={[entry.subject, entry.author, time, entry.oid].join(' · ')}
-              onClick={() => move({ page, lanes, revision: data.revision, oid: entry.oid === oid ? undefined : entry.oid })}>
+              onClick={() => move({ page, lanes, colors, revision: data.revision, oid: entry.oid === oid ? undefined : entry.oid })}>
               <svg aria-hidden width={graph.width * 14 + 4} height={28}>
-                {continuing && <path d={'M' + x(lane) + ' 0v14'} stroke={ink(lane)} />}
-                {edges.map(({ from, to, merge }, n) => {
+                {continuing && <path d={'M' + x(lane) + ' 0v14'} stroke={ink(color)} />}
+                {edges.map(({ from, to, merge, color: stroke }, n) => {
                   const y = from === lane ? 14 : 0;
-                  return <path key={n} fill="none" stroke={ink(merge ? to : from)} strokeWidth={merge ? 2 : 1.5}
+                  return <path key={n} fill="none" stroke={ink(stroke)} strokeWidth={merge ? 2 : 1.5}
                     d={'M' + x(from) + ' ' + y + ' C' + x(from) + ' 23 ' + x(to) + ' 18 ' + x(to) + ' 28'} />;
                 })}
-                <circle cx={x(lane)} cy="14" r={entry.head ? 5 : 3.5} fill={ink(lane)} />
+                <circle cx={x(lane)} cy="14" r={entry.head ? 5 : 3.5} fill={ink(color)} />
               </svg>
               {outgoing?.has(entry.oid) && <OutgoingIcon />}
               {entry.labels.map(label => {
@@ -152,9 +154,10 @@ export function CommitGraph({ project, history, paused, open, git, drafts }: His
           </div>;
         })}
       </div>}
-    {current && history && <div className="graph-files custom-scrollbar">
-      <div className="truncate">{current.oid.slice(0, 8)} · {current.subject} · {current.author}</div>
-      <HistoryFiles id={id} history={history} target={current.target} logPage={'g' + page} label={current.subject} enabled={!paused} open={open} />
-    </div>}
+    {current && history && <GraphFiles key={current.oid} id={id} history={history} target={current.target} logPage={'g' + page}
+      title={[current.oid.slice(0, 8), current.subject, current.author].join(' · ')} label={current.subject}
+      enabled={!paused} link={link} open={open}
+      saved={saved?.selection.project === id && saved.selection.target === current.target && saved.selection.history === history ? saved : undefined} />}
+    </div>
   </section>;
 }
