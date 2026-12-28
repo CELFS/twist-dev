@@ -15,6 +15,7 @@ import type { useServiceStop } from './service-stop';
 import type { Review } from './review-panel';
 import { takeProjects, useFileDrop } from './project-drop';
 import { useProjectGroups } from './project-groups';
+import { ChangeCounts, visibleChanges } from './project-changes';
 import { localEnvFile } from './file-tabs';
 import './projects.css';
 
@@ -178,7 +179,7 @@ function ProjectRow({ project: p, notify, gitWrites, deselect, connected, select
   const { t } = useLocale();
   const unavailable = disabled || p.state === 'missing';
   const tracking = connected && p.state !== 'missing' && p.branch && p.tracking;
-  const counts = connected && p.state !== 'missing' ? p.changeCounts : undefined;
+  const counts = connected && visibleChanges(p);
   const canStart = p.port && !p.changed && !p.needsInstall && !unavailable;
   const row = { id: p.id, version: p.version };
   const progress = connected && (gitWrites.get(p.id) ?? p.gitProgress);
@@ -218,10 +219,7 @@ function ProjectRow({ project: p, notify, gitWrites, deselect, connected, select
                 {t('incomingCommits', { count: tracking.behind })} {t('outgoingCommits', { count: tracking.ahead })}
               </span>}
               <span className="accent git-caption">{t('git')}</span>
-              {counts && !!(counts.staged || counts.changes) && <span className="inline-flex shrink-0 gap-1">
-                <span className="change-count" data-side="staged" title={t('stagedChanges')} aria-label={t('stagedChanges') + ' ' + counts.staged}>{counts.staged}</span>
-                <span className="change-count" title={t('changes')} aria-label={t('changes') + ' ' + counts.changes}>{counts.changes}</span>
-              </span>}
+              {counts && <ChangeCounts counts={counts} />}
             </button>
           </div>}
         </div>
@@ -343,7 +341,7 @@ export function ProjectList({ notify, mutation, projects, selected, select, conn
       {!roots.length && !groups.length ? <div className="project-empty rounded-lg border">
         <img src="/twist-dev.svg" width="30" height="30" alt="" />
         {connected ? <p>{t('noProjects')}</p> : <Loading label={t('connecting')} />}
-      </div> : organizer.list(group, organize, (id, onDrag) => {
+      </div> : organizer.list(group, organize, connected ? roots : [], (id, onDrag) => {
           const p = projects.find(p => p.id === id && !p.parent);
           if (!p) return null;
           const trees = projects.filter(child => child.parent === p.id);

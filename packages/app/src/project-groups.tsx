@@ -1,9 +1,10 @@
 import { memo, useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { ChevronDown, GripVertical, Pencil } from 'lucide-react';
 import { useLocale } from '@twist/i18n';
-import type { ProjectGroup } from '@twist/types';
+import type { Project, ProjectGroup } from '@twist/types';
 import { IconButton, Modal } from '@twist/ui';
 import { GroupDisclosure } from './group-disclosure';
+import { GroupChanges, visibleChanges } from './project-changes';
 
 type Drag = number | string;
 type Edge = 'before' | 'after' | 'join';
@@ -97,8 +98,9 @@ export function useProjectGroups(groups: ProjectGroup[], disabled: boolean, erro
     delete list.dataset.pointer;
     list.querySelector('.group-name[data-hovered]')?.removeAttribute('data-hovered');
   }
-  function list(filter: string, local: ((groups: ProjectGroup[]) => void) | undefined,
+  function list(filter: string, local: ((groups: ProjectGroup[]) => void) | undefined, projects: Project[],
     render: (id: number, start: (event: DragEvent) => void) => ReactNode) {
+    const byId = new Map(projects.map(project => [project.id, project]));
     const row = (id: number) => <div key={id} className="project-block" {...zone(id)}>
       {render(id, start(id))}
     </div>;
@@ -129,6 +131,11 @@ export function useProjectGroups(groups: ProjectGroup[], disabled: boolean, erro
           const { name, collapsed, ids } = group;
           if (filter && name !== filter && !drag) return null;
           if (!name && !ids.length && !drag) return null;
+          const changes = ids.flatMap(id => {
+            const project = byId.get(id);
+            const counts = project && visibleChanges(project);
+            return project && counts ? [{ id, name: project.name, counts }] : [];
+          });
           function toggle() {
             collapse(name);
           }
@@ -155,7 +162,8 @@ export function useProjectGroups(groups: ProjectGroup[], disabled: boolean, erro
               </div>
               <button className="group-toggle" aria-expanded={!collapsed} aria-label={name || t('ungrouped')}
                 disabled={disabled || !name} onClick={toggle}>
-                {drop?.to === name && drop.edge === 'join' && <span className="truncate">{t('joinGroup')}</span>}
+                {drop?.to === name && drop.edge === 'join' ? <span className="truncate">{t('joinGroup')}</span> :
+                  <GroupChanges key={changes.map(item => item.id).join()} projects={changes} />}
                 {name && <ChevronDown className="ml-auto shrink-0" size={14} />}
               </button>
             </div>}

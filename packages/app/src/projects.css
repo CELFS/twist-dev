@@ -236,6 +236,16 @@
 .group-label .change-group-count { flex: none; }
 .group-name > button:first-child, .group-toggle { height: 28px; font-weight: 600; }
 .group-toggle { flex: 1 0 16px; }
+.group-heading:has(.group-changes) .group-name { max-width: 46%; }
+.group-changes { min-width: 0; height: 20px; overflow: hidden; font-weight: 500; font-variant-numeric: tabular-nums; }
+.group-roll { display: block; }
+.group-roll > span { display: flex; align-items: center; gap: 5px; height: 20px; }
+.group-roll > span[aria-hidden] { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .group-roll > span[aria-hidden] { display: flex; }
+  .group-roll:has(> span[aria-hidden]) { animation: group-roll-up 240ms ease-out forwards; }
+}
+@keyframes group-roll-up { to { transform: translateY(-50%); } }
 .group-heading .group-name > .icon-button { flex: none; width: 26px; height: 28px; opacity: 0; pointer-events: none; }
 .group-list:not([data-pointer]) .group-name > .icon-button:focus-visible { opacity: 1; }
 @media (hover: hover) {

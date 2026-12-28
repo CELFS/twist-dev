@@ -3,6 +3,7 @@
 ## 0.1.26
 
 - Discard unstaged edits to one tracked file or all eligible files in the current checkout. Review the affected paths before restoring from the index. Staged content and untracked files stay intact.
+- See projects with changes rotate through each group heading, with separate staged and unstaged counts even when the group is collapsed.
 
 ## 0.1.25
 

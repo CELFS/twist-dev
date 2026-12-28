@@ -754,7 +754,7 @@
   "restoreGroup": "Discard All Changes",
   "restoreUntracked": "Untracked files have no version in the index and cannot be discarded here.",
   "restoreDrafts": "Save or discard edits to the affected files in all windows first.",
-  "releaseSummary26": "Unstage or discard changes for one file or a group.",
+  "releaseSummary26": "Unstage or discard changes for one file or a group and see project change counts in group headings.",
   "checkUnstage": "Unstage changes",
   "checkUnstageNote": "Unstaging changes only the index.",
   "checkUnstageSteps": "In a sample repository, stage several edits. Unstage one file, then unstage the rest from the group heading.",
@@ -762,5 +762,9 @@
   "checkRestoreChanges": "Discard unstaged changes",
   "checkRestoreChangesNote": "Use a sample repository with disposable edits.",
   "checkRestoreChangesSteps": "Edit a staged file, delete another tracked file and add an untracked file. Cancel once, then discard one edit and use Discard All Changes for the rest.",
-  "checkRestoreChangesExpected": "Cancel keeps all edits. Confirming restores the listed files from the index, preserves staged and untracked content and refreshes the editor and diff."
+  "checkRestoreChangesExpected": "Cancel keeps all edits. Confirming restores the listed files from the index, preserves staged and untracked content and refreshes the editor and diff.",
+  "checkGroupChanges": "Project changes in group headings",
+  "checkGroupChangesNote": "Each project shows the same two counts as its row.",
+  "checkGroupChangesSteps": "Edit files in two sample projects in one group. Collapse and expand the group, then clear the sample changes one project at a time.",
+  "checkGroupChangesExpected": "Names rotate with their staged and unstaged counts. A single project stays still. The summary disappears when the group is clean."
 }
