@@ -845,5 +845,22 @@
   "waitingChild": "等待子进程退出",
   "serviceStopping": "等待服务进程退出",
   "reviewViewers": "连接已变化，重新核对",
-  "waitForWork": "请等待以上操作完成后重试。"
+  "waitForWork": "请等待以上操作完成后重试。",
+  "releaseSummary31": "识别空闲提示符，回收终端时保护运行中的任务，取消更新重启后保留已就绪的更新。",
+  "checkInputState": "终端输入和中断",
+  "checkInputStateNote": "准备一个交互式终端和另一个分屏。",
+  "checkInputStateSteps": "输入但不执行，用退格键或 Ctrl+U 清空。按 Ctrl+L、翻阅历史、修改提示符，每步都尝试重启。在 macOS 上运行 sleep 30，选中输出后依次使用 Command+C 和 Ctrl+C。",
+  "checkInputStateExpected": "未执行的输入和运行中的命令会阻止重启，空行提示符允许确认。Command+C 用于复制，Ctrl+C 只中断焦点终端的命令。",
+  "checkViewerChanges": "重连与移除会话",
+  "checkViewerChangesNote": "在桌面端和浏览器中使用同一个示例会话。",
+  "checkViewerChangesSteps": "确认重启时让同一窗口重连。隐藏会话列表后打开移除弹窗，再让另一窗口连接并断开。",
+  "checkViewerChangesExpected": "同一窗口重连不会重复计数。新增查看者后需重新核对，查看者断开后可重新确认移除。",
+  "checkProcessCleanup": "保护写入与释放终端",
+  "checkProcessCleanupNote": "使用可随时移除的终端和需要一段时间才能停止的示例服务。",
+  "checkProcessCleanupSteps": "反复打开并关闭终端。在写入过程中和服务停止期间分别尝试退出，完成后重试。",
+  "checkProcessCleanupExpected": "已关闭的会话释放终端资源。未完成的写入和待退出进程会持续显示，且不影响移除无关会话。",
+  "checkUpdateCancel": "取消更新重启",
+  "checkUpdateCancelNote": "准备已就绪的更新和一个示例终端。",
+  "checkUpdateCancelSteps": "尝试更新并重启，先取消确认，再次尝试时选择定位终端。仅有写入未完成时检查可用操作。",
+  "checkUpdateCancelExpected": "取消或定位后更新仍就绪，会话保持打开。只有写入待完成时提示等待，不会打开空任务列表。"
 }

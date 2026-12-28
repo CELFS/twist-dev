@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.31
+
+- Clear a command line or customize the prompt without leaving an idle shell marked busy. On macOS, Ctrl+C interrupts the focused command even with text selected, and Command+C still copies.
+- Recheck connections when removing a session. Reconnecting the same window no longer looks like a second viewer. The removal button stays available with the session list hidden.
+- Protect writes and track processes still exiting. Release macOS terminal resources when sessions end, show only relevant actions before quitting and keep an update ready if you cancel or locate a task.
+
 ## 0.1.30
 
 - Review active sessions and tasks when quitting or restarting. Confirm idle shells together, keep shared sessions safe and leave read-only logs and exited screens out of the check.

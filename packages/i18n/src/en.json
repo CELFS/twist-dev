@@ -845,5 +845,22 @@
   "waitingChild": "Waiting for a child process to exit",
   "serviceStopping": "Waiting for service processes to exit",
   "reviewViewers": "Connections changed. Review again",
-  "waitForWork": "Wait for the listed operations to finish, then try again."
+  "waitForWork": "Wait for the listed operations to finish, then try again.",
+  "releaseSummary31": "Detect empty shell prompts, protect active work during cleanup and keep updates ready after cancellation.",
+  "checkInputState": "Shell input and interrupts",
+  "checkInputStateNote": "Use an interactive shell and a second pane.",
+  "checkInputStateSteps": "Type without submitting, then clear the line with Backspace or Ctrl+U. Use Ctrl+L, browse history, change the prompt and check restart after each step. On macOS, select output while sleep 30 runs and try Command+C and Ctrl+C.",
+  "checkInputStateExpected": "Unsubmitted input and running commands block restart. An empty prompt allows confirmation. Command+C copies and Ctrl+C interrupts only the focused command.",
+  "checkViewerChanges": "Reconnect and remove sessions",
+  "checkViewerChangesNote": "Use a sample session in the desktop app and a browser.",
+  "checkViewerChangesSteps": "Reconnect the same window while confirming a restart. Hide the session list and open the removal dialog. Connect another window, then disconnect it.",
+  "checkViewerChangesExpected": "A reconnect does not count as another window. A new viewer requires review before removal. A disconnected viewer no longer blocks a fresh confirmation.",
+  "checkProcessCleanup": "Protect writes and release terminals",
+  "checkProcessCleanupNote": "Use disposable shells and a sample service that takes time to stop.",
+  "checkProcessCleanupSteps": "Open and close shells repeatedly. Try quitting during a write and while a service is stopping. Retry when both finish.",
+  "checkProcessCleanupExpected": "Closed sessions release their terminal resources. Pending writes and processes remain visible until they finish, without blocking unrelated session removal.",
+  "checkUpdateCancel": "Cancel an update restart",
+  "checkUpdateCancelNote": "Use a ready update and a sample shell.",
+  "checkUpdateCancelSteps": "Start an update restart, cancel the confirmation and repeat with Locate terminal. Check the available actions while only a write is pending.",
+  "checkUpdateCancelExpected": "Canceling or locating keeps the update ready and the session open. A pending write without a task prompts you to wait without opening an empty task list."
 }

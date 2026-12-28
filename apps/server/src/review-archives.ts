@@ -89,6 +89,10 @@ const included = [
   ['0.1.30', 'checkSplitPanes', 'terminal'],
   ['0.1.30', 'checkSessionRemoval', 'terminal'],
   ['0.1.30', 'checkShellPrompt', 'terminal'],
+  ['0.1.31', 'checkInputState', 'terminal'],
+  ['0.1.31', 'checkViewerChanges', 'terminal'],
+  ['0.1.31', 'checkProcessCleanup', 'terminal'],
+  ['0.1.31', 'checkUpdateCancel', 'terminal'],
 ] as const;
 
 export function archiveStore(db: DatabaseSync) {
