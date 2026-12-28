@@ -1,6 +1,6 @@
 import { Fragment, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import { ArrowUp, ChevronDown, CircleUserRound, Cloud, GitBranch, RefreshCw, Undo2 } from 'lucide-react';
+import { ArrowUp, ChevronDown, CircleUserRound, Cloud, GitBranch, GitCommitHorizontal, GitCompare, RefreshCw, Undo2 } from 'lucide-react';
 import { workspaceRequest } from '@twist/client';
 import { routes } from '@twist/core';
 import { useLocale } from '@twist/i18n';
@@ -32,16 +32,20 @@ export function outgoingIds(tracking: Project['tracking'], refs?: Pick<HistoryRe
   if (ids.size === tracking.ahead && refs.outgoing.every(id => /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(id))) return ids;
 }
 
-export function ComparisonPicker({ bases, value, disabled, choose, trigger, summary }: {
-  summary?: (target: string) => string;
-  bases: HistoryRefs['bases']; value: string; disabled: boolean; choose: (target: string) => void; trigger?: React.ReactElement;
+export function ComparisonPicker({ bases, value, disabled, choose, trigger, label, summary, custom }: {
+  summary?: (target: string) => string; custom?: boolean;
+  bases: (HistoryRefs['bases'][number] & { commit?: boolean })[]; label?: string; value: string; disabled: boolean; choose: (target: string) => void; trigger?: React.ReactElement;
 }) {
   const { t } = useLocale();
-  return <SelectMenu label={t('compareTarget')} value={value} disabled={disabled} onChange={choose} trigger={trigger}
-    options={bases.map(base => ({
-      value: base.target, label: summary ? base.name + ' · ' + summary(base.target) : base.name, trailing: base.local ?
-        <GitBranch size={14} aria-label={t('localBranch')} /> : <Cloud size={14} aria-label={t('remoteBranch')} />,
-    }))} />;
+  return <SelectMenu label={label ?? t('compareTarget')} value={value} disabled={disabled} onChange={choose} trigger={trigger}
+    options={[
+      ...(custom ? [{ value: 'custom', label: t('compareRevisions'), trailing: <GitCompare size={14} aria-hidden /> }] : []),
+      ...bases.map(base => ({
+        value: base.target, label: summary ? base.name + ' · ' + summary(base.target) : base.name,
+        trailing: base.commit ? <GitCommitHorizontal size={14} aria-hidden /> : base.local ?
+          <GitBranch size={14} aria-label={t('localBranch')} /> : <Cloud size={14} aria-label={t('remoteBranch')} />,
+      })),
+    ]} />;
 }
 
 export function OutgoingIcon() {

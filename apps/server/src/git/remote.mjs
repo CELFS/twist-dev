@@ -118,9 +118,11 @@ export async function runRemote(request, git, inspect) {
   const ref = 'refs/heads/' + target.upstream;
   await git(['check-ref-format', ref]);
   if (action === 'pullBranch') {
+    const advertisedTip = await advertised(git, name, ref);
+    requireTarget(advertisedTip, 'missingUpstream');
     await fetch(target.upstream);
     const tip = (await git(['rev-parse', '--verify', 'refs/remotes/' + name + '/' + target.upstream])).trim();
-    requireTarget(await advertised(git, name, ref) === tip, 'pullChanged');
+    requireTarget(advertisedTip === tip && await advertised(git, name, ref) === tip, 'pullChanged');
     if (tip === target.oid || await ancestor(git, tip, target.oid)) return;
     requireTarget(await ancestor(git, target.oid, tip), 'diverged');
     await verify();
@@ -132,6 +134,11 @@ export async function runRemote(request, git, inspect) {
   requireTarget(action === 'pushBranch' && target.push, 'pushTarget');
   requireTarget(await advertised(git, name, ref), 'missingUpstream');
   await verify();
-  await git(['-c', 'remote.' + name + '.mirror=false', 'push', '--porcelain', '--no-follow-tags',
-    '--recurse-submodules=no', '--', name, target.oid + ':' + ref]);
+  try {
+    await git(['-c', 'remote.' + name + '.mirror=false', 'push', '--porcelain', '--no-follow-tags',
+      '--recurse-submodules=no', '--', name, target.oid + ':' + ref]);
+  } catch (error) {
+    if (/^!\t/m.test(String(error.stdout))) throw new TargetError('pushRejected');
+    throw error;
+  }
 }

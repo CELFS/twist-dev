@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Check, ChevronDown, ChevronRight, GitBranch } from 'lucide-react';
 import { useLocale } from '@twist/i18n';
-import type { LocalBranch } from '@twist/types';
+import type { LocalBranch, Project } from '@twist/types';
 
 type Branches = Map<string, LocalBranch | Branches>;
 
@@ -22,7 +22,8 @@ function paths(items: LocalBranch[]) {
   return root;
 }
 
-export function BranchTree({ items, current, target, choose }: {
+export function BranchTree({ items, current, target, choose, filtering, blocked, links, jump }: {
+  filtering: boolean; blocked: boolean; links: Map<string, Project>; jump?: (id: number) => void;
   items: LocalBranch[]; current: string; target?: LocalBranch; choose: (item: LocalBranch) => void;
 }) {
   const { t } = useLocale();
@@ -41,10 +42,10 @@ export function BranchTree({ items, current, target, choose }: {
       const style = { paddingInlineStart: 8 + Math.min(depth * 16, 120) };
       const className = 'menu-item w-full text-left enabled:hover:bg-[var(--hover)] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--accent)]';
       if (node instanceof Map) {
-        const open = expanded.has(path);
+        const open = filtering || expanded.has(path);
         const Arrow = open ? ChevronDown : ChevronRight;
         return <div key={path}>
-          <button type="button" className={className} style={style} title={path} aria-expanded={open}
+          <button type="button" className={className} style={style} title={path} aria-expanded={open} disabled={filtering}
             onClick={() => setExpanded(old => {
               const next = new Set(old);
               if (next.has(path)) next.delete(path);
@@ -56,14 +57,16 @@ export function BranchTree({ items, current, target, choose }: {
           {open && rows(node, path + '/', depth + 1)}
         </div>;
       }
-      const disabled = node.current || node.occupied || node.name === current;
-      const hint = node.current ? t('branchCurrent') : node.occupied ? t('branchOccupied') : '';
+      const tree = node.occupied && jump ? links.get(node.checkout ?? node.name) : undefined;
+      const disabled = !tree && (blocked || node.current || node.occupied || !!node.unavailable);
+      const hint = node.current ? t('branchCurrent') : tree ? t('jumpWorktree', { name: tree.name }) :
+        node.occupied ? t('branchOccupied') : node.unavailable ? t('branchAmbiguous') : '';
       const label = hint ? node.name + ' · ' + hint : node.name;
       const Icon = target === node ? Check : GitBranch;
       return <button key={path} type="button" ref={node.current ? selected : undefined}
         className={className} style={style} title={label} aria-label={label} aria-current={node.current}
         aria-pressed={target === node} disabled={disabled} data-disabled={disabled || undefined}
-        data-highlighted={target === node || undefined} onClick={() => { if (!disabled) choose(node); }}>
+        data-highlighted={target === node || undefined} onClick={() => { if (tree) jump?.(tree.id); else if (!disabled) choose(node); }}>
         {node.current ? <span className="grid size-3.5 shrink-0 place-items-center" aria-hidden>
           <span className="size-2 rounded-full bg-[var(--accent)]" />
         </span> : <Icon size={14} className="shrink-0" aria-hidden />}
@@ -84,6 +87,6 @@ export function BranchTree({ items, current, target, choose }: {
         index + (event.key === 'ArrowUp' ? -1 : 1);
       buttons[next]?.focus();
     }}>
-    {rows(tree)}
+    {items.length ? rows(tree) : <p className="empty">{t('noMatches')}</p>}
   </div>;
 }

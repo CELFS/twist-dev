@@ -793,19 +793,20 @@ function graphSnapshot(tree, state, raw) {
   return { labels, branches:[...refs.values()].map(entry => entry.item), pairs, tracked:head?.item.upstream?.name };
 }
 
-async function graphPage(tree, state, page, signal, details = false) {
+async function graphPage(tree, state, page, signal, mode = 'page') {
   const before = await graphRefs(tree, signal);
   const { labels, branches, pairs, tracked } = graphSnapshot(tree, state, before);
   const history = historyVersion(tree, state);
   // Keep existing page and bookmark revisions independent of upstream configuration.
   const revision = digest(history, before.replace(/\0[^\0\n]*\0[^\0\n]*\n/g, '\n'));
-  const count = 80;
+  const pageSize = 80;
+  const count = mode === 'scan' ? pageSize * 8 : pageSize;
   const tip = state.oid === '(initial)' ? [] : [state.oid];
   const raw = await historyGit(tree, ['log', '--topo-order', '--no-show-signature', '--no-notes', '--no-patch',
-    '--no-color', '--no-decorate', '--format=%H%x00%P%x00%an%x00%at%x00%s', '-z', '--skip=' + page * count,
+    '--no-color', '--no-decorate', '--format=%H%x00%P%x00%an%x00%at%x00%s', '-z', '--skip=' + page * pageSize,
     '--max-count=' + (count + 1), '--branches', '--remotes', ...tip, '--'], signal);
   let outgoing;
-  if (!details) {
+  if (mode === 'page') {
     const run = (args, input) => git(tree.cwd, args, undefined, { localOnly:true, signal, input, timeout:15000 });
     const result = await graphCounts(digest(history, before), pairs, run, signal);
     for (const pair of pairs) Object.assign(pair.value, result.counts?.get(pair.target));
@@ -830,9 +831,10 @@ async function graphPage(tree, state, page, signal, details = false) {
     const time = Number(stamp) * 1000;
     check(objectId.test(oid) && parents.every(parent => objectId.test(parent)) && Number.isFinite(new Date(time).getTime()));
     entries.push({ oid, parents, author, time, subject, labels:labels.get(oid) ?? [], head:oid === state.oid,
-      target:digest('graph', revision, page, oid) });
+      target:digest('graph', revision, page + Math.floor(entries.length / pageSize), oid) });
   }
-  return { entries, more:fields.length > count * 5, revision, upstream:state.upstream, outgoing, branches };
+  const result = { entries, more:fields.length > count * 5, revision, pageSize };
+  return mode === 'scan' ? result : { ...result, upstream:state.upstream, outgoing, branches };
 }
 
 async function branchRange(tree, state, target, signal) {
@@ -860,6 +862,26 @@ async function branchCommits(tree, state, target, page, signal) {
 }
 
 async function historyRange(tree, state, request, signal) {
+  if (request.logPage.startsWith('c')) {
+    // Resolve each endpoint through the same verified graph pages and branch tokens as the picker.
+    const [left, right, destination] = request.logPage.slice(1).split(':');
+    const pages = new Map();
+    async function resolve(slot, target) {
+      if (slot === 'h') {
+        check(target === request.history && objectId.test(state.oid));
+        return state.oid;
+      }
+      const page = slot === 'b' ? 0 : Number(slot);
+      if (!pages.has(page)) pages.set(page, await graphPage(tree, state, page, signal, 'details'));
+      const data = pages.get(page);
+      check(data.revision === pages.values().next().value.revision);
+      const endpoint = slot === 'b' ? data.branches.find(item => !item.current && item.target === target) :
+        data.entries.find(item => item.target === target);
+      check(endpoint);
+      return endpoint.oid;
+    }
+    return [await resolve(left, request.target), await resolve(right, destination)];
+  }
   if (request.logPage.startsWith('f')) {
     const oid = request.logPage.slice(1);
     check(objectId.test(oid) && request.target === digest('file', request.history, oid) && objectId.test(state.oid));
@@ -875,7 +897,7 @@ async function historyRange(tree, state, request, signal) {
     return entry.root ? ['--root', entry.oid] : [entry.oid + '^1', entry.oid];
   }
   if (request.logPage.startsWith('g')) {
-    const { entries } = await graphPage(tree, state, Number(request.logPage.slice(1)), signal, true);
+    const { entries } = await graphPage(tree, state, Number(request.logPage.slice(1)), signal, 'details');
     const entry = entries.find(item => item.target === request.target);
     check(entry);
     return entry.parents.length ? [entry.oid + '^1', entry.oid] : ['--root', entry.oid];
@@ -904,12 +926,13 @@ async function historyDetail(project, request, signal) {
   const fields = raw.split('\0');
   check(fields.pop() === '');
   const files = [];
+  const fileTarget = request.logPage.startsWith('c') ? digest(request.target, request.logPage) : request.target;
   let unchangedBlob;
   for (let i = 0; i < fields.length;) {
     const record = fields[i++], state = record.split(' ').at(-1)[0];
     const old = state === 'R' ? fields[i++] : undefined;
     const path = fields[i++];
-    const file = historyFile(request.target, record, path, old);
+    const file = historyFile(fileTarget, record, path, old);
     files.push(file);
     if (file.id === request.file) {
       const [, , before, after] = record.split(' ');
@@ -1007,17 +1030,40 @@ async function checkRevertPaths(tree, oid, base = oid + '^') {
 }
 
 async function localBranches(project, tree, state, signal) {
-  const format = '%(refname)%00%(objectname)%00%(if)%(worktreepath)%(then)1%(else)0%(end)%00%(symref)';
-  const raw = await historyGit(tree, ['for-each-ref', '--sort=refname', '--format=' + format, 'refs/heads/'], signal);
+  const format = '%(refname)%00%(objectname)%00%(if)%(worktreepath)%(then)1%(else)0%(end)%00%(symref)%00%(upstream)';
+  const raw = await historyGit(tree, ['for-each-ref', '--sort=refname', '--format=' + format, 'refs/heads/', 'refs/remotes/'], signal);
   const version = historyVersion(tree, state);
-  return raw.split('\n').filter(Boolean).flatMap(line => {
-    const [ref, oid, busy, symbolic] = line.split('\0');
-    check(ref.startsWith('refs/heads/') && objectId.test(oid) && /^[01]$/.test(busy) && symbolic !== undefined);
-    const name = ref.slice(11);
-    if (symbolic || !safePath(name) || /^-|^(HEAD|@)$/.test(name)) return [];
+  const local = new Map(), tracking = new Map(), remote = [];
+  for (const line of raw.split('\n').filter(Boolean)) {
+    const [ref, oid, busy, symbolic, upstream] = line.split('\0');
+    check(objectId.test(oid) && /^[01]$/.test(busy) && upstream !== undefined);
+    const name = ref.replace(/^refs\/(heads|remotes)\//, '');
+    if (symbolic || !safePath(name) || /^-|^(HEAD|@)$/.test(name)) continue;
+    if (ref.startsWith('refs/remotes/')) {
+      remote.push({ name, ref, oid });
+      continue;
+    }
     const current = name === state.head;
-    return [{ name, current, occupied:!current && busy === '1', target:digest(project.version, version, ref, oid) }];
-  });
+    const item = { name, oid, current, occupied:!current && busy === '1', target:digest(project.version, version, ref, oid) };
+    local.set(name, item);
+    if (upstream) {
+      if (!tracking.has(upstream)) tracking.set(upstream, []);
+      tracking.get(upstream).push(item);
+    }
+  }
+  const items = [...local.values()];
+  for (const { name, ref, oid } of remote) {
+    // Resolve existing tracking relationships before considering a new local name.
+    const matches = tracking.get(ref) ?? [];
+    const existing = matches.length === 1 ? matches[0] : undefined;
+    const checkout = existing?.name ?? name.slice(name.indexOf('/') + 1);
+    const unavailable = !existing && (matches.length || !name.includes('/') || local.has(checkout) ||
+      /^-|^(HEAD|@)$/.test(checkout));
+    items.push({ name, oid:existing?.oid ?? oid, checkout, create:!existing && !unavailable, unavailable:!!unavailable,
+      current:!!existing?.current, occupied:!!existing?.occupied,
+      target:digest(project.version, version, ref, oid, existing?.target, checkout) });
+  }
+  return items;
 }
 
 async function switchBranch(project, tree, request) {
@@ -1031,24 +1077,35 @@ async function switchBranch(project, tree, request) {
       check(objectId.test(state.oid) && historyVersion(tree, state) === request.version);
       check(!state.files.length, 'branchDirty');
       const target = (await localBranches(project, tree, state)).find(item => item.target === request.target);
-      check(target && !target.current);
+      check(target && !target.current && !target.unavailable);
       check(!target.occupied, 'branchOccupied');
-      const ref = 'refs/heads/' + target.name;
-      const resolved = await historyGit(tree, ['rev-parse', '--symbolic-full-name', '--verify', '--end-of-options', target.name]);
-      check(resolved.trimEnd() === ref);
-      const oid = (await historyGit(tree, ['rev-parse', '--verify', ref])).trim();
-      check(objectId.test(oid) && digest(project.version, request.version, ref, oid) === request.target);
-      return { state, target, oid };
+      const name = target.checkout ?? target.name;
+      const ref = target.create ? 'refs/remotes/' + target.name : 'refs/heads/' + name;
+      if (target.create) {
+        const remote = target.name.split('/')[0];
+        const mapping = await historyGit(tree, ['config', '--null', '--get-all', 'remote.' + remote + '.fetch']).catch(() => '');
+        const expected = ['refs/heads/*:refs/remotes/' + remote + '/*', 'refs/heads/' + name + ':' + ref];
+        check(mapping.split('\0').some(value => expected.includes(value.replace(/^\+/, ''))), 'branchMapping');
+        await historyGit(tree, ['check-ref-format', '--branch', name]);
+      } else {
+        // Only a verified local branch is accepted. Never guess a remote or overwrite ignored files.
+        const resolved = await historyGit(tree, ['rev-parse', '--symbolic-full-name', '--verify', '--end-of-options', name]);
+        check(resolved.trimEnd() === ref);
+      }
+      const oid = (await historyGit(tree, ['rev-parse', '--verify', '--end-of-options', ref])).trim();
+      check(target.oid === oid);
+      return { state, target, oid, name, ref };
     }
-    const { state, target, oid } = await inspect();
+    const { state, target, oid, name, ref } = await inspect();
     await checkRevertPaths(tree, state.oid, oid);
-    await inspect();
+    check((await inspect()).oid === oid);
     check(project.check, 'branchClients');
     project.check();
-    // Only a verified local branch is accepted. Never guess a remote or overwrite ignored files.
-    await historyGit(tree, ['checkout', '--no-guess', '--no-overwrite-ignore', '--no-recurse-submodules', target.name, '--']);
+    const args = target.create ? ['--track', '-b', name, ref] : [name];
+    await historyGit(tree, ['checkout', '--no-guess', '--no-overwrite-ignore', '--no-recurse-submodules', ...args, '--']);
     const result = await status(tree, undefined, undefined, true);
-    check(result.head === target.name && result.oid === oid);
+    check(result.head === name && result.oid === oid);
+    if (target.create) check(result.upstream === target.name, 'branchTrackingFailed');
   } finally {
     release();
   }
@@ -1109,6 +1166,8 @@ async function remoteOperation(project, tree, request) {
     if (error instanceof ChangeError) throw error;
     if (error instanceof TargetError) throw new ChangeError(error.message);
     if (error.message === 'branchClients') throw new ChangeError(error.message);
+    if (request.action === 'pullBranch') throw new ChangeError('pullFailed');
+    if (request.action === 'pushBranch') throw new ChangeError('pushFailed');
     throw new ChangeError('remoteFailed');
   } finally {
     release();
@@ -1163,7 +1222,8 @@ export async function projectChanges(project, request, signal = new AbortControl
     if (action === 'viewHistory' || action === 'viewGraph' || action === 'revertCommit') {
       keys.push('version', 'page');
       check(/^[0-9a-f]{64}$/.test(request.version) && /^(0|[1-9]\d{0,5})$/.test(request.page), 'invalidRequest');
-      if (action === 'viewGraph' && Object.hasOwn(request, 'target')) {
+      if (action === 'viewGraph' && request.scan === '1') keys.push('scan');
+      else if (action === 'viewGraph' && Object.hasOwn(request, 'target')) {
         keys.push('target');
         check(/^[0-9a-f]{64}$/.test(request.target), 'invalidRequest');
       }
@@ -1177,7 +1237,7 @@ export async function projectChanges(project, request, signal = new AbortControl
       check(/^[0-9a-f]{64}$/.test(request.history), 'invalidRequest');
       if (action !== 'viewHistoryRefs') {
         keys.push('target', 'logPage');
-        check(/^[0-9a-f]{64}$/.test(request.target) && /^(|(?:g|r[0-9a-f]{64})?(?:0|[1-9]\d{0,5})|f[0-9a-f]{40}(?:[0-9a-f]{24})?)$/.test(request.logPage), 'invalidRequest');
+        check(/^[0-9a-f]{64}$/.test(request.target) && /^(|(?:g|r[0-9a-f]{64})?(?:0|[1-9]\d{0,5})|c(?:(?:[hb]|0|[1-9]\d{0,5}):){2}[0-9a-f]{64}|f[0-9a-f]{40}(?:[0-9a-f]{24})?)$/.test(request.logPage), 'invalidRequest');
       }
       if (action === 'viewHistorySource') {
         keys.push('file');
@@ -1213,14 +1273,16 @@ export async function projectChanges(project, request, signal = new AbortControl
       check(historyVersion(tree, state) === request.version);
       const result = request.target ?
         await branchCommits(tree, state, request.target, Number(request.page), signal) :
-        await graphPage(tree, state, Number(request.page), signal);
+        await graphPage(tree, state, Number(request.page), signal, request.scan ? 'scan' : 'page');
       await project.verify();
       return result;
     }
     if (action === 'viewBranches') {
       const state = await status(tree, signal, undefined, true);
       check(historyVersion(tree, state) === request.version);
-      return await localBranches(project, tree, state, signal);
+      const branches = await localBranches(project, tree, state, signal);
+      await project.verify();
+      return branches.map(({ oid, ...branch }) => branch);
     }
     if (action === 'switchBranch') {
       await switchBranch(project, tree, request);

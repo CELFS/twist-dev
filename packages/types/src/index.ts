@@ -30,7 +30,9 @@ export interface TerminalLayout {
   listWidth?: number;
   ratio: number;
 }
+export interface GraphEndpoint { slot: string; name: string; target: string; local: boolean; commit?: boolean }
 export interface GraphAnchor {
+  pair?: { from?: GraphEndpoint; to: GraphEndpoint };
   page: number; lanes: string[]; colors?: number[]; revision?: string; oid?: string; base?: string;
   sync?: string; side?: 'ahead' | 'behind'; rangePage?: number; commit?: string; track?: string;
 }
@@ -303,7 +305,7 @@ export interface GraphBranch {
   upstream?: { name: string; target?: string }; sync?: GraphPair; unresolved?: boolean;
 }
 export interface GraphPage extends Pick<HistoryRefs, 'upstream' | 'outgoing'> {
-  entries: GraphEntry[]; more: boolean; revision: string; branches: GraphBranch[];
+  entries: GraphEntry[]; pageSize: number; more: boolean; revision: string; branches: GraphBranch[];
 }
 export interface GraphRange {
   entries: Pick<GraphEntry, 'oid' | 'subject' | 'target'>[]; more: boolean;
@@ -322,7 +324,10 @@ export interface DiffPage {
   oldPath?: string;
   rows: [string, string, (number | null)?, (number | null)?][];
 }
-export interface LocalBranch { name: string; target: string; occupied: boolean; current: boolean }
+export interface LocalBranch {
+  name: string; target: string; occupied: boolean; current: boolean;
+  checkout?: string; create?: boolean; unavailable?: boolean;
+}
 export type GitAction =
   | { action: 'switchBranch'; target: string; version: string; projectVersion: string }
   | { action: 'restoreFile'; file: string; side: 'changes'; version: string; projectVersion: string }

@@ -2,11 +2,13 @@ import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { AlertCircle, CloudUpload, GitBranch, GitGraph, RefreshCw } from 'lucide-react';
 import { useLocale } from '@twist/i18n';
 import { IconButton, Spinner } from '@twist/ui';
+import type { Project } from '@twist/types';
 import { BranchPicker } from './branch-picker';
 import { TrackingCounts } from './git-directions';
 import { progressLabels, PublishConfirmation, remoteControls, type Git } from './git-panel';
 
-export function BranchStatus({ git, drafts, openGit, graph }: {
+export function BranchStatus({ git, drafts, openGit, graph, projects, jump }: {
+  projects: Project[]; jump?: (id: number) => void;
   git: Git; drafts: boolean; openGit: () => void; graph?: () => void;
 }) {
   const { t } = useLocale();
@@ -47,7 +49,7 @@ export function BranchStatus({ git, drafts, openGit, graph }: {
       {progress?.action === 'switchBranch' ? <Spinner size={14} /> : <GitBranch size={14} aria-hidden />}
       <span className="truncate">{branch || commit}</span>
     </button>
-    {open && <BranchPicker project={project} version={version} drafts={drafts} dirty={!!status.files.length}
+    {open && <BranchPicker project={project} projects={projects} jump={jump} version={version} drafts={drafts} dirty={!!status.files.length}
       dismiss={dismiss} switchTo={target => git.run({ action: 'switchBranch', target, projectVersion, version })} />}
     <TrackingCounts git={git} drafts={drafts} disabled={open || !ready} zeros="arrow" />
     {branch && <IconButton label={label} disabled={open || !allowed} loading={!!progress && 'remote' in progress}

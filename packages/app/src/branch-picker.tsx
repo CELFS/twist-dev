@@ -4,14 +4,17 @@ import { workspaceRequest } from '@twist/client';
 import { routes } from '@twist/core';
 import { useLocale } from '@twist/i18n';
 import type { LocalBranch, Project } from '@twist/types';
-import { Loading, Modal } from '@twist/ui';
+import { Choice, Loading, Modal } from '@twist/ui';
 import { BranchTree } from './branch-tree';
 
-export function BranchPicker({ project, version, drafts, dirty, dismiss, switchTo }: {
+export function BranchPicker({ project, version, drafts, dirty, dismiss, switchTo, projects, jump }: {
+  projects: Project[]; jump?: (id: number) => void;
   project: Project; version: string; drafts: boolean; dirty: boolean;
   dismiss: () => void; switchTo: (target: string) => void;
 }) {
   const { t } = useLocale();
+  const [scope, setScope] = useState<'local' | 'remote'>('local');
+  const [filter, search] = useState('');
   const [pending, choose] = useState<LocalBranch>();
   const active = useRef<LocalBranch | undefined>(undefined);
   const { id, version: projectVersion, branch, commit } = project;
@@ -20,10 +23,15 @@ export function BranchPicker({ project, version, drafts, dirty, dismiss, switchT
     queryFn: ({ signal }) => workspaceRequest<LocalBranch[]>(routes.git, id,
       { action: 'viewBranches', version, projectVersion }, signal),
   });
+  const needle = filter.trim().toLowerCase();
+  const items = branches.data?.filter(item => !!item.checkout === (scope === 'remote') &&
+    [item.name, item.checkout].some(name => name?.toLowerCase().includes(needle)));
+  const links = new Map(projects.filter(item => item.id !== id && item.state !== 'missing' &&
+    (item.parent ?? item.id) === (project.parent ?? id)).map(item => [item.branch, item]));
   const reason = drafts ? 'branchDrafts' : dirty ? 'branchDirty' : branches.error?.message;
-  const target = pending && !reason ? branches.data?.find(item =>
+  const target = pending && !reason ? items?.find(item =>
     item.target === pending.target && item.name === pending.name &&
-    !item.current && !item.occupied && item.name !== branch) : undefined;
+    !item.current && !item.occupied && !item.unavailable && (item.checkout ?? item.name) !== branch) : undefined;
   const readyTarget = branches.fetchStatus === 'idle' ? target : undefined;
 
   const close = useCallback(() => {
@@ -43,12 +51,22 @@ export function BranchPicker({ project, version, drafts, dirty, dismiss, switchT
       <span className="muted shrink-0">{t('branchCurrent')}</span>
       <bdi>{branch || commit}</bdi>
     </div>
-    {reason ? <p role="status" className="my-3 text-sm">{t(reason)}</p> :
-      !branches.data ? <Loading label={t('loading')} compact /> :
-        <BranchTree items={branches.data} current={branch} target={target} choose={choose} />}
+    <div className="mt-2 flex flex-wrap items-center gap-2">
+      <Choice label={t('branch')} value={scope} disabled={false} onChange={setScope}
+        choices={[{ value: 'local', label: t('localBranch') }, { value: 'remote', label: t('remoteBranch') }]} />
+      <input type="search" className="min-w-0 flex-1 rounded border border-[var(--line)] p-1 text-sm"
+        aria-label={t('findBranch')} placeholder={t('findBranch')} value={filter} onChange={event => search(event.target.value)} />
+    </div>
+    {reason && <p role="status" className="my-2 text-sm">{t(reason)}</p>}
+    {!items ? !branches.error && <Loading label={t('loading')} compact /> :
+      <BranchTree key={scope} items={items} current={items.find(item => item.current)?.name ?? branch}
+        filtering={!!needle} blocked={!!reason} target={target} choose={choose} links={links}
+        jump={jump && (id => { close(); jump(id); })} />}
     <div className="flex gap-2 text-sm" aria-live="polite">
       <span className="muted shrink-0">{t('branchTarget')}</span>
-      <bdi key={target?.target} className="custom-scrollbar h-10 min-w-0 overflow-auto" title={target?.name}>{target?.name ?? '—'}</bdi>
+      <bdi key={target?.target} className="custom-scrollbar h-10 min-w-0 overflow-auto" title={target?.name}>{target?.checkout
+        ? t(target.create ? 'branchCreateTracking' : 'branchUseTracking', { name: target.name, local: target.checkout })
+        : target?.name ?? '—'}</bdi>
     </div>
     <div className="mt-3 flex justify-end gap-2">
       <button type="button" className="action" onClick={close}>{t('cancel')}</button>

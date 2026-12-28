@@ -20,7 +20,7 @@ import { ProjectDetails, ProjectList } from './project-list';
 import { ChangeCounts, visibleChanges } from './project-changes';
 import { ReviewDraft } from './review-draft';
 import { useReview } from './review-panel';
-import { GitPanel, resolveDiff, useGit } from './git-panel';
+import { GitPanel, resolveDiff, useGit, useRestoreChanges } from './git-panel';
 import { HistoryTree } from './history-tree';
 import { FileHistory } from './file-history';
 import type { GraphFileState } from './graph-files';
@@ -235,6 +235,8 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
     setTabs(all => all.map(item => item === active && editing && item.preview ? { ...item, preview: false } : item));
   }, [active]);
   const git = useGit(current?.branch || current?.commit ? current : undefined, (leftVisible && tab === 'git') || source?.kind === 'diff', true);
+  const editingPaths = local.filter(item => item.draft.current || (saving && active === item)).map(item => item.path);
+  const restore = useRestoreChanges(git, editingPaths);
   const check = state?.branchCheck;
   const blocked = (id: number) => replacing || !!pending || transferring || git.draftFor(id) ||
     tabs.some(item => item.project === id && (item.draft.current || (saving && item === active)));
@@ -400,7 +402,7 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
   }
   function closeComparison() {
     if (saving || pending || transferring) return;
-    const fromGraph = graph && historical && (/^[gr]/.test(historical.logPage) || memory.graphFile?.selection.target === historical.target);
+    const fromGraph = graph && historical && (/^[grc]/.test(historical.logPage) || memory.graphFile?.selection.target === historical.target);
     setNav(removeLocations(nav, (item, id) => id === selected && !!comparisonSource(item),
       fromGraph ? { kind: 'graph' } : fallback('comparison')));
   }
@@ -491,7 +493,8 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
       }, permanent);
     },
   };
-  const logPath = active?.path ?? diff?.file.old ?? diff?.file.path;
+  const rename = active && git.status?.files.find(item => item.path === active.path && item.old && !item.blocked);
+  const logPath = rename?.old ?? active?.path ?? diff?.file.old ?? diff?.file.path;
   const fileHistory = logPath && logPath !== localEnvFile && current?.commit && git.status &&
     <FileHistory key={git.status.history} id={current.id} path={logPath} version={git.status.history}
       disabled={git.busy || git.stale || !!pending || saving || transferring || !!check || replacing}
@@ -501,7 +504,7 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
   const side = retained?.kind === 'diff' ? retained.side : undefined;
   const comparison = retained ? {
     side, path: retained.path,
-    label: t(retained.kind === 'history' ? (retained.logPage === '' ? 'diffCompare' : 'diffHistory') :
+    label: t(retained.kind === 'history' ? ((!retained.logPage || retained.logPage.startsWith('c')) ? 'diffCompare' : 'diffHistory') :
       side === 'staged' ? 'diffIndex' : side === 'changes' ? 'diffWorktree' : 'diffConflict'),
     close: closeComparison,
     show: comparisonSource(source) ? undefined : () => navigate(retained),
@@ -692,7 +695,7 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
               {leftVisible && tab === 'search' && <FileSearch key={space?.name} {...search} />}</> },
             { id: 'git', label: t('git'), icon: GitBranch, content: <>{picker}
               {current && (current.branch || current.commit) ? <GitPanel key={current.id} git={git} graph={showGraph} drafts={blocked(current.id)}
-                editingPaths={local.filter(item => item.draft.current || (saving && active === item)).map(item => item.path)}
+                editingPaths={editingPaths} confirmRestore={restore.confirmRestore}
                 openFile={path => navigate({ kind: 'file', path })}
                 selected={source?.kind === 'diff' ? source : undefined} open={next => navigate(next)} /> :
                 <div className="git-changes custom-scrollbar">{empty(t('noRepository'))}</div>}
@@ -722,12 +725,15 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
               id={active.project} path={active.path} connected={!!current && current.state !== 'missing'}
               paused={!!pending || replacing || check?.id === active.project || git.progress?.action === 'switchBranch'} report={report} {...viewer} close={() => close(active)} />}
             {diff && selected && <Suspense fallback={<Loading label={t('loading')} />}>
-              <DiffView key={JSON.stringify([visit, selected, current?.path, current?.branch, current?.commit, diff.file.id, diff.side])} link={diffLink} id={selected} position={position} {...diff} {...viewer} />
+              <DiffView actions={{ run: git.run, restore: restore.confirmRestore, editingPaths,
+                disabled: git.stale || git.busy || !git.enabled, pending: git.operation?.action }}
+                key={JSON.stringify([visit, selected, current?.path, current?.branch, current?.commit, diff.file.id, diff.side])} link={diffLink} id={selected} position={position} {...diff} {...viewer} />
             </Suspense>}
             {historical && owner && <Suspense fallback={<Loading label={t('loading')} />}>
               <DiffView key={JSON.stringify([visit, owner.id, owner.path, owner.branch, owner.commit, historical.file])} link={diffLink} id={owner.id} position={position}
                 history={historical} name={owner.name} {...viewer} />
             </Suspense>}
+            {restore.dialog}
             {pending && <Modal title={t(pending.files ? 'closeUnpinnedFiles' : 'discardDraft')} description={t('discardHint')} closeLabel={t('close')}
               onDismiss={() => setPending(undefined)}>
               {pending.file && <p className="mb-3 break-all text-sm">{pending.file}</p>}
@@ -782,6 +788,7 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
       {notices.banners}
       <footer className="statusbar flex items-center gap-2 text-xs">
         {git.project && <BranchStatus key={git.project.id} git={git} drafts={blocked(git.project.id)}
+          projects={projects} jump={search.disabled || replacing ? undefined : id => select(id, undefined, true)}
           openGit={() => select(git.project!.id, 'git')} graph={fileTabs.saving || check ? undefined : showGraph} />}
         {running.length > 0 && <button type="button" className="status-action shrink-0"
           aria-label={t('activeTasks', { count: running.length })}

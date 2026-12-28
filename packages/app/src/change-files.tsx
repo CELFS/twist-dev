@@ -81,6 +81,30 @@ export interface ChangeActions {
   run: (action: GitAction) => void;
 }
 
+export type FileActions = Omit<ChangeActions, 'tree' | 'openFile'>;
+
+export function ChangeButtons({ file, side, disabled, editingPaths, run, restore, pending }: FileActions & {
+  file: Change; side: ChangeSide;
+}) {
+  const { t } = useLocale();
+  const { id, path, version } = file;
+  const editing = editingPaths?.includes(path);
+  const stage = side === 'changes';
+  const Icon = stage ? Plus : Minus;
+  return <>
+    {stage && file.restorable && version &&
+      <IconButton label={t(editing ? 'saveBeforeRestore' : 'restoreFile')} disabled={disabled || editing}
+        loading={pending?.action === 'restoreFile' && pending.file === id}
+        onClick={() => restore(file)}><Undo2 size={15} /></IconButton>}
+    {version && !file.conflict &&
+      <IconButton label={t(stage ? 'stageFile' : 'unstageFile', { path })} disabled={disabled}
+        loading={pending?.action === (stage ? 'stageFile' : 'unstageFile') && pending.file === id}
+        onClick={() => run({ action: stage ? 'stageFile' : 'unstageFile', side, file: id, version })}>
+        <Icon size={15} />
+      </IconButton>}
+  </>;
+}
+
 export function ChangeFiles({ files, tree, side, selected, disabled, editingPaths, open, openFile, restore, run, pending, version }: ChangeActions & {
   files: Change[]; side: ChangeSide; selected?: string; open: (path: string) => void; version: string;
 }) {
@@ -105,7 +129,6 @@ export function ChangeFiles({ files, tree, side, selected, disabled, editingPath
     const name = path.split('/').at(-1)!;
     const state = file.conflict ? xy : xy[stage ? 1 : 0];
     const untracked = stage && !file.conflict && xy === '.?';
-    const editing = editingPaths?.includes(path);
     const readable = !file.blocked && !['D.', 'DD'].includes(xy) && (file.conflict || !xy.endsWith('D'));
     return <div className="change-row" key={id}>
       <button className="file-entry" title={file.old ? file.old + ' → ' + path : path}
@@ -118,16 +141,8 @@ export function ChangeFiles({ files, tree, side, selected, disabled, editingPath
         {readable && <IconButton label={t('openChangedFile', { path })} onClick={() => openFile(path)}>
           <FileSymlink size={14} />
         </IconButton>}
-        {stage && file.restorable && version &&
-          <IconButton label={t(editing ? 'saveBeforeRestore' : 'restoreFile')} disabled={disabled || editing}
-            loading={pending?.action === 'restoreFile' && pending.file === id}
-            onClick={() => restore(file)}><Undo2 size={15} /></IconButton>}
-        {version && !file.conflict &&
-          <IconButton label={t(stage ? 'stageFile' : 'unstageFile', { path })} disabled={disabled}
-            loading={pending?.action === (stage ? 'stageFile' : 'unstageFile') && pending.file === id}
-            onClick={() => run({ action: stage ? 'stageFile' : 'unstageFile', side, file: id, version })}>
-            <Icon size={15} />
-          </IconButton>}
+        <ChangeButtons file={file} side={side} disabled={disabled} editingPaths={editingPaths}
+          run={run} restore={restore} pending={pending} />
       </div>
       <b className="change-state" data-state={state} title={untracked ? t('restoreUntracked') : !version ? t('readOnly') : undefined}>
         {untracked ? 'U' : state}

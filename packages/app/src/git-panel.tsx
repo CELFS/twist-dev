@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useMutationState, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { Check, ChevronDown, CloudUpload, GitGraph, Minus, Plus, RefreshCw, Undo2 } from 'lucide-react';
 import { workspaceRequest } from '@twist/client';
@@ -243,20 +243,59 @@ export function remoteControls({ project, status, remoteName: remote, busy, stal
   return { targets, target, actions, counts, pending, diverged, syncAction, disabled, blocked };
 }
 
+export function useRestoreChanges(git: Git, editingPaths: string[]) {
+  const { t } = useLocale();
+  const { status, run } = git;
+  const disabled = !git.enabled || git.busy || git.stale;
+  const [restore, setRestore] = useState<{
+    project: number; action: Extract<GitAction, { action: 'restoreFile' | 'restoreGroup' }>; files: Change[];
+  }>();
+  useEffect(() => {
+    if (restore && restore.project !== git.project?.id) setRestore(undefined);
+  }, [git.project?.id, restore]);
+  function confirmRestore(file?: Change) {
+    if (!status || !git.project || disabled) return;
+    const files = status.files.filter(item => item.restorable && (!file || item.id === file.id));
+    if (!files.length) return;
+    const snapshot = { side: 'changes' as const, version: status.version, projectVersion: git.project.version };
+    setRestore({ project: git.project.id, files, action: file ? { ...snapshot, action: 'restoreFile', file: file.id } :
+      { ...snapshot, action: 'restoreGroup' } });
+  }
+  const editing = restore?.files.some(file => editingPaths.includes(file.path));
+  const canRestore = restore && !disabled && !editing && status?.version === restore.action.version &&
+    git.project?.version === restore.action.projectVersion;
+  const dialog = restore && status && git.project?.id === restore.project &&
+    <Modal title={t(restore.action.action)} description={t('restoreFileHint', { count: restore.files.length })}
+      closeLabel={t('close')} onDismiss={() => setRestore(undefined)}>
+      <p className="mb-1 break-all text-sm">{git.project.path} · {status.head}</p>
+      <ul className="custom-scrollbar mb-3 max-h-[35dvh] overflow-auto break-all text-sm">
+        {restore.files.map(file => <li key={file.id}>{file.path}</li>)}
+      </ul>
+      {!canRestore && <p className="error mb-3 text-sm">{t(editing ? 'restoreDrafts' : 'staleGit')}</p>}
+      <div className="flex justify-end gap-2">
+        <button type="button" className="action" autoFocus onClick={() => setRestore(undefined)}>{t('cancel')}</button>
+        <button type="button" className="action error" disabled={!canRestore} onClick={() => {
+          if (!canRestore) return;
+          setRestore(undefined);
+          run(restore.action);
+        }}>{t(restore.action.action)}</button>
+      </div>
+    </Modal>;
+  return { confirmRestore, dialog };
+}
+
 interface PanelProps {
+  confirmRestore: ChangeActions['restore'];
   git: Git; selected?: DiffSelection; open: (diff: DiffSelection) => void;
   drafts: boolean;
   graph: () => void; openFile: (path: string) => void; editingPaths?: string[];
 }
 
-export function GitPanel({ git, selected, open, openFile, editingPaths, graph, drafts }: PanelProps) {
+export function GitPanel({ git, selected, open, openFile, editingPaths, graph, drafts, confirmRestore }: PanelProps) {
   const history = useCommitHistory(git.project?.id, git.status?.history, git.enabled && !git.busy && !git.stale);
   const { t } = useLocale();
   const { setRemote } = git;
   const [request, setConfirm] = useState<RemoteAction>();
-  const [restore, setRestore] = useState<{
-    action: Extract<GitAction, { action: 'restoreFile' | 'restoreGroup' }>; files: Change[];
-  }>();
   const { status, run, error, operation } = git;
   const action = operation?.action;
   const [expanded, expand] = useState(false);
@@ -275,17 +314,6 @@ export function GitPanel({ git, selected, open, openFile, editingPaths, graph, d
     request.version === target.version;
   const input = useCommitMessage(history, git.message, git.edit);
   const canCommit = !disabled && !input.loading && status?.commit && input.value.trim();
-  function confirmRestore(file?: Change) {
-    if (!status || !git.project || disabled) return;
-    const files = status.files.filter(item => item.restorable && (!file || item.id === file.id));
-    if (!files.length) return;
-    const snapshot = { side: 'changes' as const, version: status.version, projectVersion: git.project.version };
-    setRestore({ files, action: file ? { ...snapshot, action: 'restoreFile', file: file.id } :
-      { ...snapshot, action: 'restoreGroup' } });
-  }
-  const editing = restore?.files.some(file => editingPaths?.includes(file.path));
-  const canRestore = restore && !disabled && !editing && status?.version === restore.action.version &&
-    git.project?.version === restore.action.projectVersion;
   return <div className="source-panel git-changes custom-scrollbar">
     <div className="source-tools">
       <strong className="flex min-w-0 items-center gap-1">
@@ -317,6 +345,8 @@ export function GitPanel({ git, selected, open, openFile, editingPaths, graph, d
           </IconButton>;
         })}
       </div>}
+      {status.files.some(file => file.conflict) && <p className="error" role="status">{t('gitConflictHint')}</p>}
+      {target?.upstream && !target.counts && !error && <p className="error" role="status">{t('noUpstream')}</p>}
       {diverged && error !== 'diverged' && <p className="error" role="status">{t('diverged')}</p>}
       <form onSubmit={e => {
         e.preventDefault();
@@ -346,22 +376,6 @@ export function GitPanel({ git, selected, open, openFile, editingPaths, graph, d
       {(['conflict', 'staged', 'changes'] as const).map(side => <Group key={side} side={side}
         tree={git.tree} editingPaths={editingPaths} openFile={openFile} restore={confirmRestore} pending={action}
         status={status} disabled={disabled} selected={selected} open={open} run={run} />)}
-      {restore && <Modal title={t(restore.action.action)} description={t('restoreFileHint', { count: restore.files.length })}
-        closeLabel={t('close')} onDismiss={() => setRestore(undefined)}>
-        <p className="mb-1 break-all text-sm">{git.project?.path} · {status.head}</p>
-        <ul className="custom-scrollbar mb-3 max-h-[35dvh] overflow-auto break-all text-sm">
-          {restore.files.map(file => <li key={file.id}>{file.path}</li>)}
-        </ul>
-        {!canRestore && <p className="error mb-3 text-sm">{t(editing ? 'restoreDrafts' : 'staleGit')}</p>}
-        <div className="flex justify-end gap-2">
-          <button type="button" className="action" autoFocus onClick={() => setRestore(undefined)}>{t('cancel')}</button>
-          <button type="button" className="action error" disabled={!canRestore} onClick={() => {
-            if (!canRestore) return;
-            setRestore(undefined);
-            run(restore.action);
-          }}>{t(restore.action.action)}</button>
-        </div>
-      </Modal>}
       {request && <PublishConfirmation branch={status.head} remote={request.remote} allowed={!!canConfirm}
         dismiss={() => setConfirm(undefined)} publish={() => run(request)} />}
     </>}

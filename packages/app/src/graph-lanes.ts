@@ -43,3 +43,21 @@ export function graphLanes(entries: NodeRef[], incoming: readonly string[] = [],
   });
   return { rows, width, track, next: lanes, colors: lanes.map(id => tracks.get(id)!) };
 }
+
+// Retain the first-parent continuation of visible tips and incoming lanes.
+// A branch can be selected after the user has already paged past its tip.
+export function graphContinuations(entries: (NodeRef & { head: boolean; labels: { kind: string }[] })[], lanes: string[]) {
+  const starts = new Set(lanes);
+  const parents = new Map<string, string>();
+  for (const entry of entries.toReversed()) {
+    if (entry.head || entry.labels.some(label => label.kind !== 'tags')) starts.add(entry.oid);
+    const first = entry.parents[0];
+    if (first) parents.set(entry.oid, parents.get(first) ?? first);
+  }
+  const next: Record<string, string> = {};
+  for (const start of starts) {
+    const oid = parents.get(start);
+    if (oid) next[start] = oid;
+  }
+  return next;
+}

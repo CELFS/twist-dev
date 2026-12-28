@@ -24,6 +24,8 @@ const editor = fields({ lineNumber: id, column: id, top: number, left: number,
   }) },
 }, ['lineNumber', 'column', 'top', 'left']);
 const oid = { type: 'string', pattern: '^[0-9a-f]{40}([0-9a-f]{24})?$' };
+const endpoint = fields({ slot: { type: 'string', pattern: '^(?:[hb]|0|[1-9][0-9]{0,5})$' },
+  name: text, target: digest, local: flag, commit: flag }, ['slot', 'name', 'target', 'local']);
 const panels = {
   right: { enum: ['details', 'review', 'files', 'records'] },
   bottom: { enum: ['terminal', 'logs', 'tasks'] }, terminal: { type: 'string', pattern: '^(|[0-9a-f]{48})$' }, log: id,
@@ -40,7 +42,7 @@ const location = {
     fields({ kind: { const: 'file' }, path: text }),
     fields({ kind: { const: 'diff' }, path: text, draft: text, side: { enum: ['changes', 'staged', 'conflict'] } }),
     fields({ kind: { const: 'history' }, project: id, history: digest, target: digest, file: digest,
-      logPage: { type: 'string', pattern: '^(|(?:g|r[0-9a-f]{64})?(?:0|[1-9][0-9]{0,5})|f[0-9a-f]{40}(?:[0-9a-f]{24})?)$' }, path: text, label: text }),
+      logPage: { type: 'string', pattern: '^(|(?:g|r[0-9a-f]{64})?(?:0|[1-9][0-9]{0,5})|c(?:(?:[hb]|0|[1-9][0-9]{0,5}):){2}[0-9a-f]{64}|f[0-9a-f]{40}(?:[0-9a-f]{24})?)$' }, path: text, label: text }),
   ] },
   diff: fields({ mode: { enum: ['hunks', 'full'] }, row: number, within: number, left: number, bottom: flag }, []),
 };
@@ -66,6 +68,7 @@ const view = fields({
     graph: fields({ page: { type: 'integer', minimum: 0, maximum: 999999 },
       lanes: { type: 'array', maxItems: 128, items: oid }, colors: { type: 'array', maxItems: 128,
         items: { type: 'integer', minimum: 0, maximum: 9 } }, revision: digest, oid, base: digest,
+      pair: fields({ from: endpoint, to: endpoint }, ['to']),
       track: oid, sync: digest, side: { enum: ['ahead', 'behind'] }, commit: digest,
       rangePage: { type: 'integer', minimum: 0, maximum: 999999 } }, ['page', 'lanes']),
   }, ['project', 'expandedFolders', 'treeTop', 'listTop', 'right', 'bottom', 'filter', 'expanded', 'terminalLayout', 'terminal']) },

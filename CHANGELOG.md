@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.47
+
+- Search local and remote branches, switch to a tracking branch or jump to its linked worktree.
+- Find commits across graph pages and compare any two branches or commits in either direction.
+- Follow renamed files and stage, unstage or review changes before discarding them from the diff view. See clearer conflict and sync errors.
+
 ## 0.1.46
 
 - See which branches the current branch includes and how far each local branch is ahead of or behind its upstream, using local Git data.

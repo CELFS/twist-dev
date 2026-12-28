@@ -5,6 +5,7 @@ import { workspaceRequest } from '@twist/client';
 import { useLocale } from '@twist/i18n';
 import type { Change, ChangeSide, DiffPage, DiffPosition, HistoryMode, HistorySelection } from '@twist/types';
 import { Choice, IconButton, Loading } from '@twist/ui';
+import { ChangeButtons, type FileActions } from './change-files';
 import { WorktreeSource, type SourceLink } from './worktree-source';
 import { showDiff, type DiffNavigation } from './diff-window.js';
 
@@ -24,7 +25,8 @@ function visibleLine(output: HTMLElement) {
   return added ?? context;
 }
 
-export function DiffView({ id, file, side, history, name, close, wrapped, toggle, position, link, fileHistory }: {
+export function DiffView({ id, file, side, history, name, close, wrapped, toggle, position, link, fileHistory, actions }: {
+  actions?: FileActions;
   fileHistory?: React.ReactNode;
   link?: SourceLink;
   position: React.RefObject<DiffPosition>;
@@ -45,7 +47,8 @@ export function DiffView({ id, file, side, history, name, close, wrapped, toggle
   const [oldPath, setOldPath] = useState<string>();
   const [mode, choose] = useState<HistoryMode>(() => position.current.mode ?? 'hunks');
   const positions = useRef<Partial<Record<HistoryMode, DiffPosition>>>({});
-  const title = oldPath ? oldPath + ' → ' + path : path;
+  const original = oldPath ?? file?.old;
+  const title = original ? original + ' → ' + path : path;
   const noNewline = t('diffNoNewline');
   const noDiff = t('noDiff');
   const emptyFile = t('emptyFile');
@@ -93,6 +96,8 @@ export function DiffView({ id, file, side, history, name, close, wrapped, toggle
           position.current = positions.current[next] ?? { mode: next };
           choose(next);
         }} />}
+      {file && actions && <ChangeButtons {...actions} file={file} side={side}
+        disabled={actions.disabled || loading || !!error} />}
       {fileHistory}
       {(navigation.previous || navigation.next) && !error && <>
         <IconButton label={t('previousChange')} disabled={!navigation.previous} onClick={navigation.previous}>
@@ -108,6 +113,7 @@ export function DiffView({ id, file, side, history, name, close, wrapped, toggle
         className={'icon-button' + (wrapped ? ' active' : '')} onClick={toggle}><WrapText size={16} /></IconButton>
       <IconButton label={t('close')} onClick={close}><X size={16} /></IconButton>
     </div>
+    {file?.conflict && <p className="error px-2 text-sm" role="status">{t('gitConflictHint')}</p>}
     {loading && <Loading label={t('loading')} />}
     {error && <p className="empty" role="alert">{t(error)}
       <IconButton label={t('refresh')} onClick={() => setRetry(n => n + 1)}><RefreshCw size={14} /></IconButton></p>}
