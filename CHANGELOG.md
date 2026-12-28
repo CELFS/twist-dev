@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.18
+
+- Search within a relative directory or open tabs, including drafts. Filter paths and results with include and exclude patterns.
+- Match case, whole words or regular expressions, count occurrences on the same line and navigate individual matches.
+- Preview single or multiple replacements, including capture groups, and choose changes before applying them. Check for disk conflicts and limit long-running searches.
+
 ## 0.1.17
 
 - Open a saved HTML page from the selected checkout in the external browser. Serve local assets from a separate loopback origin for up to 15 minutes.

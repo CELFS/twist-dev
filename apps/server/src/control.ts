@@ -1,3 +1,4 @@
+import { isMainThread } from 'node:worker_threads';
 import { once } from 'node:events';
 import { mkdirSync } from 'node:fs';
 import { readFileSync } from 'node:fs';
@@ -13,7 +14,7 @@ export const buildId: string | undefined = packaged
   ? JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).build : undefined;
 export const storage = packaged ? join(homedir(), 'Library', 'Application Support', 'Twist Dev', 'workspace') : join(root, 'local');
 // A checkout's absolute path can exceed the macOS Unix socket path limit.
-if (packaged) {
+if (packaged && isMainThread) {
   mkdirSync(storage, { recursive: true, mode: 0o700 });
   process.chdir(storage);
 }

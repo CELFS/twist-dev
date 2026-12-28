@@ -24,6 +24,7 @@ import { WorkspaceMenu, type Resolved } from './workspace-menu';
 import { captureProfile, resolveProfile, type BoundProfile } from './workspace-profile';
 import { FileTabs, closeTab, fileTab, openTab, pinTab, rememberedPins, rememberPins, snapshotTab, type FileTab } from './file-tabs';
 import { EditorStatus, type ReportMetrics } from './editor-status';
+import type { Replacement } from './search-replace';
 import { FileSearch } from './file-search';
 import './source.css';
 
@@ -117,7 +118,7 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
   const [expanded, setExpanded] = useState<number[]>([]);
   const [visit, setVisit] = useState(0);
   const [quick, setQuick] = useState(false);
-  const [jump, setJump] = useState<{ lineNumber: number; column: number }>();
+  const [jump, setJump] = useState<{ lineNumber: number; column: number; endLine?: number; endColumn?: number }>();
   const [tabs, setTabs] = useState<FileTab[]>([]);
   const restoredPins = useRef(new Set<number>());
   useEffect(() => {
@@ -142,7 +143,9 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
   const [wrapped, setWrapped] = useState(false);
   const [pending, setPending] = useState<{ run: () => void }>();
   const [transferring, setTransferring] = useState(false);
-  const [saving, setSaving] = useState(false);
+  const [fileSaving, setSaving] = useState(false);
+  const [replacing, setReplacing] = useState(false);
+  const saving = fileSaving || replacing;
   const dirty = tabs.some(item => item.draft.current);
   const report = useCallback((_dirty: boolean, saving: boolean, editing: boolean) => {
     setSaving(saving);
@@ -151,7 +154,7 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
   }, [active]);
   const git = useGit(current?.branch || current?.commit ? current : undefined, (leftVisible && tab === 'git') || source?.kind === 'diff', true);
   const check = state?.branchCheck;
-  const blocked = (id: number) => !!pending || transferring || git.draftFor(id) ||
+  const blocked = (id: number) => replacing || !!pending || transferring || git.draftFor(id) ||
     tabs.some(item => item.project === id && (item.draft.current || (saving && item === active)));
   const guarded = !!check && blocked(check.id);
   useEffect(() => {
@@ -259,11 +262,22 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
     else reveal();
   }
   const search = {
-    projects, current: current?.id, disabled: saving || !!pending || disabled,
+    projects, tabs: space ? tabs.filter(item => projects.some(p => p.id === item.project)) : tabs, current: current?.id, disabled: fileSaving || !!pending || disabled || !!check || transferring,
+    busy(active: boolean, changes?: Replacement[]) {
+      setReplacing(active);
+      if (!changes) return;
+      for (const { tab, text } of changes) {
+        const draft = tab.draft.current!;
+        tab.draft.current = draft.base.text === text ? undefined : { ...draft, text };
+      }
+      setTabs(all => [...all]);
+      setJump(undefined);
+      setVisit(value => value + 1);
+    },
     open(hit: FileMatch & { project: number }, permanent: boolean) {
       if (!projects.some(p => p.id === hit.project && p.state !== 'missing')) return;
       navigate({ kind: 'file', path: hit.path }, hit.project, () => {
-        if (hit.line) setJump({ lineNumber: hit.line, column: hit.column ?? 1 });
+        if (hit.line) setJump({ lineNumber: hit.line, column: hit.column ?? 1, endLine: hit.endLine, endColumn: hit.endColumn });
       }, permanent);
     },
   };
@@ -385,7 +399,7 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
           aria-label={t('quickFiles')} title={t('quickFiles') + (native ? ' · ⌘P' : '')}>
           <Search size={14} aria-hidden /><span className="truncate">{current?.name || t('quickFiles')}</span>
         </button>
-        {quick && <FileSearch {...search} dismiss={() => setQuick(false)} />}
+        {quick && <FileSearch key={space?.name} {...search} dismiss={() => setQuick(false)} />}
         <ClientSwitch client={client} ticket={ticket} connected={!disabled} saving={saving}
           capture={capture} resume={resume} onBusy={setTransferring} />
         <div role="group" aria-label={t('layout')} className="flex items-center gap-1">
@@ -421,7 +435,7 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
           }} tabs={[
             { id: 'files', label: t('files'), icon: Files, content: <>{picker}{files.content || empty(t('noFiles'))}</> },
             { id: 'search', label: t('search'), icon: Search, content: <>{picker}
-              {leftVisible && tab === 'search' && <FileSearch {...search} />}</> },
+              {leftVisible && tab === 'search' && <FileSearch key={space?.name} {...search} />}</> },
             { id: 'git', label: t('git'), icon: GitBranch, content: <>{picker}
               {current && (current.branch || current.commit) ? <GitPanel key={current.id} git={git}
                 editingPaths={local.filter(item => item.draft.current || (saving && active === item)).map(item => item.path)}
@@ -438,9 +452,9 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
           <main className="custom-scrollbar">
             <FileTabs {...fileTabs} />
             {active && <FileView metrics={metrics} key={JSON.stringify([visit, active.project, active.path, current?.branch])}
-              jump={jump} draft={active.draft} position={active.position} editing={active.editing}
+              jump={jump} trackText={leftVisible && tab === 'search'} draft={active.draft} position={active.position} editing={active.editing}
               id={active.project} path={active.path} connected={!!current && current.state !== 'missing'}
-              paused={!!pending || check?.id === active.project || git.progress?.action === 'switchBranch'} report={report} {...viewer} close={() => close(active)} />}
+              paused={!!pending || replacing || check?.id === active.project || git.progress?.action === 'switchBranch'} report={report} {...viewer} close={() => close(active)} />}
             {diff && selected && <Suspense fallback={<Loading label={t('loading')} />}>
               <DiffView key={JSON.stringify([visit, selected, diff.file.path])} id={selected} position={position} {...diff} {...viewer} />
             </Suspense>}

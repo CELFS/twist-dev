@@ -25,7 +25,7 @@ const languages: Record<string, string> = {
 
 interface Props {
   metrics: React.RefObject<ReportMetrics | null>;
-  jump?: { lineNumber: number; column: number };
+  jump?: { lineNumber: number; column: number; endLine?: number; endColumn?: number };
   path: string; text: string; compare?: string; editable: boolean; wrap: boolean;
   change: (text: string) => void; save: () => void;
   position: React.RefObject<EditorPosition | undefined>;
@@ -148,9 +148,20 @@ export default function CodeEditor({ metrics, path, jump, text, compare, editabl
   useEffect(() => {
     if (!jump) return;
     const view = instance.current!;
-    view.setPosition(jump);
     view.revealPositionInCenter(jump);
-  }, [jump]);
+    if (!jump.endLine || !jump.endColumn) {
+      view.setPosition(jump);
+      return;
+    }
+    const range = { startLineNumber: jump.lineNumber, startColumn: jump.column,
+      endLineNumber: jump.endLine, endColumn: jump.endColumn };
+    view.setSelection(range);
+    if (jump.lineNumber === jump.endLine && jump.column === jump.endColumn) {
+      const marker = view.createDecorationsCollection([{ range, options: { beforeContentClassName: 'search-zero' } }]);
+      const cursor = view.onDidChangeCursorPosition(() => marker.clear());
+      return () => { cursor.dispose(); marker.clear(); };
+    }
+  }, [jump, comparing]);
   useEffect(() => {
     if (compare !== undefined && original.current?.getValue() !== compare) original.current?.setValue(compare);
   }, [compare]);

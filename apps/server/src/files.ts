@@ -9,7 +9,7 @@ function permitted(path: string) {
   return safePath(path) && (!sensitive(path) || path === '.env.local');
 }
 
-function revision(path: string, stat: BigIntStats) {
+export function revision(path: string, stat: BigIntStats) {
   if (!stat.isFile() || stat.nlink !== 1n) throw new ProjectError('protectedFile');
   return digest([path, ...[stat.dev, stat.ino, stat.ctimeNs, stat.size].map(String)]);
 }

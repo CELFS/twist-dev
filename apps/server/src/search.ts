@@ -2,6 +2,8 @@ import { constants } from 'node:fs';
 import { lstat, open, opendir, realpath } from 'node:fs/promises';
 import { join, matchesGlob } from 'node:path';
 import type { FileMatch, FileResults } from '@twist/types';
+import { matcher, pathFilter, searchOptions } from './search-pattern.ts';
+import { revision } from './files.ts';
 import { noLinks, ProjectError } from './directories.ts';
 import { safePath, sensitive, type Checkout } from './git/changes.mjs';
 
@@ -58,7 +60,7 @@ export function fileScore(path: string, query: string) {
 }
 
 // Bound reads even if a file grows after stat. Never follow a link or use a caller-supplied path.
-async function readText(target: string, signal: AbortSignal) {
+async function readText(target: string, signal: AbortSignal, path?: string) {
   const file = await open(target, constants.O_RDONLY | noLinks | constants.O_NONBLOCK);
   try {
     const stat = await file.stat({ bigint: true });
@@ -74,12 +76,20 @@ async function readText(target: string, signal: AbortSignal) {
     const end = await lstat(target, { bigint: true });
     if (end.dev !== stat.dev || end.ino !== stat.ino || end.ctimeNs !== stat.ctimeNs ||
       await realpath(target) !== target || data.includes(0)) throw new ProjectError('protectedFile');
-    return new TextDecoder('utf-8', { fatal: true }).decode(data);
+    return { text: new TextDecoder('utf-8', { fatal: true }).decode(data), version: path ? revision(target, end) : '' };
   } finally { await file.close(); }
 }
 
-export async function searchFiles(project: Checkout, mode: 'names' | 'contents', input: string,
-  recent: string[], signal: AbortSignal): Promise<FileResults> {
+export async function searchFiles(project: Pick<Checkout, 'path' | 'verify'>, mode: 'names' | 'contents', input: string,
+  recent: string[], signal: AbortSignal, options = searchOptions()): Promise<FileResults> {
+  const tabs = new Map(options.tabs.map(tab => [tab.path, tab.draft]));
+  const foldersWithTabs = new Set<string>();
+  for (const path of tabs.keys()) {
+    for (let i = path.indexOf('/'); i >= 0; i = path.indexOf('/', i + 1)) foldersWithTabs.add(path.slice(0, i + 1));
+  }
+  const filter = pathFilter(options);
+  const scope = options.directory && options.directory + '/';
+  const find = mode === 'contents' ? matcher(input, options) : undefined;
   const query = input.trim().toLowerCase();
   const matches: FileMatch[] = [];
   const candidates: FileMatch[] = [];
@@ -100,18 +110,16 @@ export async function searchFiles(project: Checkout, mode: 'names' | 'contents',
       }
       if (stat.size > remaining) { limited = true; return; }
       remaining -= stat.size;
-      const text = await readText(target, signal);
-      if (!text.toLowerCase().includes(query)) return;
-      let line = 0;
-      for (const [value] of text.matchAll(/[^\r\n]*(?:\r\n?|\n|$)/g)) {
-        line++;
-        const index = value.toLowerCase().indexOf(query);
-        if (index < 0) continue;
-        if (matches.length >= maxResults) { limited = true; return; }
-        matches.push({ path, score: 0, line, column: index + 1,
-          snippet: value.slice(Math.max(0, index - 32), index + query.length + 64).trim() });
-      }
-    } catch { signal.throwIfAborted(); }
+      const disk = await readText(target, signal, path);
+      const draft = tabs.get(path);
+      const { hits, limited: more } = find!(path, draft?.text ?? disk.text, draft?.version ?? disk.version,
+        !!draft, maxResults - matches.length);
+      matches.push(...hits);
+      limited ||= more;
+    } catch (error) {
+      signal.throwIfAborted();
+      if (error instanceof ProjectError && error.message === 'searchPreviewLimit') throw error;
+    }
   }
   for (const { prefix, rules } of folders) {
     signal.throwIfAborted();
@@ -126,7 +134,7 @@ export async function searchFiles(project: Checkout, mode: 'names' | 'contents',
       try {
         const ignore = join(target, '.gitignore');
         if (await realpath(ignore) !== ignore) throw new ProjectError('protectedFile');
-        const patterns = await readText(ignore, signal);
+        const { text: patterns } = await readText(ignore, signal);
         inherited = rules.concat(rulesFor(prefix, patterns));
         if (inherited.length > 2048) { limited = true; break; }
       } catch (error) {
@@ -140,8 +148,14 @@ export async function searchFiles(project: Checkout, mode: 'names' | 'contents',
         const path = prefix + entry.name;
         if (excluded.test(entry.name) || !safePath(path) || sensitive(path) ||
           ignored(inherited, path, entry.name, entry.isDirectory())) continue;
-        if (entry.isDirectory()) folders.push({ prefix: path + '/', rules: inherited });
-        if (!entry.isFile()) continue;
+        if (entry.isDirectory()) {
+          const child = path + '/';
+          if ((!scope || scope.startsWith(child) || child.startsWith(scope)) &&
+            (!options.opened || foldersWithTabs.has(child))) {
+            folders.push({ prefix: child, rules: inherited });
+          }
+        }
+        if (!entry.isFile() || !path.startsWith(scope) || (options.opened && !tabs.has(path)) || !filter(path)) continue;
         const score = mode === 'names' && query ? fileScore(path, query) : 1;
         if (!score) continue;
         batch.push(() => inspect(path, score));
@@ -150,10 +164,10 @@ export async function searchFiles(project: Checkout, mode: 'names' | 'contents',
       await Promise.all(batch.map(read => read()));
     } catch (error) {
       signal.throwIfAborted();
-      if (!prefix) throw error;
+      if (!prefix || (error instanceof ProjectError && error.message === 'searchPreviewLimit')) throw error;
     }
   }
-  const order = (a: FileMatch, b: FileMatch) => b.score - a.score || a.path.localeCompare(b.path) || (a.line ?? 0) - (b.line ?? 0);
+  const order = (a: FileMatch, b: FileMatch) => b.score - a.score || a.path.localeCompare(b.path) || (a.line ?? 0) - (b.line ?? 0) || (a.column ?? 0) - (b.column ?? 0);
   if (mode === 'names') {
     candidates.sort(order);
     const wanted = query ? candidates : [...candidates.filter(item => recent.includes(item.path)), ...candidates];

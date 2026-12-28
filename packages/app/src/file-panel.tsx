@@ -37,9 +37,10 @@ export function useFilePanel({ id, branch, selected, open, expandedFolders, setE
   };
 }
 
-export function FileView({ metrics, id, path, jump, connected, paused, close, report, wrapped, toggle, draft, position, editing }: {
+export function FileView({ metrics, id, path, jump, trackText, connected, paused, close, report, wrapped, toggle, draft, position, editing }: {
   metrics: React.RefObject<ReportMetrics | null>;
-  jump?: { lineNumber: number; column: number };
+  trackText?: boolean;
+  jump?: { lineNumber: number; column: number; endLine?: number; endColumn?: number };
   editing: React.RefObject<boolean>;
   draft: React.RefObject<FileDraft | undefined>; position: React.RefObject<EditorPosition | undefined>;
   id: number; path: string; connected: boolean; paused: boolean; close: () => void;
@@ -68,7 +69,7 @@ export function FileView({ metrics, id, path, jump, connected, paused, close, re
   useLayoutEffect(() => {
     latest.current = { dirty, saving };
     report(dirty, saving, edit);
-  }, [dirty, saving, edit, report]);
+  }, [dirty, saving, edit, report, trackText && text]);
 
   useLiveRead(connected && !saving ? id : undefined, JSON.stringify([path, retry]), async signal => {
     try {

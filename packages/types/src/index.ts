@@ -2,7 +2,15 @@ export type ClientKind = 'web' | 'desktop';
 
 export interface EditorPosition { lineNumber: number; column: number; top: number; left: number }
 export interface DiffPosition { row?: number; within?: number; left?: number; bottom?: boolean }
+export interface SearchOptions {
+  directory: string; include: string; exclude: string; opened: boolean;
+  caseSensitive: boolean; wholeWord: boolean; regex: boolean;
+  tabs: { path: string; draft?: FileContent }[];
+  replacement?: string;
+}
 export interface FileMatch {
+  endLine?: number; endColumn?: number; occurrences?: number;
+  edit?: { from: number; to: number; before: string; after: string; version: string; draft: boolean };
   path: string; score: number; line?: number; column?: number; snippet?: string;
 }
 export interface FileResults { matches: FileMatch[]; limited: boolean }

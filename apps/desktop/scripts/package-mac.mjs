@@ -97,7 +97,7 @@ async function prepare(app, runtime) {
   const { module } = JSON.parse(await readFile(join(parser, 'package.json'), 'utf8'));
   await bundle({
     absWorkingDir: root,
-    entryPoints: ['apps/server/src/main.ts', 'apps/server/src/cli.ts'],
+    entryPoints: ['apps/server/src/main.ts', 'apps/server/src/cli.ts', 'apps/server/src/search-worker.ts'],
     platform: 'node', target: 'node24', format: 'esm', outdir, bundle: true,
     alias: { 'jsonc-parser': join(parser, module) },
     define: { TWIST_PACKAGED: 'true' },

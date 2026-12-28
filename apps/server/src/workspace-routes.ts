@@ -6,6 +6,7 @@ import { routes } from '@twist/core';
 import type { FileRequest } from '@twist/types';
 import { ProjectError } from './directories.ts';
 import { searchFiles } from './search.ts';
+import { searchInWorker } from './search-dispatch.ts';
 import { htmlPreviews } from './html-preview.ts';
 import { projectFiles } from './files.ts';
 import { ChangeError, projectChanges } from './git/changes.mjs';
@@ -58,7 +59,7 @@ export function workspaceRoutes(app: FastifyInstance, registry: () => ReturnType
   for (const route of [routes.git, routes.files, routes.search]) {
     const git = route === routes.git;
     app.post<{ Body: Body }>(route, {
-      bodyLimit: constants.MAX_STRING_LENGTH,
+      bodyLimit: route === routes.search ? 9 * 1024 * 1024 : constants.MAX_STRING_LENGTH,
       onRequest: async (request, reply) => {
         if (!request.headers.origin || request.headers['x-twist-dev'] !== '1') return reply.code(403).send();
       },
@@ -69,10 +70,11 @@ export function workspaceRoutes(app: FastifyInstance, registry: () => ReturnType
       const { action } = data;
       if (!Number.isSafeInteger(id) || String(id) !== raw || id < 1 || !action) return reply.code(400).send();
       if (route === routes.search) {
-        const { query, recent } = data;
-        if (Object.keys(data).length !== 3 || typeof query !== 'string' || query.length > 200 ||
+        const { query, recent, options } = data;
+        if ((options !== undefined && options.length > 4 * 1024 * 1024) ||
+          Object.keys(data).length !== (options === undefined ? 3 : 4) || typeof query !== 'string' || query.length > 200 ||
           typeof recent !== 'string' || recent.length > 16384 ||
-          (action !== 'names' && action !== 'contents') || (action === 'contents' && !query.trim())) return reply.code(400).send();
+          (action !== 'names' && action !== 'contents') || (action === 'contents' && !query.length)) return reply.code(400).send();
         const controller = new AbortController();
         reply.raw.once('close', () => controller.abort());
         reply.header('Cache-Control', 'no-store');
@@ -80,9 +82,11 @@ export function workspaceRoutes(app: FastifyInstance, registry: () => ReturnType
           const paths: unknown = JSON.parse(recent);
           if (!Array.isArray(paths) || paths.length > 10 || !paths.every(p => typeof p === 'string')) return reply.code(400).send();
           return await registry().access(id, false, project =>
-            searchFiles(project, action, query, paths, controller.signal));
-        } catch {
-          return reply.code(409).send({ error: 'searchFailed' });
+            options !== undefined || action === 'contents'
+              ? searchInWorker(project, action, query, options, controller.signal)
+              : searchFiles(project, action, query, paths, controller.signal));
+        } catch (error) {
+          return reply.code(409).send({ error: error instanceof ProjectError ? error.message : 'searchFailed' });
         }
       }
       if (!git) {
