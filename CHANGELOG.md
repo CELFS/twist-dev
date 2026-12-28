@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.43
+
+- Keep the project list at the start of the tab strip and navigate back and forward across files, diffs and the commit graph.
+- Resume project lists, file trees, editor selections, graph comparisons and panel layouts when switching projects or clients.
+- Keep local undo history for up to eight inactive editor models while preserving unsaved edits independently.
+
 ## 0.1.42
 
 - Capture text, images and checklists in the Notes sidebar with automatic saving across desktop and web.

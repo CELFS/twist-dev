@@ -7,6 +7,8 @@
 .branch-link { max-width: 100%; }
 .branch-link:hover { color: var(--accent); }
 .source-picker { padding: 6px 8px 0; }
+.source-picker:has(+ .source-panel) { position: sticky; top: 0; z-index: 1; background: var(--panel); }
+#left .pane-content:has(> .source-panel) { overflow-anchor: none; }
 .source-picker .select-menu { width: 100%; }
 .source-panel { padding: 4px 8px 8px; font-size: 12px; }
 #left .pane-content[data-state="active"]:has(> .git-changes) {
@@ -215,7 +217,7 @@
 .file-strip [data-file][data-drop]::after { inset: 0 auto; height: auto; width: 2px; }
 .file-strip [data-file][data-drop="before"]::after { left: 0; }
 .file-strip [data-file][data-drop="after"]::after { right: 0; }
-.open-files > div, .open-files > div > button:first-child, .file-strip {
+.open-files > div, .open-files > div > button:first-child, .file-strip, .file-content-tabs, .project-tab {
   display: flex; align-items: center; min-width: 0;
 }
 .open-files > div { padding: 0 3px 0 8px; border-radius: 5px; }
@@ -225,9 +227,20 @@
 .open-files > div > button:first-child { flex: 1; gap: 6px; height: 29px; cursor: pointer; }
 .open-files svg { flex-shrink: 0; }
 .open-files .icon-button { flex-shrink: 0; width: 22px; height: 24px; }
-.file-strip { position: sticky; top: 0; z-index: 1; background: var(--panel); padding-block: 2px; overflow-x: auto; border-bottom: 1px solid var(--line); }
-.file-strip > div { flex-shrink: 0; max-width: 210px; }
-.file-strip > .diff-tab { height: 29px; gap: 5px; max-width: min(285px, 100%); }
+.file-strip {
+  position: sticky; top: 0; z-index: 1; background: var(--panel); height: 34px;
+  padding-inline: 6px; border-bottom: 1px solid var(--line); font-size: 12px;
+}
+.project-tab { gap: 5px; padding-inline: 8px; height: 29px; border-radius: 5px; flex: none; max-width: 40%; }
+.project-tab svg { flex: none; }
+.project-tab:hover { background: var(--hover); }
+.project-tab[aria-pressed="true"] { background: var(--selected); color: var(--accent); }
+.file-strip > .icon-button { width: 24px; height: 26px; flex: none; }
+.file-content-tabs { flex: 1; padding: 0; overflow-x: auto; scrollbar-width: none; }
+.file-content-tabs > div { flex: none; max-width: min(210px, 100%); }
+.file-content-tabs > .diff-tab { height: 29px; gap: 5px; max-width: min(285px, 100%); }
+.file-strip button:focus-visible { outline-offset: -2px; }
+.file-strip ~ .overview { height: calc(100% - 34px); min-height: 0; overflow: auto; }
 .file-strip ~ .editor-panel { height: calc(100% - 34px); }
 
 .topbar { position: relative; }

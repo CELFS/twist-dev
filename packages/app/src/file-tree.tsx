@@ -10,15 +10,16 @@ import { ChangeIcon } from './change-icon';
 import { useLiveRead } from './live';
 
 export interface FileTarget {
-  path: string; row: React.RefObject<HTMLButtonElement | null>;
+  path: string; row: React.RefObject<HTMLButtonElement | null>; preserve?: boolean;
 }
 
 export function revealRow(item: HTMLButtonElement) {
   const pane = item.closest('.pane-content');
   if (!pane) return;
   const bounds = pane.getBoundingClientRect();
+  const top = pane.querySelector('.source-picker')?.getBoundingClientRect().bottom ?? bounds.top;
   const rect = item.getBoundingClientRect();
-  if (rect.top < bounds.top) pane.scrollTop += rect.top - bounds.top;
+  if (rect.top < top) pane.scrollTop += rect.top - top;
   else if (rect.bottom > bounds.bottom) pane.scrollTop += rect.bottom - bounds.bottom;
 }
 
@@ -52,7 +53,7 @@ export function FileTree({ path, ...tree }: {
   });
   // Only advance through entries returned by this directory. Polls must not undo a manual collapse.
   useLayoutEffect(() => {
-    if (!target || handled.current === target) return;
+    if (!target || target.preserve || handled.current === target) return;
     if (folder) {
       if (!directory.current) return;
       if (!expandedFolders.has(folder)) toggle(folder, true);

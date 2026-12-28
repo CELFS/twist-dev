@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Eraser, FolderOpen, House, Plus, List, Pencil, Settings2, Square, Columns2, Trash2 } from 'lucide-react';
 import { consoleAction } from '@twist/client';
 import { useLocale } from '@twist/i18n';
-import type { ConsoleAction, LogPosition, Project, TerminalLayout, TerminalSession, WorkspaceSnapshot, WorkspaceView } from '@twist/types';
+import type { ConsoleAction, LogPosition, Project, ProjectView, TerminalLayout, TerminalSession, WorkspaceSnapshot, WorkspaceView } from '@twist/types';
 import { IconButton, Modal, SelectMenu } from '@twist/ui';
 import { useServiceStop } from './service-stop';
 import { useLogPanel } from './log-panel';
@@ -177,10 +177,22 @@ export function useConsole(state: WorkspaceSnapshot | undefined, current: Projec
     openService(p: Project) {
       activate('service:' + p.id, false, p.id);
     },
+    switchProject(view?: ProjectView) {
+      setLayout(terminalLayout(view?.terminalLayout ?? initial.layout));
+      setPanel(view?.bottom ?? 'terminal');
+      setLog(view?.log);
+    },
     restore(view: WorkspaceView) {
       const target = view.selected ?? 0;
       const resolved = resolveTerminals({ selected: view.terminal, split: view.terminalSplit }, sessions);
-      setChoices(old => ({ ...old, [target]: resolved }));
+      setChoices(old => {
+        const next = { ...old };
+        for (const item of view.projectViews ?? []) {
+          next[item.project] = resolveTerminals({ selected: item.terminal, split: item.terminalSplit }, sessions);
+        }
+        next[target] = resolved;
+        return next;
+      });
       if (view.terminalLayout) setLayout(terminalLayout(view.terminalLayout));
       logPosition.current = view.logPosition;
       setVisit(n => n + 1);

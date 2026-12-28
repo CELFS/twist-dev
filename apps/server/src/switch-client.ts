@@ -18,23 +18,23 @@ const digest = { type: 'string', pattern: '^[0-9a-f]{64}$' };
 const fields = (properties: Record<string, unknown>, required = Object.keys(properties)) =>
   ({ type: 'object', properties, required, additionalProperties: false });
 const file = fields({ base: fields({ text, version: text }), text });
-const editor = fields({ lineNumber: id, column: id, top: number, left: number });
-const view = fields({
-  workspace: { type: 'string', maxLength: 100 },
-  workspaceProfile: fields({ ids: { ...ids, uniqueItems: true, maxItems: 500 }, profile: { type: 'string', maxLength: 1048576 } }),
-  tabs: { type: 'array', items: fields({
-    order: fields({ strip: id, opened: id, pinned: id }, []),
-    project: id, path: text, preview: flag, pinned: flag, closed: flag, editing: flag, file, editor,
-  }, ['project', 'path', 'preview', 'pinned', 'closed', 'editing']) },
-  selected: id, tab: { enum: ['files', 'search', 'git'] }, right: { enum: ['details', 'review', 'files', 'records'] },
+const editor = fields({ lineNumber: id, column: id, top: number, left: number,
+  selections: { type: 'array', maxItems: 100, items: fields({
+    selectionStartLineNumber: id, selectionStartColumn: id, positionLineNumber: id, positionColumn: id,
+  }) },
+}, ['lineNumber', 'column', 'top', 'left']);
+const oid = { type: 'string', pattern: '^[0-9a-f]{40}([0-9a-f]{24})?$' };
+const panels = {
+  right: { enum: ['details', 'review', 'files', 'records'] },
   bottom: { enum: ['terminal', 'logs', 'tasks'] }, terminal: { type: 'string', pattern: '^(|[0-9a-f]{48})$' }, log: id,
   terminalLayout: fields({ listed: flag, listWidth: number,
     ratio: { type: 'number', exclusiveMinimum: 0, exclusiveMaximum: 1 } }, ['listed', 'ratio']),
   terminalSplit: { type: 'array', minItems: 2, maxItems: 2, uniqueItems: true,
     items: { type: 'string', pattern: '^[0-9a-f]{48}$' } },
   expandedFolders: { type: 'array', items: text, uniqueItems: true },
-  filter: text, expanded: ids, wrapped: flag, editing: flag,
-  logPosition: fields({ id, query: text, follow: flag, top: number }),
+};
+const location = {
+  selected: id,
   source: { oneOf: [
     fields({ kind: { const: 'graph' } }),
     fields({ kind: { const: 'file' }, path: text }),
@@ -42,8 +42,34 @@ const view = fields({
     fields({ kind: { const: 'history' }, project: id, history: digest, target: digest, file: digest,
       logPage: { type: 'string', pattern: '^(|g?(?:0|[1-9][0-9]{0,5})|f[0-9a-f]{40}(?:[0-9a-f]{24})?)$' }, path: text, label: text }),
   ] },
-  file, editor,
   diff: fields({ mode: { enum: ['hunks', 'full'] }, row: number, within: number, left: number, bottom: flag }, []),
+};
+const view = fields({
+  workspace: { type: 'string', maxLength: 100 },
+  workspaceProfile: fields({ ids: { ...ids, uniqueItems: true, maxItems: 500 }, profile: { type: 'string', maxLength: 1048576 } }),
+  tabs: { type: 'array', items: fields({
+    order: fields({ strip: id, opened: id, pinned: id }, []),
+    project: id, path: text, preview: flag, pinned: flag, closed: flag, editing: flag, file, editor,
+  }, ['project', 'path', 'preview', 'pinned', 'closed', 'editing']) },
+  ...location, ...panels, tab: { enum: ['files', 'search', 'git'] },
+  trail: fields({
+    back: { type: 'array', maxItems: 100, items: fields(location, []) },
+    forward: { type: 'array', maxItems: 100, items: fields(location, []) },
+    comparisons: { type: 'array', items: fields(location, ['selected', 'source']) },
+  }),
+  projectViews: { type: 'array', items: fields({
+    ...panels, project: { type: 'integer', minimum: 0 }, treeTop: number, listTop: number,
+    last: location.source, treePath: text,
+    filter: text, expanded: ids, graphOpen: flag, graphTop: number,
+    graphFiles: fields({ target: digest, tree: flag, height: number, closed: { type: 'array', items: text, uniqueItems: true } },
+      ['target', 'tree', 'closed']),
+    graph: fields({ page: { type: 'integer', minimum: 0, maximum: 999999 },
+      lanes: { type: 'array', maxItems: 128, items: oid }, colors: { type: 'array', maxItems: 128,
+        items: { type: 'integer', minimum: 0, maximum: 9 } }, revision: digest, oid, base: digest }, ['page', 'lanes']),
+  }, ['project', 'expandedFolders', 'treeTop', 'listTop', 'right', 'bottom', 'filter', 'expanded', 'terminalLayout', 'terminal']) },
+  filter: text, expanded: ids, wrapped: flag, editing: flag,
+  logPosition: fields({ id, query: text, follow: flag, top: number }),
+  file, editor,
   commit: fields({ draft: text, message: text }),
   review: fields({ revision: number, language: text, page: text, custom: text, ids,
     done: { type: 'array', items: text }, scope: text, release: text },
@@ -97,17 +123,36 @@ export function switchClients(app: FastifyInstance, dev: boolean, connections: M
     const previews = new Set<number>();
     for (const tab of data.view.tabs ?? []) {
       const key = tab.project + ':' + tab.path;
-      if (!safePath(tab.path) || seen.has(key) || (tab.closed && (!tab.pinned || tab.file || tab.editing)) ||
+      if (!safePath(tab.path) || (tab.path === '.env.local' && (tab.file || tab.editing || tab.editor)) ||
+        seen.has(key) || (tab.closed && (!tab.pinned || tab.file || tab.editing)) ||
         (tab.preview && (tab.pinned || tab.file || tab.editing || previews.has(tab.project)))) return reply.code(400).send();
       seen.add(key);
       if (tab.preview) previews.add(tab.project);
     }
-    const { source, selected, tabs } = data.view;
+    const { source, selected, tabs, trail, projectViews, workspaceProfile } = data.view;
+    const allowed = (id?: number) => !id || !workspaceProfile || workspaceProfile.ids.includes(id);
+    function validLocation(id?: number, entry?: WorkspaceView['source']) {
+      return allowed(id) && (!entry || (!!id && (entry.kind !== 'history' || entry.project === id) &&
+        (!('path' in entry) || (safePath(entry.path) && entry.path !== '.env.local'))));
+    }
+    if (!validLocation(selected, source)) return reply.code(400).send();
+    const projects = new Set<number>();
+    for (const item of projectViews ?? []) {
+      if (projects.has(item.project) || !validLocation(item.project, item.last) ||
+        (item.treePath !== undefined && (!safePath(item.treePath) || item.treePath === '.env.local')) ||
+        item.expandedFolders.some(path => !safePath(path)) ||
+        item.graphFiles?.closed.some(path => !safePath(path)) || (item.terminalSplit && !item.terminalSplit.includes(item.terminal))) return reply.code(400).send();
+      projects.add(item.project);
+    }
+    if (trail) {
+      for (const { selected, source } of [...trail.back, ...trail.forward, ...trail.comparisons]) {
+        if (!validLocation(selected, source)) return reply.code(400).send();
+      }
+    }
     if (data.view.terminalSplit && !data.view.terminalSplit.includes(data.view.terminal)) return reply.code(400).send();
-    if (source?.kind === 'file' && (!safePath(source.path) || (tabs && !tabs.some(tab =>
-      tab.project === selected && tab.path === source.path && !tab.closed)))) return reply.code(400).send();
+    if (source?.kind === 'file' && tabs && !tabs.some(tab =>
+      tab.project === selected && tab.path === source.path && !tab.closed)) return reply.code(400).send();
     if (data.view.file && data.view.source?.kind !== 'file') return reply.code(400).send();
-    if (data.view.source?.kind === 'history' && !safePath(data.view.source.path)) return reply.code(400).send();
     if (data.view.expandedFolders.some(path => !safePath(path))) return reply.code(400).send();
     const ticket = randomBytes(24).toString('hex');
     clear(target);

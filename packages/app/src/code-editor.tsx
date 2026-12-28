@@ -5,6 +5,7 @@ import 'monaco-editor/features/codicon/register.js';
 import 'monaco-editor/editor/contrib/folding/browser/folding.js';
 import { scriptFolding } from './script-folding';
 import { watchEditor, type ReportMetrics } from './editor-status';
+import type { EditorModels } from './editor-models';
 import type { EditorPosition } from '@twist/types';
 import EditorWorker from 'monaco-editor/editor/editor.worker.js?worker';
 import JsonWorker from 'monaco-editor/language/json/json.worker.js?worker';
@@ -47,6 +48,7 @@ editor.addKeybindingRule({
 });
 
 interface Props {
+  models: EditorModels;
   metrics: React.RefObject<ReportMetrics | null>;
   commands: React.RefObject<(() => void) | null>;
   jump?: { match?: string; lineNumber: number; column: number; endLine?: number; endColumn?: number };
@@ -57,10 +59,10 @@ interface Props {
   position: React.RefObject<EditorPosition | undefined>;
 }
 
-// Keep selections local to the open tab. Client handoff only carries the primary cursor.
+// Keep full selections local to the open tab. Client handoff carries bounded numeric ranges.
 const selections = new WeakMap<Props['position'], NonNullable<ReturnType<editor.ICodeEditor['getSelections']>>>();
 
-export default function CodeEditor({ metrics, commands, path, jump, text, compare, editable, wrap, change, save, setComposing, position, reveal }: Props) {
+export default function CodeEditor({ models, metrics, commands, path, jump, text, compare, editable, wrap, change, save, setComposing, position, reveal }: Props) {
   const { t } = useLocale();
   const host = useRef<HTMLDivElement>(null);
   const instance = useRef<editor.IStandaloneCodeEditor | null>(null);
@@ -87,7 +89,7 @@ export default function CodeEditor({ metrics, commands, path, jump, text, compar
     observer.observe(root, { attributes: true, attributeFilter: ['data-theme'] });
     media.addEventListener('change', theme);
     const language = languageFor(path, text);
-    const model = editor.createModel(text, language);
+    const model = models.take(position, text, language) ?? editor.createModel(text, language);
     modelText.current = text;
     const folding = !comparing && (language === 'javascript' || language === 'typescript')
       ? scriptFolding(model, path) : undefined;
@@ -117,14 +119,21 @@ export default function CodeEditor({ metrics, commands, path, jump, text, compar
       view.updateOptions({ minimap: { maxColumn } });
     }) : undefined;
     if (position.current) {
-      const saved = selections.get(position);
+      const saved = selections.get(position) ?? position.current.selections;
       if (saved?.length) view.setSelections(saved);
       else view.setPosition(position.current);
       view.setScrollPosition({ scrollTop: position.current.top, scrollLeft: position.current.left });
     }
     function remember() {
       const cursor = view.getPosition();
-      if (cursor) position.current = { ...cursor, top: view.getScrollTop(), left: view.getScrollLeft() };
+      if (cursor) position.current = { ...cursor, top: view.getScrollTop(), left: view.getScrollLeft(),
+        selections: position.current?.selections };
+    }
+    function rememberSelection() {
+      remember();
+      if (position.current) position.current.selections = view.getSelections()?.slice(0, 100).map(
+        ({ selectionStartLineNumber, selectionStartColumn, positionLineNumber, positionColumn }) =>
+          ({ selectionStartLineNumber, selectionStartColumn, positionLineNumber, positionColumn }));
     }
     const stopMetrics = !diff && metrics.current ? watchEditor(view, model, metrics.current, notify => {
       function sync() {
@@ -152,7 +161,7 @@ export default function CodeEditor({ metrics, commands, path, jump, text, compar
         if (resources.some(uri => uri.toString() === model.uri.toString())) sync();
       });
     }) : undefined;
-    const cursor = view.onDidChangeCursorPosition(remember);
+    const cursor = view.onDidChangeCursorSelection(rememberSelection);
     const scroll = view.onDidScrollChange(remember);
     const start = view.onDidCompositionStart(() => setComposing(true));
     const end = view.onDidCompositionEnd(() => setComposing(false));
@@ -163,6 +172,7 @@ export default function CodeEditor({ metrics, commands, path, jump, text, compar
       onChange(modelText.current);
     });
     return () => {
+      rememberSelection();
       const ranges = view.getSelections();
       if (ranges) selections.set(position, ranges);
       observer.disconnect();
@@ -181,7 +191,7 @@ export default function CodeEditor({ metrics, commands, path, jump, text, compar
       original.current = null;
       instance.current = null;
       diskView.current = null;
-      model.dispose();
+      models.release(position, model);
     };
   }, [path, comparing]);
   useEffect(() => {

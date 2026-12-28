@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { Circle, CopyX, Folder, GitGraph, LockKeyhole, Pin, PinOff, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Circle, CopyX, Folder, GitGraph, LockKeyhole, Pin, PinOff, X } from 'lucide-react';
 import { useLocale } from '@twist/i18n';
 import type { ChangeSide, OpenFile } from '@twist/types';
 import { ActionMenu, IconButton } from '@twist/ui';
@@ -70,6 +70,8 @@ export function fileLists(tabs: FileTab[], setTabs: (change: (all: FileTab[]) =>
 }
 
 interface TabProps {
+  group: string;
+  back?: () => void; forward?: () => void;
   lists: ReturnType<typeof fileLists>;
   closeUnpinned: (item: FileTab) => void;
   comparison?: { side?: ChangeSide; path: string; label: string; show?: () => void; close: () => void };
@@ -82,7 +84,27 @@ interface TabProps {
 export function FileTabs(props: TabProps) {
   const { lists, sidebar } = props;
   const { t } = useLocale();
-  if (!sidebar) return <FileGroup {...props} list="strip" />;
+  const home = !props.path && !props.graph?.active && (!props.comparison || !!props.comparison.show);
+  const focused = useRef<HTMLElement | null>(null);
+  const strip = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (sidebar || !strip.current || props.saving) return;
+    if (focused.current && (!focused.current.isConnected || focused.current.matches(':disabled'))) {
+      focused.current = null;
+      if (document.activeElement === document.body || document.activeElement?.matches(':disabled'))
+        strip.current.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus({ preventScroll: true });
+    }
+  });
+  if (!sidebar) return <div className="file-strip" ref={strip} role="group" aria-label={t('openFiles')}
+    onFocus={event => { focused.current = event.target; }}>
+    <button type="button" disabled={props.saving} className="project-tab" onClick={props.home}
+      aria-pressed={home} title={t('projectList')} aria-label={t('projectList')}>
+      <Folder size={15} aria-hidden /><span className="truncate">{t('projectList')}</span>
+    </button>
+    <IconButton label={t('navigateBack')} disabled={!props.back || props.saving} onClick={props.back}><ArrowLeft size={14} /></IconButton>
+    <IconButton label={t('navigateForward')} disabled={!props.forward || props.saving} onClick={props.forward}><ArrowRight size={14} /></IconButton>
+    {(!!lists.strip.length || props.graph || props.comparison) && <FileGroup key={props.group} {...props} list="strip" />}
+  </div>;
   if (!lists.pinned.length && !lists.opened.length) return <p className="empty">{t('noOpenFiles')}</p>;
   return <>
     {!!lists.pinned.length && <FileGroup {...props} list="pinned" />}
@@ -90,20 +112,29 @@ export function FileTabs(props: TabProps) {
   </>;
 }
 
-function FileGroup({ lists, list, path, graph, comparison, sidebar, saving, open, pin, close, closeUnpinned, home }: TabProps & { list: List }) {
+function FileGroup({ lists, list, path, graph, comparison, sidebar, saving, open, pin, close, closeUnpinned }: TabProps & { list: List }) {
   const { t } = useLocale();
   const visible = lists[list];
   const [menu, show] = useState<{ path: string; left: number; top: number; target: HTMLElement }>();
   const item = menu && visible.find(tab => tab.path === menu.path);
   const drag = useFileDrag(visible, !sidebar, saving, next => lists.reorder(list, next));
   const active = useRef<HTMLDivElement>(null);
-  const previous = useRef(path);
   useLayoutEffect(() => {
-    if (!sidebar && previous.current && path && !visible.some(tab => tab.path === previous.current) &&
-      document.activeElement === document.body) active.current?.querySelector('button')?.focus({ preventScroll: true });
-    previous.current = path;
-    active.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  }, [path, sidebar, comparison?.path, comparison?.label, list]);
+    const item = active.current;
+    if (!item) return;
+    if (sidebar) return item.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    const container = item.parentElement!;
+    function reveal() {
+      const bounds = container.getBoundingClientRect();
+      const rect = item!.getBoundingClientRect();
+      if (rect.left < bounds.left) container.scrollLeft += rect.left - bounds.left;
+      else if (rect.right > bounds.right) container.scrollLeft += rect.right - bounds.right;
+    }
+    reveal();
+    const resize = new ResizeObserver(reveal);
+    resize.observe(container);
+    return () => resize.disconnect();
+  }, [path, sidebar, comparison?.path, comparison?.label, !!comparison?.show, graph?.active, list, visible.length]);
   const marker = comparison?.side === 'changes' ? t('unstagedChanges') :
     comparison?.side === 'staged' ? t('stagedChanges') : undefined;
   const source = comparison && [t('readOnly'), comparison.path, marker ?? comparison.label].join(' · ');
@@ -114,7 +145,7 @@ function FileGroup({ lists, list, path, graph, comparison, sidebar, saving, open
       <X size={14} aria-hidden />
     </button>;
   }
-  return <div {...drag.zone} className={sidebar ? 'open-files' : 'open-files file-strip custom-scrollbar'} role="group" aria-label={heading}>
+  return <div {...drag.zone} className={sidebar ? 'open-files' : 'open-files file-content-tabs custom-scrollbar'} role="group" aria-label={heading}>
     {sidebar && <h3>{heading}</h3>}
     {menu && item && !saving && <ActionMenu context={{ dismiss: () => show(undefined), target: menu.target }}
       trigger={<span aria-hidden style={{ position: 'fixed', left: menu.left, top: menu.top, pointerEvents: 'none' }} />}
@@ -122,21 +153,16 @@ function FileGroup({ lists, list, path, graph, comparison, sidebar, saving, open
         { label: t(item.pinned ? 'unpinFile' : 'pinFile'), icon: item.pinned ? <PinOff size={14} /> : <Pin size={14} />, run: () => pin(item) },
         { label: t('closeUnpinnedFiles'), icon: <CopyX size={14} />, run: () => closeUnpinned(item) },
       ]} />}
-    {!sidebar && <IconButton label={t('projects')} disabled={saving} onClick={home}><Folder size={15} /></IconButton>}
     {comparison && <div ref={comparison.show ? undefined : active} data-selected={!comparison.show} className="diff-tab" aria-current={comparison.show ? undefined : 'page'}
       role="group" title={source} aria-label={source}>
-      {comparison.show ? <button type="button" disabled={saving} aria-label={source} onClick={comparison.show}>
+      <button type="button" disabled={saving} aria-label={source} aria-pressed={!comparison.show} onClick={comparison.show}>
         <LockKeyhole size={13} aria-hidden /><span className="truncate">{comparison.path.split('/').pop()}</span>
-        <span className="shrink-0">{comparison.label}</span>
-      </button> : <>
-        <LockKeyhole size={13} aria-label={t('readOnly')} />
-        <span className="truncate">{comparison.path.split('/').pop()}</span>
-        {marker ? <Circle size={10} fill={comparison.side === 'staged' ? 'currentColor' : 'none'} aria-hidden /> :
+        {marker && !comparison.show ? <Circle size={10} fill={comparison.side === 'staged' ? 'currentColor' : 'none'} aria-hidden /> :
           <span className="shrink-0">{comparison.label}</span>}
-      </>}
+      </button>
       {closeButton(comparison.close)}
     </div>}
-    {!sidebar && graph && <div data-selected={graph.active}>
+    {!sidebar && graph && <div ref={graph.active ? active : undefined} data-selected={graph.active}>
       <button type="button" aria-pressed={graph.active} onClick={graph.show} disabled={saving}>
         <GitGraph size={14} />{t('commitGraph')}
       </button>

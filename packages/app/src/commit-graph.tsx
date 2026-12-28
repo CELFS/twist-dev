@@ -4,7 +4,7 @@ import { Bookmark, ChevronLeft, ChevronRight, Cloud, GitBranch, GitCompare, Refr
 import { workspaceRequest, watchProject } from '@twist/client';
 import { routes } from '@twist/core';
 import { useLocale } from '@twist/i18n';
-import type { GraphPage, Project } from '@twist/types';
+import type { GraphAnchor as Anchor, GraphPage, Project, ProjectView } from '@twist/types';
 import { IconButton, Loading, SelectMenu } from '@twist/ui';
 import { ComparisonPicker, HistoryError, OutgoingIcon, outgoingIds } from './git-history';
 import { GraphFiles, type GraphFileView } from './graph-files';
@@ -13,7 +13,6 @@ import { TrackingCounts } from './git-directions';
 import type { Git } from './git-panel';
 import './graph.css';
 
-interface Anchor { page: number; lanes: string[]; colors?: number[]; revision?: string; oid?: string; base?: string }
 interface Mark extends Anchor { group: string; oid: string }
 const first: Anchor = { page: 0, lanes: [] };
 function read<T>(storage: Storage, key: string, empty: T): T {
@@ -23,13 +22,14 @@ function read<T>(storage: Storage, key: string, empty: T): T {
 function x(lane: number) { return lane * 14 + 9; }
 function ink(color: number) { return 'var(--graph-' + color + ')'; }
 
-export function CommitGraph({ project, history, paused, open, saved, link, git, drafts }: GraphFileView & {
+export function CommitGraph({ memory, project, history, paused, open, saved, link, git, drafts }: GraphFileView & {
+  memory: Pick<ProjectView, 'graph' | 'graphTop'>;
   git: Git; drafts: boolean;
   project: Project; history?: string; paused: boolean;
 }) {
   const { t, i18n } = useLocale();
   const key = 'twist.graph:' + project.path;
-  const [anchor, move] = useState(() => read(sessionStorage, key, first));
+  const [anchor, move] = useState(() => memory.graph ?? read(sessionStorage, key, first));
   const [marks, save] = useState<Mark[]>(() => read(localStorage, key, []));
   const [group, choose] = useState('');
   const [name, rename] = useState('');
@@ -71,6 +71,8 @@ export function CommitGraph({ project, history, paused, open, saved, link, git, 
     if (changed) {
       focus.current = null;
       trail.current.clear();
+      memory.graph = undefined;
+      memory.graphTop = undefined;
       try { sessionStorage.removeItem(trailKey); } catch {}
       move(first);
       return;
@@ -85,12 +87,20 @@ export function CommitGraph({ project, history, paused, open, saved, link, git, 
         return;
       }
     }
-    try { sessionStorage.setItem(key, JSON.stringify({ ...anchor, revision: data.revision })); } catch {}
+    const restore = memory.graph?.page === page && memory.graph.revision === data.revision &&
+      memory.graph.oid === oid && memory.graph.base === anchor.base && memory.graphTop !== undefined && !focus.current;
+    memory.graph = { page, lanes, colors, oid, base: anchor.base, revision: data.revision };
+    try { sessionStorage.setItem(key, JSON.stringify(memory.graph)); } catch {}
+    if (restore && scroll.current) {
+      scroll.current.scrollTop = memory.graphTop!;
+      return;
+    }
     const selected = scroll.current?.querySelector('[aria-current="true"]');
     if (selected) {
       if (focus.current) selected.querySelector<HTMLButtonElement>('.graph-node')?.focus({ preventScroll: true });
       selected.scrollIntoView({ block: 'nearest' });
     } else if (scroll.current && !base) scroll.current.scrollTop = 0;
+    memory.graphTop = scroll.current?.scrollTop;
     focus.current = null;
   }, [changed, anchor, data, key, query.error, base]);
   useEffect(() => () => restoring.current?.abort(), [anchor, id, history, paused]);
@@ -209,7 +219,7 @@ export function CommitGraph({ project, history, paused, open, saved, link, git, 
     {query.error ? <HistoryError message={query.error.message} retry={() => query.refetch()} /> :
       !data || changed ? <Loading label={t('loading')} /> : !graph ? <p className="error">{t('graphWide')}</p> :
       !data.entries.length ? <p className="empty">{t('noCommits')}</p> :
-      <div ref={scroll} className="graph-rows custom-scrollbar">
+      <div ref={scroll} className="graph-rows custom-scrollbar" onScroll={event => { memory.graphTop = Math.max(0, event.currentTarget.scrollTop); }}>
         {data.entries.map((entry, index) => {
           const { lane, edges, continuing, color } = graph.rows[index]!;
           const marked = marks.some(m => m.oid === entry.oid);

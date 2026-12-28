@@ -1,6 +1,9 @@
 export type ClientKind = 'web' | 'desktop';
 
-export interface EditorPosition { lineNumber: number; column: number; top: number; left: number }
+export interface EditorPosition {
+  lineNumber: number; column: number; top: number; left: number;
+  selections?: { selectionStartLineNumber: number; selectionStartColumn: number; positionLineNumber: number; positionColumn: number }[];
+}
 export type HistoryMode = 'hunks' | 'full';
 export interface DiffPosition { mode?: HistoryMode; row?: number; within?: number; left?: number; bottom?: boolean }
 export interface SearchOptions {
@@ -27,11 +30,28 @@ export interface TerminalLayout {
   listWidth?: number;
   ratio: number;
 }
-export interface WorkspaceView {
+export interface GraphAnchor {
+  page: number; lanes: string[]; colors?: number[]; revision?: string; oid?: string; base?: string;
+}
+export interface WorkbenchLocation {
+  selected?: number;
+  source?: { kind: 'graph' } | { kind: 'diff'; draft: string; side: ChangeSide; path: string } | { kind: 'file'; path: string } | HistorySelection;
+  diff?: DiffPosition;
+}
+export interface ProjectView {
+  project: number; expandedFolders: string[]; treeTop: number; listTop: number;
+  last?: WorkbenchLocation['source']; treePath?: string;
+  right: string; bottom: string; filter: string; expanded: number[];
+  graph?: GraphAnchor; graphOpen?: boolean; graphTop?: number;
+  graphFiles?: { target: string; tree: boolean; height?: number; closed: string[] };
+  terminalLayout: TerminalLayout; terminal: string; terminalSplit?: string[]; log?: number;
+}
+export interface WorkspaceView extends WorkbenchLocation {
+  trail?: { back: WorkbenchLocation[]; forward: WorkbenchLocation[]; comparisons: WorkbenchLocation[] };
+  projectViews?: ProjectView[];
   workspace?: string;
   workspaceProfile?: { ids: number[]; profile: string };
   tabs?: OpenFile[];
-  selected?: number;
   tab: string;
   right: string;
   bottom: string;
@@ -45,10 +65,8 @@ export interface WorkspaceView {
   filter: string;
   expanded: number[];
   wrapped: boolean;
-  source?: { kind: 'graph' } | { kind: 'diff'; draft: string; side: ChangeSide; path: string } | { kind: 'file'; path: string } | HistorySelection;
   file?: FileDraft;
   editor?: EditorPosition;
-  diff?: DiffPosition;
   commit?: { draft: string; message: string };
   review: { scope?: string; release?: string; revision: number; language: string; page: string; custom: string; ids: number[]; done: string[] };
 }

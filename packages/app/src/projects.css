@@ -1,4 +1,4 @@
-.overview:has(.project-list):not([hidden]) { display: flex; flex-direction: column; min-height: 100%; }
+.overview:has(.project-list):not([hidden]) { display: flex; flex-direction: column; }
 .project-list { container-type: inline-size; flex: 1; position: relative; }
 .drop-hint {
   position: absolute; inset: 0 0 auto; padding: 8px; pointer-events: none;
