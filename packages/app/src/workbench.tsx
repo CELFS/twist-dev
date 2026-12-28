@@ -637,7 +637,7 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
       {notices.banners}
       <footer className="statusbar flex items-center gap-2 text-xs">
         {git.project && <BranchStatus key={git.project.id} git={git} drafts={blocked(git.project.id)}
-          openGit={() => select(git.project!.id, 'git')} />}
+          openGit={() => select(git.project!.id, 'git')} graph={fileTabs.saving || check ? undefined : showGraph} />}
         {running.length > 0 && <button type="button" className="status-action shrink-0"
           aria-label={t('activeTasks', { count: running.length })}
           title={running.map(task => task.name + ' · ' + task.label).join('\n')}

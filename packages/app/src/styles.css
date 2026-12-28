@@ -169,12 +169,18 @@ body:has([role="dialog"], [role="menu"]) .topbar[data-native] { -webkit-app-regi
   gap: 4px;
   min-width: 0;
 }
-.branch-status { flex: 0 1 auto; max-width: min(34vw, 330px); }
+.branch-status { flex: none; max-width: min(45vw, 430px); }
 .branch-status > :not(.status-action), .status-action svg { flex-shrink: 0; }
 .status-action { height: 24px; cursor: pointer; }
 .status-action:hover:not(:disabled) { color: var(--accent); }
 .status-action:disabled { cursor: default; }
 .branch-status .icon-button { width: 24px; height: 24px; }
+.branch-status .status-divider { height: 14px; border-left: 1px solid var(--line); }
+.branch-status .status-graph { display: inline-flex; align-items: center; gap: 4px; width: auto; padding-inline: 5px; }
+@media (max-width: 650px) {
+  .branch-status { gap: 2px; }
+  .branch-status .status-graph span { display: none; }
+}
 .branch-tree .menu-item[aria-current="true"] { opacity: 1; }
 .statusbar > :is(.service-summary, .service-trigger) { flex-shrink: 0; }
 

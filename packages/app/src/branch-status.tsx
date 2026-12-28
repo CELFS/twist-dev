@@ -1,12 +1,14 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
-import { AlertCircle, CloudUpload, GitBranch, RefreshCw } from 'lucide-react';
+import { AlertCircle, CloudUpload, GitBranch, GitGraph, RefreshCw } from 'lucide-react';
 import { useLocale } from '@twist/i18n';
 import { IconButton, Spinner } from '@twist/ui';
 import { BranchPicker } from './branch-picker';
 import { TrackingCounts } from './git-directions';
 import { progressLabels, PublishConfirmation, remoteControls, type Git } from './git-panel';
 
-export function BranchStatus({ git, drafts, openGit }: { git: Git; drafts: boolean; openGit: () => void }) {
+export function BranchStatus({ git, drafts, openGit, graph }: {
+  git: Git; drafts: boolean; openGit: () => void; graph?: () => void;
+}) {
   const { t } = useLocale();
   const [picker, setPicker] = useState<string>();
   const trigger = useRef<HTMLButtonElement>(null);
@@ -55,6 +57,11 @@ export function BranchStatus({ git, drafts, openGit }: { git: Git; drafts: boole
         if (action === 'publishBranch') setConfirm({ branch, remote, version: target.version });
         else git.run({ action, remote, version: target.version }, true);
       }}>{publish ? <CloudUpload size={14} /> : <RefreshCw size={14} />}</IconButton>}
+    <span className="status-divider" aria-hidden />
+    <IconButton className="icon-button status-graph" label={t('commitGraph') + ' · ' + title}
+      disabled={!ready || open || !graph} onClick={graph}>
+      <GitGraph size={14} aria-hidden /><span>{t('commitGraph')}</span>
+    </IconButton>
     {git.error && <IconButton label={t(git.error)} onClick={openGit}><AlertCircle size={14} className="error" /></IconButton>}
     {confirm && <PublishConfirmation {...confirm} project={project}
       allowed={allowed && publish && confirm.branch === branch && confirm.remote === target?.name && confirm.version === target.version}
