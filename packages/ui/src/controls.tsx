@@ -72,7 +72,7 @@ export function Modal({ trigger, title, description, closeLabel, children, onDis
 
 export function SelectMenu({ label, options, value, onChange, disabled, trigger, onOpenChange, message }: {
   label: string;
-  options: { value: string; label: string; disabled?: boolean; trailing?: ReactNode }[];
+  options: { value: string; label: string; disabled?: boolean; leading?: ReactNode; trailing?: ReactNode }[];
   trigger?: ReactElement;
   onOpenChange?: (open: boolean) => void;
   message?: ReactNode;
@@ -85,6 +85,7 @@ export function SelectMenu({ label, options, value, onChange, disabled, trigger,
     <Menu.Root onOpenChange={onOpenChange}>
       {trigger ? <Menu.Trigger asChild disabled={disabled}>{trigger}</Menu.Trigger> :
       <Menu.Trigger className="select-menu" disabled={disabled} aria-label={label}>
+        {options.find(o => o.value === value)?.leading}
         <span className="truncate">{options.find(o => o.value === value)?.label ?? value}</span>
         <ChevronDown size={14} className="shrink-0" aria-hidden />
       </Menu.Trigger>}
@@ -95,6 +96,7 @@ export function SelectMenu({ label, options, value, onChange, disabled, trigger,
             {options.map(option => (
               <Menu.RadioItem key={option.value} value={option.value} className="menu-item" disabled={option.disabled}
                 textValue={option.label} title={option.label}>
+                {option.leading}
                 <span className="min-w-0 flex-1 truncate">{option.label}</span>
                 {option.trailing}
                 <Menu.ItemIndicator forceMount={align || undefined} className="shrink-0 data-[state=unchecked]:invisible">

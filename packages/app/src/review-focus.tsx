@@ -5,7 +5,7 @@ import { useLocale } from '@twist/i18n';
 import { Loading, Modal } from '@twist/ui';
 import type { DiffPosition, HistorySelection, Project, ReviewArchive, ReviewFeedback, ReviewRun, ReviewStatus, ReviewTarget } from '@twist/types';
 import { request } from './review-archive';
-import { pageTitle, ReviewInstructions, ReviewResults, ReviewState, statusKeys } from './review-results';
+import { pageTitle, ReviewInstructions, ReviewResults, ReviewState, StatusDot, statusKeys } from './review-results';
 import { useReviewDraft } from './review-draft';
 import { ReviewRounds } from './review-rounds';
 import { useGit } from './git-panel';
@@ -67,57 +67,70 @@ function ReviewCase({ runs, items, item, version, project, busy, visit, availabl
     try { await navigator.clipboard.writeText(report.join('\n')); notify('reviewCopied'); }
     catch { notify('copyFailed'); }
   }
+  if (capture && project) return <Suspense fallback={<Loading compact label={t('loading')} />}>
+    <Notebook project={project} version={version} scopes={[item.scope]} linked={{ check: key(item), title }}
+      flow={false} daily={false} close={() => showCapture(false)} />
+  </Suspense>;
   return <Modal title={t('reviewFocus')} description={name + ' · ' + version} closeLabel={t('reviewExit')} onDismiss={() => leave(close)}>
-    <div className="review-focus">
+    <div className="review-focus focused-check">
       <nav className="custom-scrollbar">{items.map((entry, index) =>
         <button key={key(entry)} type="button" aria-current={entry === item}
           onClick={() => { if (entry !== item) leave(() => select(key(entry))); }}>
-          {index + 1}. {pageTitle(entry.localized ? t(entry.title) : entry.title, entry.pageInfo)}
-          {entry.status === 'passed' ? ' ✓' : entry.status === 'processing' && ' · ' + t(statusKeys.processing)}
+          <span>{index + 1}. {pageTitle(entry.localized ? t(entry.title) : entry.title, entry.pageInfo)}</span>
+          <small><StatusDot status={entry.status} />{t(statusKeys[entry.status])}</small>
         </button>)}</nav>
       <section className="review-panel custom-scrollbar">
-        <strong>{title}</strong>
-        <button className="action" disabled={busy || !available(item.scope, item.pageInfo)}
-          onClick={() => item.scope === 'app' ? leave(() => { close(); visit(item.scope, item.page); }) : visit(item.scope, item.page, item.pageInfo)}>
-          <ExternalLink size={14} />{t('reviewPage')} · {page}
-        </button>
-        <ReviewInstructions item={item} />
-        {checks.length > 0 && <ReviewResults runs={checks} version={version} />}
+        <div className="review-options">
+          <strong>{title}</strong>
+          <button className="action" disabled={busy || !available(item.scope, item.pageInfo)}
+            onClick={() => item.scope === 'app' ? leave(() => { close(); visit(item.scope, item.page); }) : visit(item.scope, item.page, item.pageInfo)}>
+            <ExternalLink size={14} />{t('reviewPage')} · {page}
+          </button>
+        </div>
+        <details>
+          <summary><ChevronDown size={14} />{t('reviewGuide')}</summary>
+          <ReviewInstructions item={item} />
+          {checks.length > 0 && <ReviewResults runs={checks} version={version} />}
+        </details>
         <fieldset disabled={save.isPending} className="review-section">
-          <details>
-            <summary><ChevronDown size={14} />{t('reviewTaskId')}
-              {feedback.taskId && <span className="truncate muted">{feedback.taskId}</span>}</summary>
-            <input className="review-path" aria-label={t('reviewTaskId')} value={feedback.taskId ?? ''} maxLength={256}
-              onChange={e => update({ taskId: e.target.value })} />
-            <p className="muted">{t('reviewLocalOnly')}</p>
-            <code>{item.scope} · {version} · {item.id} · #{item.revision}</code>
-          </details>
-          {project && (project.branch || project.commit) && <CommitLinks project={project} commits={feedback.commits}
-            change={commits => update({ commits })} />}
-          {(['repro', 'actual'] as const).map(field =>
-            <label key={field}>{t(field === 'repro' ? 'reviewRepro' : 'reviewActual')}
-              <textarea className="review-path custom-scrollbar" rows={3} value={feedback[field]} maxLength={4096}
-                onChange={e => update({ [field]: e.target.value, status: 'processing' })} />
-            </label>)}
+          <label>{t('reviewActual')}
+            <textarea className="review-path custom-scrollbar" rows={3} value={feedback.actual} maxLength={4096}
+              onChange={e => update({ actual: e.target.value, status: 'processing' })} />
+          </label>
           <div className="review-options">
             <ReviewState title={title} status={feedback.status} disabled={save.isPending} change={status => update({ status })} />
             <button className="action primary" disabled={!draft || draft.revision !== item.revision}
               onClick={() => save.mutate()}>{t('save')}</button>
             {draft && <button className="action" onClick={() => leave(() => { edit(undefined); save.reset(); })}>{t('discardDraft')}</button>}
-            {project && <button className="action" disabled={!!draft} onClick={() => showCapture(true)}>{t('noteCapture')}</button>}
-            <button className="action" onClick={copy}>{t('reviewCopy')}</button>
             <span role="status">{copied && t(copied)}</span>
           </div>
           {draft && draft.revision !== item.revision ? <p role="alert" className="error">{t('reviewRoundChanged')}</p> :
             save.isError && <p role="alert" className="error">{t('reviewSaveFailed')}</p>}
+          <details>
+            <summary><ChevronDown size={14} />{t('reviewExtras')}</summary>
+            <label>{t('reviewRepro')}
+              <textarea className="review-path custom-scrollbar" rows={3} value={feedback.repro} maxLength={4096}
+                onChange={e => update({ repro: e.target.value, status: 'processing' })} />
+            </label>
+            <details>
+              <summary><ChevronDown size={14} />{t('reviewTaskId')}
+                {feedback.taskId && <span className="truncate muted">{feedback.taskId}</span>}</summary>
+              <input className="review-path" aria-label={t('reviewTaskId')} value={feedback.taskId ?? ''} maxLength={256}
+                onChange={e => update({ taskId: e.target.value })} />
+              <p className="muted">{t('reviewLocalOnly')}</p>
+              <code>{item.scope} · {version} · {item.id} · #{item.revision}</code>
+            </details>
+            {project && (project.branch || project.commit) && <CommitLinks project={project} commits={feedback.commits}
+              change={commits => update({ commits })} />}
+            <div className="review-options">
+              {project && <button className="action" disabled={!!draft} onClick={() => showCapture(true)}>{t('noteCapture')}</button>}
+              <button className="action" onClick={copy}>{t('reviewCopy')}</button>
+            </div>
+          </details>
         </fieldset>
         {item.feedback && <ReviewRounds identity={identity} revision={item.revision} outcome={status => t(historyKeys[status])} />}
       </section>
     </div>
-    {capture && project && <Suspense fallback={<Loading compact label={t('loading')} />}>
-      <Notebook project={project} version={version} scopes={[item.scope]} linked={{ check: key(item), title }}
-        flow={false} daily={false} close={() => showCapture(false)} />
-    </Suspense>}
     {prompt}
   </Modal>;
 }

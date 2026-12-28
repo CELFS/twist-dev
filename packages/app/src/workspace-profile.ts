@@ -36,13 +36,13 @@ function layoutOf(value: Layout) {
     result[field] = value[field];
   }
   if (value.leftTab && ['files', 'git', 'search'].includes(value.leftTab)) result.leftTab = value.leftTab;
-  if (Array.isArray(value.rightOrder) && value.rightOrder.slice().sort().join() === 'details,files,review' &&
-    value.rightOrder.length === 3 && value.rightOrder.every(item => typeof item === 'string')) result.rightOrder = [...value.rightOrder];
+  if (Array.isArray(value.rightOrder) && ['details,files,review', 'details,files,records,review'].includes(value.rightOrder.slice().sort().join()) &&
+    [3, 4].includes(value.rightOrder.length) && value.rightOrder.every(item => typeof item === 'string')) result.rightOrder = [...value.rightOrder];
   return result;
 }
 
 export function workspacePanels({ right, bottom, expanded, filter }: WorkspacePanels, groups: ProjectGroup[]) {
-  check(['details', 'review', 'files'].includes(right) && ['terminal', 'logs', 'tasks'].includes(bottom) &&
+  check(['details', 'review', 'files', 'records'].includes(right) && ['terminal', 'logs', 'tasks'].includes(bottom) &&
     Array.isArray(expanded));
   const roots = new Set(groups.flatMap(group => group.ids));
   return { right, bottom, expanded: [...new Set(expanded)].filter(id => roots.has(id)),

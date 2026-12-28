@@ -6,7 +6,7 @@ import type { Note, NoteIndex, Project, ReviewArchive } from '@twist/types';
 import { Loading, Modal, SelectMenu } from '@twist/ui';
 import { request } from './review-archive';
 import { useReviewDraft } from './review-draft';
-import { Report, dateKey } from './report';
+import { dateKey } from './report';
 import { Workflow, startRun } from './workflow';
 import { NoteBlocks } from './note-blocks';
 
@@ -18,13 +18,12 @@ export async function notes<T>(body: object, signal?: AbortSignal): Promise<T> {
   return result.json();
 }
 
-export function Notebook({ flow, daily, project, version, scopes, close, linked }: {
-  linked?: { check: string; title: string };
+export function Notebook({ flow, daily, project, version, scopes, close, linked, initial = 0 }: {
+  initial?: number; linked?: { check: string; title: string };
   flow: boolean; daily: boolean; project: Project; version: string; scopes: string[]; close: () => void;
 }) {
   const { t } = useLocale();
-  const [report, showReport] = useState(false);
-  const [id, select] = useState(0);
+  const [id, select] = useState(initial);
   const [draft, edit] = useState<Note>();
   const [filter, search] = useState('');
   const [loading, load] = useState(false);
@@ -67,17 +66,16 @@ export function Notebook({ flow, daily, project, version, scopes, close, linked 
     <div className="review-focus">
       <nav className="custom-scrollbar">
         <button className="action" onClick={() => choose(0)}>+ {t('noteNew')}</button>
-        {daily && <button className="action" onClick={() => showReport(true)}>{t('weekly')}</button>}
         <input className="review-path" aria-label={t('search')} value={filter} placeholder={t('search')} onChange={e => search(e.target.value)} />
         {list.isError && <p className="error">{t('noteError')}</p>}
-        {list.data?.filter(n => (!linked || n.version === version && n.check === linked.check) && (flow ? n.kind === 'template' || n.kind === 'run' : daily ? kinds.some(k => n.kind === k) : n.kind === 'capture') && [n.day, n.version, n.title, n.words].join(' ').toLowerCase().includes(filter.toLowerCase())).map(n =>
-          <button key={n.id} aria-current={id === n.id} onClick={() => choose(n.id)}>{flow && t(n.kind) + ' · ' + (n.kind === 'run' ? n.day + ' #' + n.id + ' · ' : '')}{daily && n.day + ' · ' + t(n.kind) + (n.done ? ' ✓ ' : ' ')}{n.version} · {n.title}</button>)}
+        {list.data?.filter(n => !n.archived && (!linked || n.version === version && n.check === linked.check) && (flow ? n.kind === 'template' || n.kind === 'run' : daily ? kinds.some(k => n.kind === k) : n.kind === 'capture') && [n.day, n.version, n.title, n.words].join(' ').toLowerCase().includes(filter.toLowerCase())).map(n =>
+          <button key={n.id} aria-current={id === n.id} onClick={() => choose(n.id)}>{flow && t(n.kind) + ' · ' + (n.kind === 'run' ? n.day + ' #' + n.id + ' · ' : '')}{daily && n.day + ' · ' + t(n.kind) + (n.done ? ' ✓ ' : ' ')}{n.version} · {n.title || n.words?.slice(0, 48) || t('noteImage')}</button>)}
       </nav>
       {id && !current.data ? current.isError ? <p className="error">{t('noteError')}</p> : <Loading label={t('loading')} /> :
         <fieldset className="review-panel custom-scrollbar" disabled={loading || save.isPending} key={id}>
           <div className="review-options">
             <button className="action primary" onClick={() => save.mutate()}
-              disabled={!draft || !note.title.trim() || (flow ? !note.steps.length || note.steps.some(s => !s.title.trim()) : daily ? !note.day : !note.version.trim() || !note.blocks.some(b => b.value.trim()))}>{t('save')}</button>
+              disabled={!draft || (!note.title.trim() && (!daily || !note.blocks.some(b => b.value.trim()))) || (flow ? !note.steps.length || note.steps.some(s => !s.title.trim()) : daily ? !note.day : !note.version.trim() || !note.blocks.some(b => b.value.trim()))}>{t('save')}</button>
             {flow && note.kind === 'template' && !!note.id && <button className="action" disabled={!!draft}
               onClick={() => { edit(startRun(note, dateKey(new Date()))); select(0); }}>{t('startFlow')}</button>}
             {save.error && <span role="alert" className="error">{t(save.error.message === 'reviewChanged' ? 'reviewChanged' : 'noteError')}</span>}
@@ -104,7 +102,6 @@ export function Notebook({ flow, daily, project, version, scopes, close, linked 
           </>}
         </fieldset>}
     </div>
-    {report && <Report close={() => showReport(false)} />}
     {prompt}
   </Modal>;
 }

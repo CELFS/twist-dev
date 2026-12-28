@@ -7,12 +7,11 @@ import type { Project, ProjectGroup, ReviewArchive, ReviewTarget } from '@twist/
 import { pageTitle, ReviewInstructions, ReviewResults, ReviewState } from './review-results';
 import { IconButton, Loading, SelectMenu } from '@twist/ui';
 
-const Notebook = lazy(() => import('./notebook').then(m => ({ default: m.Notebook })));
 const ReviewFocus = lazy(() => import('./review-focus').then(m => ({ default: m.ReviewFocus })));
 
 declare const TWIST_VERSION: string;
 
-interface Catalog {
+export interface Catalog {
   previewVersions?: string[];
   appProject?: number;
   scopes: { scope: string; name: string }[];
@@ -103,7 +102,6 @@ function Archive(props: Props & { catalog: Catalog; scopes: string[] }) {
   const { catalog, scopes, choice, choose } = props;
   const versions = [...new Set(catalog.archives.filter(a => scopes.includes(a.scope)).map(a => a.version))]
     .sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
-  const [notes, showNotes] = useState<'daily' | 'capture' | 'flow'>();
   const [local, setLocal] = useState<string>();
   const [focused, pin] = useState<string>();
   const release = props.current === undefined ? local : choice.scope && scopes.includes(choice.scope) ? choice.release : undefined;
@@ -111,21 +109,13 @@ function Archive(props: Props & { catalog: Catalog; scopes: string[] }) {
   const latest = versions[0];
   const version = focused ?? release ?? (latest && previews.includes(latest) && versions.includes(TWIST_VERSION) ? TWIST_VERSION : latest);
   const project = props.projects.find(p => scopes.includes('project:' + p.id));
-  const records = project && <>
-    <button className="action" onClick={() => showNotes('capture')}>{t('noteCapture')}</button>
-    <button className="action" onClick={() => showNotes('daily')}>{t('daily')}</button>
-    <button className="action" onClick={() => showNotes('flow')}>{t('flows')}</button>
-    {notes && <Suspense fallback={<Loading compact label={t('loading')} />}>
-      <Notebook flow={notes === 'flow'} daily={notes === 'daily'} project={project} version={version ?? ''} scopes={scopes} close={() => showNotes(undefined)} />
-    </Suspense>}
-  </>;
-  if (!version || !versions.length) return <>{records}<p className="muted">{t('noReleaseChecks')}</p></>;
+  if (!version || !versions.length) return <p className="muted">{t('noReleaseChecks')}</p>;
   const owners = scopes.filter(scope => catalog.archives.some(a => a.scope === scope && a.version === version));
-  return <>{records}<Version project={project} key={JSON.stringify([scopes, version])} {...props} focus={!!focused} pin={pin} previews={previews} owners={owners} version={version} versions={owners.length ? versions : [version, ...versions]}
+  return <Version project={project} key={JSON.stringify([scopes, version])} {...props} focus={!!focused} pin={pin} previews={previews} owners={owners} version={version} versions={owners.length ? versions : [version, ...versions]}
     select={next => {
       setLocal(next);
       choose({ scope: scopes[0], release: next });
-    }} /></>;
+    }} />;
 }
 
 function Version({ project, projects, focus, pin, revision, previews, owners, version, versions, select, busy, visit, available }: Props & {

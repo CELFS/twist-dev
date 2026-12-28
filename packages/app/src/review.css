@@ -92,3 +92,31 @@
   .review-focus { grid-template-columns: minmax(0, 1fr); grid-template-rows: 17dvh 1fr; gap: 10px; }
   .review-focus nav { border: 0; border-bottom: 1px solid var(--line); }
 }
+
+.review-dot {
+  display: inline-block;
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: light-dark(#707985, #a1aec0);
+}
+.review-dot[data-status="processing"] { background: light-dark(#b75200, #ffac54); }
+.review-dot[data-status="passed"] { background: light-dark(#128342, #56d88c); }
+.check-row > .select-menu { gap: 5px; }
+.check-row > .select-menu .truncate { margin-right: auto; }
+.review-focus.focused-check { height: min(65dvh, 540px); }
+.dialog:has(.focused-check) { width: min(820px, 95vw); }
+.focused-check nav small { display: flex; align-items: center; gap: 6px; color: var(--muted); margin-top: 3px; }
+.focused-check .review-panel { gap: 6px; }
+.focused-check textarea { font: inherit; resize: vertical; }
+#right { container-type: inline-size; }
+#right .pane-tabs { justify-content: space-between; gap: 5px; }
+@container (width < 242px) {
+  #right .pane-tab > svg { display: none; }
+  .check-row { --review-status-width: 115px; }
+  .check-row > details { grid-row: 2; }
+  .check-row > details > summary { padding-inline: 1px; min-height: 26px; }
+  .check-row > .select-menu { width: fit-content; }
+  .check-row > .select-menu .review-dot { margin-right: 2px; }
+}

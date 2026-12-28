@@ -1,0 +1,49 @@
+.records.review-panel {
+  min-height: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.records > * { flex: none; min-width: 0; }
+.records .record-list { flex: 1; overflow: auto; min-height: 100px; }
+.record-editor {
+  border: 1px solid var(--line);
+  background: var(--surface);
+  border-radius: 8px;
+  padding: 6px;
+}
+.record-editor:focus-within { border-color: var(--accent); }
+.record-inputs { max-height: min(32dvh, 330px); overflow: auto; padding: 3px; }
+.record-line { display: flex; align-items: start; gap: 6px; min-width: 0; }
+.record-line + .record-line { margin-top: 5px; }
+.record-line canvas { min-width: 0; height: auto; }
+.record-line input { margin-top: 4px; }
+.record-line p { min-width: 0; white-space: pre-wrap; }
+.record-line [data-kind="checked"] { color: var(--muted); text-decoration: line-through; }
+.record-line [data-kind="mark"] { font-weight: 600; }
+.record-editor textarea {
+  width: 100%; min-width: 0; field-sizing: content; resize: none;
+  min-height: 54px; max-height: 26dvh; padding: 0; line-height: 1.55; outline: none;
+}
+.record-editor textarea[data-long] { field-sizing: fixed; height: 22dvh; }
+.record-line textarea:is([data-kind="task"], [data-kind="checked"]) { min-height: 22px; }
+.record-bar, .record-link, .record-next, .record-day { display: flex; align-items: center; gap: 4px; }
+.record-bar { flex-wrap: wrap; font-size: 12px; }
+.records .select-menu { padding: 4px; font-size: 12px; gap: 3px; border: 0; background: transparent; }
+.records .select-menu:hover { background: var(--hover); }
+.records .icon-button { width: 25px; height: 25px; }
+.record-next { margin-left: auto; color: var(--accent); font-weight: 600; }
+.record-next:disabled { color: var(--muted); }
+.record-editor [role="status"]:not(:empty) { padding: 4px 3px 0; }
+.record-search { flex: 1; min-width: 64px; color: var(--muted); padding: 5px; }
+.record-search svg { flex: none; }
+.record-search input { min-width: 0; width: 100%; }
+.record-day { width: 100%; font-size: 12px; color: var(--muted); padding: 6px 0; font-weight: 600; }
+.record-day[aria-expanded="false"] svg { transform: rotate(-90deg); }
+.record-card { border-top: 1px solid var(--line); padding: 6px 2px 9px; line-height: 1.55; }
+.record-card .record-bar small { flex: 1; font-size: 11px; }
+.record-card > .record-link { margin-top: 5px; }
+.record-link { color: var(--muted); font-size: 12px; }
+.records button:enabled:hover { color: var(--accent); }
+.record-preview { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }

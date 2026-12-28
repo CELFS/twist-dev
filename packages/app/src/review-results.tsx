@@ -6,13 +6,17 @@ import { SelectMenu } from '@twist/ui';
 
 export const statusKeys = { open: 'reviewNotStarted', processing: 'reviewProcessing', passed: 'reviewCompleted' };
 
+export function StatusDot({ status }: { status: ReviewStatus }) {
+  return <span aria-hidden className="review-dot" data-status={status} />;
+}
+
 export function ReviewState({ title, status, disabled, change }: {
   title: string; status: ReviewStatus; disabled: boolean; change: (value: ReviewStatus) => void;
 }) {
   const { t } = useLocale();
   return <SelectMenu label={title + ' · ' + t(statusKeys[status])} disabled={disabled} value={status}
     onChange={value => change(value as ReviewStatus)}
-    options={Object.entries(statusKeys).map(([value, key]) => ({ value, label: t(key) }))} />;
+    options={Object.entries(statusKeys).map(([value, key]) => ({ value, label: t(key), leading: <StatusDot status={value as ReviewStatus} /> }))} />;
 }
 
 function targetName(info: ReviewTarget) {

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.42
+
+- Capture text, images and checklists in the Notes sidebar with automatic saving across desktop and web.
+- Search project notes, group them by creation or update date, archive them and restore them.
+- Combine selected notes or blocks into Markdown with embedded images and task states. Private notes stay out of exports and weekly reports.
+- Show review progress with labeled status dots and keep detailed instructions, links and history folded in Focus review.
+
 ## 0.1.41
 
 - Render review instructions only when a checklist row is expanded on desktop and web.

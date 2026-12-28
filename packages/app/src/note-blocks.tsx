@@ -4,6 +4,10 @@ import type { NoteBlock } from '@twist/types';
 import { useLocale } from '@twist/i18n';
 import { IconButton } from '@twist/ui';
 
+export function blockText(block: NoteBlock) {
+  return (block.kind === 'checked' ? '[x] ' : block.kind === 'task' ? '[ ] ' : '') + block.value;
+}
+
 export function richContent(blocks: NoteBlock[]) {
   const escape = (s: string) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('\n', '<br>');
   return {
@@ -12,9 +16,9 @@ export function richContent(blocks: NoteBlock[]) {
         if (!/^data:image\/png;base64,[a-zA-Z0-9+/=]+$/.test(value)) throw new Error('invalidRequest');
         return '<p><img src="' + value + '"></p>';
       }
-      return kind === 'mark' ? '<p><strong>' + escape(value) + '</strong></p>' : '<p>' + escape(value) + '</p>';
+      return kind === 'mark' ? '<p><strong>' + escape(value) + '</strong></p>' : '<p>' + escape(blockText({ kind, value })) + '</p>';
     }).join(''),
-    text: blocks.filter(b => b.kind !== 'image').map(b => b.value).join('\n'),
+    text: blocks.filter(b => b.kind !== 'image').map(blockText).join('\n'),
   };
 }
 
@@ -37,7 +41,7 @@ export async function copyBlocks(blocks: NoteBlock[]) {
   })]);
 }
 
-async function imageBlock(file: File): Promise<NoteBlock> {
+export async function imageBlock(file: File): Promise<NoteBlock> {
   if (file.size > 8 * 1024 * 1024 || !/^image\/(png|jpeg|webp)$/.test(file.type)) throw new Error('noteLimit');
   const bitmap = await createImageBitmap(file);
   try {
@@ -127,6 +131,8 @@ export function NoteBlocks({ blocks, change, loading }: {
         <label><input type="checkbox" checked={selected.includes(i)}
           onChange={e => select(e.target.checked ? [...selected, i] : selected.filter(n => n !== i))} />
           {i + 1} · {t(block.kind === 'image' ? 'noteImage' : block.kind === 'mark' ? 'noteMark' : 'noteText')}</label>
+        {(block.kind === 'task' || block.kind === 'checked') && <label><input type="checkbox" checked={block.kind === 'checked'}
+          onChange={e => replace(blocks.map((b,n) => n === i ? { ...b, kind: e.target.checked ? 'checked' : 'task' } : b))} />{t('todoDone')}</label>}
         <IconButton label={t('noteUp')} disabled={!i} onClick={() => move(i, -1)}><ArrowUp size={14} /></IconButton>
         <IconButton label={t('noteDown')} disabled={i === blocks.length - 1} onClick={() => move(i, 1)}><ArrowDown size={14} /></IconButton>
         <IconButton label={t('noteRemove')} onClick={() => replace(blocks.filter((_, n) => n !== i))}><X size={14} /></IconButton>

@@ -18,8 +18,16 @@ export function week(date: Date) {
 }
 
 type Row = NoteIndex & { name: string };
-const literal = (s: string) => s.replace(/[&<>]/g, c => '&#' + c.charCodeAt(0) + ';')
+export const literal = (s: string) => s.replace(/[&<>]/g, c => '&#' + c.charCodeAt(0) + ';')
   .replace(/[\\`*_{}[\]()#+.!|~-]/g, '\\$&');
+
+export function markdownBlock(block: Note['blocks'][number]) {
+  const text = literal(block.value);
+  if (block.kind === 'image') return '![](' + block.value + ')';
+  if (block.kind === 'mark') return '**' + text + '**';
+  if (block.kind === 'task' || block.kind === 'checked') return '- [' + (block.kind === 'checked' ? 'x' : ' ') + '] ' + text.replaceAll('\n', '\n  ');
+  return text;
+}
 
 export function paragraph(row: Row, note: Note, label: string) {
   // A journal entry may have become private while the report was being assembled.
@@ -27,9 +35,7 @@ export function paragraph(row: Row, note: Note, label: string) {
     (note.kind !== 'work' && note.kind !== 'todo')) throw new Error('reviewChanged');
   const heading = [note.day, row.name, note.version].filter(Boolean).map(literal).join(' · ');
   const box = note.kind === 'todo' ? (note.done ? '[x] ' : '[ ] ') : '';
-  return ['## ' + heading, '- ' + box + label + ' · ' + literal(note.title), ...note.blocks.map(block =>
-    block.kind === 'image' ? '![](' + block.value + ')' : block.kind === 'mark' ? '**' + literal(block.value) + '**' : literal(block.value),
-  )].join('\n\n');
+  return ['## ' + heading, '- ' + box + label + (note.title ? ' · ' + literal(note.title) : ''), ...note.blocks.map(markdownBlock)].join('\n\n');
 }
 
 export function Report({ close }: { close: () => void }) {
@@ -74,7 +80,7 @@ export function Report({ close }: { close: () => void }) {
       {rows.map(row => <label className="review-section" key={row.id}>
         <input type="checkbox" checked={chosen.includes(row.id)} onChange={e => {
           select(e.target.checked ? [...chosen, row.id] : chosen.filter(id => id !== row.id)); output.reset();
-        }} />{[row.day, row.name, row.version, t(row.kind), row.title].filter(Boolean).join(' · ')}
+        }} />{[row.day, row.name, row.version, t(row.kind), row.title || row.words || t('noteImage')].filter(Boolean).join(' · ')}
       </label>)}
       <div className="review-options">
         <button className="action" disabled={!picked.length} onClick={() => output.mutate(false)}>{t('noteCopySelected')}</button>

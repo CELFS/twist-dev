@@ -26,7 +26,7 @@ const view = fields({
     order: fields({ strip: id, opened: id, pinned: id }, []),
     project: id, path: text, preview: flag, pinned: flag, closed: flag, editing: flag, file, editor,
   }, ['project', 'path', 'preview', 'pinned', 'closed', 'editing']) },
-  selected: id, tab: { enum: ['files', 'search', 'git'] }, right: { enum: ['details', 'review', 'files'] },
+  selected: id, tab: { enum: ['files', 'search', 'git'] }, right: { enum: ['details', 'review', 'files', 'records'] },
   bottom: { enum: ['terminal', 'logs', 'tasks'] }, terminal: { type: 'string', pattern: '^(|[0-9a-f]{48})$' }, log: id,
   terminalLayout: fields({ listed: flag, listWidth: number,
     ratio: { type: 'number', exclusiveMinimum: 0, exclusiveMaximum: 1 } }, ['listed', 'ratio']),

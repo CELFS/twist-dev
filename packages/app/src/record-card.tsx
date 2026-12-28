@@ -1,0 +1,78 @@
+import { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { Archive, ArchiveRestore, Ellipsis, FilePenLine, Image, Pencil } from 'lucide-react';
+import { ActionMenu, IconButton } from '@twist/ui';
+import { useLocale } from '@twist/i18n';
+import type { Note, NoteIndex } from '@twist/types';
+import { notes } from './notebook';
+import { Screenshot } from './note-blocks';
+import { isTask } from './record-draft';
+import type { Picked } from './record-export';
+
+export function RecordCard({ row, disabled, picking, chosen, select, edit, details, archive, toggle }: {
+  row: NoteIndex; disabled: boolean; picking: boolean; chosen: Picked; select: (next: Picked) => void;
+  edit: () => void; details: () => void; archive: () => void; toggle: (i: number) => void;
+}) {
+  const { t, i18n } = useLocale();
+  const [expanded, expand] = useState(false);
+  const { id, project, revision } = row;
+  const current = useQuery({ queryKey: ['record', project, id, revision, expanded], enabled: expanded, gcTime: 0, retry: false,
+    queryFn: ({ signal }) => notes<Note>({ action: 'read', project, id }, signal) });
+  const full = expanded && current.data?.revision === revision ? current.data : undefined;
+  const blocks = full?.blocks ?? row.preview;
+  const expandable = !row.preview || row.preview.length > 4 ||
+    row.preview.some(b => b.kind === 'image' || b.value.length > 48 || b.value.split('\n').length > 3);
+  const picked = chosen.get(id)?.revision === revision ? chosen.get(id) : undefined;
+  const restricted = row.kind === 'private';
+  const sameDay = row.createdAt && row.updatedAt && new Date(row.createdAt).toDateString() === new Date(row.updatedAt).toDateString();
+  const time = (at: number) => new Date(at).toLocaleString(i18n.language, {
+    ...(!sameDay && { month: 'numeric', day: 'numeric' }), hour: '2-digit', minute: '2-digit',
+  });
+  function choose(block?: number) {
+    const next = new Map(chosen);
+    if (block === undefined) {
+      if (picked && !picked.blocks) next.delete(id);
+      else next.set(id, { revision });
+    } else {
+      const indices = new Set(picked ? picked.blocks ?? blocks?.map((_, i) => i) : []);
+      if (indices.has(block)) indices.delete(block);
+      else indices.add(block);
+      if (indices.size) next.set(id, { revision, blocks: [...indices] });
+      else next.delete(id);
+    }
+    select(next);
+  }
+  return <article className="record-card">
+    <div className="record-bar muted">
+      {picking && !restricted && <input type="checkbox" aria-label={t('recordAll')} checked={!!picked && !picked.blocks}
+        aria-checked={picked?.blocks ? 'mixed' : !!picked} disabled={disabled} onChange={() => choose()} />}
+      {row.kind === 'todo' && !picking && <input type="checkbox" aria-label={t('todoDone')} checked={row.done}
+        disabled={disabled || row.archived} onChange={() => toggle(-1)} />}
+      <span>{t(row.kind)}</span>
+      <small>{row.createdAt ? <time title={t('recordCreated') + ' · ' + new Date(row.createdAt).toLocaleString(i18n.language)}>
+        {time(row.createdAt)}</time> : row.day}
+        {row.updatedAt && row.updatedAt !== row.createdAt && <time title={new Date(row.updatedAt).toLocaleString(i18n.language)}>
+          {' · ' + t('recordUpdated') + ' ' + time(row.updatedAt)}</time>}</small>
+      {!picking && !row.archived && <IconButton label={t('edit')} disabled={disabled} onClick={edit}><Pencil size={13} /></IconButton>}
+      {!picking && <ActionMenu trigger={<IconButton disabled={disabled} label={t('recordActions')}><Ellipsis size={16} /></IconButton>}
+        items={[...(!row.archived ? [
+          { label: t('recordDetails'), icon: <FilePenLine size={14} />, run: details },
+        ] : []), { label: t(row.archived ? 'recordRestore' : 'recordArchive'),
+          icon: row.archived ? <ArchiveRestore size={14} /> : <Archive size={14} />, run: archive }]} />}
+    </div>
+    {row.title && <strong>{row.title}</strong>}
+    {!blocks && <p className="record-preview">{row.words}</p>}
+    {(expanded || picking ? blocks : blocks?.slice(0, 4))?.map((b, i) =>
+      <div key={i} className="record-line">
+        {picking && !restricted && <input type="checkbox" aria-label={t('recordBlock') + ' ' + (i+1)} disabled={disabled}
+          checked={!!picked && (!picked.blocks || picked.blocks.includes(i))} onChange={() => choose(i)} />}
+        {isTask(b) && <input type="checkbox" aria-label={b.value} checked={b.kind === 'checked'}
+          disabled={disabled || picking || row.archived} onChange={() => toggle(i)} />}
+        {b.kind === 'image' ? full ? <Screenshot value={b.value} /> :
+          <button className="record-link" onClick={() => expand(true)}><Image size={14} />{t('noteImage')}</button> :
+          <p className={full || !expandable ? '' : 'record-preview'} data-kind={b.kind}>{b.value}</p>}
+      </div>)}
+    {expanded && !full && <p role="status">{t(current.isFetching ? 'loading' : 'noteError')}</p>}
+    {(expanded || expandable) && <button className="record-link" onClick={() => expand(!expanded)}>{t(expanded ? 'recordLess' : 'recordMore')}</button>}
+  </article>;
+}

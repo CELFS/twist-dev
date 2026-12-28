@@ -115,6 +115,7 @@ export async function createService(database: string, dev: boolean, clientsChang
     reply.header('Content-Security-Policy', "default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' ws://127.0.0.1:" + servicePort + "; frame-ancestors 'none'; base-uri 'none'; object-src 'none'");
   });
 
+  let noteRevision = 0;
   function broadcast(samples?: ServiceSample[]) {
     if (shuttingDown) return;
     if (samples) {
@@ -137,6 +138,7 @@ export async function createService(database: string, dev: boolean, clientsChang
       preferences: openStorage().read(),
       preferencesRevision,
       review: openStorage().review(),
+      noteRevision,
       archiveRevision: openStorage().archives.revision(),
       previews: projects!.previews.read(),
       groups: openStorage().projects.groups(),
@@ -171,7 +173,7 @@ export async function createService(database: string, dev: boolean, clientsChang
   const checkout = packaged
     ? /^(.*)\/dist\/\d+\.\d+\.\d+\/builds\/[a-f0-9]{40}\/mac(?:-arm64)?\/Twist Dev\.app\/Contents\/Resources\/runtime$/.exec(root)?.[1]
     : root;
-  notebookRoutes(app, openStorage);
+  notebookRoutes(app, openStorage, () => { noteRevision++; broadcast(); });
   archiveRoutes(app, openStorage, broadcast, checkout ? await identity(checkout).catch(() => undefined) : undefined);
   workspaceRoutes(app, registry, id => {
     registry().refreshCounts([id]);
@@ -236,8 +238,8 @@ export async function createService(database: string, dev: boolean, clientsChang
             properties: {
               left: panelSize, right: panelSize, bottom: panelSize,
               leftTab: { enum: ['files', 'search', 'git'] },
-              rightOrder: { type: 'array', uniqueItems: true, minItems: 3, maxItems: 3,
-                items: { enum: ['details', 'review', 'files'] } },
+              rightOrder: { type: 'array', uniqueItems: true, minItems: 3, maxItems: 4,
+                items: { enum: ['details', 'review', 'files', 'records'] } },
               leftOpen: { type: 'boolean' }, rightOpen: { type: 'boolean' }, bottomOpen: { type: 'boolean' },
             },
           },

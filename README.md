@@ -120,6 +120,12 @@ Add trusted projects first. Check the suggested matches by folder name and selec
 
 Checks can reference groups, individual sites, or both. Each project is selected once. Use an empty `versions` array when there is no checklist. **Export JSON** saves the review definitions without local project bindings. Review names, folder names, paths and notes before sharing the file.
 
+#### Project notes
+
+Select a project and open **Notes** in the right sidebar. Type or paste text, paste or drop images, or insert tasks. Changes save automatically. Use **Next** or Command/Ctrl+Enter to start another note. The note menu includes its title, journal date, links and archive action.
+
+Search by content or group by **Created** or **Updated**. An older journal date can be edited and does not establish when a note was created. The sidebar menu opens archived notes, image notes, workflows and the weekly report. Choose **Collect notes** to copy or download selected notes or blocks as Markdown in selection order. Images are embedded. Private notes stay out of this selection and the weekly report.
+
 #### Page reviews and preflight checks
 
 Open a release in **Review**. Use the page icon to visit a sample or expand the row for its prerequisites, steps, expected results and sources. **Not started**, **In progress** and **Completed** apply to the whole row. Save feedback in **Focus review** and use the linked capture notebook to add screenshots. Keep an issue in progress through rework and retesting. Only a person marks it completed. Earlier feedback and retest events remain in the history.
@@ -153,7 +159,7 @@ Generation checks the upload list and exact URL references locally. Each run rep
 
 #### Feedback and retests
 
-In **Focus review**, expand **Original task ID** to link a check to the task that introduced the change. Save the issue with its reproduction steps and actual result. Keep it in progress while work continues. Saving is local to this workspace. It does not send feedback or attachments, open a task or notify anyone.
+In **Focus review**, open **Reproduction steps and links** and expand **Original task ID** to link a check to the task that introduced the change. Save the issue with its reproduction steps and actual result. Keep it in progress while work continues. Saving is local to this workspace. It does not send feedback or attachments, open a task or notify anyone.
 
 To record a fix, use `pnpm review:import --fix < fix.json` with the local service running. Supply a JSON object with the check’s `scope`, `version`, `id` and numeric `revision` shown under **Original task ID**, the saved `taskId` and the full Git object ID in `commit`. Use the revision the fix addresses.
 

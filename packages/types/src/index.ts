@@ -56,7 +56,7 @@ export type Theme = 'system' | 'dark' | 'light';
 export type Language = 'en' | 'zh';
 
 export type Panel = 'left' | 'right' | 'bottom';
-export type RightTab = 'details' | 'review' | 'files';
+export type RightTab = 'details' | 'review' | 'files' | 'records';
 export type Layout = Record<Panel, number> & Record<`${Panel}Open`, boolean> & { leftTab?: 'files' | 'search' | 'git'; rightOrder?: RightTab[] };
 
 export interface Preferences {
@@ -114,6 +114,7 @@ export interface ReviewArchive {
 export interface WorkspaceSnapshot {
   branchCheck?: { id: number; token: string; restorePaths?: string[] };
   archiveRevision: number;
+  noteRevision: number;
   groups: ProjectGroup[];
   projects: Project[];
   review: ReviewSettings;
@@ -337,7 +338,7 @@ export type ConsoleFrame =
   | { type: 'output'; text: string }
   | { type: 'logs'; text: string; offset: number; reset: boolean; source: string };
 
-export type NoteBlock = { kind: 'text' | 'mark' | 'image'; value: string };
+export type NoteBlock = { kind: 'text' | 'mark' | 'image' | 'task' | 'checked'; value: string };
 export interface WorkflowStep {
   title: string; file: string; instruction: string; check: string; evidence: number; done: boolean;
 }
@@ -346,4 +347,7 @@ export interface Note {
   original: string; steps: WorkflowStep[]; template: number;
   check: string; blocks: NoteBlock[]; kind: 'capture' | 'work' | 'todo' | 'private' | 'template' | 'run'; day: string; done: boolean;
 }
-export type NoteIndex = Omit<Note, 'blocks'> & { words?: string };
+export type NoteIndex = Omit<Note, 'blocks'> & {
+  words?: string; createdAt?: number; updatedAt?: number; archived?: boolean;
+  preview?: NoteBlock[];
+};

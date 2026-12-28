@@ -25,7 +25,7 @@ async function verifiedFix(entry: Entry, entries: Entry[], commit: string) {
     await local('rev-parse', '--verify', 'HEAD') === head;
 }
 
-const pages = ['projects', 'review', 'terminal', 'logs', 'tasks', 'files', 'git', 'search'];
+const pages = ['projects', 'review', 'records', 'terminal', 'logs', 'tasks', 'files', 'git', 'search'];
 const included = [
   ['0.1.10', 'checkLauncher', 'projects'],
   ['0.1.10', 'checkFrame', 'projects'],
@@ -156,6 +156,10 @@ const included = [
   ['0.1.41', 'checkChecklistRows', 'review'],
   ['0.1.41', 'checkWorkspaceContinuity', 'git'],
   ['0.1.41', 'checkIdleSessions', 'terminal'],
+  ['0.1.42', 'checkRecordDraft', 'records'],
+  ['0.1.42', 'checkRecordHistory', 'records'],
+  ['0.1.42', 'checkRecordExport', 'records'],
+  ['0.1.42', 'checkReviewDots', 'review'],
 ] as const;
 
 export function archiveStore(db: DatabaseSync) {

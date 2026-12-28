@@ -1,0 +1,140 @@
+import { useLayoutEffect, useState, useSyncExternalStore } from 'react';
+import type { Note, NoteBlock } from '@twist/types';
+import { notes } from './notebook';
+import { dateKey } from './report';
+import { imageBlock } from './note-blocks';
+
+type Draft = { note: Note; token: string };
+type Snapshot = Draft & { dirty: boolean; saving: boolean; images: boolean; error: string };
+const pending = new Map<string, ReturnType<typeof session>>();
+const token = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2, '0')).join('');
+export const hasContent = (note: Note) => !!note.title.trim() || note.blocks.some(b => b.value.trim());
+export const isTask = (block: NoteBlock) => block.kind === 'task' || block.kind === 'checked';
+
+function session(key: string, project: number) {
+  function fresh(): Snapshot {
+    return { token: token(), dirty: false, saving: false, images: false, error: '',
+      note: { project, id: 0, revision: 0, kind: 'work', title: '', check: '', version: '', original: '',
+        done: false, day: dateKey(new Date()), steps: [], template: 0, blocks: [{ kind: 'text', value: '' }] } };
+  }
+  let state = fresh();
+  try {
+    const raw = sessionStorage.getItem(key);
+    const saved: Draft | null = raw && JSON.parse(raw);
+    if (saved?.note.project === project && saved.token && Array.isArray(saved.note.blocks))
+      state = { ...state, ...saved, dirty: true };
+  } catch {}
+  let composing = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const listeners = new Set<() => void>();
+  function emit(patch: Partial<Snapshot>) {
+    state = { ...state, ...patch };
+    if (state.dirty || state.saving || state.images) pending.set(key, api);
+    else if (pending.get(key) === api) pending.delete(key);
+    for (const notify of listeners) notify();
+  }
+  function backup() {
+    try {
+      if (state.dirty) sessionStorage.setItem(key, JSON.stringify({ note: state.note, token: state.token }));
+      else sessionStorage.removeItem(key);
+    } catch {
+      // Keep the in-memory draft and unload guard when the image exceeds the session quota.
+      try { sessionStorage.removeItem(key); } catch {}
+    }
+  }
+  function schedule() {
+    clearTimeout(timer);
+    if (state.dirty && !composing && !state.error) timer = setTimeout(() => void flush(), 450);
+  }
+  async function flush(): Promise<boolean> {
+    clearTimeout(timer);
+    if (state.saving || state.images || composing) return false;
+    if (!state.dirty) return true;
+    const { note, token } = state;
+    if (!hasContent(note)) return false;
+    if (note.blocks.some(b => b.kind !== 'image' && b.value.length > 200000) ||
+      new Blob([JSON.stringify(note)]).size > 20 * 1024 * 1024) {
+      emit({ error: 'recordLength' });
+      return false;
+    }
+    emit({ saving: true, error: '' });
+    try {
+      const result = await notes<{ id: number; revision: number }>({ action: 'record', token,
+        note: { ...note, blocks: note.blocks.filter(b => b.value.trim()) } });
+      // Edits during a write keep their content and inherit only the confirmed identity.
+      const dirty = state.note !== note;
+      emit({ note: { ...state.note, ...result }, saving: false, dirty });
+      backup();
+      if (dirty) schedule();
+      return !dirty;
+    } catch (error) {
+      emit({ saving: false, error: error instanceof Error && error.message === 'reviewChanged' ? 'recordConflict' : 'noteError' });
+      return false;
+    }
+  }
+  function change(patch: Partial<Note>) {
+    const note = { ...state.note, ...patch };
+    if (!note.id && !state.saving) note.day = dateKey(new Date());
+    emit({ note, dirty: state.saving || !!note.id || hasContent(note),
+      error: state.error === 'recordConflict' ? state.error : '' });
+    if (!composing) { backup(); schedule(); }
+  }
+  const api = {
+    get: () => state,
+    subscribe(notify: () => void) {
+      listeners.add(notify);
+      if (state.dirty && !state.error) schedule();
+      return () => {
+        listeners.delete(notify);
+        if (!listeners.size) {
+          composing = false;
+          backup();
+          if (state.dirty && !state.error) void flush();
+        }
+      };
+    },
+    change, flush,
+    compose(active: boolean) {
+      composing = active;
+      if (!active) { backup(); schedule(); }
+    },
+    reset(note?: Note) {
+      if (state.saving || state.images || composing) return;
+      clearTimeout(timer);
+      const next = fresh();
+      emit(note ? { ...next, note } : next);
+      backup();
+    },
+    async attach(files: File[]) {
+      if (state.images || !files.length) return;
+      emit({ images: true });
+      try {
+        const added: NoteBlock[] = [];
+        if (files.length + state.note.blocks.length > 200) throw new Error();
+        for (const file of files) {
+          added.push(await imageBlock(file));
+          if ([...state.note.blocks, ...added].reduce((sum, b) => sum + b.value.length, 0) > 20 * 1024 * 1024) throw new Error();
+        }
+        change({ blocks: [...state.note.blocks, ...added] });
+      } finally {
+        emit({ images: false });
+        schedule();
+      }
+    },
+  };
+  return api;
+}
+
+export function useRecordDraft(project: number, path: string, report: (busy: boolean) => void) {
+  const [store] = useState(() => {
+    const key = 'twist.records.' + JSON.stringify([project, path]);
+    return pending.get(key) ?? session(key, project);
+  });
+  const state = useSyncExternalStore(store.subscribe, store.get);
+  const busy = state.dirty || state.images || state.saving;
+  useLayoutEffect(() => {
+    report(busy);
+    return () => report(false);
+  }, [busy, report]);
+  return { store, state, busy };
+}

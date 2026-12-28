@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { create } from 'zustand';
 import {
-  Activity, ClipboardCheck, Files, GitBranch, Info,
+  Activity, ClipboardCheck, NotebookPen, Files, GitBranch, Info,
   LayoutGrid, Logs, PanelBottom, PanelLeft, PanelRight, Search, Terminal, X,
 } from 'lucide-react';
 import { defaultLayout, projectHomepage } from '@twist/core';
@@ -36,6 +36,7 @@ import { FileSearch } from './file-search';
 import './source.css';
 
 declare const TWIST_VERSION: string;
+const Records = lazy(() => import('./records').then(module => ({ default: module.Records })));
 const CommitGraph = lazy(() => import('./commit-graph').then(module => ({ default: module.CommitGraph })));
 const DiffView = lazy(() => import('./diff-view').then(module => ({ default: module.DiffView })));
 type Source = NonNullable<WorkspaceView['source']>;
@@ -119,8 +120,8 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
     if (!layout.rightOpen) save({ rightOpen: true });
   }, selected, page => {
     if (page === 'projects') navigate();
-    else if (page === 'review') {
-      setRight('review');
+    else if (page === 'review' || page === 'records') {
+      setRight(page);
       if (!layout.rightOpen) save({ rightOpen: true });
     } else if (page === 'files' || page === 'search' || page === 'git') {
       save({ leftOpen: true, leftTab: page });
@@ -200,7 +201,8 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
   const [replacing, setReplacing] = useState(false);
   const saving = fileSaving || replacing;
   const [reviewDraft, reportReview] = useState(false);
-  const dirty = reviewDraft || tabs.some(item => item.draft.current);
+  const [recordPending, reportRecord] = useState(false);
+  const dirty = recordPending || reviewDraft || tabs.some(item => item.draft.current);
   const report = useCallback((_dirty: boolean, saving: boolean, editing: boolean) => {
     setSaving(saving);
     // Re-render the dirty indicators after the editor has updated its own draft ref.
@@ -563,7 +565,7 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
         {quick && <FileSearch key={space?.name} {...search} dismiss={() => setQuick(false)} />}
         <div className="toolbar-actions ml-auto flex min-w-0 items-center">
           <ClientSwitch client={client} ticket={ticket} connected={!disabled && !!session}
-            saving={saving || !!check || projectAction.isPending || !!awaiting}
+            saving={saving || recordPending || !!check || projectAction.isPending || !!awaiting}
             privateDraft={tabs.find(item => item.path === localEnvFile && item.draft.current)?.path}
             capture={capture} resume={resume} onBusy={setTransferring} />
           <div role="group" aria-label={t('layout')} className="flex items-center">
@@ -678,13 +680,18 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
         </div>
         <aside id="right" {...peek.panel('right')} style={{ width: sizes.right.value }} aria-label={t('right')}>
           {handle('right')}
-          <Pane label={t('right')} value={right} onChange={setRight} order={layout.rightOrder}
+          <Pane label={t('right')} value={right} onChange={setRight} order={layout.rightOrder && !layout.rightOrder.includes('records') ? [...layout.rightOrder, 'records'] : layout.rightOrder}
             reorder={disabled ? undefined : ids => save({ rightOrder: ids as Layout['rightOrder'] })} tabs={[
             { id: 'details', label: t('details'), icon: Info, content: <ProjectDetails project={current} mutation={projectAction}
               key={graphKey} open={open} opened={lists.strip.map(item => item.path)} notify={notices.notify}
               blocked={fileTabs.saving || !!check || git.progress?.action === 'switchBranch'}
               client={client} homepage={current && state && projectHomepage(current, projects, state.review)} /> },
             { id: 'review', label: t('review'), icon: ClipboardCheck, content: <ReviewDraft.Provider value={reportReview}>{review.panel}</ReviewDraft.Provider> },
+            { id: 'records', label: t('records'), icon: NotebookPen, content: current && state ?
+              <Suspense fallback={<Loading compact label={t('loading')} />}>
+                <ReviewDraft.Provider value={reportReview}><Records key={JSON.stringify([current.id, current.path])} project={current} revision={state.noteRevision}
+                  settings={state.review.revision} archive={state.archiveRevision} choice={review.choice} pending={reportRecord} /></ReviewDraft.Provider>
+              </Suspense> : empty(t('recordProject')) },
             { id: 'files', label: t('files'), icon: Files, content: <FileTabs key={graphKey} {...fileTabs} sidebar /> },
           ]} />
         </aside>
