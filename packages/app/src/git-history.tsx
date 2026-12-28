@@ -5,7 +5,7 @@ import { workspaceRequest } from '@twist/client';
 import { routes } from '@twist/core';
 import { useLocale } from '@twist/i18n';
 import type { HistoryEntry, HistoryFile, HistoryPage, HistoryRefs, HistorySelection, Project } from '@twist/types';
-import { IconButton, Loading, Modal, Spinner } from '@twist/ui';
+import { IconButton, Loading, Modal, Spinner, Tooltip } from '@twist/ui';
 import { ChangeIcon } from './change-icon';
 import type { Git } from './git-panel';
 
@@ -89,13 +89,12 @@ export function HistoryList({ history, project, git, refs, editing, ...view }: L
       const previous = pos ? page.entries[pos - 1] : pages[index - 1]?.entries.at(-1);
       const hash = entry.oid.slice(0, 7);
       const blocked = !entry.singleParent ? 'revertParent' : reason;
-      const labels = refs?.labels[entry.oid]?.join(', ');
-      const detail = [entry.message, entry.author, date.format(entry.time), entry.oid, labels].filter(Boolean).join('\n');
+      const labels = refs?.labels[entry.oid];
       return <Fragment key={entry.oid}>
         {previous && day.format(previous.time) !== day.format(entry.time) &&
           <div className="history-note">{day.format(entry.time)}</div>}
         <div className="history-row">
-          <CommitLine entry={entry} labels={labels} detail={detail}
+          <CommitLine entry={entry} labels={labels} time={date.format(entry.time)}
             action={<IconButton label={t('revertTarget', { hash })} disabled={!!blocked}
               title={blocked && t(blocked)} loading={pending?.action === 'revertCommit' && pending.oid === entry.oid}
               onClick={() => confirm({ entry, page: index })}><Undo2 size={14} aria-hidden /></IconButton>}>
@@ -127,19 +126,35 @@ export function HistoryList({ history, project, git, refs, editing, ...view }: L
   </>;
 }
 
-function CommitLine({ entry, labels, detail, action, children }: {
-  entry: HistoryEntry; labels?: string; detail: string; action: React.ReactNode; children: React.ReactNode;
+function CommitLine({ entry, labels, time, action, children }: {
+  entry: HistoryEntry; labels?: string[]; time: string; action: React.ReactNode; children: React.ReactNode;
 }) {
   const [expanded, expand] = useState(false);
+  const hash = entry.oid.slice(0, 7);
+  const body = entry.message.startsWith(entry.subject) ? entry.message.slice(entry.subject.length).trim() : entry.message;
   return <>
     <div className="history-line">
-      <button className="history-summary" title={detail} aria-label={detail} aria-expanded={expanded}
-        onClick={() => expand(!expanded)}>
-        <ChevronDown size={13} aria-hidden />
-        <CircleUserRound size={13} className="file-purple" aria-hidden />
-        {labels && <span className="history-ref truncate">{labels}</span>}
-        <span className="truncate">{entry.subject || entry.oid.slice(0, 7)}</span>
-      </button>
+      <Tooltip.Root>
+        <Tooltip.Trigger asChild>
+          <button className="history-summary" aria-expanded={expanded} onClick={() => expand(!expanded)}>
+            <ChevronDown size={13} aria-hidden />
+            <CircleUserRound size={13} className="file-purple" aria-hidden />
+            {!!labels?.length && <span className="history-ref truncate">{labels.join(', ')}</span>}
+            <span className="truncate">{entry.subject || hash}</span>
+          </button>
+        </Tooltip.Trigger>
+        <Tooltip.Portal>
+          <Tooltip.Content side="right" sideOffset={6} collisionPadding={8} className="tip commit-tip custom-scrollbar">
+            <strong>{entry.subject || hash}</strong>
+            <span className="muted">{entry.author} · {time}</span>
+            {body && <span className="whitespace-pre-wrap">{body}</span>}
+            {!!labels?.length && <span className="flex flex-wrap gap-1">
+              {labels.map(label => <span className="commit-badge" key={label}>{label}</span>)}
+            </span>}
+            <code className="select-text"><strong>{hash}</strong><span className="muted">{entry.oid.slice(7)}</span></code>
+          </Tooltip.Content>
+        </Tooltip.Portal>
+      </Tooltip.Root>
       <span className="history-tools">{action}</span>
     </div>
     {expanded && children}

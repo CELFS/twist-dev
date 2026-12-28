@@ -3,6 +3,7 @@ import './styles.css';
 
 export { ActionMenu, IconButton, Loading, Modal, SelectMenu, Spinner, ToggleMenu, TooltipProvider } from './controls';
 export { Pane } from './pane';
+export * as Tooltip from '@radix-ui/react-tooltip';
 export { ResizeHandle } from './resize-handle';
 
 interface Option<T extends string> {
