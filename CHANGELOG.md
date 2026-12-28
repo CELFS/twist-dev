@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.28
+
+- Click in a file preview or editor, or switch file tabs, to reveal the active file in the project tree. The tree expands its parent folders and scrolls only when needed. Git and Search stay open until you return to Files.
+
 ## 0.1.27
 
 - Middle-click a file tab to close it. Keep selections across tabs and use editor shortcuts for comments, line operations, multiple selections, navigation and search.

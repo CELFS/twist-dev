@@ -793,5 +793,10 @@
   "checkGroupLocate": "从分组定位项目",
   "checkGroupLocateNote": "使用有更改的工作树和两个同名项目。",
   "checkGroupLocateSteps": "折叠分组，聚焦轮播中的项目名并激活，切换选中项目后调整列表宽度。",
-  "checkGroupLocateExpected": "聚焦时暂停轮播，激活后对应行进入可见范围。仅选中项目名显示绿色，工作树左侧有分支图标，第二行状态与名称对齐。"
+  "checkGroupLocateExpected": "聚焦时暂停轮播，激活后对应行进入可见范围。仅选中项目名显示绿色，工作树左侧有分支图标，第二行状态与名称对齐。",
+  "releaseSummary28": "点击预览区、编辑区或切换文件标签时，左侧目录树自动展开并定位当前文件。",
+  "checkFileReveal": "目录树跟随当前文件",
+  "checkFileRevealNote": "在桌面端和网页端分别使用不同目录和工作树中的多层同名文件。",
+  "checkFileRevealSteps": "折叠父目录后点击预览区，编辑草稿时重复操作。快速切换标签，再分别在打开 Git、搜索和隐藏侧栏的状态下切换文件，最后返回文件树。",
+  "checkFileRevealExpected": "只展开当前文件的各级父目录，高亮文件行并按需滚入可见范围。其他目录、编辑焦点、草稿和面板可见性均保持不变。"
 }
