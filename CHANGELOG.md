@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.34
+
+- Review startup, shutdown, terminal controls and Git changes in separate built-in checklists for 0.1.32 and 0.1.33. Existing results and feedback stay with their original releases.
+- See a distinct timeout message when the local service takes too long to start or respond.
+
 ## 0.1.33
 
 - Follow branches in the commit graph with distinct colors that stay with each line through merges, column shifts and page changes.

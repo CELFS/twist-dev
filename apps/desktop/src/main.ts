@@ -54,6 +54,8 @@ async function startPackagedService() {
       const code = error instanceof Error && 'code' in error ? error.code : undefined;
       if (code === serviceStartExit.portInUse) reason = 'updatePort';
       if (code === serviceStartExit.exitedEarly) reason = 'previewExited';
+      if (code === serviceStartExit.timeout || error instanceof Error &&
+        (error.name === 'TimeoutError' || ('killed' in error && error.killed))) reason = 'startupTimeout';
     }
     const retry = attempt === 0 && reason !== 'previewExited';
     const { response } = await dialog.showMessageBox({

@@ -83,5 +83,5 @@ async function run(command: string | undefined) {
 
 run(process.argv[2]).catch(error => {
   console.error(error.message);
-  process.exitCode ??= 1;
+  process.exitCode ??= process.argv[2] === 'start' && error.name === 'AbortError' ? serviceStartExit.timeout : 1;
 });

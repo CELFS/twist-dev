@@ -6,7 +6,7 @@ export type { ToolUsage } from '@twist/types';
 
 export const loopback = '127.0.0.1';
 export const servicePort = 4311;
-export const serviceStartExit = { portInUse: 2, exitedEarly: 3 } as const;
+export const serviceStartExit = { portInUse: 2, exitedEarly: 3, timeout: 4 } as const;
 export const webPort = 4312;
 export const serviceOrigin = `http://${loopback}:${servicePort}`;
 export const webOrigin = `http://${loopback}:${webPort}`;

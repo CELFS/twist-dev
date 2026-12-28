@@ -93,6 +93,22 @@ const included = [
   ['0.1.31', 'checkViewerChanges', 'terminal'],
   ['0.1.31', 'checkProcessCleanup', 'terminal'],
   ['0.1.31', 'checkUpdateCancel', 'terminal'],
+  ['0.1.32', 'checkServiceLaunch', 'projects'],
+  ['0.1.32', 'checkQuitPaths', 'terminal'],
+  ['0.1.32', 'checkBackgroundExit', 'terminal'],
+  ['0.1.32', 'checkExitBlockers', 'terminal'],
+  ['0.1.32', 'checkServiceDrain', 'logs'],
+  ['0.1.32', 'checkSessionRail', 'terminal'],
+  ['0.1.32', 'checkWindowFrame', 'git'],
+  ['0.1.33', 'checkGraphTracks', 'git'],
+  ['0.1.33', 'checkCloseLabels', 'files'],
+  ['0.1.33', 'checkPickerCounts', 'git'],
+  ['0.1.33', 'checkGraphFileViews', 'git'],
+  ['0.1.33', 'checkGraphHeight', 'git'],
+  ['0.1.33', 'checkGraphDialog', 'git'],
+  ['0.1.33', 'checkMessageSize', 'git'],
+  ['0.1.34', 'checkReviewBackfill', 'review'],
+  ['0.1.34', 'checkLaunchTimeout', 'projects'],
 ] as const;
 
 export function archiveStore(db: DatabaseSync) {
