@@ -1153,5 +1153,18 @@
   "checkWorkbenchSwitch": "跨端接续与资源回收",
   "checkWorkbenchSwitchNote": "在桌面和网页使用临时项目及分屏终端。",
   "checkWorkbenchSwitchSteps": "切换右栏和终端布局，保留普通文件草稿并在另一端接续。反复切换内容，关闭文件并检查编辑器和终端。另用本地环境文件草稿尝试接续。",
-  "checkWorkbenchSwitchExpected": "另一端恢复标签、选区和面板。关闭文件会释放编辑器，不会结束共享终端。环境文件草稿阻止接续，草稿内容不会写入浏览器存储。"
+  "checkWorkbenchSwitchExpected": "另一端恢复标签、选区和面板。关闭文件会释放编辑器，不会结束共享终端。环境文件草稿阻止接续，草稿内容不会写入浏览器存储。",
+  "releaseSummary44": "编辑器按符号用途区分代码颜色，预览、编辑和历史差异随工作区主题切换。",
+  "checkScriptColors": "脚本中的符号颜色",
+  "checkScriptColorsNote": "准备 JS、TS、JSX 和 TSX 文件，包含大写开头的参数、小写类名、类型别名、常量和函数。",
+  "checkScriptColorsSteps": "用深色主题对照声明和引用。在同名符号被局部参数遮蔽的位置、组件属性和表达式中检查颜色，再修改声明并折叠代码。",
+  "checkScriptColorsExpected": "变量和参数为浅蓝色，类和类型为青绿色。常量、函数、关键字、控制语句、字符串和注释可区分。编辑后颜色按新上下文更新，折叠可用。",
+  "checkEditorTheme": "代码预览与编辑主题",
+  "checkEditorThemeNote": "在隔离工作区准备仅含虚构键值的 .env.local，以及 JSON、CSS 和 Markdown 文件。",
+  "checkEditorThemeSteps": "在桌面和网页分别预览和编辑文件。保留草稿，查找重复的词、选择文本并打开命令菜单。切换浅色、深色和跟随系统，改变系统外观。",
+  "checkEditorThemeExpected": "环境变量的键、值和注释清晰，底色与面板一致，查找结果无棕色底。行号、缩进线、括号、当前行、选区和菜单随主题切换，草稿与光标位置保留。",
+  "checkDiffTheme": "差异视图配色",
+  "checkDiffThemeNote": "准备含多处增删的文件历史和一份与磁盘内容冲突的草稿。",
+  "checkDiffThemeSteps": "切换历史差异的片段和全文视图，定位下一处改动并选择文本。对照磁盘与草稿，切换主题和自动换行。",
+  "checkDiffThemeExpected": "背景与编辑器协调，行号、选区、增删行和当前改动清晰可辨。对比两侧使用相同的语法配色，切换主题不改变阅读位置。"
 }

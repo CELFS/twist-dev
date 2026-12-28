@@ -3,7 +3,9 @@ import { useLocale } from '@twist/i18n';
 import { editor, languages, KeyCode, KeyMod, MarkerSeverity } from 'monaco-editor/editor';
 import 'monaco-editor/features/codicon/register.js';
 import 'monaco-editor/editor/contrib/folding/browser/folding.js';
-import { scriptFolding } from './script-folding';
+import 'monaco-editor/editor/contrib/semanticTokens/browser/documentSemanticTokens.js';
+import { scriptFeatures } from './script-folding';
+import { editorTheme, editorThemeName } from './editor-theme';
 import { watchEditor, type ReportMetrics } from './editor-status';
 import type { EditorModels } from './editor-models';
 import type { EditorPosition } from '@twist/types';
@@ -41,6 +43,8 @@ globalThis.MonacoEnvironment = {
 };
 
 registerLanguages(languages);
+editor.defineTheme('twist-dark', editorTheme(true));
+editor.defineTheme('twist-light', editorTheme(false));
 const languageFor = languageResolver(languages.getLanguages());
 editor.addKeybindingRule({
   keybinding: KeyMod.CtrlCmd | KeyMod.Shift | KeyCode.KeyP,
@@ -82,8 +86,7 @@ export default function CodeEditor({ models, metrics, commands, path, jump, text
     const media = matchMedia('(prefers-color-scheme: dark)');
     const root = document.documentElement;
     function theme() {
-      const value = root.dataset.theme;
-      editor.setTheme(value === 'light' || (value === 'system' && !media.matches) ? 'vs' : 'vs-dark');
+      editor.setTheme(editorThemeName(root.dataset.theme, media.matches));
     }
     const observer = new MutationObserver(theme);
     observer.observe(root, { attributes: true, attributeFilter: ['data-theme'] });
@@ -91,12 +94,15 @@ export default function CodeEditor({ models, metrics, commands, path, jump, text
     const language = languageFor(path, text);
     const model = models.take(position, text, language) ?? editor.createModel(text, language);
     modelText.current = text;
-    const folding = !comparing && (language === 'javascript' || language === 'typescript')
-      ? scriptFolding(model, path) : undefined;
+    const script = scriptFeatures(model, path, !comparing);
+    let diskScript: ReturnType<typeof scriptFeatures>;
     const columns = (width: number) => width < 480 ? 30 : width < 760 ? 55 : 90;
     let maxColumn = columns(host.current!.clientWidth);
     const options: editor.IStandaloneEditorConstructionOptions = {
       automaticLayout: true, readOnly: !editable,
+      theme: editorThemeName(root.dataset.theme, media.matches), 'semanticHighlighting.enabled': true,
+      guides: { indentation: true, highlightActiveIndentation: true, bracketPairs: 'active' },
+      bracketPairColorization: { enabled: true },
       minimap: { enabled: !comparing, size: 'fit', showSlider: 'always', maxColumn,
         renderCharacters: false, showRegionSectionHeaders: false, showMarkSectionHeaders: false },
       lineNumbers: 'on', lineNumbersMinChars: 3, renderLineHighlight: 'all',
@@ -108,6 +114,7 @@ export default function CodeEditor({ models, metrics, commands, path, jump, text
     }) : null;
     if (diff) {
       original.current = editor.createModel(compare!, language);
+      diskScript = scriptFeatures(original.current, path, false);
       diskView.current = diff.getOriginalEditor();
       diff.setModel({ original: original.current, modified: model });
     }
@@ -165,7 +172,6 @@ export default function CodeEditor({ models, metrics, commands, path, jump, text
     const scroll = view.onDidScrollChange(remember);
     const start = view.onDidCompositionStart(() => setComposing(true));
     const end = view.onDidCompositionEnd(() => setComposing(false));
-    theme();
     const listener = model.onDidChangeContent(event => {
       if (event.isFlush) return;
       modelText.current = model.getValue();
@@ -179,7 +185,8 @@ export default function CodeEditor({ models, metrics, commands, path, jump, text
       media.removeEventListener('change', theme);
       stopMetrics?.();
       resizeMap?.dispose();
-      folding?.dispose();
+      script?.dispose();
+      diskScript?.dispose();
       cursor.dispose();
       scroll.dispose();
       start.dispose();

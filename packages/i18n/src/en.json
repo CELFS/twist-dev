@@ -1153,5 +1153,18 @@
   "checkWorkbenchSwitch": "Client handoff and resource cleanup",
   "checkWorkbenchSwitchNote": "Use disposable projects and split terminals on desktop and web.",
   "checkWorkbenchSwitchSteps": "Change the right panel and terminal layout. Keep an ordinary file draft and continue in the other client. Switch tabs repeatedly, close files and inspect editors and terminals. Try a separate handoff with a local environment file draft.",
-  "checkWorkbenchSwitchExpected": "Tabs, selections and panels resume in the other client. Closing files releases editors and leaves shared terminals running. An environment file draft blocks handoff. Browser storage contains no draft text."
+  "checkWorkbenchSwitchExpected": "Tabs, selections and panels resume in the other client. Closing files releases editors and leaves shared terminals running. An environment file draft blocks handoff. Browser storage contains no draft text.",
+  "releaseSummary44": "The editor colors symbols by role. Previews, editing and history diffs follow the workspace theme.",
+  "checkScriptColors": "Script symbol colors",
+  "checkScriptColorsNote": "Prepare JS, TS, JSX and TSX files with capitalized parameters, lowercase class names, type aliases, constants and functions.",
+  "checkScriptColorsSteps": "Compare declarations and references in dark mode. Check a local parameter that shadows another symbol, component attributes and expressions. Edit a declaration and fold a block.",
+  "checkScriptColorsExpected": "Variables and parameters are light blue, and classes and types are teal. Constants, functions, keywords, control flow, strings and comments are distinct. Colors reflect the edit and folding still works.",
+  "checkEditorTheme": "Preview and editor themes",
+  "checkEditorThemeNote": "Use an isolated workspace with a .env.local file containing only fictional keys and values, plus JSON, CSS and Markdown files.",
+  "checkEditorThemeSteps": "Preview and edit files on desktop and web. Keep a draft, find a repeated word, select text and open the command palette. Switch between light, dark and system themes and change the system appearance.",
+  "checkEditorThemeExpected": "Environment keys, values and comments are legible on the panel background. Search matches have no brown tint. Line numbers, indent guides, brackets, the current line, selections and menus follow the theme. The draft and cursor position stay intact.",
+  "checkDiffTheme": "Diff colors",
+  "checkDiffThemeNote": "Use a file with several additions and deletions in its history and a draft that conflicts with the file on disk.",
+  "checkDiffThemeSteps": "Switch between hunks and the full file, jump to the next change and select text. Compare the draft with the file on disk, change themes and toggle word wrap.",
+  "checkDiffThemeExpected": "The background matches the editor. Line numbers, selections, additions, deletions and the current change remain distinct. Both sides of the comparison share syntax colors and switching themes preserves the reading position."
 }

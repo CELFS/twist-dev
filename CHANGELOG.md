@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.44
+
+- Distinguish variables, parameters, types and functions in JavaScript, TypeScript, JSX and TSX.
+- Match editor and history diff backgrounds to the workspace, with clearer selections and search matches in light and dark themes.
+
 ## 0.1.43
 
 - Keep the project list at the start of the tab strip and navigate back and forward across files, diffs and the commit graph.
