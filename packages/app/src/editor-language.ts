@@ -1,5 +1,31 @@
 import type { languages } from 'monaco-editor/editor';
 
+export const dotenv: languages.IMonarchLanguage = {
+  tokenizer: {
+    root: [
+      [/\s+/, ''],
+      [/#.*$/, 'comment'],
+      [/export(?=\s+[\w.-]+\s*=)/, 'keyword'],
+      [/[\w.-]+(?=\s*=)/, 'variable'],
+      [/=/, 'delimiter'],
+      [/"/, 'string', '@quoted'],
+      [/'/, 'string', '@literal'],
+      [/\$\{[\w.-]+\}|\$\w+/, 'variable'],
+      [/[^#"'$\s=]+/, 'string'],
+    ],
+    quoted: [
+      [/\\./, 'string.escape'],
+      [/\$\{[\w.-]+\}|\$\w+/, 'variable'],
+      [/"/, 'string', '@pop'],
+      [/[^"\\$]+|./, 'string'],
+    ],
+    literal: [
+      [/'/, 'string', '@pop'],
+      [/[^']+/, 'string'],
+    ],
+  },
+};
+
 // Extra filenames outside Monaco's extension lists. Only registered grammars can be selected.
 const aliases: Record<string, string> = {
   '.pyi': 'python', '.pyw': 'python',
@@ -23,6 +49,7 @@ export function languageResolver(registered: languages.ILanguageExtensionPoint[]
   return (path: string, text: string) => {
     const name = path.split('/').at(-1)!.toLowerCase();
     if (names.has(name)) return names.get(name)!;
+    if (/^\.env[.-]/.test(name) && ids.has('dotenv')) return 'dotenv';
     if (/^(dockerfile|containerfile)\./.test(name) && ids.has('dockerfile')) return 'dockerfile';
     for (let index = name.indexOf('.'); index >= 0; index = name.indexOf('.', index + 1)) {
       const language = suffixes.get(name.slice(index));

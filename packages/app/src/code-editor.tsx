@@ -21,12 +21,15 @@ import 'monaco-editor/features/smartSelect/register.js';
 import 'monaco-editor/features/gotoLine/register.js';
 import 'monaco-editor/features/clipboard/register.js';
 import 'monaco-editor/languages/definitions/register.all.js';
-import { languageResolver } from './editor-language';
+import { dotenv, languageResolver } from './editor-language';
 
 globalThis.MonacoEnvironment = {
   getWorker: (_, label) => label === 'json' ? new JsonWorker() : new EditorWorker(),
 };
 
+languages.register({ id: 'dotenv', filenames: ['.env'], extensions: ['.env'] });
+languages.setLanguageConfiguration('dotenv', { comments: { lineComment: '#' } });
+languages.setMonarchTokensProvider('dotenv', dotenv);
 const languageFor = languageResolver(languages.getLanguages());
 
 interface Props {
