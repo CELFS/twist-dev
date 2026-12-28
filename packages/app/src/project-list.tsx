@@ -115,7 +115,8 @@ export function ProjectDetails({ project, mutation, client, homepage, open, open
   );
 }
 
-function ProjectTitle({ project, disabled, send, notify, children }: Pick<RowProps, 'notify' | 'project' | 'disabled' | 'send' | 'children'>) {
+function ProjectTitle({ project, disabled, send, notify, select, selected, children }: Pick<RowProps,
+  'notify' | 'project' | 'disabled' | 'send' | 'select' | 'selected' | 'children'>) {
   const { t } = useLocale();
   const request = useRef(0);
   const dir = project.path.split('/').at(-1) || project.path;
@@ -130,7 +131,8 @@ function ProjectTitle({ project, disabled, send, notify, children }: Pick<RowPro
   }
   return (
     <div className="project-title" title={project.path}>
-      {children}
+      <button className="project-name truncate" title={project.name + ' · ' + project.path}
+        onClick={() => select()} aria-pressed={selected}>{project.name}</button>
       <IconButton label={t('openFolder')} disabled={disabled || project.state === 'missing'}
         onClick={() => send({ action: 'reveal', id: project.id })}>
         <Folder size={13} aria-hidden />
@@ -138,6 +140,7 @@ function ProjectTitle({ project, disabled, send, notify, children }: Pick<RowPro
       <IconButton label={t('copyName')} onClick={copy}>
         <Copy size={13} />
       </IconButton>
+      {children}
       {dir !== project.name && <span className="directory truncate">{dir}</span>}
     </div>
   );
@@ -191,10 +194,9 @@ function ProjectRow({ project: p, notify, gitWrites, deselect, connected, select
           {onDrag && <span className="grip" draggable={!disabled} title={t('moveProject')} onDragStart={onDrag}>
             <GripVertical size={16} />
           </span>}
-          {children}
           <div className="project-info">
-            <ProjectTitle project={p} notify={notify} disabled={disabled} send={send}>
-              <button className="project-name truncate" title={p.name + ' · ' + p.path} onClick={() => select()} aria-pressed={selected}>{p.name}</button>
+            <ProjectTitle project={p} notify={notify} disabled={disabled} send={send} select={select} selected={selected}>
+              {children}
             </ProjectTitle>
           </div>
         </div>
@@ -341,7 +343,7 @@ export function ProjectList({ notify, mutation, projects, selected, select, conn
                 {trees.length > 0 && <button type="button" className="trees" aria-expanded={open}
                   aria-label={t('worktrees') + ' · ' + p.name + ' · ' + trees.length} title={t('worktrees') + ' · ' + trees.length}
                   onClick={() => setExpanded(open ? expanded.filter(id => id !== p.id) : [...expanded, p.id])}>
-                  <ChevronDown size={13} aria-hidden /><span className="truncate">{trees.length}</span>
+                  <GitBranch size={13} aria-hidden />{trees.length}<ChevronDown size={11} aria-hidden />
                 </button>}
               </ProjectRow>
               {open && trees.map(child => <ProjectRow key={child.id} project={child} selected={selected === child.id}
