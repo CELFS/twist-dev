@@ -26,6 +26,11 @@ if (process.isMainFrame) {
   ipcRenderer.on('close-check', (_, attempt) => ipcRenderer.send('close-checked', attempt));
   const updates: UpdateBridge = {
     guard: (language, state) => ipcRenderer.send('restart-state', language, state),
+    locate(callback) {
+      const receive = (_event: Electron.IpcRendererEvent, session?: string) => callback(session);
+      ipcRenderer.on('locate-work', receive);
+      return () => { ipcRenderer.removeListener('locate-work', receive); };
+    },
     watch(callback) {
       const receive = (_event: Electron.IpcRendererEvent, status: UpdateStatus) => callback(status);
       ipcRenderer.on('update-status', receive);

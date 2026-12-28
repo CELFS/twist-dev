@@ -93,6 +93,15 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
   const output = useConsole(state, current, () => {
     if (!bottomVisible) save({ bottomOpen: true });
   }, peek.floating === 'bottom');
+  const locateWork = useEffectEvent((session?: string) => {
+    if (!state) return;
+    if (session) {
+      if (!state.terminals.some(s => s.id === session && !s.exit)) return;
+      output.activate(session);
+    } else output.setPanel('tasks');
+    if (!layout.bottomOpen) save({ bottomOpen: true });
+  });
+  useEffect(() => window.twistUpdate?.locate(id => locateWork(id)), []);
   const tasks = projects.flatMap(p => {
     const task = state?.previews.find(task => task.id === p.id && task.state !== 'failed');
     const activity = p.state === 'installing' ? p.state : task?.state;
@@ -638,7 +647,7 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
           }}><Activity size={14} aria-hidden />{running.length}</button>}
         {active && <EditorStatus key={JSON.stringify([visit, active.project, active.path])} report={metrics} />}
         {client === 'desktop' && <UpdateButton drafts={dirty || git.hasDrafts}
-          offline={disabled} busy={saving || !!pending} transferring={transferring} terminals={!!state?.terminals.some(session => !session.exit) || !!state?.clients.web} />}
+          offline={disabled} busy={saving || !!pending} transferring={transferring} />}
         {notices.bell}
         {status}
       </footer>

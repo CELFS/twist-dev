@@ -1,3 +1,4 @@
+import { viewer } from './connection.ts';
 import { routes } from '@twist/core';
 import type { ConsoleAction, ConsoleFrame, StreamTarget } from '@twist/types';
 
@@ -47,6 +48,7 @@ export function connectStream(target: StreamTarget, receive: (frame: ConsoleFram
       const { ticket } = await consoleAction({ action: 'attach', ...target }, controller.signal);
       if (generation !== key || !ticket) return;
       const url = new URL(routes.stream, location.origin);
+      url.searchParams.set('viewer', viewer);
       url.protocol = 'ws:';
       const current = socket = new WebSocket(url);
       const send: StreamWrite = data => {

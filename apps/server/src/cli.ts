@@ -47,9 +47,10 @@ function portReleased() {
 }
 
 async function run(command: string | undefined) {
-  if ((command === 'prepare-update' || command === 'confirm-restart' || command === 'desktop-close') && buildId) {
+  if ((command === 'prepare-update' || command === 'confirm-restart' ||
+    command === 'desktop-close' || command === 'confirm-close') && buildId) {
     const result = await control(command);
-    console.log(command === 'desktop-close' && result === 'stopped' && !await portReleased() ? 'busy' : result);
+    console.log(result === 'stopped' && !await portReleased() ? 'busy' : result);
     return;
   }
   if (command !== 'start' && command !== 'stop' && command !== 'status') {

@@ -3,7 +3,7 @@ import { execFile } from 'node:child_process';
 import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { promisify } from 'node:util';
-import { serviceOrigin, type RestartGuard } from '@twist/core';
+import { serviceOrigin, type RestartGuard, type StopItem } from '@twist/core';
 import { localExecutable } from './local-build';
 import en from '../../../packages/i18n/src/en.json';
 import zh from '../../../packages/i18n/src/zh.json';
@@ -12,7 +12,7 @@ export const blockers = {
   clients: 'updateClients', sessions: 'restartSessions', work: 'updateWork', handoff: 'updateHandoff',
 } as const;
 
-export function setupAbout(window: BrowserWindow, command: (action: 'prepare-update' | 'confirm-restart' | 'desktop-close') => Promise<string>,
+export function setupAbout(window: BrowserWindow, command: (action: 'prepare-update' | 'confirm-restart' | 'desktop-close' | 'confirm-close') => Promise<string>,
   restore: () => Promise<unknown>, resources: string) {
   const languages = new Map([['zh', zh], ['en', en]]);
   let language = new Intl.Locale(app.getLocale()).language;
@@ -63,42 +63,65 @@ export function setupAbout(window: BrowserWindow, command: (action: 'prepare-upd
     }
   }
 
-  async function closeWorkbench(complete = false) {
-    let warning: keyof typeof en | undefined;
-    window.setEnabled(false);
-    window.setProgressBar(2);
-    try {
-      if (complete && contents.isCrashed()) warning = 'consoleFailed';
-      else if (!contents.isCrashed()) {
-        if (!await checkRenderer()) warning = 'terminalStillRunning';
-        else if (guard === 'drafts') warning = 'branchDrafts';
-        else if (guard === 'handoff') warning = 'updateHandoff';
-      }
-      if (!warning) {
-        const result = await command('desktop-close');
-        // Ordinary quit can leave a shared backend running. Complete quit needs a verified stop.
-        if (complete && (result === 'shared' || result === 'clients')) warning = 'quitShared';
-        else if (result !== 'stopped' && result !== 'shared') {
-          warning = result === 'handoff' ? 'updateHandoff' : result === 'sessions' ? 'restartSessions' : 'terminalStillRunning';
+  async function prepareStop(mode: 'close' | 'complete' | 'restart' | 'update') {
+    const close = mode === 'close' || mode === 'complete';
+    const message = t(mode === 'complete' ? 'quitCompletely' : close ? 'close' : mode === 'update' ? 'updateRestart' : 'restartApp');
+    async function check(confirmed: boolean) {
+      window.setEnabled(false);
+      window.setProgressBar(2);
+      try {
+        if (contents.isCrashed()) return mode === 'close' ? 'shared' : 'busy';
+        if (!await checkRenderer()) return 'busy';
+        if (guard !== 'clear' && !(mode === 'close' && guard === 'offline')) return guard;
+        return await command(close ? confirmed ? 'confirm-close' : 'desktop-close' :
+          confirmed ? 'confirm-restart' : 'prepare-update');
+      } finally {
+        if (!window.isDestroyed()) {
+          window.setEnabled(true);
+          window.setProgressBar(-1);
         }
-        if (guard === 'drafts') warning = 'branchDrafts';
-      }
-    } catch { warning = 'consoleFailed'; }
-    finally {
-      if (!window.isDestroyed()) {
-        window.setEnabled(true);
-        window.setProgressBar(-1);
       }
     }
-    if (window.isDestroyed()) return;
-    if (warning) {
-      await dialog.showMessageBox(window, { type: 'warning', message: t(complete ? 'quitCompletely' : 'close'), detail: t(warning), buttons: [t('close')] });
-      return;
+    let result = await check(false);
+    if (result.startsWith('details:')) {
+      const { idle, items }: { idle: boolean; items: StopItem[] } = JSON.parse(result.slice(8));
+      const lines = items.map(item => [
+        item.project || (item.id && t('standaloneTerminal')), item.service && t('service'),
+        item.name, item.number && '#' + item.number, t(item.status),
+      ].filter(Boolean).join(' · ').replace(/[\x00-\x1f\x7f]/g, ' '));
+      const target = items.find(item => item.id && item.status !== 'idleTerminal') ?? (idle ? items[0] : undefined);
+      const buttons = [t('restartCancel'), t(target ? 'locateTerminal' : 'tasks')];
+      if (idle) buttons.push(t(close ? 'closeIdle' : 'restartEnd'));
+      const { response } = await dialog.showMessageBox(window, {
+        type: 'warning', message, detail: [...lines, '', t(idle ? 'restartIdle' : 'restartSessions')].join('\n'),
+        buttons, defaultId: 0, cancelId: 0,
+      });
+      if (response === 1) contents.send('locate-work', target?.id);
+      if (!idle || response !== 2) return false;
+      result = await check(true);
     }
-    quitting = true;
-    if (complete) return app.quit();
-    window.close();
-    if (!window.isDestroyed()) quitting = false;
+    // Ordinary quit can leave a shared backend running. Complete quit needs a verified stop.
+    if (result === 'stopped' || mode === 'close' && result === 'shared') return true;
+    const warning = result === 'drafts' ? close ? 'branchDrafts' : 'updateDrafts' :
+      result === 'clients' || result === 'shared' ? 'quitShared' :
+        result === 'offline' ? 'consoleFailed' : result.startsWith('details:') ? 'outdated' :
+          Object.hasOwn(blockers, result) ? blockers[result as keyof typeof blockers] : 'restartBusy';
+    await dialog.showMessageBox(window, { type: 'warning', message, detail: t(warning), buttons: [t('close')] });
+    return false;
+  }
+
+  async function closeWorkbench(complete = false) {
+    try {
+      if (!await prepareStop(complete ? 'complete' : 'close') || window.isDestroyed()) return;
+      quitting = true;
+      if (complete) return app.quit();
+      window.close();
+      if (!window.isDestroyed()) quitting = false;
+    } catch {
+      quitting = false;
+      await restore().catch(() => {});
+      if (!window.isDestroyed()) await dialog.showMessageBox(window, { type: 'error', message: t('close'), detail: t('consoleFailed') });
+    }
   }
 
   async function restartWorkbench(showAbout: boolean) {
@@ -120,35 +143,9 @@ export function setupAbout(window: BrowserWindow, command: (action: 'prepare-upd
         });
         if (response !== 1) return;
       }
-      const warn = (message: keyof typeof en) => dialog.showMessageBox(window, {
-        type: 'warning', message: restart, detail: t(message), buttons: [t('close')],
-      });
-      let execPath: string | undefined;
-      async function prepare(action: 'prepare-update' | 'confirm-restart') {
-        execPath = await localExecutable(resources);
-        window.setEnabled(false);
-        try {
-          if (contents.isCrashed() || !await checkRenderer()) return 'busy';
-          if (guard !== 'clear') return guard;
-          preparing = true;
-          return await command(action);
-        } finally { window.setEnabled(true); }
-      }
-      let result = await prepare('prepare-update');
-      if (result === 'idle') {
-        preparing = false;
-        const confirm = await dialog.showMessageBox(window, {
-          type: 'warning', message: restart, detail: t('restartIdle'),
-          buttons: [t('restartCancel'), t('restartEnd')], defaultId: 0, cancelId: 0,
-        });
-        if (confirm.response !== 1) return;
-        result = await prepare('confirm-restart');
-      }
-      if (result !== 'stopped') {
-        preparing = false;
-        if (result === 'drafts') return await warn('updateDrafts');
-        return await warn(Object.hasOwn(blockers, result) ? blockers[result as keyof typeof blockers] : 'restartBusy');
-      }
+      const execPath = await localExecutable(resources);
+      preparing = true;
+      if (!await prepareStop('restart')) return;
       // Electron starts the replacement only after this process (and its single-instance lock) exits.
       const scheduled: unknown = app.relaunch(execPath ? { execPath, args: [] } : { args: [] });
       if (scheduled === false) throw new Error('Relaunch failed');
@@ -180,6 +177,7 @@ export function setupAbout(window: BrowserWindow, command: (action: 'prepare-upd
     Menu.setApplicationMenu(menu);
   }
   return {
+    prepareInstall: () => prepareStop('update'),
     begin() {
       if (active || installing || guard !== 'clear') return false;
       installing = true;

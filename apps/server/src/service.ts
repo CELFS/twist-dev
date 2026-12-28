@@ -7,6 +7,7 @@ import websocket from '@fastify/websocket';
 import type { WebSocket } from 'ws';
 import { setTimeout as wait } from 'node:timers/promises';
 import { clients, languages, routes, serviceOrigin, servicePort, themes, webOrigin } from '@twist/core';
+import type { StopItem } from '@twist/core';
 import type { ClientKind, PreferenceChange, ServiceSample, WorkspaceSnapshot } from '@twist/types';
 import { openPreferences } from './preferences.ts';
 import { createProjects } from './projects.ts';
@@ -26,6 +27,7 @@ export async function createService(database: string, dev: boolean, clientsChang
   const connections = new Map<WebSocket, ClientKind>();
   const sentReviews = new WeakMap<WebSocket, number>();
   const incremental = new WeakSet<WebSocket>();
+  const viewers = new WeakMap<WebSocket, string>();
   const pendingPongs = new Set<WebSocket>();
   let preferences: ReturnType<typeof openPreferences> | undefined;
   let projects: ReturnType<typeof createProjects> | undefined;
@@ -176,7 +178,7 @@ export async function createService(database: string, dev: boolean, clientsChang
     blocker: connections.size ? 'clients' : sessions.busy() ? 'sessions' :
       switching.busy() ? 'handoff' : busy() ? 'work' : undefined,
   }));
-  app.get<{ Querystring: { client: ClientKind; samples?: string; usage?: string } }>(routes.events, {
+  app.get<{ Querystring: { client: ClientKind; viewer?: string; samples?: string; usage?: string } }>(routes.events, {
     websocket: true,
     preValidation: async (request, reply) => {
       if (!request.headers.origin || !clients.includes(request.query.client)) {
@@ -186,6 +188,7 @@ export async function createService(database: string, dev: boolean, clientsChang
   }, (socket, request) => {
     if (restarting || shuttingDown || branches.current()) return socket.close(1013);
     connections.set(socket, request.query.client);
+    if (request.query.viewer) viewers.set(socket, request.query.viewer);
     socket.on('message', data => branches.receive(socket, data.toString()));
     clientsChanged?.(connections.size);
     if (request.query.samples === '1') incremental.add(socket);
@@ -249,44 +252,56 @@ export async function createService(database: string, dev: boolean, clientsChang
     return shuttingDown || restarting || connections.size > 0 || requests > 0 || switching.busy() ||
       sessions.busy() || !!projects?.busy();
   }
-  let consent: { ids: string; until: number; client: WebSocket } | undefined;
+  let consent: { ids: string; until: number; client: WebSocket; close: boolean } | undefined;
   let checking = false;
-  async function prepareUpdate(confirmed: boolean, launching: () => boolean) {
+  async function prepareStop(close: boolean, orphan: boolean, confirmed: boolean, launching: () => boolean) {
+    if (checking || restarting || shuttingDown || launching()) return 'busy' as const;
     const client = connections.keys().next().value;
-    function blocker(beforeDrain = false) {
-      if (shuttingDown || launching()) return 'busy';
-      if (connections.size !== 1 || !client || connections.get(client) !== 'desktop') return 'clients';
-      if (switching.busy()) return 'handoff';
-      if (projects?.busy() && !(beforeDrain && requests && projects.writing())) return 'work';
-      if (sessions.streaming()) return 'sessions';
+    function blocker() {
+      if (shuttingDown || launching()) return 'busy' as const;
+      if (connections.size > (orphan ? 0 : 1) || (client && connections.get(client) !== 'desktop') ||
+        sessions.shared(client && viewers.get(client))) return close ? 'shared' as const : 'clients' as const;
+      if (!close && !client) return 'clients' as const;
+      if (switching.busy() || Date.now() - webDisconnected < 5000) return 'handoff' as const;
     }
-    if (checking || restarting || !client) return 'busy' as const;
     checking = true;
     const prior = consent;
     consent = undefined;
     try {
+      const initial = blocker();
+      if (initial) return initial;
       // Live file and Git reads also use POST. Stop admitting requests before waiting
       // so overlapping polls cannot keep a restart busy indefinitely.
-      const initial = blocker(true);
-      if (initial) return initial;
       restarting = true;
-      for (let i = 0; i < 160 && requests; i++) await wait(50);
+      // Let accepted saves, Git commands, search workers and installs finish before any signals.
+      for (let i = 0; i < 120 && requests; i++) await wait(50);
+      const inspection = await sessions.terminals.inspect();
       const reason = blocker();
       if (reason) return reason;
-      if (requests) return 'busy' as const;
-      if (sessions.busy()) {
-        const idle = await sessions.idleSessions();
-        const changed = blocker();
-        if (changed) return changed;
-        if (!idle) return 'sessions' as const;
-        if (!confirmed) {
-          consent = { ids: idle.ids, client, until: Date.now() + 60000 };
-          return 'idle' as const;
-        }
-        if (prior?.client !== client || prior.ids !== idle.ids || prior.until < Date.now()) return 'busy' as const;
-        // Recheck the same detached sessions immediately before requesting a graceful exit.
-        if (!await idle.close() || sessions.busy() || blocker()) return 'busy' as const;
+      if (!inspection) return 'busy' as const;
+      const names = new Map(projects?.snapshot().map(p => [p.id, p]));
+      const items: StopItem[] = inspection.items.map(item => {
+        const p = item.project && names.get(item.project);
+        return { ...item, project: p ? p.name : item.project ? '#' + item.project : undefined,
+          status: item.service && (p && (p.state === 'starting' || p.state === 'stopping')) ? p.state : item.status };
+      });
+      for (const task of projects?.pendingWork() ?? []) {
+        items.push({ project: names.get(task.id)?.name ?? '#' + task.id, status: task.state });
       }
+      if (requests || projects?.busy() && !items.some(item => item.service || !item.id)) items.push({ status: 'pendingWrite' });
+      const idle = inspection.idle() && !requests && !projects?.busy();
+      if (items.length) {
+        if (!orphan && (!confirmed || !idle)) {
+          if (idle && client) consent = { ids: inspection.ids, client, close, until: Date.now() + 60000 };
+          return `details:${JSON.stringify({ idle, items })}` as const;
+        }
+        if (!idle) return 'sessions' as const;
+        if (!orphan && (!client || prior?.client !== client || prior.close !== close ||
+          prior.ids !== inspection.ids || prior.until < Date.now())) return 'busy' as const;
+        // Recheck the same sessions immediately before requesting a graceful exit.
+        if (!await inspection.close()) return 'busy' as const;
+      }
+      if (sessions.busy() || projects?.busy() || requests || blocker()) return 'busy' as const;
       shuttingDown = true;
       return 'ready' as const;
     } finally {
@@ -294,25 +309,12 @@ export async function createService(database: string, dev: boolean, clientsChang
       checking = false;
     }
   }
-  async function prepareClose(orphan: boolean) {
-    if (checking || restarting || shuttingDown) return 'busy' as const;
-    if (connections.size > (orphan ? 0 : 1) || [...connections.values()].includes('web')) return 'shared' as const;
-    if (Date.now() - webDisconnected < 5000) return 'handoff' as const;
-    if (switching.busy()) return 'handoff' as const;
-    if (orphan && sessions.streaming()) return 'sessions' as const;
-    restarting = true;
-    try {
-      // Let accepted saves, Git commands, search workers and installs finish before any signals.
-      for (let i = 0; i < 120 && (requests || projects?.writing()); i++) await wait(100);
-      if (requests || projects?.writing()) return 'work' as const;
-      if (switching.busy()) return 'handoff' as const;
-      const results = await Promise.allSettled([projects?.drain(), sessions.terminals.drain()]);
-      if (results.some(r => r.status === 'rejected') || sessions.terminals.busy() || projects?.busy()) {
-        return 'sessions' as const;
-      }
-      shuttingDown = true;
-      return 'ready' as const;
-    } finally { restarting = false; }
+  async function prepareUpdate(confirmed: boolean, launching: () => boolean) {
+    const result = await prepareStop(false, false, confirmed, launching);
+    return result === 'shared' ? 'clients' : result;
+  }
+  function prepareClose(orphan: boolean, confirmed = false) {
+    return prepareStop(true, orphan, confirmed, () => false);
   }
 
   async function selectDropped(paths: unknown) {

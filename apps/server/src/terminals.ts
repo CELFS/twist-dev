@@ -46,17 +46,40 @@ function createSession(info: TerminalSession, changed: () => void, remove: (fina
   const snapshot = new serializer.SerializeAddon();
   screen.loadAddon(snapshot);
   const viewers = new Map<Send, Size | undefined>();
+  const marker = randomBytes(16).toString('hex');
   const shell = service ?? pty.spawn('/bin/zsh', ['-f', '-i'], {
     ...size, cwd: info.path, name: 'xterm-256color',
-    env: { HOME: homedir(), PATH: process.env.PATH, LANG: 'en_US.UTF-8', SHELL: '/bin/zsh' },
+    env: { HOME: homedir(), PATH: process.env.PATH, LANG: 'en_US.UTF-8', SHELL: '/bin/zsh',
+      PROMPT: '%{\x1b]6971;' + marker + '\x07%}%m %1~ %# ' },
   });
   let exited = false;
   let ending: Promise<void> | undefined;
   let buffered = 0;
   let paused = false;
-  let receivedInput = false;
+  let revision = 0;
+  let prompt = false;
+  let editing = false;
+  let lineOpen = false;
   // A builtin can run without a child process. Never infer an interactive shell is idle from ps alone.
-  const untouched = () => !service && !receivedInput && !ending && !exited && !viewers.size && !buffered && !paused;
+  // Require our own prompt and the line editor entering paste mode, in parser order.
+  if (!service) {
+    screen.parser.registerOscHandler(6971, data => {
+      prompt = data === marker;
+      return true;
+    });
+    for (const final of ['h', 'l']) {
+      screen.parser.registerCsiHandler({ prefix: '?', final }, params => {
+        if (params.includes(2004)) {
+          lineOpen = final === 'h' && prompt;
+          editing = lineOpen;
+          prompt = false;
+          revision++;
+        }
+        return false;
+      });
+    }
+  }
+  const idleCandidate = () => !service && editing && !ending && !exited && viewers.size <= 1 && !buffered && !paused;
   function emit(frame: ConsoleFrame) {
     for (const send of viewers.keys()) send(frame);
   }
@@ -108,10 +131,13 @@ function createSession(info: TerminalSession, changed: () => void, remove: (fina
 
   return {
     info,
-    untouched,
+    idleCandidate,
+    token: () => info.id + ':' + revision,
+    status: () => ending ? 'stopping' : viewers.size > 1 ? 'sharedTerminal' :
+      lineOpen && !editing ? 'pendingTerminal' : 'busyTerminal',
     async idle() {
       const tty = (shell as IPty & { ptsName?: string }).ptsName?.match(/^\/dev\/(ttys\d+)$/)?.[1];
-      if (!tty || !untouched()) return false;
+      if (!tty || !idleCandidate()) return false;
       const result = await run('/bin/ps', ['-t', tty, '-o', 'pid=,ppid=,pgid=,tpgid=,state=,comm='],
         { timeout: 1000 }).catch(() => null);
       const fields = result?.stdout.trim().split(/\s+/);
@@ -120,11 +146,11 @@ function createSession(info: TerminalSession, changed: () => void, remove: (fina
         !/^(\/bin\/)?zsh$/.test(fields[5]!)) return false;
       const noChildren = await run('/usr/bin/pgrep', ['-P', String(shell.pid)], { timeout: 1000 })
         .then(() => false, error => error.code === 1 && !error.killed);
-      return noChildren && untouched();
+      return noChildren && idleCandidate();
     },
     requestExit() {
-      if (!untouched()) return;
-      try { shell.kill('SIGHUP'); } catch { /* A concurrent exit is checked by the session owner. */ }
+      if (!idleCandidate()) return;
+      try { shell.write('\x04'); } catch { /* A concurrent exit is checked by the session owner. */ }
     },
     async verify() {
       // The native spawn helper may still be changing directories when spawn returns.
@@ -143,6 +169,7 @@ function createSession(info: TerminalSession, changed: () => void, remove: (fina
       let detached = false;
       screen.write('', () => {
         if ((exited && !service) || ending || detached) return;
+        revision++;
         viewers.set(send, undefined);
         send({ type: 'screen', text: snapshot.serialize(), cols: screen.cols, rows: screen.rows });
         if (!exited) { info.clients = viewers.size; changed(); }
@@ -150,7 +177,10 @@ function createSession(info: TerminalSession, changed: () => void, remove: (fina
       return {
         input(text: string) {
           if (viewers.has(send) && !ending && !exited) {
-            receivedInput = true;
+            revision++;
+            editing = false;
+            // Do not let an earlier queued prompt overtake subsequent input.
+            if (buffered) screen.write('', () => { editing = false; prompt = false; });
             shell.write(text);
           }
         },
@@ -162,6 +192,7 @@ function createSession(info: TerminalSession, changed: () => void, remove: (fina
         detach() {
           detached = true;
           if (!viewers.delete(send) || exited) return;
+          revision++;
           info.clients = viewers.size;
           resize();
           changed();
@@ -237,22 +268,23 @@ export function createTerminals(changed: () => void) {
       changed();
     },
     busy: () => sessions.size > 0 || starting.size > 0 || childrenAlive(),
-    async drain() {
-      const shells = [...sessions.values()].filter(s => !s.info.service);
-      const results = await Promise.allSettled(shells.map(session => session.end(children)));
-      for (let i = 0; i < 40 && childrenAlive(); i++) await wait(50);
-      if (childrenAlive() || results.some(result => result.status === 'rejected')) throw new ProjectError('terminalStillRunning');
-    },
-    async idleSessions() {
+    async inspect() {
       const list = [...sessions.values()];
-      if (starting.size || !list.length || !(await Promise.all(list.map(s => s.idle()))).every(Boolean)) return;
-      const valid = () => sessions.size === list.length && !starting.size &&
-        list.every(s => sessions.get(s.info.id) === s && s.untouched());
+      const ids = () => list.map(s => s.token()).join(',');
+      const before = ids();
+      const checks = await Promise.all(list.map(s => s.idle()));
+      const valid = () => ids() === before && sessions.size === list.length && !starting.size && !childrenAlive() &&
+        list.every(s => sessions.get(s.info.id) === s);
       if (!valid()) return;
+      const idle = () => valid() && list.every((s, i) => checks[i] && s.idleCandidate());
       return {
-        ids: list.map(s => s.info.id).join(','),
+        ids: before, idle,
+        items: list.map((s, i) => ({
+          id: s.info.id, number: s.info.number, project: s.info.project, name: s.info.name,
+          service: !!s.info.service, status: s.info.service ? 'running' : checks[i] ? 'idleTerminal' : s.status(),
+        } as const)),
         async close() {
-          if (!valid()) return false;
+          if (!idle()) return false;
           for (const session of list) session.requestExit();
           for (let attempt = 0; sessions.size && attempt < 30; attempt++) await wait(50);
           return !sessions.size && !starting.size;

@@ -42,10 +42,10 @@ async function start() {
       else if (!closing && detached) scheduleExit();
     }, delay).unref();
   }
-  async function retire(orphan: boolean) {
+  async function retire(orphan: boolean, confirmed = false) {
     if (retiring || closing || (launching && orphan)) return 'busy' as const;
     retiring = true;
-    try { return await prepareClose(orphan); }
+    try { return await prepareClose(orphan, confirmed); }
     finally { retiring = false; }
   }
   function activate(build: string, desktop?: number) {
@@ -89,7 +89,7 @@ async function start() {
     controller = await listenForControl(mode, shutdown, managed ? activate : undefined,
       managed ? async confirmed => launching ? 'busy' : prepareUpdate(confirmed, () => launching) : undefined,
       managed ? selectDropped : undefined,
-      owned ? async desktop => desktop === owner ? retire(false) : 'busy' : undefined);
+      owned ? async (desktop, confirmed) => desktop === owner ? retire(false, confirmed) : 'busy' : undefined);
     if (managed && buildId) activate(buildId);
     for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {
       process.once(signal, () => void shutdown());

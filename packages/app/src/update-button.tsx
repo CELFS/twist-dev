@@ -9,8 +9,8 @@ declare global {
   interface Window { twistUpdate?: UpdateBridge }
 }
 
-export function UpdateButton({ drafts, busy, offline, transferring, terminals }: {
-  drafts: boolean; busy: boolean; offline: boolean; transferring: boolean; terminals: boolean;
+export function UpdateButton({ drafts, busy, offline, transferring }: {
+  drafts: boolean; busy: boolean; offline: boolean; transferring: boolean;
 }) {
   const { t, i18n } = useLocale();
   const [status, setStatus] = useState<UpdateStatus>();
@@ -39,7 +39,7 @@ export function UpdateButton({ drafts, busy, offline, transferring, terminals }:
   const installing = phase === 'installing';
   const working = phase === 'downloading' || phase === 'verifying' || installing;
   const label = t(ready ? 'updateReady' : 'updateAvailable', { version, build });
-  const blocked = drafts || busy || offline || transferring || terminals || mutations > 0;
+  const blocked = drafts || busy || offline || transferring || mutations > 0;
   const message = installing ? 'updateInstalling' : phase === 'failed' ? 'updateFailed' :
     phase === 'verifying' ? 'updateVerifying' : phase === 'downloading' ? 'updateDownloading' :
     drafts ? 'updateDrafts' : blocked || phase === 'blocked' ? 'updateBlocked' : 'updateConfirm';
@@ -62,7 +62,7 @@ export function UpdateButton({ drafts, busy, offline, transferring, terminals }:
         </> : <span className="sr-only">{t(message)}</span>}
       </div> : <div className="flex justify-end gap-2">
         <button className="action" onClick={() => setOpen(false)}>{t('updateLater')}</button>
-        {ready ? <button className="action primary" disabled={blocked} onClick={() => updates.install()}>{t('updateRestart')}</button> :
+        {ready ? <button className="action primary" disabled={blocked} onClick={() => { setOpen(false); updates.install(); }}>{t('updateRestart')}</button> :
           <button className="action primary" onClick={() => updates.download()}>{t('updateRetry')}</button>}
       </div>}
     </Modal>}

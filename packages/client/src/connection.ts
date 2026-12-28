@@ -4,6 +4,8 @@ import type { ClientKind, ServerUsage, ServiceSample, WorkspaceSnapshot } from '
 type EventFrame = (Omit<WorkspaceSnapshot, 'review'> & { review?: WorkspaceSnapshot['review'] })
   | { usage: ServerUsage } | { invalidate: number } | { samples: ServiceSample[] };
 
+// Correlate this page's terminal sockets across event-stream reconnects.
+export const viewer = Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2, '0')).join('');
 const changes = new EventTarget();
 export function watchUsage(notify: (value?: ServerUsage) => void) {
   const receive = (event: Event) => notify((event as CustomEvent<ServerUsage>).detail);
@@ -30,6 +32,7 @@ export function subscribeWorkspace(
   const url = new URL(routes.events, location.origin);
   url.protocol = 'ws:';
   url.searchParams.set('client', client);
+  url.searchParams.set('viewer', viewer);
   url.searchParams.set('samples', '1');
   url.searchParams.set('usage', '1');
   let socket: WebSocket | undefined;

@@ -438,6 +438,15 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
     busy: () => runner.busy() || writing.size > 0 || previews.read().some(task => task.state !== 'failed'),
     previews,
     writing: () => writing.size > 0 || runner.installingAny(),
+    pendingWork() {
+      const tasks: { id: number; state: 'queued' | 'starting' | 'stopping' | 'installing' | 'pendingWrite' }[] = [];
+      for (const { id, state } of previews.read()) if (state !== 'failed') tasks.push({ id, state });
+      for (const p of snapshot) {
+        if (runner.installing(p.id)) tasks.push({ id: p.id, state: 'installing' });
+        if (writing.has(p.id)) tasks.push({ id: p.id, state: 'pendingWrite' });
+      }
+      return tasks;
+    },
     async drain() {
       previews.cancelAll();
       await runner.drain();

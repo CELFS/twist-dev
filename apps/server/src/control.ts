@@ -31,9 +31,9 @@ async function hasControlSocket() {
   return true;
 }
 
-type RestartResult = 'busy' | 'sessions' | 'idle' | 'clients' | 'handoff' | 'work';
+type RestartResult = `details:${string}` | 'busy' | 'sessions' | 'idle' | 'clients' | 'handoff' | 'work';
 type Result = RunMode | 'shared' | 'stopped' | 'legacy' | RestartResult;
-type Command = 'status' | 'stop' | 'activate' | 'prepare-update' | 'confirm-restart' | 'desktop-close';
+type Command = 'status' | 'stop' | 'activate' | 'prepare-update' | 'confirm-restart' | 'desktop-close' | 'confirm-close';
 // Allow the bounded request drain, idle shell checks and service shutdown to finish.
 const restartTimeout = 15000;
 export async function control(action: Command): Promise<Result> {
@@ -56,6 +56,8 @@ async function waitForExit(pid: number): Promise<Result> {
 }
 
 function sendCommand(action: Command): Promise<Result> {
+  const closing = action === 'desktop-close' || action === 'confirm-close';
+  const restarting = action === 'prepare-update' || action === 'confirm-restart';
   return new Promise((resolve, reject) => {
     const req = request({
       socketPath,
@@ -66,8 +68,8 @@ function sendCommand(action: Command): Promise<Result> {
       } : {},
       path: '/' + action,
       agent: false,
-      signal: AbortSignal.timeout(action === 'desktop-close' ? 28000 :
-        action === 'prepare-update' || action === 'confirm-restart' ? restartTimeout : 5000),
+      signal: AbortSignal.timeout(closing ? 28000 :
+        restarting ? restartTimeout : 5000),
     }, response => {
       let result = '';
       response.setEncoding('utf8');
@@ -78,13 +80,13 @@ function sendCommand(action: Command): Promise<Result> {
           resolve('legacy');
         } else if (response.headers['x-twist-dev'] !== '1' || response.statusCode !== 200) {
           reject(new Error('Unexpected response from the local control socket.'));
-        } else if (action === 'desktop-close' && result === 'stopped') {
+        } else if ((closing || restarting) && result === 'stopped') {
           resolve(waitForExit(Number(response.headers['x-twist-pid'])));
-        } else if (action === 'desktop-close' && result === 'shared') {
+        } else if (closing && result === 'shared') {
           resolve('shared');
-        } else if ((action === 'desktop-close' || action === 'prepare-update' || action === 'confirm-restart') &&
-          (result === 'idle' || result === 'sessions' || result === 'clients' || result === 'work' || result === 'handoff')) {
-          resolve(result);
+        } else if ((closing || restarting) &&
+          (result.startsWith('details:') || result === 'idle' || result === 'sessions' || result === 'clients' || result === 'work' || result === 'handoff')) {
+          resolve(result as RestartResult);
         } else if (result === 'foreground' || result === 'background' || result === 'development' ||
           result === 'stopped' || result === 'busy') {
           resolve(result);
@@ -95,7 +97,7 @@ function sendCommand(action: Command): Promise<Result> {
     });
     req.on('error', (error: NodeJS.ErrnoException) => {
       if (error.code === 'ENOENT' || error.code === 'ECONNREFUSED') {
-        resolve(action === 'prepare-update' || action === 'confirm-restart' ? 'busy' : 'stopped');
+        resolve(restarting ? 'busy' : 'stopped');
       } else reject(error);
     });
     req.end();
@@ -107,7 +109,7 @@ export async function listenForControl(mode: RunMode, shutdown: () => Promise<vo
   activate?: (build: string, desktop?: number) => 'reuse' | 'busy' | 'replace',
   prepareUpdate?: (confirmed: boolean) => Promise<RestartResult | 'ready'>,
   selectDropped?: (paths: unknown) => Promise<unknown>,
-  closeDesktop?: (desktop: number) => Promise<RestartResult | 'shared' | 'ready'>) {
+  closeDesktop?: (desktop: number, confirmed: boolean) => Promise<RestartResult | 'shared' | 'ready'>) {
   if (await hasControlSocket()) {
     if (await sendCommand('status') !== 'stopped') {
       throw new Error('The local control path is already in use.');
@@ -121,12 +123,12 @@ export async function listenForControl(mode: RunMode, shutdown: () => Promise<vo
     res.setHeader('Connection', 'close');
     const pid = Number(req.headers['x-twist-desktop']);
     const desktop = Number.isSafeInteger(pid) && pid > 1 ? pid : undefined;
-    if (req.method === 'POST' && req.url === '/desktop-close') {
+    if (req.method === 'POST' && (req.url === '/desktop-close' || req.url === '/confirm-close')) {
       if (!desktop || !buildId || req.headers['x-twist-build'] !== buildId) return res.end('busy');
       if (!closeDesktop || mode !== 'background') return res.end('shared');
       req.setTimeout(28000);
       res.setHeader('X-Twist-Pid', process.pid);
-      void closeDesktop(desktop).then(async result => {
+      void closeDesktop(desktop, req.url === '/confirm-close').then(async result => {
         if (result !== 'ready') return res.end(result);
         await shutdown();
         res.end('stopped');
@@ -151,6 +153,7 @@ export async function listenForControl(mode: RunMode, shutdown: () => Promise<vo
     if (req.method === 'POST' && (req.url === '/prepare-update' || req.url === '/confirm-restart') && prepareUpdate) {
       if (!buildId || req.headers['x-twist-build'] !== buildId) return res.end('busy');
       req.setTimeout(restartTimeout);
+      res.setHeader('X-Twist-Pid', process.pid);
       void prepareUpdate(req.url === '/confirm-restart').then(async result => {
         if (result !== 'ready') return res.end(result);
         await shutdown();

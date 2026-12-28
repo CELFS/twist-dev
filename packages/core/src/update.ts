@@ -40,7 +40,17 @@ export interface UpdateStatus {
   progress: number;
 }
 export type RestartGuard = 'busy' | 'offline' | 'drafts' | 'handoff' | 'clear';
+export interface StopItem {
+  id?: string;
+  number?: number;
+  project?: string;
+  name?: string;
+  service?: boolean;
+  status: 'idleTerminal' | 'busyTerminal' | 'sharedTerminal' | 'pendingTerminal' | 'pendingWrite' |
+    'queued' | 'starting' | 'running' | 'stopping' | 'installing';
+}
 export interface UpdateBridge {
+  locate: (callback: (session?: string) => void) => () => void;
   guard: (language: string, state: RestartGuard) => void;
   watch: (callback: (status: UpdateStatus) => void) => () => void;
   download: () => void;

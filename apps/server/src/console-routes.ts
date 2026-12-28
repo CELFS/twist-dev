@@ -33,6 +33,7 @@ export function consoleRoutes(app: FastifyInstance, storage: () => ReturnType<ty
   const terminals = createTerminals(changed);
   const grants = new Map<string, { target: StreamTarget; origin: string; expires: number }>();
   const streams = new Map<WebSocket, StreamTarget | undefined>();
+  const viewers = new WeakMap<WebSocket, string>();
   const pending = new Set<WebSocket>();
   let choosing = false;
   let closed = false;
@@ -129,13 +130,14 @@ export function consoleRoutes(app: FastifyInstance, storage: () => ReturnType<ty
     }
   });
 
-  app.get(routes.stream, {
+  app.get<{ Querystring: { viewer?: string } }>(routes.stream, {
     websocket: true,
     preValidation: async (request, reply) => {
       if (!sameOrigin(request) || closed) return reply.code(403).send();
     },
   }, (socket, request) => {
     streams.set(socket, undefined);
+    if (request.query.viewer) viewers.set(socket, request.query.viewer);
     const deadline = setTimeout(() => socket.terminate(), 10000);
     let terminal: ReturnType<ReturnType<typeof terminals.get>['attach']> | undefined;
     let unsubscribe: (() => void) | undefined;
@@ -161,11 +163,11 @@ export function consoleRoutes(app: FastifyInstance, storage: () => ReturnType<ty
       unsubscribe?.();
     });
     socket.on('message', (raw, binary) => {
-      if (binary || closed || draining() || socket.readyState !== socket.OPEN) return socket.close(1008);
+      if (binary || closed || socket.readyState !== socket.OPEN) return socket.close(1008);
       try {
         const frame = JSON.parse(raw.toString());
         if (!streams.get(socket)) {
-          if (typeof frame !== 'string') return socket.close(1008);
+          if (draining() || typeof frame !== 'string') return socket.close(1008);
           const grant = grants.get(frame);
           grants.delete(frame);
           if (!grant || grant.expires <= Date.now() || grant.origin !== request.headers.origin) return socket.close(1008);
@@ -209,8 +211,12 @@ export function consoleRoutes(app: FastifyInstance, storage: () => ReturnType<ty
   });
   return {
     snapshot, terminals,
-    streaming: () => choosing || streams.size > 0,
-    idleSessions: terminals.idleSessions,
-    busy: () => choosing || streams.size > 0 || terminals.busy(),
+    shared(owner?: string) {
+      const live = new Set(terminals.list().filter(s => !s.exit).map(s => s.id));
+      return [...streams].some(([socket, target]) => socket.readyState === socket.OPEN &&
+        target?.kind === 'terminal' && live.has(target.session) && (!owner || viewers.get(socket) !== owner));
+    },
+    // Read-only subscriptions and pending tickets never own a running task.
+    busy: () => choosing || terminals.busy(),
   };
 }
