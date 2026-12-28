@@ -802,5 +802,14 @@
   "historyView": "History view",
   "diffHunks": "Hunks",
   "diffFullFile": "Full file",
-  "diffNoNewline": "No newline at end of file"
+  "diffNoNewline": "No newline at end of file",
+  "releaseSummary29": "Open worktree files from commit history and switch between hunks and full file comparisons.",
+  "checkHistorySource": "Open the worktree source",
+  "checkHistorySourceNote": "Use two sample worktrees with matching file names and an unsaved draft.",
+  "checkHistorySourceSteps": "Hover over or focus a file in an expanded commit and open its source. Repeat from the history toolbar, return to the locked tab and check renamed, deleted and protected files.",
+  "checkHistorySourceExpected": "The editor opens the correct worktree path and preserves the draft. The history tab stays read-only. Unavailable files never open a substitute.",
+  "checkHistoryViews": "Hunks and full file context",
+  "checkHistoryViewsNote": "Try a commit with changes far apart, a merge and a long file.",
+  "checkHistoryViewsSteps": "Change the working copy after committing. Open the historical file, switch views quickly, toggle wrapping and scroll in both directions. Compare the merge with its first parent.",
+  "checkHistoryViewsExpected": "Each hunk has its own card. Full file includes all unchanged lines from the same comparison. Old and new line numbers match the commits, independent of local edits."
 }

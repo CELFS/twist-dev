@@ -83,6 +83,8 @@ const included = [
   ['0.1.27', 'checkRepoActions', 'git'],
   ['0.1.27', 'checkGroupLocate', 'projects'],
   ['0.1.28', 'checkFileReveal', 'files'],
+  ['0.1.29', 'checkHistorySource', 'git'],
+  ['0.1.29', 'checkHistoryViews', 'git'],
 ] as const;
 
 export function archiveStore(db: DatabaseSync) {

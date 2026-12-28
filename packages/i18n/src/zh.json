@@ -802,5 +802,14 @@
   "historyView": "历史视图",
   "diffHunks": "分段",
   "diffFullFile": "完整文件",
-  "diffNoNewline": "文件末尾没有换行符"
+  "diffNoNewline": "文件末尾没有换行符",
+  "releaseSummary29": "从提交历史打开工作树源文件，在分段和完整文件视图之间切换。",
+  "checkHistorySource": "打开工作树源文件",
+  "checkHistorySourceNote": "使用包含同名文件的两个示例工作树，保留一份未保存的草稿。",
+  "checkHistorySourceSteps": "展开提交，悬停或用键盘聚焦文件行并打开源文件。再从历史工具栏打开源文件，切回带锁标签，检查更名、删除和受保护文件。",
+  "checkHistorySourceExpected": "编辑器打开对应工作树中的正确路径并保留草稿。历史标签保持只读，源文件不可用时不会误开其他文件。",
+  "checkHistoryViews": "分段与完整文件视图",
+  "checkHistoryViewsNote": "使用包含多处相隔较远的更改、合并提交和长文件的示例仓库。",
+  "checkHistoryViewsSteps": "提交后修改工作区文件，打开历史文件，快速切换视图、切换折行并上下滚动。将合并提交与第一个父提交比对。",
+  "checkHistoryViewsExpected": "每段更改独立成卡。完整文件显示同一比较基准下的全部未变行，两侧行号与提交内容一致，不受本地修改影响。"
 }

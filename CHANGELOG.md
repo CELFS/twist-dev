@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.29
+
+- Open the current worktree file from a commit’s file list or the history toolbar. Keep the read-only history tab available when editing the source.
+- Review each change in a separate hunk with old and new line numbers. Switch to Full file to see all unchanged lines from the same comparison, even when the working copy has changed.
+
 ## 0.1.28
 
 - Click in a file preview or editor, or switch file tabs, to reveal the active file in the project tree. The tree expands its parent folders and scrolls only when needed. Git and Search stay open until you return to Files.
