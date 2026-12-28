@@ -499,5 +499,8 @@
   "checkStatusActivityNote": "仅在有运行任务或诊断结果时显示。",
   "checkStatusActivitySteps": "查看运行中任务，再打开有语法错误的 JSON 文件，点击错误数。",
   "checkStatusActivityExpected": "点击任务数打开任务面板，点击错误数定位到对应位置。",
-  "branchUnsafe": "部分文件无法安全切换，请先检查本地变更。"
+  "branchUnsafe": "部分文件无法安全切换，请先检查本地变更。",
+  "branchCurrent": "当前分支",
+  "branchTarget": "目标分支",
+  "confirmBranchSwitch": "确认切换"
 }

@@ -499,5 +499,8 @@
   "checkStatusActivityNote": "Counts appear only for active tasks and reported problems.",
   "checkStatusActivitySteps": "Inspect an active task. Open a JSON file with an error and click the error count.",
   "checkStatusActivityExpected": "The task opens in the Tasks panel. The editor reveals the reported location.",
-  "branchUnsafe": "Some files cannot be switched safely. Check local changes first."
+  "branchUnsafe": "Some files cannot be switched safely. Check local changes first.",
+  "branchCurrent": "Current branch",
+  "branchTarget": "Target branch",
+  "confirmBranchSwitch": "Confirm switch"
 }

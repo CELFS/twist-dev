@@ -1,16 +1,16 @@
-import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { AlertCircle, CloudUpload, GitBranch, RefreshCw } from 'lucide-react';
-import { workspaceRequest } from '@twist/client';
-import { routes } from '@twist/core';
 import { useLocale } from '@twist/i18n';
-import type { LocalBranch } from '@twist/types';
-import { IconButton, Loading, SelectMenu, Spinner } from '@twist/ui';
+import { IconButton, Spinner } from '@twist/ui';
+import { BranchPicker } from './branch-picker';
 import { progressLabels, PublishConfirmation, remoteControls, type Git } from './git-panel';
 
 export function BranchStatus({ git, drafts, openGit }: { git: Git; drafts: boolean; openGit: () => void }) {
   const { t } = useLocale();
-  const [open, setOpen] = useState(false);
+  const [picker, setPicker] = useState<string>();
+  const trigger = useRef<HTMLButtonElement>(null);
+  const wasOpen = useRef(false);
+  const dismiss = useCallback(() => setPicker(undefined), []);
   const [confirm, setConfirm] = useState<{ branch: string; remote: string; version: string }>();
   const { status, progress, busy, stale } = git;
   const project = git.project!;
@@ -18,12 +18,13 @@ export function BranchStatus({ git, drafts, openGit }: { git: Git; drafts: boole
   const version = status?.history;
   const matches = status && status.head === (branch || '(detached)') && status.hash === commit;
   const ready = !!matches && !!version && !!commit && !busy && !stale && git.enabled;
-  const branches = useQuery({
-    queryKey: ['branches', id, projectVersion, version], enabled: open && ready, retry: false, gcTime: 0,
-    queryFn: ({ signal }) => workspaceRequest<LocalBranch[]>(routes.git, id,
-      { action: 'viewBranches', version: version!, projectVersion }, signal),
-  });
-  const reason = drafts ? 'branchDrafts' : status?.files.length ? 'branchDirty' : branches.error?.message;
+  const identity = JSON.stringify([id, projectVersion, branch, commit, version]);
+  const open = ready && picker === identity;
+  useLayoutEffect(() => {
+    if (picker && !open) dismiss();
+    if (wasOpen.current && !open && document.hasFocus()) trigger.current?.focus({ preventScroll: true });
+    wasOpen.current = open;
+  }, [picker, open, dismiss]);
   const { target, actions, syncAction, blocked, diverged, counts } = remoteControls(git);
   const publish = actions.includes('publishBranch') && !tracking;
   const tracked = tracking && target?.upstream && tracking.upstream === target.name + '/' + target.upstream &&
@@ -35,29 +36,22 @@ export function BranchStatus({ git, drafts, openGit }: { git: Git; drafts: boole
       [t(action ?? 'branchSync'), target.name + '/' + target.upstream].join(' · ');
   const title = [project.name, branch || commit, tracking?.upstream].filter(Boolean).join(' · ');
   return <div className="branch-status">
-    <SelectMenu label={t('switchBranch')} disabled={!ready} onOpenChange={setOpen}
-      trigger={<button type="button" className="status-action min-w-0" title={title} aria-label={t('switchBranch') + ' · ' + title}>
-        {progress?.action === 'switchBranch' ? <Spinner size={14} /> : <GitBranch size={14} aria-hidden />}
-        <span className="truncate">{branch || commit}</span>
-      </button>}
-      message={reason ? <p role="status" className="p-2 text-sm">{t(reason)}</p> :
-        branches.isFetching ? <Loading label={t('loading')} compact /> : undefined}
-      value={branches.data?.find(b => b.current)?.target ?? ''}
-      options={(branches.data ?? []).map(b => ({
-        value: b.target, disabled: b.current || b.occupied || !!reason || branches.isFetching,
-        label: b.occupied ? b.name + ' · ' + t('branchOccupied') : b.name,
-      }))} onChange={key => {
-        if (!ready || reason || branches.isFetching ||
-          !branches.data?.some(b => b.target === key && !b.occupied && !b.current)) return;
-        setOpen(false);
-        git.run({ action: 'switchBranch', target: key, projectVersion, version });
-      }} />
+    <button ref={trigger} type="button" className="status-action min-w-0" title={title} disabled={!ready}
+      aria-label={t('switchBranch') + ' · ' + title} aria-haspopup="dialog" aria-expanded={open}
+      onClick={event => {
+        if (ready && !open && event.detail <= 1) setPicker(identity);
+      }}>
+      {progress?.action === 'switchBranch' ? <Spinner size={14} /> : <GitBranch size={14} aria-hidden />}
+      <span className="truncate">{branch || commit}</span>
+    </button>
+    {open && <BranchPicker project={project} version={version} drafts={drafts} dirty={!!status.files.length}
+      dismiss={dismiss} switchTo={target => git.run({ action: 'switchBranch', target, projectVersion, version })} />}
     {tracking && <span className="tabular-nums" title={tracking.upstream}>
       {t('incomingCommits', { count: tracking.behind })} {t('outgoingCommits', { count: tracking.ahead })}
     </span>}
-    {branch && <IconButton label={label} disabled={!allowed} loading={!!progress && 'remote' in progress}
+    {branch && <IconButton label={label} disabled={open || !allowed} loading={!!progress && 'remote' in progress}
       onClick={() => {
-        if (!allowed || !target?.version || !action) return;
+        if (open || !allowed || !target?.version || !action) return;
         const remote = target.name;
         if (action === 'publishBranch') setConfirm({ branch, remote, version: target.version });
         else git.run({ action, remote, version: target.version }, true);
