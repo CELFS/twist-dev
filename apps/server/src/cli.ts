@@ -50,7 +50,8 @@ async function run(command: string | undefined) {
   if ((command === 'prepare-update' || command === 'confirm-restart' ||
     command === 'desktop-close' || command === 'confirm-close') && buildId) {
     const result = await control(command);
-    console.log(result === 'stopped' && !await portReleased() ? 'busy' : result);
+    if (result === 'stopped' && !await portReleased()) throw new Error('Local service port is still in use.');
+    console.log(result);
     return;
   }
   if (command !== 'start' && command !== 'stop' && command !== 'status') {

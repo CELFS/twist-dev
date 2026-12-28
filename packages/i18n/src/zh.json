@@ -268,7 +268,7 @@
   "restartEnd": "结束空闲会话并重启",
   "restartIdle": "这些终端已回到提示符。结束会话将丢失 Shell 状态，是否继续？",
   "restartSessions": "请检查列出的会话与任务。等待命令完成或中断命令，处理未提交的输入，或在终端中结束会话后重试。",
-  "restartBusy": "仍在保存、下载、切换服务或处理其他操作，请稍后从「关于 Twist Dev」重试。",
+  "restartBusy": "保存、下载或其他操作仍在进行，或会话状态已变化。请检查当前状态后重试。",
   "restartFailed": "无法安全重启。请核查本地服务后从「关于 Twist Dev」重试。",
   "localLaunchFailed": "无法打开已验证的 Twist Dev 本地构建。请重新打包后再试。",
   "pinFile": "固定文件",
@@ -823,5 +823,6 @@
   "removeTerminal": "结束并移除会话",
   "removeServiceHint": "停止所有窗口中的这项服务并移除终端画面吗？服务日志仍可查看。",
   "splitTerminal": "拆分终端",
-  "detachTerminal": "关闭分屏并保留会话"
+  "detachTerminal": "关闭分屏并保留会话",
+  "exitPending": "Shell 未退出，请检查后再结束会话。"
 }

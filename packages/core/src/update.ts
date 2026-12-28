@@ -46,7 +46,7 @@ export interface StopItem {
   project?: string;
   name?: string;
   service?: boolean;
-  status: 'idleTerminal' | 'busyTerminal' | 'sharedTerminal' | 'pendingTerminal' | 'pendingWrite' |
+  status: 'idleTerminal' | 'busyTerminal' | 'sharedTerminal' | 'pendingTerminal' | 'pendingWrite' | 'exitPending' |
     'queued' | 'starting' | 'running' | 'stopping' | 'installing';
 }
 export interface UpdateBridge {

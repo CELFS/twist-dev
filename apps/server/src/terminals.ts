@@ -219,7 +219,7 @@ export function createTerminals(changed: () => void) {
       try { process.kill(pid, 0); }
       catch (error) { if ((error as NodeJS.ErrnoException).code === 'ESRCH') { group.delete(pid); children.delete(pid); } }
     }
-    return children.size > 0;
+    return group.size > 0;
   }
   let next = 0;
   let closing = false;

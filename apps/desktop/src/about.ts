@@ -42,6 +42,13 @@ export function setupAbout(window: BrowserWindow, command: (action: 'prepare-upd
     void closeWorkbench().finally(() => { if (!quitting) active = false; });
   });
 
+  contents.on('will-prevent-unload', () => {
+    if (!quitting) return;
+    quitting = false;
+    active = false;
+    void restore().catch(() => {});
+  });
+
   async function checkRenderer() {
     contents.send('close-check', ++attempt);
     for (let i = 0; i < 100 && (checked !== attempt || guard === 'busy'); i++) await wait(50);
@@ -83,7 +90,7 @@ export function setupAbout(window: BrowserWindow, command: (action: 'prepare-upd
       }
     }
     let result = await check(false);
-    if (result.startsWith('details:')) {
+    for (let step = 0; step < 2 && result.startsWith('details:'); step++) {
       const { idle, items }: { idle: boolean; items: StopItem[] } = JSON.parse(result.slice(8));
       const lines = items.map(item => [
         item.project || (item.id && t('standaloneTerminal')), item.service && t('service'),
@@ -91,13 +98,13 @@ export function setupAbout(window: BrowserWindow, command: (action: 'prepare-upd
       ].filter(Boolean).join(' · ').replace(/[\x00-\x1f\x7f]/g, ' '));
       const target = items.find(item => item.id && item.status !== 'idleTerminal') ?? (idle ? items[0] : undefined);
       const buttons = [t('restartCancel'), t(target ? 'locateTerminal' : 'tasks')];
-      if (idle) buttons.push(t(close ? 'closeIdle' : 'restartEnd'));
+      if (idle && !step) buttons.push(t(close ? 'closeIdle' : 'restartEnd'));
       const { response } = await dialog.showMessageBox(window, {
         type: 'warning', message, detail: [...lines, '', t(idle ? 'restartIdle' : 'restartSessions')].join('\n'),
         buttons, defaultId: 0, cancelId: 0,
       });
       if (response === 1) contents.send('locate-work', target?.id);
-      if (!idle || response !== 2) return false;
+      if (step || !idle || response !== 2) return false;
       result = await check(true);
     }
     // Ordinary quit can leave a shared backend running. Complete quit needs a verified stop.
@@ -116,7 +123,6 @@ export function setupAbout(window: BrowserWindow, command: (action: 'prepare-upd
       quitting = true;
       if (complete) return app.quit();
       window.close();
-      if (!window.isDestroyed()) quitting = false;
     } catch {
       quitting = false;
       await restore().catch(() => {});

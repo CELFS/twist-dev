@@ -52,7 +52,7 @@ async function waitForExit(pid: number): Promise<Result> {
     if (!alive(pid)) return 'stopped';
     await wait(50);
   }
-  return 'busy';
+  throw new Error('Local service did not exit in time.');
 }
 
 function sendCommand(action: Command): Promise<Result> {

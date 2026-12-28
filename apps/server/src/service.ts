@@ -299,7 +299,12 @@ export async function createService(database: string, dev: boolean, clientsChang
         if (!orphan && (!client || prior?.client !== client || prior.close !== close ||
           prior.ids !== inspection.ids || prior.until < Date.now())) return 'busy' as const;
         // Recheck the same sessions immediately before requesting a graceful exit.
-        if (!await inspection.close()) return 'busy' as const;
+        if (!await inspection.close()) {
+          const live = new Set(sessions.terminals.list().filter(s => !s.exit).map(s => s.id));
+          const remaining = items.filter(item => item.id && live.has(item.id)).map(item => ({ ...item, status: 'exitPending' }));
+          if (!remaining.length || orphan) return 'busy' as const;
+          return `details:${JSON.stringify({ idle: false, items: remaining })}` as const;
+        }
       }
       if (sessions.busy() || projects?.busy() || requests || blocker()) return 'busy' as const;
       shuttingDown = true;
