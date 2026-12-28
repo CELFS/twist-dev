@@ -284,3 +284,10 @@ export type ConsoleFrame =
   | { type: 'resize'; cols: number; rows: number }
   | { type: 'output'; text: string }
   | { type: 'logs'; text: string; offset: number; reset: boolean; source: string };
+
+export type NoteBlock = { kind: 'text' | 'mark' | 'image'; value: string };
+export interface Note {
+  id: number; revision: number; project: number; version: string; title: string;
+  check: string; blocks: NoteBlock[]; kind: 'capture';
+}
+export type NoteIndex = Omit<Note, 'blocks'>;

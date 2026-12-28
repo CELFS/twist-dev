@@ -6,6 +6,7 @@ import { useLocale } from '@twist/i18n';
 import type { Project, ProjectGroup, ReviewArchive } from '@twist/types';
 import { Loading, SelectMenu } from '@twist/ui';
 
+const Notebook = lazy(() => import('./notebook').then(m => ({ default: m.Notebook })));
 const ReviewFocus = lazy(() => import('./review-focus').then(m => ({ default: m.ReviewFocus })));
 
 declare const TWIST_VERSION: string;
@@ -101,18 +102,26 @@ function Archive(props: Props & { catalog: Catalog; scopes: string[] }) {
   const { catalog, scopes, choice, choose } = props;
   const versions = [...new Set(catalog.archives.filter(a => scopes.includes(a.scope)).map(a => a.version))]
     .sort((a, b) => b.localeCompare(a, undefined, { numeric: true }));
+  const [notes, showNotes] = useState(false);
   const [local, setLocal] = useState<string>();
   const release = props.current === undefined ? local : choice.scope && scopes.includes(choice.scope) ? choice.release : undefined;
   const previews = scopes.includes('app') ? catalog.previewVersions ?? [] : [];
   const latest = versions[0];
   const version = release ?? (latest && previews.includes(latest) && versions.includes(TWIST_VERSION) ? TWIST_VERSION : latest);
-  if (!version || !versions.length) return <p className="muted">{t('noReleaseChecks')}</p>;
+  const project = props.projects.find(p => scopes.includes('project:' + p.id));
+  const records = project && <>
+    <button className="action" onClick={() => showNotes(true)}>{t('noteCapture')}</button>
+    {notes && <Suspense fallback={<Loading compact label={t('loading')} />}>
+      <Notebook project={project} version={version ?? ''} scopes={scopes} close={() => showNotes(false)} />
+    </Suspense>}
+  </>;
+  if (!version || !versions.length) return <>{records}<p className="muted">{t('noReleaseChecks')}</p></>;
   const owners = scopes.filter(scope => catalog.archives.some(a => a.scope === scope && a.version === version));
-  return <Version project={props.projects.find(p => scopes.includes("project:" + p.id))} key={JSON.stringify([owners, version])} {...props} previews={previews} owners={owners} version={version} versions={owners.length ? versions : [version, ...versions]}
+  return <>{records}<Version project={project} key={JSON.stringify([owners, version])} {...props} previews={previews} owners={owners} version={version} versions={owners.length ? versions : [version, ...versions]}
     select={next => {
       setLocal(next);
       choose({ scope: scopes[0], release: next });
-    }} />;
+    }} /></>;
 }
 
 function Version({ project, revision, previews, owners, version, versions, select, busy, visit, available }: Props & {

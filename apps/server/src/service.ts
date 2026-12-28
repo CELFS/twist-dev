@@ -10,6 +10,7 @@ import { clients, languages, routes, serviceOrigin, servicePort, themes, webOrig
 import type { ClientKind, PreferenceChange, ServiceSample, WorkspaceSnapshot } from '@twist/types';
 import { openPreferences } from './preferences.ts';
 import { createProjects } from './projects.ts';
+import { notebookRoutes } from './notebook.ts';
 import { archiveRoutes } from './review-archives.ts';
 import { projectRoutes } from './project-routes.ts';
 import { buildId, packaged, root } from './control.ts';
@@ -163,6 +164,7 @@ export async function createService(database: string, dev: boolean, clientsChang
   const checkout = packaged
     ? /^(.*)\/dist\/\d+\.\d+\.\d+\/builds\/[a-f0-9]{40}\/mac(?:-arm64)?\/Twist Dev\.app\/Contents\/Resources\/runtime$/.exec(root)?.[1]
     : root;
+  notebookRoutes(app, openStorage);
   archiveRoutes(app, openStorage, broadcast, checkout ? await identity(checkout).catch(() => undefined) : undefined);
   workspaceRoutes(app, registry, id => {
     registry().refreshCounts([id]);

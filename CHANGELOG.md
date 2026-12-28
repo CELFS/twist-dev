@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.22
+
+- Save ordered text, markers and pasted screenshots by project and version. Link a record to a checklist item without changing its verdict.
+- Copy a complete record or selected blocks as rich text with embedded images and a plain text representation. Nothing is sent automatically.
+
 ## 0.1.21
 
 - Focus on a version checklist without changing the workspace layout. Step through a feature, open its configured page in the browser and compare the actual and expected results.

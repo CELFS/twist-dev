@@ -33,6 +33,7 @@ export const routes = {
   health: '/api/health',
   switchClient: '/api/switch-client',
   projects: '/api/projects',
+  notebook: '/api/notebook',
   archives: '/api/review-archives',
   git: '/api/git',
   files: '/api/files',
