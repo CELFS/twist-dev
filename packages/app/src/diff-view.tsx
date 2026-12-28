@@ -1,10 +1,11 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { FilePenLine, RefreshCw, WrapText, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { RefreshCw, WrapText, X } from 'lucide-react';
 import { routes } from '@twist/core';
 import { workspaceRequest } from '@twist/client';
 import { useLocale } from '@twist/i18n';
 import type { Change, ChangeSide, DiffPage, DiffPosition, HistorySelection } from '@twist/types';
 import { IconButton, Loading } from '@twist/ui';
+import { WorktreeSource, type SourceLink } from './worktree-source';
 import { showDiff } from './diff-window.js';
 
 function visibleLine(output: HTMLElement) {
@@ -21,9 +22,8 @@ function visibleLine(output: HTMLElement) {
   return context;
 }
 
-export function DiffView({ id, file, side, history, name, close, wrapped, toggle, position, openSource, blocked }: {
-  blocked: boolean;
-  openSource: (project: number, path: string, point?: { lineNumber: number; match: string }) => void;
+export function DiffView({ id, file, side, history, name, close, wrapped, toggle, position, link }: {
+  link?: SourceLink;
   position: React.RefObject<DiffPosition>;
   id: number; close: () => void; wrapped: boolean; toggle: () => void;
 } & ({ file: Change; side: ChangeSide; history?: never; name?: never } |
@@ -38,30 +38,6 @@ export function DiffView({ id, file, side, history, name, close, wrapped, toggle
   const stamp = file?.stamp ?? '';
   const path = history ? history.path : file.path;
   const [available, allow] = useState(false);
-  const [opening, spin] = useState(false);
-  const [sourceError, warn] = useState('');
-  const request = useRef<AbortController | null>(null);
-  useLayoutEffect(() => {
-    spin(false);
-    warn('');
-    return () => { request.current?.abort(); request.current = null; };
-  }, [id, fileId, side, stamp, retry, history, blocked, error]);
-  async function editSource() {
-    if (request.current || blocked || !available || loading || error) return;
-    const controller = request.current = new AbortController();
-    const point = visibleLine(output.current!);
-    spin(true);
-    warn('');
-    try {
-      // Check the live checkout through the regular file reader. Never seed the editor from a patch.
-      await workspaceRequest(routes.files, id, { action: 'read', path, version: '' }, controller.signal);
-      if (!controller.signal.aborted) openSource(id, path, point);
-    } catch (err) {
-      if (!controller.signal.aborted) warn((err as Error).message);
-    } finally {
-      if (request.current === controller) { request.current = null; spin(false); }
-    }
-  }
   const noDiff = t('noDiff');
   const emptyFile = t('emptyFile');
   useEffect(() => {
@@ -96,15 +72,12 @@ export function DiffView({ id, file, side, history, name, close, wrapped, toggle
     <div className="editor-bar">
       {history && <strong className="accent max-w-1/2 truncate" title={name + ' · ' + history.label}>{name} · {history.label}</strong>}
       <span className="truncate" title={path}>{path}</span>
-      <IconButton label={t(!available && !loading ? 'sourceUnavailable' : 'editWorktreeFile')}
-        disabled={blocked || loading || !available || !!error || opening} loading={opening} onClick={editSource}>
-        <FilePenLine size={16} />
-      </IconButton>
+      {link && <WorktreeSource link={link} id={id} path={path} history={history} available={available && !loading && !error}
+        point={() => visibleLine(output.current!)} />}
       <IconButton label={t('wordWrap')} ref={button} aria-pressed={wrapped}
         className={'icon-button' + (wrapped ? ' active' : '')} onClick={toggle}><WrapText size={16} /></IconButton>
       <IconButton label={t('close')} onClick={close}><X size={16} /></IconButton>
     </div>
-    {sourceError && <p className="error p-2 text-sm" role="alert">{t(sourceError)}</p>}
     {loading && <Loading label={t('loading')} />}
     {error && <p className="empty" role="alert">{t(error)}
       <IconButton label={t('refresh')} onClick={() => setRetry(n => n + 1)}><RefreshCw size={14} /></IconButton></p>}

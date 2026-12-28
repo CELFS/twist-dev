@@ -72,7 +72,7 @@ export function fileLists(tabs: FileTab[], setTabs: (change: (all: FileTab[]) =>
 interface TabProps {
   lists: ReturnType<typeof fileLists>;
   closeUnpinned: (item: FileTab) => void;
-  comparison?: { side?: ChangeSide; path: string; label: string; close: () => void };
+  comparison?: { side?: ChangeSide; path: string; label: string; show?: () => void; close: () => void };
   graph?: { active: boolean; show: () => void; close: () => void };
   path?: string; sidebar?: boolean; saving: boolean;
   open: (path: string, permanent?: boolean) => void; pin: (tab: FileTab) => void;
@@ -118,12 +118,17 @@ function FileGroup({ lists, list, path, graph, comparison, sidebar, saving, open
         { label: t('closeUnpinnedFiles'), icon: <CopyX size={14} />, run: () => closeUnpinned(item) },
       ]} />}
     {!sidebar && <IconButton label={t('projects')} disabled={saving} onClick={home}><Folder size={15} /></IconButton>}
-    {comparison && <div ref={active} data-selected="true" className="diff-tab" aria-current="page"
+    {comparison && <div ref={comparison.show ? undefined : active} data-selected={!comparison.show} className="diff-tab" aria-current={comparison.show ? undefined : 'page'}
       role="group" title={source} aria-label={source}>
-      <LockKeyhole size={13} aria-label={t('readOnly')} />
-      <span className="truncate">{comparison.path.split('/').pop()}</span>
-      {marker ? <Circle size={10} fill={comparison.side === 'staged' ? 'currentColor' : 'none'} aria-hidden /> :
-        <span className="shrink-0">{comparison.label}</span>}
+      {comparison.show ? <button type="button" disabled={saving} aria-label={source} onClick={comparison.show}>
+        <LockKeyhole size={13} aria-hidden /><span className="truncate">{comparison.path.split('/').pop()}</span>
+        <span className="shrink-0">{comparison.label}</span>
+      </button> : <>
+        <LockKeyhole size={13} aria-label={t('readOnly')} />
+        <span className="truncate">{comparison.path.split('/').pop()}</span>
+        {marker ? <Circle size={10} fill={comparison.side === 'staged' ? 'currentColor' : 'none'} aria-hidden /> :
+          <span className="shrink-0">{comparison.label}</span>}
+      </>}
       <IconButton label={t('close')} disabled={saving} onClick={comparison.close}><X size={14} /></IconButton>
     </div>}
     {!sidebar && graph && <div data-selected={graph.active}>

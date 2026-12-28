@@ -583,6 +583,7 @@ changeActions.add('viewGraph');
 changeActions.add('viewHistoryRefs');
 changeActions.add('viewHistoryFiles');
 changeActions.add('viewHistoryDiff');
+changeActions.add('viewHistorySource');
 changeActions.add('revertCommit');
 for (const action of remoteActions) changeActions.add(action);
 
@@ -743,28 +744,50 @@ async function historyDetail(project, request, signal) {
   }
   // Only server-resolved commits and exact file IDs are valid, never caller-supplied refs or paths.
   const range = await historyRange(tree, state, request, signal);
-  const args = ['diff-tree', '--no-commit-id', '--no-renames', '--no-ext-diff', '--no-textconv',
+  const args = ['diff-tree', '--no-commit-id', '--find-renames', '--no-ext-diff', '--no-textconv',
     '--no-color', '--ignore-submodules=none', '-r'];
-  const raw = await historyGit(tree, [...args, '--raw', '-z', ...range, '--'], signal);
+  const raw = await historyGit(tree, [...args, '--raw', '--no-abbrev', '-z', ...range, '--'], signal);
   const fields = raw.split('\0');
-  check(fields.pop() === '' && fields.length % 2 === 0);
+  check(fields.pop() === '');
   const files = [];
-  for (let i = 0; i < fields.length; i += 2) {
-    const path = fields[i + 1], record = fields[i];
-    const blocked = !safePath(path) || sensitive(path) || !/^:(000000|100644|100755) (000000|100644|100755) /.test(record);
-    files.push({ id:digest(request.target, record, path), path, state:record.split(' ').at(-1), blocked });
+  for (let i = 0; i < fields.length;) {
+    const record = fields[i++], state = record.split(' ').at(-1)[0];
+    const old = state === 'R' ? fields[i++] : undefined;
+    const path = fields[i++];
+    check(path && (state !== 'R' || old));
+    const blocked = [path, old].some(name => name && (!safePath(name) || sensitive(name))) ||
+      !/^:(000000|100644|100755) (000000|100644|100755) /.test(record);
+    files.push({ id:digest(request.target, record, old, path), path, old, state, blocked });
   }
   await project.verify();
   if (request.action === 'viewHistoryFiles') return files;
   const file = files.find(item => item.id === request.file);
   check(file);
-  check(!file.blocked && !files.some(item => item.path.startsWith(file.path + '/')), restricted);
-  check(!(await filteredPaths(tree.cwd, [file.path], signal, true)).size, restricted);
-  const page = Number(request.page);
+  const paths = file.old ? [file.old, file.path] : [file.path];
+  check(!file.blocked && !paths.some(path => files.some(item => item.path.startsWith(path + '/'))), restricted);
+  check(!(await filteredPaths(tree.cwd, paths, signal, true)).size, restricted);
   const sourcePath = file.state === 'D' ? undefined : file.path;
+  if (request.action === 'viewHistorySource') {
+    check(sourcePath, 'sourceUnavailable');
+    const tracked = await historyGit(tree, ['ls-files', '--stage', '-z', '--', sourcePath], signal);
+    check(/^100(644|755) [0-9a-f]+ 0\t/.test(tracked) && tracked.slice(tracked.indexOf('\t') + 1) === sourcePath + '\0', 'sourceUnavailable');
+    // A later deletion followed by a new file at the same path is not the selected source.
+    const commit = range.at(-1);
+    if (commit !== state.oid) {
+      const base = await historyGit(tree, ['merge-base', commit, state.oid], signal).catch(() => '');
+      check(base.trim() === commit, 'sourceUnavailable');
+      const removed = await historyGit(tree, ['log', '--no-renames', '--diff-filter=D', '-1', '--format=%H',
+        commit + '..' + state.oid, '--', sourcePath], signal);
+      check(!removed, 'sourceUnavailable');
+    }
+    await project.verify();
+    check(historyVersion(tree, await historyHead(tree, signal)) === request.history);
+    return { sourcePath };
+  }
+  const page = Number(request.page);
   const hit = request.version && cachedPage(file.id, request.version, page);
   if (hit) return { ...hit, sourcePath };
-  const command = gitCommand([...args, '-p', ...range, '--', file.path]);
+  const command = gitCommand([...args, '-p', ...range, '--', ...paths]);
   command.env.GIT_ALLOW_PROTOCOL = '';
   command.env.GIT_NO_REPLACE_OBJECTS = '1';
   const patch = createHash('sha256'), pages = diffPages(page, false);
@@ -966,12 +989,16 @@ export async function projectChanges(project, request, signal = new AbortControl
         check(objectId.test(request.oid), 'invalidRequest');
       }
     }
-    if (['viewHistoryRefs', 'viewHistoryFiles', 'viewHistoryDiff'].includes(action)) {
+    if (['viewHistoryRefs', 'viewHistoryFiles', 'viewHistoryDiff', 'viewHistorySource'].includes(action)) {
       keys.push('history');
       check(/^[0-9a-f]{64}$/.test(request.history), 'invalidRequest');
       if (action !== 'viewHistoryRefs') {
         keys.push('target', 'logPage');
         check(/^[0-9a-f]{64}$/.test(request.target) && /^(|g?(?:0|[1-9]\d{0,5}))$/.test(request.logPage), 'invalidRequest');
+      }
+      if (action === 'viewHistorySource') {
+        keys.push('file');
+        check(/^[0-9a-f]{64}$/.test(request.file), 'invalidRequest');
       }
       if (action === 'viewHistoryDiff') {
         keys.push('file', 'version', 'page');

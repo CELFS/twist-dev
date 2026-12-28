@@ -7,6 +7,7 @@ import { useLocale } from '@twist/i18n';
 import type { HistoryEntry, HistoryFile, HistoryPage, HistoryRefs, HistorySelection, Project } from '@twist/types';
 import { IconButton, Loading, Modal, Spinner, Tooltip } from '@twist/ui';
 import { ChangeIcon } from './change-icon';
+import { WorktreeSource, type SourceLink } from './worktree-source';
 import type { Git } from './git-panel';
 
 export function useCommitHistory(id: number | undefined, version: string | undefined, enabled: boolean, expanded = false) {
@@ -35,6 +36,7 @@ export function OutgoingIcon() {
 }
 
 export interface HistoryView {
+  link?: SourceLink;
   selected?: HistorySelection;
   open: (next: HistorySelection) => void;
 }
@@ -42,7 +44,7 @@ interface FileProps extends HistoryView {
   id: number; history: string; target: string; logPage: string; label: string; enabled: boolean;
 }
 
-export function HistoryFiles({ id, history, target, logPage, label, enabled, open, selected }: FileProps) {
+export function HistoryFiles({ id, history, target, logPage, label, enabled, open, selected, link }: FileProps) {
   const { t } = useLocale();
   const query = useQuery({
     queryKey: ['historyFiles', id, history, target, logPage], enabled,
@@ -54,13 +56,20 @@ export function HistoryFiles({ id, history, target, logPage, label, enabled, ope
   if (!query.data) return <Loading compact label={t('loading')} />;
   if (!query.data.length) return <p className="history-note">{t('noDiff')}</p>;
   return <div className="history-children">
-    {query.data.map(file => <button key={file.id} className="history-line history-file" disabled={file.blocked}
-      aria-pressed={selected?.project === id && selected.file === file.id}
-      title={file.blocked ? t('protectedFile') : file.path}
-      onClick={() => open({ kind: 'history', project: id, history, target, logPage, label, file: file.id, path: file.path })}>
-      <ChangeIcon name={file.path.split('/').at(-1)!} /><span className="truncate flex-1">{file.path}</span>
-      <span className="change-state" data-state={file.state}>{file.state}</span>
-    </button>)}
+    {query.data.map(file => {
+      const entry: HistorySelection = { kind: 'history', project: id, history, target, logPage, label, file: file.id, path: file.path };
+      const title = file.old ? file.old + ' → ' + file.path : file.path;
+      return <div key={file.id} className="history-line history-file" data-active={selected?.project === id && selected.file === file.id}>
+        <button className="history-summary" disabled={file.blocked} aria-pressed={selected?.project === id && selected.file === file.id}
+          title={file.blocked ? t('protectedFile') : title} onClick={() => open(entry)}>
+          <ChangeIcon name={file.path.split('/').at(-1)!} /><span className="truncate flex-1">{title}</span>
+          <span className="change-state" data-state={file.state}>{file.state}</span>
+        </button>
+        {link && !file.blocked && file.state !== 'D' && <span className="history-tools">
+          <WorktreeSource link={link} id={id} path={file.path} history={entry} available={enabled} />
+        </span>}
+      </div>;
+    })}
   </div>;
 }
 

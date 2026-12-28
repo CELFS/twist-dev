@@ -148,7 +148,7 @@ function CommitLinks({ project, commits, change }: { project: Project; commits: 
     {selected && <Modal title={selected.path} description={selected.label} closeLabel={t('close')} onDismiss={() => open(undefined)}>
       <div className="review-diff"><Suspense fallback={<Loading label={t('loading')} />}>
         <Diff id={project.id} name={project.name} history={selected} close={() => open(undefined)}
-          position={position} wrapped={wrapped} toggle={() => wrap(!wrapped)} blocked openSource={() => {}} />
+          position={position} wrapped={wrapped} toggle={() => wrap(!wrapped)} />
       </Suspense></div>
     </Modal>}
   </details>;

@@ -7,7 +7,7 @@ import {
 import { defaultLayout, projectHomepage } from '@twist/core';
 import { consoleAction, acknowledgeBranch, useProjectAction } from '@twist/client';
 import { useLocale } from '@twist/i18n';
-import type { ClientKind, DiffPosition, FileMatch, Layout, Panel, WorkspaceSnapshot, WorkspaceView } from '@twist/types';
+import type { ClientKind, DiffPosition, FileMatch, HistorySelection, Layout, Panel, WorkspaceSnapshot, WorkspaceView } from '@twist/types';
 import { ClientSwitch } from './client-switch';
 import { BranchStatus } from './branch-status';
 import { UpdateButton } from './update-button';
@@ -134,6 +134,7 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
     }
   }
   function restoreFiles(name: string, target?: Resolved, replace = false) {
+    keepHistory(undefined);
     const initial = (target?.tabs ?? []).map(fileTab);
     if (replace) for (const item of initial) {
       const old = tabs.find(t => t.project === item.project && t.path === item.path && t.pinned === item.pinned && t.closed === item.closed);
@@ -190,6 +191,9 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
     if (check) acknowledgeBranch(check.token, !guarded);
   }, [check?.token, guarded]);
   const diff = source?.kind === 'diff' && git.status ? resolveDiff(git.status, source) : undefined;
+  const [savedHistory, keepHistory] = useState<{ selection: HistorySelection; position: DiffPosition }>();
+  const sourceRequest = useRef<AbortController | null>(null);
+  useLayoutEffect(() => () => sourceRequest.current?.abort(), [source, selected, visit, tab, leftVisible]);
   const historical = source?.kind === 'history' ? source : undefined;
   const owner = historical && projects.find(p => p.id === historical.project && p.state !== 'missing');
   useEffect(() => {
@@ -217,6 +221,7 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
   function resume(view: WorkspaceView) {
     function run() {
       setPending(undefined);
+      keepHistory(undefined);
       setSelected(view.selected);
       setExpandedFolders(new Set(view.expandedFolders));
       setFilter(view.filter);
@@ -250,6 +255,9 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
   }
   function navigate(next?: Source, id = selected, after?: () => void, permanent = false, edit = false) {
     if (saving || pending) return;
+    if (next?.kind === 'file' && historical && owner?.id === id) {
+      keepHistory({ selection: historical, position: position.current });
+    } else if (next?.kind !== 'file' || id !== selected) keepHistory(undefined);
     if (id && next?.kind === 'file') {
       setTabs(all => openTab(all, id, next.path, permanent, edit));
     }
@@ -272,7 +280,11 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
         setJump(undefined);
         const others = lists.strip.filter(tab => !removed.has(tab) && tab.path !== localEnvFile);
         const next = others.at(-1);
-        setSource(next ? { kind: 'file', path: next.path } : undefined);
+        if (!next && savedHistory && savedHistory.selection.project === selected) {
+          position.current = savedHistory.position;
+          setSource(savedHistory.selection);
+          keepHistory(undefined);
+        } else setSource(next ? { kind: 'file', path: next.path } : undefined);
       }
       setPending(undefined);
     }
@@ -354,15 +366,25 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
       diff!.side === 'staged' ? 'diffIndex' : diff!.side === 'changes' ? 'diffWorktree' : 'diffConflict'),
     close: historical?.logPage.startsWith('g') ? showGraph : viewer.close,
   } : undefined;
+  const retained = active && savedHistory?.selection.project === active.project ? {
+    label: t(savedHistory.selection.logPage === '' ? 'diffCompare' : 'diffHistory'),
+    path: savedHistory.selection.path, close: () => keepHistory(undefined),
+    show: () => navigate(savedHistory.selection, active.project, () => { position.current = savedHistory.position; }),
+  } : undefined;
   const sourceLink = {
-    blocked: !checkout || checkout.state === 'missing' || !!checkout.gitBusy || !!pending || saving || transferring || !!check,
-    openSource(id: number, file: string, point?: { lineNumber: number; match: string }) {
-      if (checkout?.id !== id || file !== comparison?.path) return;
+    request: sourceRequest, fail: notices.notify,
+    blocked: !!pending || saving || transferring || !!check,
+    open(id: number, file: string, point?: { lineNumber: number; match: string }) {
+      const project = projects.find(item => item.id === id);
+      if (!project || project.state === 'missing' || project.gitBusy) return;
       navigate({ kind: 'file', path: file }, id, () => {
-        if (point) setJump({ ...point, column: 1 });
+        if (active?.project === id && active.path === file && !active.editing.current) setVisit(n => n + 1);
+        if (point && !tabs.some(item => item.project === id && item.path === file && item.draft.current))
+          setJump({ ...point, column: 1 });
       }, true, true);
     },
   };
+  const diffLink = { ...sourceLink, blocked: sourceLink.blocked || !checkout || checkout.state === 'missing' || !!checkout.gitBusy };
   const files = useFilePanel({
     branch: current?.branch, id: leftVisible && tab === 'files' ? current?.id : undefined, expandedFolders, setExpandedFolders,
     selected: active && source?.kind === 'file' ? source : undefined,
@@ -524,7 +546,7 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
                 openFile={path => navigate({ kind: 'file', path })}
                 selected={source?.kind === 'diff' ? source : undefined} open={next => navigate(next)} /> :
                 <div className="git-changes custom-scrollbar">{empty(t('noRepository'))}</div>}
-              <HistoryTree currentId={current?.id} projects={projects} current={git} visible={leftVisible && tab === 'git'}
+              <HistoryTree link={sourceLink} currentId={current?.id} projects={projects} current={git} visible={leftVisible && tab === 'git'}
                 editingProjects={new Set(tabs.filter(item => item.draft.current || (saving && active === item)).map(item => item.project))}
                 selected={historical} open={next => navigate(next)} /></> },
           ]} />
@@ -532,7 +554,7 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
         </aside>
         <div className="center" style={{ minWidth: sizes.centerMinWidth }}>
           <main className="custom-scrollbar">
-            <FileTabs key={graphKey} {...fileTabs} comparison={comparison} />
+            <FileTabs key={graphKey} {...fileTabs} comparison={comparison ?? retained} />
             {graphActive && graph && !git.status && !git.error && <Loading label={t('loading')} />}
             {graphActive && graph && git.error && !git.status && <p role="alert" className="error">
               {t(git.error)} <button type="button" className="action" onClick={git.refresh}>{t('refresh')}</button>
@@ -546,10 +568,10 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
               id={active.project} path={active.path} connected={!!current && current.state !== 'missing'}
               paused={!!pending || replacing || check?.id === active.project || git.progress?.action === 'switchBranch'} report={report} {...viewer} close={() => close(active)} />}
             {diff && selected && <Suspense fallback={<Loading label={t('loading')} />}>
-              <DiffView key={JSON.stringify([visit, selected, current?.path, current?.branch, current?.commit, diff.file.id, diff.side])} {...sourceLink} id={selected} position={position} {...diff} {...viewer} />
+              <DiffView key={JSON.stringify([visit, selected, current?.path, current?.branch, current?.commit, diff.file.id, diff.side])} link={diffLink} id={selected} position={position} {...diff} {...viewer} />
             </Suspense>}
             {historical && owner && <Suspense fallback={<Loading label={t('loading')} />}>
-              <DiffView key={JSON.stringify([visit, owner.id, owner.path, owner.branch, owner.commit, historical.file])} {...sourceLink} id={owner.id} position={position}
+              <DiffView key={JSON.stringify([visit, owner.id, owner.path, owner.branch, owner.commit, historical.file])} link={diffLink} id={owner.id} position={position}
                 history={historical} name={owner.name} {...viewer}
                 close={comparison!.close} />
             </Suspense>}

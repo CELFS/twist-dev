@@ -224,7 +224,7 @@ export interface HistoryRefs {
   bases: { name: string; remote: string; target: string }[];
   upstream?: string;
 }
-export interface HistoryFile { id: string; path: string; state: string; blocked: boolean }
+export interface HistoryFile { id: string; path: string; old?: string; state: string; blocked: boolean }
 export interface GraphEntry {
   oid: string; parents: string[]; target: string; subject: string; author: string; time: number; head: boolean;
   labels: { kind: 'heads' | 'remotes' | 'tags'; name: string }[];
