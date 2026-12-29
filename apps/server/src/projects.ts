@@ -542,7 +542,7 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
       });
       try { return await task(checkout); }
       finally {
-        if (progress?.action === 'switchBranch') await serial(scan).catch(schedule);
+        if (progress?.action === 'switchBranch' || progress?.action === 'createBranch') await serial(scan).catch(schedule);
         writing.delete(family);
         if (gitWrites.delete(family)) broadcast();
         schedule();

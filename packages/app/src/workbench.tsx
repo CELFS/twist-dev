@@ -828,7 +828,10 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
               {t(git.error)} <button type="button" className="action" onClick={git.refresh}>{t('refresh')}</button>
             </p>}
             {graphActive && graph && current && git.status && <Suspense fallback={<Loading label={t('loading')} />}>
-              <CommitGraph key={graphKey} project={current} paused={git.busy || git.stale} history={git.status?.history}
+              <CommitGraph key={graphKey} project={current}
+                actions={{ git, projects, drafts: blocked(current.id), openGit: () => select(current.id, 'git'),
+                  jump: search.disabled || replacing ? undefined : id => select(id, undefined, 'resume') }}
+                paused={git.busy || git.stale} history={git.status?.history}
                 link={sourceLink} memory={memory} saved={memory.graphFile} open={next => {
                   memory.graphFile = next;
                   navigate(next.selection, current.id);

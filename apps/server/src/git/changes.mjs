@@ -32,7 +32,8 @@ function gitCommand(args, index) {
   env.GIT_SSH_COMMAND = 'ssh -o BatchMode=yes -o StrictHostKeyChecking=yes -o UpdateHostKeys=no -o ConnectTimeout=8';
   if (index) env.GIT_INDEX_FILE = index;
   // check-ignore 不支持 literal pathspec，调用方仅传固定的 .env.local。
-  const literal = args[0] === 'check-ignore' ? [] : ['--literal-pathspecs'];
+  // Stash takes no user paths and uses its own :/ pathspec to restore the index.
+  const literal = args[0] === 'check-ignore' || args[0] === 'stash' ? [] : ['--literal-pathspecs'];
   return { env, argv:[
     '--no-optional-locks', ...literal, '-c', 'core.fsmonitor=false', ...args,
   ] };
@@ -629,6 +630,9 @@ changeActions.add('stageDirectory');
 changeActions.add('unstageDirectory');
 changeActions.add('viewBranches');
 changeActions.add('switchBranch');
+changeActions.add('createBranch');
+changeActions.add('mergeBranch');
+changeActions.add('stashChanges');
 changeActions.add('viewHistory');
 changeActions.add('viewFileHistory');
 changeActions.add('viewGraph');
@@ -1135,6 +1139,70 @@ async function localBranches(project, tree, state, signal) {
   return items;
 }
 
+async function graphOperation(project, tree, request, signal) {
+  const release = lockRepository(tree);
+  try {
+    async function inspect() {
+      const current = await worktree(project);
+      check(current.key === tree.key && project.version === request.projectVersion);
+      await checkOperation(current, revertMarkers);
+      const state = await status(current, undefined, undefined, true);
+      check(state.head !== '(detached)' && objectId.test(state.oid), 'detached');
+      check(!state.files.some(file => file.conflict), 'operationPending');
+      if (request.action === 'stashChanges') {
+        const changes = await changeSnapshot(current, state, signal);
+        check(changes.version === request.version);
+        const selected = changes.files.filter(file => file.xy !== '.?' || request.untracked === '1');
+        check(selected.length && selected.every(file => !file.blocked && (file.stamp || (file.old && !file.changes))), restricted);
+        const paths = [...new Set(selected.flatMap(file => file.old ? [file.old, file.path] : [file.path]))];
+        check(!(await filteredPaths(tree.cwd, paths, signal, true)).size, restricted);
+        return { state };
+      }
+      const history = historyVersion(current, state);
+      check(history === request.version);
+      const { branches } = graphSnapshot(current, state, await graphRefs(current, signal, false));
+      const source = branches.find(item => item.target === request.target);
+      check(source && objectId.test(source.oid));
+      if (request.action === 'mergeBranch') {
+        check(!source.current && source.oid !== state.oid);
+        check(!state.files.length, 'graphMergeDirty');
+      } else {
+        const name = await historyGit(tree, ['check-ref-format', '--branch', request.name], signal)
+          .catch(() => { throw new ChangeError('graphInvalidBranch'); });
+        check(name.trimEnd() === request.name && !branches.some(b => b.local && b.name === request.name), 'graphInvalidBranch');
+      }
+      return { state, source };
+    }
+    const { state, source } = await inspect();
+    if (source && (request.action === 'mergeBranch' || request.checkout === '1')) {
+      await checkRevertPaths(tree, state.oid, source.oid);
+    }
+    await inspect();
+    check(project.check, 'branchClients');
+    project.check();
+    if (request.action === 'createBranch') {
+      const args = request.checkout === '1' ?
+        ['checkout', '--no-track', '--no-overwrite-ignore', '--no-recurse-submodules', '-b', request.name, source.oid, '--'] :
+        ['branch', '--no-track', request.name, source.oid];
+      await historyGit(tree, args).catch(() => { throw new ChangeError('graphCreateFailed'); });
+    } else if (request.action === 'mergeBranch') {
+      await git(tree.cwd, ['-c', 'submodule.recurse=false', 'merge', '--no-edit', '--no-autostash',
+        '--no-overwrite-ignore', request.noFastForward === '1' ? '--no-ff' : '--ff', '--', source.oid],
+        undefined, { localOnly:true, timeout:60000 }).catch(() => { throw new ChangeError('graphMergeFailed'); });
+    } else {
+      // The panel selects all tracked changes. A pathspec cannot name the old side of a staged rename or deletion.
+      const args = ['stash', 'push'];
+      if (request.keepIndex === '1') args.push('--keep-index');
+      if (request.untracked === '1') args.push('--include-untracked');
+      if (request.message.trim()) args.push('-m', request.message);
+      await git(tree.cwd, args, undefined, { localOnly:true, timeout:60000 })
+        .catch(() => { throw new ChangeError('graphStashFailed'); });
+    }
+  } finally {
+    release();
+  }
+}
+
 async function switchBranch(project, tree, request) {
   const release = lockRepository(tree);
   try {
@@ -1385,6 +1453,26 @@ export async function projectChanges(project, request, signal = new AbortControl
       keys.push('mode');
       check(request.side !== 'conflict' && ['hunks', 'full'].includes(request.mode), 'invalidRequest');
     }
+    if (action === 'createBranch' || action === 'mergeBranch' || action === 'stashChanges') {
+      keys.push('projectVersion', 'version');
+      check(request.projectVersion === project.version && /^[0-9a-f]{64}$/.test(request.version));
+      if (action === 'stashChanges') {
+        keys.push('message', 'keepIndex', 'untracked');
+        check(/^[01]$/.test(request.keepIndex) && /^[01]$/.test(request.untracked) && typeof request.message === 'string' &&
+          !request.message.includes('\0'), 'invalidRequest');
+      } else {
+        keys.push('target');
+        check(/^[0-9a-f]{64}$/.test(request.target), 'invalidRequest');
+        if (action === 'createBranch') {
+          keys.push('checkout', 'name');
+          check(/^[01]$/.test(request.checkout) && typeof request.name === 'string' && !!request.name &&
+            !/^-|^(HEAD|@)$|[\0\r\n]/.test(request.name), 'graphInvalidBranch');
+        } else {
+          keys.push('noFastForward');
+          check(/^[01]$/.test(request.noFastForward), 'invalidRequest');
+        }
+      }
+    }
     if (action === 'switchBranch' || action === 'viewBranches') {
       keys.push('version', 'projectVersion');
       check(request.projectVersion === project.version && /^[a-f0-9]{64}$/.test(request.version));
@@ -1477,6 +1565,10 @@ export async function projectChanges(project, request, signal = new AbortControl
       const branches = await localBranches(project, tree, state, signal);
       await project.verify();
       return branches.map(({ oid, ...branch }) => branch);
+    }
+    if (action === 'createBranch' || action === 'mergeBranch' || action === 'stashChanges') {
+      await graphOperation(project, tree, request, signal);
+      return {};
     }
     if (action === 'switchBranch') {
       await switchBranch(project, tree, request);

@@ -250,6 +250,7 @@ const included = [
   ['0.1.61', 'checkGraphScope', 'git'],
   ['0.1.61', 'checkGraphColumns', 'git'],
   ['0.1.61', 'checkGraphJump', 'git'],
+  ['0.1.61', 'checkGraphActions', 'git'],
 ] as const;
 
 export function archiveStore(db: DatabaseSync) {

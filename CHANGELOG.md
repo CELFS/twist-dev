@@ -2,6 +2,7 @@
 
 ## 0.1.61
 
+- Open Commit, Pull, Push, Fetch, Branch, Merge and Stash from the commit graph toolbar. Only the selected commit has an outer ring.
 - Browse local and remote branches by folder in the commit graph. Filter history by branch without switching the checkout, hide remote branches, and choose topological or date order.
 - Resize the graph, description, commit, author and date columns. Switch to compact rows and see shorter local dates with full timestamps on hover.
 - Jump to a branch tip or tag. Search, file details and comparisons follow the selected history across pages.

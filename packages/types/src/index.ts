@@ -193,7 +193,7 @@ export interface Project {
   changeCounts?: { staged: number; changes: number };
   fetchedAt?: number;
   gitBusy?: boolean;
-  gitProgress?: { action: 'commitStaged' | 'undoCommit' | 'switchBranch' } | { action: Extract<GitAction, { remote: string }>['action']; remote: string };
+  gitProgress?: { action: 'commitStaged' | 'undoCommit' | 'switchBranch' | 'createBranch' | 'mergeBranch' | 'stashChanges' } | { action: Extract<GitAction, { remote: string }>['action']; remote: string };
   tracking?: { upstream: string; ahead: number; behind: number };
   needsInstall: boolean;
   installVersion: string;
@@ -359,6 +359,9 @@ export interface LocalBranch {
   checkout?: string; create?: boolean; unavailable?: boolean;
 }
 export type GitAction =
+  | { action: 'createBranch'; name: string; checkout: string; target: string; version: string; projectVersion: string }
+  | { action: 'mergeBranch'; target: string; noFastForward: string; version: string; projectVersion: string }
+  | { action: 'stashChanges'; message: string; untracked: string; keepIndex: string; version: string; projectVersion: string }
   | { action: 'switchBranch'; target: string; version: string; projectVersion: string }
   | { action: 'restoreFile'; file: string; side: 'changes'; version: string; projectVersion: string }
   | { action: 'restoreGroup'; side: 'changes'; version: string; projectVersion: string }

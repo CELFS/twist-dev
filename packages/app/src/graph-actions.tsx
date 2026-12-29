@@ -1,0 +1,157 @@
+import { useState } from 'react';
+import { Archive, ArrowDownCircle, ArrowUpCircle, CirclePlus, Cloud, CloudDownload, GitBranch, GitMerge } from 'lucide-react';
+import { useLocale } from '@twist/i18n';
+import type { GitAction, GitStatus, GraphBranch, Project } from '@twist/types';
+import { IconButton, Modal, SelectMenu } from '@twist/ui';
+import { BranchPicker } from './branch-picker';
+import type { Git } from './git-panel';
+import { useGitRemote } from './git-remote';
+
+export interface GraphActionsProps {
+  git: Git; projects: Project[]; drafts: boolean; openGit: () => void; jump?: (id: number) => void;
+}
+
+const commands = [
+  ['commitStaged', CirclePlus], ['pullBranch', ArrowDownCircle], ['pushBranch', ArrowUpCircle],
+  ['fetchRemote', CloudDownload], ['branch', GitBranch], ['graphMerge', GitMerge], ['graphStash', Archive],
+] as const;
+type Command = typeof commands[number][0];
+type Panel = Exclude<Command, 'commitStaged'> | 'switchBranch';
+type Props = GraphActionsProps & { branches: GraphBranch[] };
+
+export function GraphActions(props: Props) {
+  const { t } = useLocale();
+  const { git, openGit } = props;
+  const { status, project, progress } = git;
+  const [panel, show] = useState<Panel>();
+  const ready = git.enabled && !!project && !project.git?.scoped && !git.busy && !git.stale &&
+    !!status?.history && status.hash === project.commit && status.head === project.branch;
+  return <div className="graph-actions" role="group" aria-label={t('git')}>
+    {commands.map(([key, Icon]) => {
+      const operation = key === 'branch' ? 'createBranch' : key === 'graphMerge' ? 'mergeBranch' :
+        key === 'graphStash' ? 'stashChanges' : key;
+      return <IconButton key={key} label={t(key === 'branch' ? 'graphBranch' : key)} aria-haspopup={key === 'commitStaged' ? undefined : 'dialog'}
+        loading={progress?.action === operation} disabled={key === 'commitStaged' ? !git.enabled : !ready}
+        onClick={event => {
+          if (event.detail > 1) return;
+          if (key === 'commitStaged') openGit();
+          else if (ready) show(key);
+        }}><Icon size={15} aria-hidden /></IconButton>;
+    })}
+    {panel && status && project && <OperationPanel {...props} project={project} status={status}
+      panel={panel} ready={ready} show={show} />}
+  </div>;
+}
+
+function OperationPanel({ git, projects, jump, project, status, drafts, branches, panel, ready, show }: Props & {
+  project: Project; status: GitStatus; panel: Panel; ready: boolean; show: (panel?: Panel) => void;
+}) {
+  const { t } = useLocale();
+  const [initial] = useState({ history: status.history, version: status.version, projectVersion: project.version });
+  const [name, rename] = useState('');
+  const [source, choose] = useState('');
+  const [checkout, switchAfter] = useState(false);
+  const [noFastForward, forceCommit] = useState(false);
+  const [untracked, include] = useState(false);
+  const [keepIndex, keep] = useState(false);
+  const [remote, changeRemote] = useState(git.remoteName);
+  const controls = useGitRemote(git, drafts, remote);
+  const { target, targets, canPull, canPush, canPublish, destination } = controls;
+  const close = () => show();
+  const { history: version, projectVersion } = initial;
+  const stale = !ready || projectVersion !== project.version || version !== status.history ||
+    (panel === 'graphStash' && initial.version !== status.version);
+  function submit(action: GitAction) {
+    if (stale) return;
+    close();
+    git.run(action);
+  }
+  if (panel === 'switchBranch') return <BranchPicker project={project} version={version} projects={projects}
+    jump={jump} drafts={drafts} dirty={!!status.files.length} dismiss={close}
+    switchTo={target => submit({ action: 'switchBranch', version, projectVersion, target })} />;
+
+  let action: GitAction | undefined;
+  let issue = '';
+  let body: React.ReactNode;
+  let label = t(panel);
+  if (panel === 'branch' || panel === 'graphMerge') {
+    const create = panel === 'branch';
+    const candidates = branches.filter(b => create || !b.current);
+    const selected = candidates.find(b => b.target === source);
+    const options = candidates.map(item => ({ value: item.target, label: item.name,
+      leading: item.local ? <GitBranch size={14} /> : <Cloud size={14} />, trailing: <code>{item.oid.slice(0, 8)}</code> }));
+    if (drafts) issue = 'branchDrafts';
+    else if (!create && status.files.length) issue = 'graphMergeDirty';
+    else if (!create && selected && (selected.oid === branches.find(b => b.current)?.oid || selected.relation?.behind === 0)) issue = 'graphAlreadyMerged';
+    else if (create && name && candidates.some(b => b.local && b.name === name)) issue = 'graphInvalidBranch';
+    else if (selected && (!create || name.trim())) action = create ?
+      { action: 'createBranch', version, projectVersion, name, target: selected.target, checkout: String(Number(checkout)) } :
+      { action: 'mergeBranch', version, projectVersion, target: selected.target, noFastForward: String(Number(noFastForward)) };
+    if (create) label = t('graphCreate');
+    body = <>
+      {create && <label>{t('graphBranchName')}<input type="text" autoFocus value={name} onChange={e => rename(e.target.value)} /></label>}
+      <div className="graph-action-field">
+        <span>{t(create ? 'graphStartAt' : 'graphMergeFrom')}</span>
+        <SelectMenu label={t(create ? 'graphStartAt' : 'graphMergeFrom')} value={selected?.target ?? t('graphChooseBranch')}
+          options={options} onChange={choose} />
+        {selected && <code className="muted">{selected.oid.slice(0, 8)}</code>}
+      </div>
+      {create ? <label><input type="checkbox" checked={checkout} onChange={e => switchAfter(e.target.checked)} />{t('graphCheckout')}</label> :
+        <label><input type="checkbox" checked={noFastForward} onChange={e => forceCommit(e.target.checked)} />{t('graphMergeCommit')}</label>}
+    </>;
+  } else if (panel === 'graphStash') {
+    const files = status.files.filter(file => file.xy !== '.?' || untracked);
+    if (drafts) issue = 'branchDrafts';
+    else if (files.some(file => file.conflict)) issue = 'operationPending';
+    else if (files.some(file => file.blocked || !(file.stamp || (file.old && !file.changes)))) issue = 'protectedFile';
+    else if (files.length) action = { action: 'stashChanges', projectVersion, version: initial.version,
+      message: name, untracked: String(Number(untracked)), keepIndex: String(Number(keepIndex)) };
+    else if (!status.files.length) issue = 'graphNothingToStash';
+    body = <>
+      <label>{t('graphStashMessage')}<input autoFocus type="text" value={name} onChange={e => rename(e.target.value)} /></label>
+      <label><input type="checkbox" checked={keepIndex} onChange={e => keep(e.target.checked)} />{t('graphKeepIndex')}</label>
+      <label><input type="checkbox" checked={untracked} onChange={e => include(e.target.checked)} />{t('graphUntracked')}</label>
+      <div className="graph-stash-files custom-scrollbar">
+        {files.map(file => <div key={file.id}><code>{file.xy}</code><bdi>{file.old && file.old + ' → '}{file.path}</bdi></div>)}
+      </div>
+    </>;
+  } else {
+    const publish = panel === 'pushBranch' && target?.publish;
+    const fetch = panel === 'fetchRemote';
+    const pull = panel === 'pullBranch';
+    const allowed = fetch || (pull ? canPull : publish ? canPublish : canPush);
+    if (publish) label = t('publishBranch');
+    if (!targets.length) issue = 'graphNoRemote';
+    else if (remote && target?.name !== remote) issue = 'staleGit';
+    else if (allowed && target?.version) action = {
+      action: publish ? 'publishBranch' : panel, version: target.version, remote: target.name,
+    };
+    else issue = pull && drafts ? 'branchDrafts' : pull && status.files.length ? 'pullDirty' :
+      controls.remoteIssue || (target?.version ? 'graphNoSync' : 'staleGit');
+    const branch = pull ? target?.upstream && target.name + '/' + target.upstream :
+      publish ? target.name + '/' + status.head : destination;
+    body = <>
+      {target && <div className="graph-action-field">
+        <span>{t('remote')}</span>
+        <SelectMenu label={t('remote')} value={target.name} options={targets.map(item => ({ value: item.name, label: item.name }))}
+          onChange={changeRemote} />
+      </div>}
+      {target && fetch && <span className="muted">{controls.fetched}</span>}
+      {!fetch && branch && <bdi>{pull ? branch + ' → ' + status.head : status.head + ' → ' + branch}</bdi>}
+    </>;
+  }
+  return <Modal title={t(panel === 'branch' ? 'graphBranch' : panel)} description={project.name + ' · ' + status.head + ' · ' + status.hash}
+    closeLabel={t('close')} onDismiss={close} onOverlayClick={close}>
+    <div className="graph-action-panel">
+      {body}
+      {(stale || issue) && <p role="status" className="muted">{t(stale ? 'staleGit' : issue)}</p>}
+      <div className="flex flex-wrap justify-end gap-2">
+        {panel === 'branch' && <button type="button" className="action mr-auto" disabled={stale}
+          onClick={() => show('switchBranch')}>{t('switchBranch')}</button>}
+        <button type="button" className="action" onClick={close}>{t('cancel')}</button>
+        <button type="button" className="action primary" disabled={stale || !action}
+          onClick={event => { if (action && event.detail <= 1) submit(action); }}>{label}</button>
+      </div>
+    </div>
+  </Modal>;
+}

@@ -10,6 +10,7 @@ import { IconButton, Loading, Modal, SelectMenu, Spinner } from '@twist/ui';
 import { useLiveRead } from './live';
 import { ChangeFiles, ChangeViewButton, type ChangeActions } from './change-files';
 import { useCommitHistory } from './git-history';
+import { useGitRemote } from './git-remote';
 import { useCommitMessage } from './commit-message';
 import { DirectionButton, trackedAction, type Direction } from './git-directions';
 
@@ -29,12 +30,15 @@ const gitKey = (id?: number) => ['git', id];
 const writes = ['git-write'];
 
 export const progressLabels = {
+  createBranch: 'graphCreating', mergeBranch: 'graphMerging', stashChanges: 'graphStashing',
   switchBranch: 'switchingBranch', undoCommit: 'undoingCommit',
   commitStaged: 'committing', pushBranch: 'pushing', pullBranch: 'pulling', fetchRemote: 'fetchingRemote', publishBranch: 'publishing',
 };
 
 function progressOf(write?: Write): Project['gitProgress'] {
   const action = write?.action;
+  if (action?.action === 'createBranch' || action?.action === 'mergeBranch' || action?.action === 'stashChanges')
+    return { action: action.action };
   if (action?.action === 'commitStaged' || action?.action === 'switchBranch' || action?.action === 'undoCommit') return { action: action.action };
   if (action && 'remote' in action) return { action: action.action, remote: action.remote };
 }
@@ -289,7 +293,7 @@ interface PanelProps {
 export function GitPanel({ git, openRoot, selected, open, openFile, editingPaths, graph, drafts, confirmRestore }: PanelProps) {
   const scope = git.project?.git;
   const history = useCommitHistory(git.project?.id, git.status?.history, !scope?.scoped && git.enabled && !git.busy && !git.stale);
-  const { t, i18n } = useLocale();
+  const { t } = useLocale();
   const { setRemote } = git;
   const [request, setConfirm] = useState<{ remote: string; version: string; destination: string; branch: string }>();
   const { status, run, error, operation } = git;
@@ -297,44 +301,12 @@ export function GitPanel({ git, openRoot, selected, open, openFile, editingPaths
   const [expanded, expand] = useState(false);
   const progress = git.progress;
   const remoteWrite = progress && 'remote' in progress ? progress : undefined;
-  const targets = status?.remote?.targets ?? [];
-  const target = targets.find(item => item.name === git.remoteName) ?? targets.find(item => item.upstream) ??
-    targets.find(item => item.preferred) ?? targets[0];
-  const project = git.project;
-  const disabled = git.busy || git.stale;
-  const stale = disabled || !status || !project?.branch || project.branch !== status.head || project.commit !== status.hash;
-  const conflict = status?.files.some(file => file.conflict);
   const staged = status?.files.filter(file => file.staged) ?? [];
-  const pull = target?.counts, push = target?.pushCounts;
-  const diverged = !!(pull?.ahead && pull.behind) || !!(push?.ahead && push.behind);
-  const destination = target?.pushBranch && target.name + '/' + target.pushBranch;
-  const upstream = targets.find(item => item.upstream);
-  const upstreamName = upstream && upstream.name + '/' + upstream.upstream;
-  const pushTarget = targets.find(item => item.pushBranch);
-  const pushName = pushTarget && pushTarget.name + '/' + pushTarget.pushBranch;
-  const tracking = project?.tracking;
-  const comparable = tracking && upstream?.counts && upstreamName === tracking.upstream &&
-    tracking.ahead === upstream.counts.ahead && tracking.behind === upstream.counts.behind;
-  const fetched = target?.fetchedAt ? t('remoteFetched', { time: new Date(target.fetchedAt).toLocaleString(i18n.language) }) : t('graphFetchUnknown');
-  const canPull = !stale && !drafts && !status.files.length && !!pull?.behind && !pull.ahead;
-  const canPush = !stale && !conflict && !!destination && !!push?.ahead && !push.behind;
-  const canPublish = !stale && !conflict && !!target?.publish && !!target.version;
-  const pending = pull && (pull.ahead || pull.behind) ? pull : undefined;
-  const sameTarget = comparable && target === upstream && destination === upstreamName &&
-    pull?.ahead === push?.ahead && pull?.behind === push?.behind;
-  const syncAction = !sameTarget || !pending || diverged || target?.missing ? undefined :
-    canPull ? 'pullBranch' : canPush ? 'pushBranch' : undefined;
-  const pullLabel = [t('pullBranch'), upstreamName || t('noUpstream'),
-    upstream && upstream !== target ? t('selectRemoteFor', { remote: upstream.name }) :
-      drafts ? t('branchDrafts') : !!status?.files.length && t('pullDirty')]
-    .filter(Boolean).join(' · ');
-  const pushLabel = [t('pushBranch'), pushName && pushTarget?.pushCounts ?
-    t('pushComparison', { destination: pushName, ...pushTarget.pushCounts }) : [pushName, t('pushTarget')].filter(Boolean).join(' · '),
-    pushTarget && pushTarget !== target && t('selectRemoteFor', { remote: pushTarget.name })].filter(Boolean).join(' · ');
-  const remoteIssue = target?.missing ? 'missingUpstream' : upstream && !upstream.counts ? 'noUpstream' :
-    diverged ? 'diverged' : target && !status?.remote?.unpublished && !pushTarget?.pushCounts ? 'pushTarget' : undefined;
+  const project = git.project;
+  const { targets, target, disabled, stale, destination, upstream, comparable, fetched, canPull, canPush,
+    canPublish, pending, sameTarget, syncAction, pullLabel, pushLabel, remoteIssue, pull, push } = useGitRemote(git, drafts);
   function runRemote(action: RemoteAction['action']) {
-    if (!target?.version || stale) return;
+    if (!target?.version || stale || !status) return;
     const next = { action, remote: target.name, version: target.version };
     if (action === 'pushBranch' && !sameTarget) {
       if (destination && canPush) setConfirm({ ...next, branch: status.head, destination });

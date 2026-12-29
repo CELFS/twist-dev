@@ -96,3 +96,27 @@
 .graph-pills > :is(.graph-branch, .graph-ref) { background: color-mix(in srgb, var(--ref-color) 12%, transparent); }
 .graph-pills .graph-ref { color: var(--ref-color); max-width: min(142px, 14cqw); }
 .graph-pills .graph-counts button, .graph-pills .graph-relation { padding-block: 0; }
+.graph-heading.graph-toolbar { flex-wrap: nowrap; overflow-x: auto; flex: none; gap: 3px; }
+.graph-toolbar strong { min-width: 68px; }
+.graph-toolbar > span.truncate { flex-shrink: 2; }
+.graph-toolbar .icon-button { width: 28px; height: 28px; flex: none; }
+.graph-actions {
+  display: flex; align-items: center; flex: none; padding-right: 6px; margin-right: 4px;
+  border-right: 1px solid var(--line);
+}
+.graph-actions > button:nth-child(2), .graph-actions > button:nth-child(5) { margin-left: 5px; }
+@container (max-width: 540px) {
+  .graph-toolbar .icon-button { width: 23px; }
+  .graph-actions { margin-right: 0; padding-right: 3px; }
+}
+.graph-action-panel { display: grid; gap: 14px; font-size: 13px; overflow-wrap: anywhere; }
+.graph-action-panel label, .graph-action-field { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.graph-action-panel input[type="text"], .graph-action-field .select-menu {
+  flex: 1; min-width: 0; padding: 6px 8px; background: var(--surface);
+  border: 1px solid var(--line); border-radius: 6px;
+}
+.graph-action-panel label:has(input[type="checkbox"]), .graph-action-panel input[type="checkbox"] { cursor: pointer; }
+.graph-stash-files { max-height: 30vh; overflow-y: auto; }
+.graph-stash-files:empty { display: none; }
+.graph-stash-files > div { display: flex; align-items: baseline; gap: 8px; padding: 4px 0; }
+.graph-stash-files code { color: var(--muted); }

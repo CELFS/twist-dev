@@ -129,7 +129,7 @@ export function workspaceRoutes(app: FastifyInstance, registry: () => ReturnType
       }
       try {
         return await registry().access(id, git && write ? 'git' : write, async project => {
-          if (git && ['switchBranch', 'pullBranch', 'undoCommit', 'revertCommit'].includes(action)) {
+          if (git && ['switchBranch', 'createBranch', 'mergeBranch', 'stashChanges', 'pullBranch', 'undoCommit', 'revertCommit'].includes(action)) {
             if (action === 'switchBranch' && project.version !== data.projectVersion) throw new ProjectError('outdated');
             return branches.run(id, check => projectChanges({ ...project, check }, { ...data, id: raw }, controller.signal));
           }
@@ -151,7 +151,8 @@ export function workspaceRoutes(app: FastifyInstance, registry: () => ReturnType
             observe(id, action === 'list' ? path : dirname(path));
           }
           return result;
-        }, git && (action === 'commitStaged' || action === 'undoCommit' || action === 'switchBranch') ? { action } : remote);
+        }, git && (action === 'commitStaged' || action === 'undoCommit' || action === 'switchBranch' ||
+          action === 'createBranch' || action === 'mergeBranch' || action === 'stashChanges') ? { action } : remote);
       } catch (error) {
         if (!git && ['read', 'inspect', 'reveal'].includes(action) && (error as NodeJS.ErrnoException).code === 'ENOENT') {
           return reply.code(409).send({ error: 'fileMissing' });
@@ -164,7 +165,8 @@ export function workspaceRoutes(app: FastifyInstance, registry: () => ReturnType
           const rows = registry().snapshot();
           const owner = rows.find(p => p.id === id);
           const family = owner?.parent ?? id;
-          const shared = git && ['fetchRemote', 'pullBranch', 'pushBranch', 'publishBranch', 'commitStaged', 'undoCommit', 'revertCommit', 'switchBranch'].includes(action);
+          const shared = git && ['fetchRemote', 'pullBranch', 'pushBranch', 'publishBranch', 'commitStaged', 'undoCommit', 'revertCommit', 'switchBranch',
+            'createBranch', 'mergeBranch', 'stashChanges'].includes(action);
           for (const p of rows) {
             if (p.id !== id && !(shared && (p.parent ?? p.id) === family) &&
                 !(owner?.git && owner.git.root === p.git?.root)) continue;

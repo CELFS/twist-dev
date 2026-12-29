@@ -9,6 +9,7 @@ import { IconButton, Loading, SelectMenu } from '@twist/ui';
 import { ComparisonPicker, HistoryError, OutgoingIcon, outgoingIds } from './git-history';
 import { GraphFiles, type GraphFileView } from './graph-files';
 import { GraphComparison, GraphRef, GraphSync, branchSummary, type Comparison } from './graph-branches';
+import { GraphActions, type GraphActionsProps } from './graph-actions';
 import { BranchTree, GraphTable, GraphTools } from './graph-browser';
 import { GraphSearch, findCommit } from './graph-search';
 import { graphContinuations } from './graph-lanes';
@@ -25,7 +26,8 @@ function read<T>(storage: Storage, key: string, empty: T): T {
 function x(lane: number) { return lane * 14 + 9; }
 function ink(color: number) { return 'var(--graph-' + color + ')'; }
 
-export function CommitGraph({ memory, project, history, paused, open, saved, link }: GraphFileView & {
+export function CommitGraph({ memory, project, history, paused, open, saved, link, actions }: GraphFileView & {
+  actions: GraphActionsProps;
   memory: Pick<ProjectView, 'graph' | 'graphTop'>;
   project: Project; history?: string; paused: boolean;
 }) {
@@ -238,8 +240,9 @@ export function CommitGraph({ memory, project, history, paused, open, saved, lin
   }
   const filter = { scope, branches: data?.branches ?? [], disabled: paused || !history || changed, change };
   return <section className="commit-graph">
-    <div className="graph-heading">
-      <strong className="truncate" title={project.name}>{head}</strong>
+    <div className="graph-heading graph-toolbar custom-scrollbar">
+      <GraphActions {...actions} branches={filter.branches} />
+      <strong className="truncate" title={head}>{head}</strong>
       {scope[1] === 'a' && branches.head && !query.error && !changed && <>
         {branches.head.upstream && <span className="truncate" title={branches.head.upstream.name}>{branches.head.upstream.name}</span>}
         <GraphSync branch={branches.head} choose={compare} disabled={paused} />
@@ -265,6 +268,7 @@ export function CommitGraph({ memory, project, history, paused, open, saved, lin
         if (!seed.page) void query.refetch();
       }}><RefreshCw size={14} /></IconButton>
     </div>
+    {!!actions.git.error && <p role="alert" className="error">{t(actions.git.error)}</p>}
     <GraphTools {...filter} tags={data?.tags ?? []} tree={tree} toggleTree={() => showTree(!tree)}
       compact={compact} toggleCompact={() => condense(!compact)} jump={jumpTo} pending={jumping} />
     {scope[1] === 'a' && <div className="graph-freshness muted">
@@ -314,20 +318,20 @@ export function CommitGraph({ memory, project, history, paused, open, saved, lin
               offset={memory.graphTop === undefined ? undefined : memory.graphTop * rowHeight / 28}
               selected={oid} paused={paused} trail={trail.current} remember={rememberPage} track={branchTrack} position={position} select={select}>
               {(entry, boundary, graph, index, step) => {
-                const { lane, edges, continuing, color, active } = graph.rows[index]!;
+                const { lane, edges, continuing, color } = graph.rows[index]!;
                 const marked = marks.some(m => m.oid === entry.oid);
                 const time = new Date(entry.time);
                 const center = rowHeight / 2;
                 return <>
                   <svg aria-hidden width={graph.width * 14 + 4} height={rowHeight}
                     viewBox={'0 0 ' + (graph.width * 14 + 4) + ' ' + rowHeight} preserveAspectRatio="none">
-                    {continuing && <path d={'M' + x(lane) + ' 0v' + center} stroke={ink(color)} strokeWidth={active ? 3 : 1.5} />}
-                    {edges.map(({ from, to, merge, color: stroke, active: lit }, n) => {
+                    {continuing && <path d={'M' + x(lane) + ' 0v' + center} stroke={ink(color)} strokeWidth={1.5} />}
+                    {edges.map(({ from, to, merge, color: stroke }, n) => {
                       const y = from === lane ? center : 0;
-                      return <path key={n} fill="none" stroke={ink(stroke)} strokeWidth={lit ? 3 : merge ? 2 : 1.5}
+                      return <path key={n} fill="none" stroke={ink(stroke)} strokeWidth={merge ? 2 : 1.5}
                         d={'M' + x(from) + ' ' + y + ' C' + x(from) + ' ' + (rowHeight - 5) + ' ' + x(to) + ' ' + (center + 4) + ' ' + x(to) + ' ' + rowHeight} />;
                     })}
-                    {active && <circle cx={x(lane)} cy={center} r={6.5} fill="none" stroke={ink(color)} />}
+                    {entry.oid === oid && <circle cx={x(lane)} cy={center} r={6.5} fill="none" stroke={ink(color)} />}
                     <circle cx={x(lane)} cy={center} r={entry.head ? 5 : 3.5} fill={ink(color)} />
                   </svg>
                   <div className="graph-description">
