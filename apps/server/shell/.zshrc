@@ -2,7 +2,7 @@
 unsetopt RCS
 typeset -gr _twist_marker="$TWIST_PTY_MARKER"
 unset ZDOTDIR TWIST_PTY_MARKER
-PROMPT='%m %1~ %# '
+PROMPT='%F{#55C7DC}● %m %F{#6DE3C3}%1~ %F{#91EFA9}%#%f '
 
 # Keep directory reports separate from ZLE, including when cd redirects its output.
 typeset -g _twist_pwd=$PWD
