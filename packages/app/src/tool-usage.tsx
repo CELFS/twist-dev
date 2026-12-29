@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { ChevronDown, ChevronRight, Cpu, MemoryStick } from 'lucide-react';
-import { watchUsage } from '@twist/client';
+import { showUsageTree, watchUsage } from '@twist/client';
 import { useLocale } from '@twist/i18n';
 import type { ClientKind, DesktopUsage, ProcessUsage, Project, SessionUsage, ToolUsage } from '@twist/types';
 import { summary } from './service-summary';
@@ -111,8 +111,16 @@ export function ToolMeter({ client, projects }: { client: ClientKind; projects: 
     });
     return () => { sequence++; off(); window.clearTimeout(expiry); };
   }, [client]);
+  const [visible, setVisible] = useState(false);
+  const open = visible && !!sample;
+  useEffect(() => {
+    if (!open) return;
+    showUsageTree(true);
+    return () => showUsageTree(false);
+  }, [open]);
+  useEffect(() => { if (!sample) setVisible(false); }, [sample]);
   if (!sample) return null;
-  const totals = tree(sample, projects, t);
+  const totals = open ? tree(sample, projects, t) : undefined;
   const label = t('resourceUsage');
   const cpu = cpuText(sample.cpu);
   const memory = Math.round(sample.bytes / 1048576) + ' MiB';
@@ -125,8 +133,8 @@ export function ToolMeter({ client, projects }: { client: ClientKind; projects: 
       <MemoryStick size={13} aria-hidden /><span>{memory}</span>
     </button>
     <section ref={panel} id={panelId} popover="auto" className="service-popover usage-popover popup panel custom-scrollbar tabular-nums"
-      aria-label={label}>
-      <div className="flex items-center gap-2">
+      onToggle={event => setVisible(event.currentTarget.matches(':popover-open'))} aria-label={label}>
+      {totals && <><div className="flex items-center gap-2">
         <h2 className="flex items-center gap-2 text-sm font-semibold"><Cpu className="accent" size={16} aria-hidden />{label}</h2>
         <span className="ml-auto">{cpuText(totals.cpu)}</span><MemoryStick className="muted" size={14} aria-hidden />
         <strong>{Math.round(totals.bytes / 1048576)} MiB</strong>
@@ -134,7 +142,7 @@ export function ToolMeter({ client, projects }: { client: ClientKind; projects: 
       <table>
         <thead><tr><th>{t('usageProcess')}</th><th>PID</th><th>CPU</th><th>{t('memory')}</th><th>{t('usageShare')}</th></tr></thead>
         <tbody><UsageRows rows={totals.groups} total={totals.bytes} /></tbody>
-      </table>
+      </table></>}
       <p id={panelId + '-scope'} className="muted text-xs leading-relaxed">
         {t(sample.sessions ? sample.full ? 'usageDesktopTree' : 'usageWebTree' : sample.full ? 'toolUsage' : 'serviceUsage')}
       </p>

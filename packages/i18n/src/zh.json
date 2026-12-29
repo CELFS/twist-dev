@@ -1807,5 +1807,9 @@
   "checkProjectRow": "项目行和服务操作",
   "checkProjectRowNote": "选择 Git 数字、服务状态不同的项目。",
   "checkProjectRowSteps": "调整列表宽度，悬停查看名称和操作，在服务运行前后检查输出入口。",
-  "checkProjectRowExpected": "单行布局分支图标对齐，不显示零值徽标，仅有记录时可打开输出。"
+  "checkProjectRowExpected": "单行布局分支图标对齐，不显示零值徽标，仅有记录时可打开输出。",
+  "checkIdleUsage": "空闲刷新和资源占用",
+  "checkIdleUsageNote": "展开多个文件夹，打开终端和项目服务。",
+  "checkIdleUsageSteps": "在两端开关性能面板，修改文件，再关闭终端。",
+  "checkIdleUsageExpected": "底栏持续更新，展开面板可查看实时进程树，文件变化可见，已关会话消失。"
 }

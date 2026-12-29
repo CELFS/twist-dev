@@ -1807,5 +1807,9 @@
   "checkProjectRow": "Project rows and service actions",
   "checkProjectRowNote": "Use projects with different Git counts and service states.",
   "checkProjectRowSteps": "Resize the list, hover over names and actions and check output before and after a service run.",
-  "checkProjectRowExpected": "Branch icons align on single-line rows, zero badges stay hidden and only available output opens."
+  "checkProjectRowExpected": "Branch icons align on single-line rows, zero badges stay hidden and only available output opens.",
+  "checkIdleUsage": "Idle refresh and resource usage",
+  "checkIdleUsageNote": "Open multiple folders, shells and project services.",
+  "checkIdleUsageSteps": "Open and close the usage panel on both clients, modify a file and close the terminals.",
+  "checkIdleUsageExpected": "The bar keeps updating, open panels show live process trees, file changes appear and closed sessions disappear."
 }

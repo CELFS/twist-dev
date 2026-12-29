@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.66
+
+- Sample terminal process trees on demand and share file refresh subscriptions across expanded folders.
+
 ## 0.1.65
 
 - Align project branches, compact inactive service states and counts, and explain available output and preview actions.

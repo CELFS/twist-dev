@@ -9,7 +9,7 @@ import type { WebSocket } from 'ws';
 import { setTimeout as wait } from 'node:timers/promises';
 import { clients, languages, routes, serviceOrigin, servicePort, themes, webOrigin } from '@twist/core';
 import type { StopItem } from '@twist/core';
-import type { ClientKind, PreferenceChange, ServiceSample, WorkspaceSnapshot } from '@twist/types';
+import type { ClientKind, PreferenceChange, ServerUsage, ServiceSample, WorkspaceSnapshot } from '@twist/types';
 import { openPreferences } from './preferences.ts';
 import { createProjects } from './projects.ts';
 import { notebookRoutes } from './notebook.ts';
@@ -74,6 +74,16 @@ export async function createService(database: string, dev: boolean, clientsChang
     };
   });
   const meters = new Set<WebSocket>();
+  const details = new Set<WebSocket>();
+  let latest: ServerUsage | undefined;
+  let detailFrame: string | undefined;
+  function sendUsage(socket: WebSocket, basic?: string) {
+    if (!latest || socket.readyState !== socket.OPEN || socket.bufferedAmount) return;
+    if (details.has(socket)) {
+      detailFrame ??= JSON.stringify({ usage: { ...latest, sessions: sessions.terminals.usage(performance.now()) } });
+      socket.send(detailFrame);
+    } else if (basic) socket.send(basic);
+  }
   let previous: { at: number; seconds: number } | undefined;
   function measure() {
     if (!meters.size) { previous = undefined; return; }
@@ -83,9 +93,10 @@ export async function createService(database: string, dev: boolean, clientsChang
     const cpu = previous && at > previous.at && at - previous.at < 10000 && seconds >= previous.seconds
       ? (seconds - previous.seconds) * 100000 / (at - previous.at) : undefined;
     previous = { at, seconds };
-    const usage = { cpu, bytes: process.memoryUsage.rss(), pid: process.pid, at: Date.now() };
-    const frame = JSON.stringify({ usage: { ...usage, sessions: sessions.terminals.usage(at) } });
-    for (const socket of meters) if (socket.readyState === socket.OPEN && !socket.bufferedAmount) socket.send(frame);
+    latest = { cpu, bytes: process.memoryUsage.rss(), pid: process.pid, at: Date.now() };
+    detailFrame = undefined;
+    const basic = JSON.stringify({ usage: latest });
+    for (const socket of meters) sendUsage(socket, basic);
   }
   const sampling = setInterval(measure, 3000).unref();
   const heartbeat = setInterval(() => {
@@ -118,6 +129,7 @@ export async function createService(database: string, dev: boolean, clientsChang
     connections.clear();
     pendingPongs.clear();
     meters.clear();
+    details.clear();
     previous = undefined;
     consent = undefined;
     try { await projects?.close(); }
@@ -207,7 +219,7 @@ export async function createService(database: string, dev: boolean, clientsChang
     blocker: connections.size ? 'clients' : sessions.busy() ? 'sessions' :
       switching.busy() ? 'handoff' : busy() ? 'work' : undefined,
   }));
-  app.get<{ Querystring: { client: ClientKind; viewer?: string; samples?: string; usage?: string } }>(routes.events, {
+  app.get<{ Querystring: { client: ClientKind; viewer?: string; samples?: string; usage?: string; tree?: string } }>(routes.events, {
     websocket: true,
     preValidation: async (request, reply) => {
       if (!request.headers.origin || !clients.includes(request.query.client)) {
@@ -220,6 +232,17 @@ export async function createService(database: string, dev: boolean, clientsChang
     connections.set(socket, request.query.client);
     if (request.query.viewer) viewers.set(socket, request.query.viewer);
     socket.on('message', data => {
+      if (meters.has(socket) && request.query.tree === 'panel') {
+        if (data.toString() === 'usage:open') {
+          details.add(socket);
+          return sendUsage(socket);
+        }
+        if (data.toString() === 'usage:close') {
+          details.delete(socket);
+          if (!details.size) detailFrame = undefined;
+          return;
+        }
+      }
       restartReply?.(socket, data.toString());
       branches.receive(socket, data.toString());
     });
@@ -233,6 +256,8 @@ export async function createService(database: string, dev: boolean, clientsChang
     socket.on('error', () => socket.terminate());
     socket.on('close', () => {
       meters.delete(socket);
+      details.delete(socket);
+      if (!details.size) detailFrame = undefined;
       pendingPongs.delete(socket);
       if (connections.delete(socket)) {
         clientsChanged?.(connections.size);
@@ -243,6 +268,7 @@ export async function createService(database: string, dev: boolean, clientsChang
     switching.notify(socket);
     if (request.query.usage === '1') {
       meters.add(socket);
+      if (request.query.tree !== 'panel') details.add(socket);
       if (meters.size === 1) { previous = undefined; measure(); }
     }
   });
