@@ -84,7 +84,7 @@
 .popup [role="menuitem"] > svg { width: 15px; height: 15px; }
 .menu-item[data-highlighted] { outline: none; color: var(--accent); background: var(--selected); }
 .menu-item[data-disabled] { opacity: .5; cursor: default; }
-.tip { z-index: 40; font-size: 12px; background: var(--panel); }
+.tip { z-index: 40; font-size: 12px; background: var(--panel); border-radius: 8px; padding: 7px 11px; }
 .menu-item kbd, .tip kbd { margin-left: auto; padding-left: 8px; color: var(--muted); font-size: 11px; }
 .pane { display: flex; flex-direction: column; height: 100%; overflow: hidden; }
 .pane-header {
