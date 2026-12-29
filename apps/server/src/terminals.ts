@@ -1,5 +1,7 @@
 import { randomBytes } from 'node:crypto';
-import { resolve } from 'node:path';
+import { powershell, windows } from './platform.ts';
+import { windowsJobs } from './windows-jobs.ts';
+import { isAbsolute, resolve } from 'node:path';
 import { constants, homedir } from 'node:os';
 import { setTimeout as wait } from 'node:timers/promises';
 import type { IPty } from 'node-pty';
@@ -20,9 +22,19 @@ type ServiceBinding = { child: IPty; stopping(): boolean; language(): Language }
 type Send = (frame: ConsoleFrame) => void;
 type Size = { cols: number; rows: number };
 
-async function stopShell(shell: IPty, exited: () => boolean, children: Set<number>, verify: () => void) {
+async function stopShell(info: TerminalSession, shell: IPty, exited: () => boolean, children: Set<number>, verify: () => void) {
   if (exited()) return;
   shell.resume();
+  if (windowsJobs) {
+    const members = windowsJobs.members(info);
+    if (members.length !== windowsJobs.count(info)) throw new ProjectError('terminalStillRunning');
+    if (members.some(row => /^(git(?:-.+)?|npm|pnpm|yarn|bun|pip3?)\.exe$/i.test(row.name))) throw new ProjectError('busy');
+    verify();
+    windowsJobs.stop(info.id);
+    for (let i = 0; i < 40 && (!exited() || windowsJobs.count(info)); i++) await wait(50);
+    if (!exited() || windowsJobs.count(info)) throw new ProjectError('terminalStillRunning');
+    return;
+  }
   // Interactive shells can put foreground jobs in a separate process group.
   const tty = (shell as IPty & { ptsName?: string }).ptsName?.match(/^\/dev\/(ttys\d+)$/)?.[1];
   if (tty) {
@@ -95,11 +107,17 @@ function createSession(info: TerminalSession, changed: () => void, remove: (fina
   const viewers = new Map<Send, { owner: string | Send; ready: boolean; size?: Size }>();
   const audience = () => new Set([...viewers.values()].map(view => view.owner)).size;
   const marker = randomBytes(16).toString('hex');
-  const shell = service?.child ?? pty.spawn('/bin/zsh', ['-d', '-i'], {
+  const windowsPrompt = "function global:prompt { $p = $executionContext.SessionState.Path.CurrentLocation.Path; " +
+    "[Console]::Write(([char]27).ToString() + ']633;" + marker + ":cwd:' + $p + [char]7 + [char]27 + ']633;" +
+    marker + ":idle' + [char]7); 'PS ' + $p + '> ' }";
+  const shell = service?.child ?? (windows ? pty.spawn(powershell,
+    ['-NoLogo', '-NoProfile', '-NoExit', '-EncodedCommand', Buffer.from(windowsPrompt, 'utf16le').toString('base64')],
+    { ...size, cwd: info.path, name: 'xterm-256color' }) : pty.spawn('/bin/zsh', ['-d', '-i'], {
     ...size, cwd: info.path, name: 'xterm-256color',
     env: { HOME: homedir(), PATH: process.env.PATH, LANG: 'en_US.UTF-8', SHELL: '/bin/zsh',
       ZDOTDIR: resolve(import.meta.dirname, '../shell'), TWIST_PTY_MARKER: marker },
-  });
+  }));
+  windowsJobs?.register(info, shell);
   let exited = false;
   let ending: Promise<void> | undefined;
   let buffered = 0;
@@ -112,12 +130,12 @@ function createSession(info: TerminalSession, changed: () => void, remove: (fina
   // ZLE reports an empty primary input buffer independently of the prompt or paste mode.
   if (!service) {
     info.cwd = info.path;
-    screen.parser.registerOscHandler(6971, data => {
+    screen.parser.registerOscHandler(windows ? 633 : 6971, data => {
       if (!data.startsWith(marker + ':')) return false;
       const state = data.slice(marker.length + 1);
       if (state.startsWith('cwd:')) {
         const value = state.slice(4);
-        const path = value.startsWith('/') && value.length <= 4096 &&
+        const path = isAbsolute(value) && value.length <= 4096 &&
           !/[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/.test(value) ? value : '';
         if (info.cwd !== path) {
           info.cwd = path;
@@ -232,6 +250,7 @@ function createSession(info: TerminalSession, changed: () => void, remove: (fina
     status: () => ending ? 'stopping' : info.clients > 1 ? 'sharedTerminal' :
       lineOpen && !editing ? 'pendingTerminal' : 'busyTerminal',
     async idle() {
+      if (windowsJobs) return idleCandidate() && windowsJobs.count(info) === 1;
       const tty = (shell as IPty & { ptsName?: string }).ptsName?.match(/^\/dev\/(ttys\d+)$/)?.[1];
       if (!tty || !idleCandidate()) return false;
       const result = await run('/bin/ps', ['-t', tty, '-o', 'pid=,ppid=,pgid=,tpgid=,state=,comm='],
@@ -246,9 +265,17 @@ function createSession(info: TerminalSession, changed: () => void, remove: (fina
     },
     requestExit() {
       if (!idleCandidate()) return;
+      if (windowsJobs) {
+        if (windowsJobs.count(info) === 1) windowsJobs.stop(info.id);
+        return;
+      }
       try { shell.write('\x04'); } catch { /* A concurrent exit is checked by the session owner. */ }
     },
     async verify() {
+      if (windowsJobs) {
+        if (!exited && windowsJobs.members(info).some(row => row.pid === shell.pid)) return;
+        throw new ProjectError('unavailable');
+      }
       // The native spawn helper may still be changing directories when spawn returns.
       for (const delay of [0, 30, 80, 160]) {
         await wait(delay);
@@ -289,6 +316,7 @@ function createSession(info: TerminalSession, changed: () => void, remove: (fina
             editing = false;
             // Do not let an earlier queued prompt overtake subsequent input.
             if (buffered) screen.write('', () => { editing = false; });
+            if (windows && /[\r\n]/.test(text)) lineOpen = false;
             shell.write(text);
           }
         },
@@ -313,7 +341,7 @@ function createSession(info: TerminalSession, changed: () => void, remove: (fina
     end(children = new Set<number>()) {
       if (service) throw new ProjectError('outdated');
       const { clients, joins } = info;
-      ending ??= stopShell(shell, () => exited, children, () => {
+      ending ??= stopShell(info, shell, () => exited, children, () => {
         if (clients !== info.clients || joins !== info.joins) throw new ProjectError('outdated');
       }).finally(() => { ending = undefined; });
       return ending;
@@ -408,8 +436,11 @@ export function createTerminals(changed: () => void, language: () => Language, v
       for (const [key, item] of installs) if (item.info.project === project) installs.delete(key);
       for (const [key, entry] of finished) if (entry.info.install && entry.info.project === project) finished.delete(key);
       const info = { id, number: ++next, project, path, install: true, clients: 0, joins: 0 };
+      windowsJobs?.register(info, child);
+      if (windowsJobs) child.once('close', () => processes.retire(id));
       installs.set(id, installationOutput(info, child, changed));
       changed();
+      if (windowsJobs) return id;
     },
     registerService(project: number, path: string, child: IPty, stopping: () => boolean, discarded: () => boolean) {
       for (const [key, item] of installs) if (item.info.project === project) installs.delete(key);

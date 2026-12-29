@@ -1,6 +1,7 @@
 import { createRequire } from 'node:module';
 import type { SessionUsage, TerminalSession } from '@twist/types';
 import { ProjectError } from './directories.ts';
+import { windowsJobs, type WindowsProcess } from './windows-jobs.ts';
 
 type Row = [pid: number, parent: number, session: number, birth: number];
 const native: {
@@ -19,9 +20,17 @@ export function terminalProcesses() {
     if (birth !== undefined) trees.set(info, { ids: new Map([[pid, birth]]), sessions: new Set([pid]) });
   }
 
-  type Visitor = (info: TerminalSession, pid: number, parent: number, birth: number) => void;
+  type Visitor = (info: TerminalSession, pid: number, parent: number, birth: number, sample?: WindowsProcess) => void;
   function members(target?: string, visit?: Visitor, installs?: Map<TerminalSession, number>) {
     const result = new Map<number, number>();
+    if (windowsJobs) {
+      if (visit) windowsJobs.visit((info, row) => {
+        if (!result.has(row.pid)) visit(info, row.pid, row.parent, row.birth, row);
+        result.set(row.pid, row.birth);
+      });
+      else windowsJobs.active(target);
+      return result;
+    }
     if ((!trees.size && !installs?.size) || !native) return result;
     const rows = native.processTable();
     const table = new Map(rows.map(row => [row[0], row]));
@@ -69,12 +78,12 @@ export function terminalProcesses() {
 
   let previous = new Map<number, { birth: number; seconds: number; at: number }>();
   function usage(installs: Map<TerminalSession, number>, at: number) {
-    if (!native) return;
+    if (!native && !windowsJobs) return;
     const groups = new Map<TerminalSession, SessionUsage>();
     const current: typeof previous = new Map();
     try {
-      members(undefined, (info, pid, parent, birth) => {
-        const sample = native.processUsage(pid, birth);
+      members(undefined, (info, pid, parent, birth, row) => {
+        const sample = row ?? native?.processUsage(pid, birth);
         if (!sample) return;
         const { name, seconds, bytes } = sample;
         const last = previous.get(pid);
@@ -102,10 +111,12 @@ export function terminalProcesses() {
       try { members(id); } catch { /* Keep the recorded identities for shutdown verification. */ }
     },
     remaining() {
+      if (windowsJobs) return windowsJobs.active();
       members();
       return [...trees.keys()];
     },
     force(target?: string) {
+      if (windowsJobs) return windowsJobs.stop(target);
       if (!native) throw new ProjectError('terminalStillRunning');
       for (const [pid, birth] of members(target)) {
         if (native.processBirth(pid) !== birth) continue;
@@ -115,6 +126,6 @@ export function terminalProcesses() {
         }
       }
     },
-    alive: (target?: string) => members(target).size > 0,
+    alive: (target?: string) => windowsJobs ? windowsJobs.active(target).length > 0 : members(target).size > 0,
   };
 }

@@ -29,3 +29,11 @@ export function openTarget(target: string, options: { timeout?: number; signal?:
   return run(powershell, ['-NoProfile', '-NonInteractive', '-Command', "$ErrorActionPreference='Stop'; " + script],
     { timeout, signal, windowsHide: true, env: { ...process.env, TWIST_TARGET: target } });
 }
+
+// Resolve package manager shims through PowerShell's PATH search, never via a project-local cmd.exe.
+export function managerCommand(manager: string, args: string[]): [string, string[]] {
+  if (!windows) return [manager, args];
+  if (!/^(npm|pnpm|yarn)$/.test(manager) || args.some(arg => !/^[\w.:-]+$/.test(arg))) throw new Error('Invalid command');
+  const script = '& ' + manager + '.cmd ' + args.map(arg => "'" + arg + "'").join(' ') + '; exit $LASTEXITCODE';
+  return [powershell, ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', script]];
+}

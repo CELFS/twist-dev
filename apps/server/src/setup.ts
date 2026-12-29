@@ -1,3 +1,4 @@
+import { managerCommand } from './platform.ts';
 import { constants } from 'node:fs';
 import { lstat, open, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -52,7 +53,7 @@ export async function copyEnvironment(parent: string, tree: string, expected: st
 
 export async function verifyInstall(path: string, version: string) {
   if (!version || !(await lstat(join(path, 'pnpm-lock.yaml'))).isFile()) throw new ProjectError('outdated');
-  const { stdout } = await run('pnpm', ['--version'], { cwd: path, timeout: 5000, env: {
+  const { stdout } = await run(...managerCommand('pnpm', ['--version']), { cwd: path, windowsHide: true, timeout: 5000, env: {
     ...process.env, COREPACK_ENABLE_NETWORK: '0',
   } });
   if (stdout.trim() !== version) throw new ProjectError('versionMismatch');

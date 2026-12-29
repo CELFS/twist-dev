@@ -9,7 +9,7 @@ async function start() {
   const args = ['--background'];
   if (buildId && process.argv[3] === '--desktop') args.push('--desktop');
   const child = fork(new URL('./main.js', import.meta.url), args, {
-    detached: true,
+    detached: true, windowsHide: process.platform === 'win32',
     stdio: ['ignore', 'ignore', 'ignore', 'ipc'],
     execArgv: [],
   });

@@ -1,4 +1,6 @@
 import { spawn } from 'node:child_process';
+import { windowsJobs } from './windows-jobs.ts';
+import { managerCommand, windows } from './platform.ts';
 import pty from './pty.ts';
 import type { createTerminals } from './terminals.ts';
 import { connect } from 'node:net';
@@ -35,7 +37,8 @@ async function output(file: string, args: string[]) {
   return (await run(file, args, { timeout: 1300 })).stdout.trim();
 }
 
-async function listener(path: string, port: number, group?: number) {
+async function listener(path: string, port: number, group?: number, session?: string, lockPid?: number) {
+  if (windowsJobs) return windowsJobs.listener(port, session, lockPid);
   const pid = Number(await output('/usr/sbin/lsof', ['-nP', '-iTCP:' + port, '-sTCP:LISTEN', '-t']));
   if (!Number.isInteger(pid) || pid < 2) return;
   const cwd = await output('/usr/sbin/lsof', ['-nP', '-a', '-p', String(pid), '-d', 'cwd', '-Fn']);
@@ -49,7 +52,7 @@ async function external(path: string) {
   try {
     const lock = JSON.parse(await plainFile(join(path, '.next/dev/lock')));
     if (!Number.isInteger(lock.port) || lock.port < 1 || lock.port > 65535) return;
-    const owner = await listener(path, lock.port);
+    const owner = await listener(path, lock.port, undefined, undefined, lock.pid);
     if (owner && owner.pid === lock.pid) {
       const scheme = String(lock.appUrl).startsWith('https:') ? 'https' : 'http';
       return { ...owner, url: scheme + '://localhost:' + lock.port };
@@ -75,7 +78,12 @@ export function processes(changed: () => void, terminals: ReturnType<typeof crea
   const failed = new Set<number>();
   // A PTY leader may exit before the service listening in its process group.
   const retiring = new Map<number, number>();
+  const retiringSessions = new Map<string, number>();
   function groupsAlive() {
+    if (windowsJobs) {
+      for (const id of retiringSessions.keys()) if (!windowsJobs.retiring(id)) retiringSessions.delete(id);
+      return retiringSessions.size > 0;
+    }
     for (const group of retiring.keys()) {
       try { process.kill(-group, 0); }
       catch (error) { if ((error as NodeJS.ErrnoException).code === 'ESRCH') retiring.delete(group); }
@@ -86,7 +94,7 @@ export function processes(changed: () => void, terminals: ReturnType<typeof crea
   let closing = false;
 
   function retiringProject(id: number) {
-    return groupsAlive() && [...retiring.values()].includes(id);
+    return groupsAlive() && [...retiring.values(), ...retiringSessions.values()].includes(id);
   }
 
   async function status(entry: Entry): Promise<Status> {
@@ -101,7 +109,7 @@ export function processes(changed: () => void, terminals: ReturnType<typeof crea
       if (other) return { state: 'external', ...other, task };
     }
     if (await listening(port)) {
-      const owner = await listener(path, port, job?.pid).catch(() => undefined);
+      const owner = await listener(path, port, job?.pid, job?.session).catch(() => undefined);
       if (owner) return { state: job ? 'running' : 'external', ...owner, url: 'http://localhost:' + port, task };
       return { state: 'occupied', task };
     }
@@ -111,16 +119,16 @@ export function processes(changed: () => void, terminals: ReturnType<typeof crea
   function start(entry: Entry, install: boolean) {
     const { id, manager, script, path, port } = entry;
     if (closing || jobs.has(id) || retiringProject(id)) throw new ProjectError('busy');
-    const [tool, args]: [string, string[]] = install ? ['pnpm', ['install', '--frozen-lockfile']] :
-      script ? [manager, ['run', script]] :
+    const [tool, args]: [string, string[]] = install ? managerCommand('pnpm', ['install', '--frozen-lockfile']) :
+      script ? managerCommand(manager, ['run', script]) :
         [process.execPath, [join(path, 'node_modules/next/dist/bin/next'), 'dev', '--hostname', 'localhost', '--port', String(port)]];
     let resolve!: () => void;
     const promise = new Promise<void>(done => { resolve = done; });
     const job: Job = { install, stopping: false, done: promise };
     if (install) {
-      const child = spawn(tool, args, { cwd: path, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
+      const child = spawn(tool, args, { cwd: path, stdio: ['ignore', 'pipe', 'pipe'], detached: !windows, windowsHide: windows });
       job.pid = child.pid;
-      terminals.registerInstall(id, path, child);
+      job.session = terminals.registerInstall(id, path, child);
       child.once('error', () => finish(false));
       child.once('close', code => finish(code === 0));
     } else {
@@ -147,7 +155,8 @@ export function processes(changed: () => void, terminals: ReturnType<typeof crea
       jobs.delete(id);
       // A service can also exit from Ctrl+C or on its own, without going through stop().
       if (job.pid && job.pid > 1) {
-        retiring.set(job.pid, id);
+        if (windows && job.session) retiringSessions.set(job.session, id);
+        else retiring.set(job.pid, id);
         groupsAlive();
       }
       if (install) tasks.set(id, success ? 'installed' : 'installFailed');
@@ -176,9 +185,15 @@ export function processes(changed: () => void, terminals: ReturnType<typeof crea
       }
     }
     try {
-      if (!job.install) retiring.set(pid, id);
-      if (restart && job.session) await terminals.force(job.session);
-      else signal('SIGTERM');
+      if (windowsJobs && job.session) {
+        retiringSessions.set(job.session, id);
+        if (job.install) windowsJobs.stop(job.session);
+        else await terminals.force(job.session);
+      } else {
+        if (!job.install) retiring.set(pid, id);
+        if (restart && job.session) await terminals.force(job.session);
+        else signal('SIGTERM');
+      }
       for (let i = 0; i < 40 && (jobs.get(id) === job || retiringProject(id)); i++) await wait(50);
       if (jobs.get(id) === job || retiringProject(id)) throw new ProjectError('terminalStillRunning');
     } finally {
@@ -197,7 +212,7 @@ export function processes(changed: () => void, terminals: ReturnType<typeof crea
     busy: () => jobs.size > 0 || groupsAlive(),
     retiringProjects() {
       groupsAlive();
-      return [...new Set(retiring.values())].filter(id => !jobs.get(id)?.stopping);
+      return [...new Set([...retiring.values(), ...retiringSessions.values()])].filter(id => !jobs.get(id)?.stopping);
     },
     installingAny: () => [...jobs.values()].some(job => job.install),
     async drain() {
