@@ -48,11 +48,10 @@ export function consoleRoutes(app: FastifyInstance, storage: () => ReturnType<ty
     const { path, version } = directory();
     const list = terminals.list();
     for (const [key, { target }] of grants) {
-      if (target.kind === 'terminal' && !list.some(t => t.id === target.session)) grants.delete(key);
+      if (!list.some(t => t.id === target.session)) grants.delete(key);
     }
     for (const [socket, target] of streams) {
-      if (target && !(target.kind === 'terminal' ? list.some(t => t.id === target.session)
-        : projects().snapshot().some(p => p.id === target.project))) socket.close(1000);
+      if (target && !list.some(t => t.id === target.session)) socket.close(1000);
     }
     return { terminals: list, terminalDirectory: { path, version } };
   }
@@ -147,8 +146,7 @@ export function consoleRoutes(app: FastifyInstance, storage: () => ReturnType<ty
         return {};
       }
       case 'attach': {
-        if (data.kind === 'terminal') terminals.view(data.session);
-        else if (!projects().snapshot().some(p => p.id === data.project)) throw new ProjectError('outdated');
+        terminals.view(data.session);
         const ticket = randomBytes(32).toString('hex');
         grants.set(ticket, { target: data, origin: request.headers.origin!, expires: Date.now() + 15000 });
         return { ticket };
@@ -172,7 +170,6 @@ export function consoleRoutes(app: FastifyInstance, storage: () => ReturnType<ty
         joins: { type: 'integer', minimum: 0 }, exited: { type: 'boolean' } }, { mode: { enum: ['try', 'checked', 'remember'] } }),
       command(['rename'], { session, name: { type: 'string', minLength: 1, maxLength: 60 } }),
       command(['attach'], { kind: { const: 'terminal' }, session }),
-      command(['attach'], { kind: { const: 'logs' }, project }),
     ] } },
   }, async (request, reply) => {
     try { return await execute(request.body, request); }
@@ -191,8 +188,7 @@ export function consoleRoutes(app: FastifyInstance, storage: () => ReturnType<ty
     streams.set(socket, undefined);
     if (request.query.viewer) viewers.set(socket, request.query.viewer);
     const deadline = setTimeout(() => socket.terminate(), 10000);
-    let terminal: ReturnType<ReturnType<typeof terminals.get>['attach']> | undefined;
-    let unsubscribe: (() => void) | undefined;
+    let terminal: ReturnType<ReturnType<typeof terminals.view>['attach']> | undefined;
     let outstanding = 0;
     function send(frame: ConsoleFrame) {
       if (socket.readyState !== socket.OPEN) return;
@@ -213,7 +209,6 @@ export function consoleRoutes(app: FastifyInstance, storage: () => ReturnType<ty
       pending.delete(socket);
       streams.delete(socket);
       terminal?.detach();
-      unsubscribe?.();
     }
     releases.set(socket, release);
     socket.once('close', release);
@@ -229,11 +224,7 @@ export function consoleRoutes(app: FastifyInstance, storage: () => ReturnType<ty
           clearTimeout(deadline);
           const { target } = grant;
           streams.set(socket, target);
-          if (target.kind === 'terminal') terminal = terminals.view(target.session).attach(send, viewers.get(socket));
-          else {
-            if (!projects().snapshot().some(p => p.id === target.project)) return socket.close(1008);
-            unsubscribe = projects().subscribeLog(target.project, send);
-          }
+          terminal = terminals.view(target.session).attach(send, viewers.get(socket));
           return;
         }
         if (!terminal || !Array.isArray(frame)) return socket.close(1008);
@@ -271,9 +262,9 @@ export function consoleRoutes(app: FastifyInstance, storage: () => ReturnType<ty
   return {
     snapshot, terminals,
     shared(owner?: string) {
-      const live = new Set(terminals.list().filter(s => !s.exit).map(s => s.id));
+      const live = new Set(terminals.list().filter(s => !s.exit && !s.install).map(s => s.id));
       return [...streams].some(([socket, target]) => socket.readyState === socket.OPEN &&
-        target?.kind === 'terminal' && live.has(target.session) && (!owner || viewers.get(socket) !== owner));
+        target && live.has(target.session) && (!owner || viewers.get(socket) !== owner));
     },
     // Read-only subscriptions and pending tickets never own a running task.
     busy: () => choosing || terminals.busy(),

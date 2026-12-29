@@ -33,7 +33,7 @@ const terminalId = { type: 'string', pattern: '^[0-9a-f]{48}$' };
 const pair = { type: 'array', minItems: 2, maxItems: 2, uniqueItems: true, items: terminalId };
 const panels = {
   right: { enum: ['details', 'review', 'files', 'records'] },
-  bottom: { enum: ['terminal', 'logs', 'tasks'] }, terminal: { type: 'string', pattern: '^(|[0-9a-f]{48})$' }, log: id,
+  bottom: { enum: ['terminal', 'tasks'] }, terminal: { type: 'string', pattern: '^(|[0-9a-f]{48})$' },
   terminalLayout: fields({ listed: flag, listWidth: number, stacked: flag,
     order: { type: 'array', uniqueItems: true, items: terminalId },
     groups: { type: 'array', items: fields({ ids: pair, stacked: flag }, ['ids']) },
@@ -77,7 +77,6 @@ const view = fields({
       rangePage: { type: 'integer', minimum: 0, maximum: 999999 } }, ['page', 'lanes']),
   }, ['project', 'expandedFolders', 'treeTop', 'listTop', 'right', 'bottom', 'filter', 'expanded', 'terminalLayout', 'terminal']) },
   filter: text, expanded: ids, wrapped: flag, editing: flag,
-  logPosition: fields({ id, query: text, follow: flag, top: number }),
   file, editor,
   commit: fields({ draft: text, message: text }),
   review: fields({ revision: number, language: text, page: text, custom: text, ids,

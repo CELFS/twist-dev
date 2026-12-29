@@ -66,7 +66,7 @@ export function connectStream(target: StreamTarget, receive: (frame: ConsoleFram
         window.clearTimeout(timer);
         delay = 400;
         const frame = JSON.parse(event.data) as ConsoleFrame;
-        if (frame.type === 'screen' || frame.type === 'logs' && frame.reset) status('connected');
+        if (frame.type === 'screen') status('connected');
         receive(frame, send);
         if (frame.type === 'exit') { finished = true; release(); }
       };

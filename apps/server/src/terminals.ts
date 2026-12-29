@@ -4,6 +4,7 @@ import { constants, homedir } from 'node:os';
 import { setTimeout as wait } from 'node:timers/promises';
 import type { IPty } from 'node-pty';
 import pty from './pty.ts';
+import { installationOutput } from './installation-output.ts';
 import { terminalProcesses } from './terminal-processes.ts';
 import headless from '@xterm/headless';
 import serializer from '@xterm/addon-serialize';
@@ -284,6 +285,7 @@ export function createTerminals(changed: () => void) {
   const sessions = new Map<string, ReturnType<typeof createSession>>();
   // Retain only the latest service screen per project in memory. It owns no PTY or restart lock.
   const finished = new Map<string, { info: TerminalSession; screen: Promise<Screen> }>();
+  const installs = new Map<string, ReturnType<typeof installationOutput>>();
   const starting = new Set<ReturnType<typeof createSession>>();
   // A retry may need to wait for children whose original shell is already gone.
   const children = new Map<number, TerminalSession>();
@@ -315,11 +317,14 @@ export function createTerminals(changed: () => void) {
   }
   return {
     force,
-    list: () => [...sessions.values(), ...finished.values()].map(s => s.info).sort((a, b) => a.number - b.number),
+    list: () => [...sessions.values(), ...finished.values(), ...installs.values()].map(s => s.info).sort((a, b) => a.number - b.number),
     retain(ids: Set<number>) {
+      for (const [id, entry] of installs) if (!ids.has(entry.info.project!)) installs.delete(id);
       for (const [id, entry] of finished) if (!ids.has(entry.info.project!)) finished.delete(id);
     },
     view(id: string) {
+      const install = installs.get(id);
+      if (install && !closing) return install;
       const entry = finished.get(id);
       if (!entry || closing) return get(id);
       return {
@@ -334,7 +339,16 @@ export function createTerminals(changed: () => void) {
         },
       };
     },
+    registerInstall(project: number, path: string, child: import('node:child_process').ChildProcess) {
+      const id = randomBytes(24).toString('hex');
+      for (const [key, item] of installs) if (item.info.project === project) installs.delete(key);
+      for (const [key, entry] of finished) if (entry.info.install && entry.info.project === project) finished.delete(key);
+      const info = { id, number: ++next, project, path, install: true, clients: 0, joins: 0 };
+      installs.set(id, installationOutput(info, child, changed));
+      changed();
+    },
     registerService(project: number, path: string, child: IPty) {
+      for (const [key, item] of installs) if (item.info.project === project) installs.delete(key);
       const id = randomBytes(24).toString('hex');
       for (const [key, entry] of finished) if (entry.info.project === project) finished.delete(key);
       const info = { id, number: ++next, project, path, service: true, clients: 0, joins: 0 };
@@ -354,7 +368,7 @@ export function createTerminals(changed: () => void) {
       return id;
     },
     clear(id: string) {
-      if (closing || !finished.delete(id)) throw new ProjectError('outdated');
+      if (closing || !(installs.get(id)?.info.exit ? installs.delete(id) : finished.delete(id))) throw new ProjectError('outdated');
       changed();
     },
     async exitIdle(id: string) {
@@ -446,6 +460,7 @@ export function createTerminals(changed: () => void) {
     async close() {
       closing = true;
       finished.clear();
+      installs.clear();
       await Promise.all(snapshots);
       await Promise.all([...sessions.values(), ...starting].filter(session => !session.info.service).map(session => session.end()));
     },

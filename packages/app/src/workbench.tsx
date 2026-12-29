@@ -2,12 +2,12 @@ import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect
 import { create } from 'zustand';
 import {
   Activity, ArrowLeft, ArrowRight, ClipboardCheck, NotebookPen, Files, GitBranch, Info,
-  LayoutGrid, Logs, PanelBottom, PanelLeft, PanelRight, Pin, Search, Terminal, X,
+  LayoutGrid, PanelBottom, PanelLeft, PanelRight, Pin, Search, Terminal, X,
 } from 'lucide-react';
 import { defaultLayout, projectHomepage } from '@twist/core';
 import { consoleAction, acknowledgeBranch, guardRestart, useProjectAction } from '@twist/client';
 import { useLocale } from '@twist/i18n';
-import type { ClientKind, FileMatch, Layout, Panel, ProjectView, WorkspaceSnapshot, WorkspaceView } from '@twist/types';
+import type { ClientKind, FileMatch, Layout, Panel, Project, ProjectView, WorkspaceSnapshot, WorkspaceView } from '@twist/types';
 import { RecordDocument, useRecordTabs } from './record-tabs';
 import { useRecordPending } from './record-draft';
 import { ClientSwitch } from './client-switch';
@@ -133,7 +133,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
   const textMenu = useTextMenu(notices.notify);
   const output = useConsole(state, current, () => {
     if (!bottomVisible) save({ bottomOpen: true });
-  }, peek.floating === 'bottom', registered);
+  }, peek.floating === 'bottom', registered, notices.notify);
   const locateWork = useEffectEvent((session?: string) => {
     if (!state) return;
     if (session) {
@@ -143,7 +143,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
     if (!layout.bottomOpen) save({ bottomOpen: true });
   });
   useEffect(() => window.twistUpdate?.locate(id => locateWork(id)), []);
-  const shells = state?.terminals.filter(s => !s.service && !s.exit) ?? [];
+  const shells = state?.terminals.filter(s => !s.service && !s.install && !s.exit) ?? [];
   const tasks = registered.flatMap(project => {
     const task = state?.previews.find(task => task.id === project.id);
     const install = project.state === 'installing';
@@ -170,7 +170,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
     } else if (page === 'files' || page === 'search' || page === 'git') {
       save(peek.pinned('left') ? { leftTab: page } : { leftOpen: true, leftTab: page });
     } else if (page === 'terminal' || page === 'logs' || page === 'tasks') {
-      output.setPanel(page);
+      output.setPanel(page === 'logs' ? 'terminal' : page);
       if (!layout.bottomOpen) save({ bottomOpen: true });
     }
   });
@@ -332,7 +332,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
       treePath: memory.treePath === localEnvFile ? undefined : memory.treePath,
       treeTop: memory.treeTop, listTop: memory.listTop, graph: memory.graph, graphTop: memory.graphTop,
       graphFiles: files && { target: files.selection.target, tree: files.tree, height: files.height, closed: [...files.closed] },
-      graphOpen: !!graph, terminalLayout: output.layout, terminal: output.selected, terminalSplit: output.splitIds, log: output.log };
+      graphOpen: !!graph, terminalLayout: output.layout, terminal: output.selected, terminalSplit: output.splitIds };
   }
   function capture(): WorkspaceView {
     const snapshot = space && captureSpace(space.name, false);
@@ -343,8 +343,8 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
       workspaceProfile: snapshot && { ids: snapshot.ids!, profile: JSON.stringify(snapshot.profile) },
       workspace: space?.name, selected, tab, right, expandedFolders: [...expandedFolders], filter, expanded,
       source: path === localEnvFile ? undefined : source, wrapped, review: review.choice,
-      bottom: output.panel, terminal: output.selected, terminalSplit: output.splitIds, terminalLayout: output.layout, log: output.log,
-      logPosition: output.logPosition.current, tabs: tabs.map(snapshotTab),
+      bottom: output.panel, terminal: output.selected, terminalSplit: output.splitIds, terminalLayout: output.layout,
+      tabs: tabs.map(snapshotTab),
       diff: source?.kind === 'diff' || historical ? position.current : undefined,
       commit: git.status && git.message ? { draft: git.status.draft, message: git.message } : undefined,
     };
@@ -495,10 +495,14 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
     remember(next);
     try { localStorage.setItem('twist.graphTabs', JSON.stringify(next)); } catch {}
   }
+  function openGraph(project: Project) {
+    if (pending || saving || transferring || project.git?.scoped || !(project.branch || project.commit)) return;
+    const key = JSON.stringify([space?.name, project.path]);
+    if (!graphs.includes(key)) rememberGraph([...graphs, key]);
+    navigate({ kind: 'graph' }, project.id);
+  }
   function showGraph() {
-    if (pending || saving || transferring || !current) return;
-    if (!graphs.includes(graphKey)) rememberGraph([...graphs, graphKey]);
-    navigate({ kind: 'graph' });
+    if (current) openGraph(current);
   }
   const graph = current && !current.git?.scoped && (current.branch || current.commit) && (graphActive || graphs.includes(graphKey)) ? {
     active: graphActive, show: showGraph, close: () => {
@@ -870,7 +874,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
                 expanded={expanded} setExpanded={setExpanded} filter={filter} setFilter={setFilter}
                 openReview={project => navigate(undefined, project.id, review.show)}
                 review={review} openService={output.openService} showOutput={output.showOutput} stopService={output.stopService}
-                hasShell={id => shells.some(s => s.project === id)} terminal={output.openTerminal} logs={output.openLogs} />
+                hasShell={id => shells.some(s => s.project === id)} terminal={output.openTerminal} openGraph={openGraph} />
             </div>
           </main>
           <section id="bottom" {...peek.panel('bottom')} aria-label={t('bottom')} style={{ height: sizes.bottom.value }}>
@@ -881,10 +885,9 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
                 else save({ bottomOpen: false });
               }}><X size={15} /></IconButton></>} tabs={[
               { id: 'terminal', label: t('terminal'), icon: Terminal, content: bottomVisible && output.terminal },
-              { id: 'logs', label: t('logs'), icon: Logs, content: bottomVisible && output.logs },
               { id: 'tasks', label: t('runTasks'), icon: Activity, content: tasks.length ?
                 <ul className="empty custom-scrollbar overflow-auto">{tasks.map(({ project, label }) => <li key={project.id}>
-                  <button type="button" className="status-action" title={t('showOutput')} onClick={() => output.openLogs(project)}>
+                  <button type="button" className="status-action" title={t('showOutput')} onClick={() => output.showOutput(project)}>
                     {project.name} · {label}
                   </button>
                 </li>)}</ul> :
@@ -926,7 +929,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
           aria-label={t('activeTasks', { count: running.length })}
           title={running.map(task => task.project.name + ' · ' + task.label).join('\n')}
           onClick={() => {
-            if (running.length === 1) return output.openLogs(running[0]!.project);
+            if (running.length === 1) return output.showOutput(running[0]!.project);
             output.setPanel('tasks');
             if (!layout.bottomOpen) save({ bottomOpen: true });
           }}><Activity size={14} aria-hidden />{running.length}</button>}

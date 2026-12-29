@@ -2,7 +2,7 @@ import { copyGesture } from './copy-gesture';
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ChevronDown, Circle, CircleAlert, CircleCheck, CircleDashed, CircleStop, ClipboardCheck, Copy, ExternalLink, Folder, FolderOpen, GitBranch,
-  Focus, FolderInput, FolderPlus, GripVertical, LockKeyhole, Logs, Minus, Terminal, Play, Plus, RotateCw, Settings, Square,
+  Focus, FolderInput, FolderPlus, GripVertical, LockKeyhole, GitGraph, Minus, Terminal, Play, Plus, RotateCw, Settings, Square,
 } from 'lucide-react';
 import { workspaceRequest, type useProjectAction } from '@twist/client';
 import { routes } from '@twist/core';
@@ -36,7 +36,7 @@ interface OutputActions {
   stopService: ReturnType<typeof useServiceStop>;
   hasShell: (id: number) => boolean;
   terminal: (project?: Project, direct?: boolean) => void;
-  logs: (project: Project) => void;
+  openGraph: (project: Project) => void;
 }
 
 interface RowProps extends OutputActions {
@@ -191,7 +191,7 @@ function ProjectTracking({ project, notify, drafts, disabled }: Pick<RowProps, '
   return <TrackingCounts git={git} drafts={drafts(project.id)} disabled={disabled} zeros />;
 }
 
-function ProjectRow({ project: p, focusView, notify, gitWrites, drafts, deselect, connected, selected, select, disabled, send, edit, hasShell, terminal, logs, children, onDrag, openReview, review, openService, showOutput, stopService }: RowProps) {
+function ProjectRow({ project: p, focusView, notify, gitWrites, drafts, deselect, connected, selected, select, disabled, send, edit, hasShell, terminal, openGraph, children, onDrag, openReview, review, openService, showOutput, stopService }: RowProps) {
   const { t } = useLocale();
   const menu = useContextMenu<null>('project');
   const request = useRef(0);
@@ -206,6 +206,7 @@ function ProjectRow({ project: p, focusView, notify, gitWrites, drafts, deselect
     }
   }
   const unavailable = disabled || p.state === 'missing';
+  const canGraph = !unavailable && !p.git?.scoped && !!(p.branch || p.commit);
   const tracking = connected && p.state !== 'missing' && p.branch && p.tracking;
   const counts = connected && visibleChanges(p);
   const canStart = p.port && !p.changed && !p.needsInstall && !unavailable;
@@ -232,7 +233,7 @@ function ProjectRow({ project: p, focusView, notify, gitWrites, drafts, deselect
         files: !unavailable && (() => select('files')),
         git: !unavailable && !!(p.branch || p.commit) && (() => select('git')),
         projectTerminal: !unavailable && (() => terminal(p)),
-        logs: !disabled && (() => logs(p)),
+        commitGraph: canGraph && (() => openGraph(p)),
         copyName: copy,
         copyAbsolutePath: () => copyText(p.path, notify, p.id),
         openFolder: !unavailable && (() => send({ action: 'reveal', id: p.id })),
@@ -265,12 +266,13 @@ function ProjectRow({ project: p, focusView, notify, gitWrites, drafts, deselect
       <ProjectService project={p} focusView={focusView} edit={edit} send={send} disabled={disabled} task={opening ? undefined : task} showOutput={showOutput} />
       <div className="project-notices">
         {p.changed && p.state !== 'missing' && <span className="error">{t('changedScript')}</span>}
-        {p.task && <button type="button" className="status-action" disabled={disabled} onClick={() => logs(p)}>{t(p.task)}</button>}
+        {p.task && <button type="button" className="status-action" disabled={disabled} onClick={() => showOutput(p)}>{t(p.task)}</button>}
       </div>
       <div className="row-tools">
         <IconButton label={t('review') + ' · ' + p.name} disabled={disabled || review.busy}
           onClick={event => { event.stopPropagation(); openReview(p); }}><ClipboardCheck size={15} /></IconButton>
-        <IconButton label={t('logs')} disabled={disabled} onClick={() => logs(p)}><Logs size={15} /></IconButton>
+        <IconButton label={t('commitGraph') + ' · ' + p.name} disabled={!canGraph}
+          onClick={() => openGraph(p)}><GitGraph size={15} /></IconButton>
         <IconButton className="icon-button project-terminal" label={t('projectTerminal')} disabled={unavailable}
           onClick={() => terminal(p, true)}><Terminal size={15} className={hasShell(p.id) ? 'accent' : undefined} /></IconButton>
         {p.managed ? <>
@@ -305,7 +307,7 @@ function ProjectRow({ project: p, focusView, notify, gitWrites, drafts, deselect
   );
 }
 
-export function ProjectList({ listRef, onScroll, notify, drafts, mutation, projects, selected, select, connected, hasShell, terminal, logs, openReview, review, openService, showOutput, stopService,
+export function ProjectList({ listRef, onScroll, notify, drafts, mutation, projects, selected, select, connected, hasShell, terminal, openGraph, openReview, review, openService, showOutput, stopService,
   deselect, organize, added, groups: stored, expanded, setExpanded, filter, setFilter }: OutputActions & {
   listRef: React.RefObject<HTMLDivElement | null>; onScroll: (top: number) => void;
   deselect: () => void; groups?: ProjectGroup[]; organize?: (groups: ProjectGroup[]) => void; added?: (selection: { paths: string[]; group: string }) => void;
@@ -394,7 +396,7 @@ export function ProjectList({ listRef, onScroll, notify, drafts, mutation, proje
     if (!action || !mutation.error || !('id' in action) || dialog || organizer.modal) return;
     notify(mutation.error.message, projects.find(p => p.id === action.id)?.name ?? '', action.id);
   }, [mutation.error, notify]);
-  const common = { focusView: focus, notify, drafts, deselect, gitWrites, send, connected, disabled, edit, hasShell, terminal, logs, openReview, review, openService, showOutput, stopService };
+  const common = { focusView: focus, notify, drafts, deselect, gitWrites, send, connected, disabled, edit, hasShell, terminal, openGraph, openReview, review, openService, showOutput, stopService };
   return (
     <section className="project-list" {...drop.handlers} data-dragging={drop.over && !dialog || undefined}>
       {drop.over && !dialog && <span className="drop-hint">{t(typeof window !== 'undefined' && window.twistProjectDrop ? 'dropProject' : 'dropPickerOnly')}</span>}

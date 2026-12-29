@@ -114,7 +114,7 @@ export function DiffFind({ search, output }: {
     output.current?.focus({ preventScroll: true });
   }
   if (query === undefined) return null;
-  return <div className="diff-find log-tools console-tools">
+  return <div className="diff-find find-tools console-tools">
     <label><input autoFocus ref={input} aria-label={t('search')} placeholder={t('search')}
       value={query} onChange={event => setQuery(event.target.value)} onKeyDown={event => {
         if (event.nativeEvent.isComposing || !['Escape', 'Enter'].includes(event.key)) return;

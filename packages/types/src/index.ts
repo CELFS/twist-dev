@@ -19,7 +19,6 @@ export interface FileMatch {
 }
 export interface FileResults { matches: FileMatch[]; limited: boolean }
 export interface FileDraft { base: FileContent; text: string }
-export interface LogPosition { id: number; query: string; follow: boolean; top: number }
 export interface OpenFile {
   order?: Partial<Record<'strip' | 'opened' | 'pinned', number>>;
   project: number; path: string; preview: boolean; pinned: boolean; closed: boolean;
@@ -55,7 +54,7 @@ export interface ProjectView {
   right: string; bottom: string; filter: string; expanded: number[];
   graph?: GraphAnchor; graphOpen?: boolean; graphTop?: number;
   graphFiles?: { target: string; tree: boolean; height?: number; closed: string[] };
-  terminalLayout: TerminalLayout; terminal: string; terminalSplit?: string[]; log?: number;
+  terminalLayout: TerminalLayout; terminal: string; terminalSplit?: string[];
 }
 export interface WorkspaceView extends WorkbenchLocation {
   trail?: { back: WorkbenchLocation[]; forward: WorkbenchLocation[]; comparisons: WorkbenchLocation[] };
@@ -69,8 +68,6 @@ export interface WorkspaceView extends WorkbenchLocation {
   terminal: string;
   terminalSplit?: string[];
   terminalLayout?: TerminalLayout;
-  log?: number;
-  logPosition?: LogPosition;
   editing?: boolean;
   expandedFolders: string[];
   filter: string;
@@ -389,6 +386,7 @@ export type FileRequest =
   | { action: 'save'; path: string; version: string; text: string };
 
 export interface TerminalSession {
+  install?: boolean;
   name?: string;
   service?: boolean;
   exit?: { exitCode: number; signal?: string };
@@ -401,7 +399,7 @@ export interface TerminalSession {
   joins: number;
 }
 
-export type StreamTarget = { kind: 'terminal'; session: string } | { kind: 'logs'; project: number };
+export type StreamTarget = { kind: 'terminal'; session: string };
 export type ConsoleAction =
   | { action: 'split'; session: string; cwd: string }
   | { action: 'template'; project: number; version: string; relative: string; name: string }
@@ -416,8 +414,7 @@ export type ConsoleFrame =
   | { type: 'exit' }
   | { type: 'screen'; text: string; cols: number; rows: number }
   | { type: 'resize'; cols: number; rows: number }
-  | { type: 'output'; text: string }
-  | { type: 'logs'; text: string; offset: number; reset: boolean; source: string; previous?: string };
+  | { type: 'output'; text: string };
 
 export type NoteBlock = { kind: 'text' | 'mark' | 'image' | 'task' | 'checked' | 'code'; value: string };
 export interface WorkflowStep {

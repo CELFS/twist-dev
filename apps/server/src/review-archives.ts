@@ -26,7 +26,7 @@ async function verifiedFix(entry: Entry, entries: Entry[], commit: string) {
     await local('rev-parse', '--verify', 'HEAD') === head;
 }
 
-const pages = ['projects', 'review', 'records', 'terminal', 'logs', 'tasks', 'files', 'git', 'search'];
+const pages = ['projects', 'review', 'records', 'terminal', 'tasks', 'files', 'git', 'search'];
 const included = [
   ['0.1.10', 'checkLauncher', 'projects'],
   ['0.1.10', 'checkFrame', 'projects'],

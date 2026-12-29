@@ -68,11 +68,11 @@ export function TerminalPanes({ sessions, projects, panes, selected, floating, l
   function label(s: TerminalSession) {
     const project = s.project === null ? t('standaloneTerminal') :
       projects.find(p => p.id === s.project)?.name ?? s.path.split('/').at(-1);
-    return [s.name || project, s.service && t('service')].filter(Boolean).join(' · ');
+    return [s.name || project, s.install ? t('install') : s.service && t('service')].filter(Boolean).join(' · ');
   }
   function directory(s: TerminalSession) {
     const start = t('terminalStartPath', { path: s.path });
-    return s.service ? start : [t('terminalCurrentPath', { path: s.cwd || t('terminalPathUnknown') }), start].join('\n');
+    return s.service || s.install ? start : [t('terminalCurrentPath', { path: s.cwd || t('terminalPathUnknown') }), start].join('\n');
   }
   function focus(id: string) {
     activate(id);
@@ -91,11 +91,12 @@ export function TerminalPanes({ sessions, projects, panes, selected, floating, l
           <div className="terminal-caption">
             <button type="button" className="terminal-title" {...drag.drag(s.id, 'pane')} title={directory(s)} onClick={() => focus(s.id)}>
               #{s.number}<span className="terminal-name truncate">{title}</span>
-              {!s.service && <span className="terminal-directory truncate" dir="rtl">
+              {!s.service && !s.install && <span className="terminal-directory truncate" dir="rtl">
                 <bdi dir="ltr">{s.cwd || t('terminalPathUnknown')}</bdi>
               </span>}
             </button>
             {launching && <span className="truncate" title={t('waitingPort')}>{t('starting')} · :{launching}</span>}
+            {s.install && !exit && <span className="truncate">{t('readOnly')}</span>}
             {exit && <>
               <span role="status" className="truncate" title={exit}>{exit}</span>
               <IconButton label={t('newTerminal') + ' · ' + s.path} disabled={!source || busy}
@@ -104,7 +105,7 @@ export function TerminalPanes({ sessions, projects, panes, selected, floating, l
             <IconButton label={t('detachTerminal') + ' #' + s.number} onClick={() => detach(s.id)}><X size={14} /></IconButton>
           </div>
           <Suspense fallback={<Loading label={t('loading')} />}>
-            <TerminalView session={s.id} exited={!!s.exit} floating={floating} selected={selected === s.id} controls={controls}
+            <TerminalView session={s.id} exited={!!s.exit || !!s.install} floating={floating} selected={selected === s.id} controls={controls}
               focusRequest={s.id === selected ? focusRequest : undefined}
               onFocus={() => { if (s.id !== selected) activate(s.id); }} />
           </Suspense>
@@ -122,7 +123,7 @@ export function TerminalPanes({ sessions, projects, panes, selected, floating, l
         role="group" aria-label={t('terminalList')}>
         {drag.rows.map(s => {
           const title = label(s);
-          const running = s.service && !s.exit && sourceProject(s)?.state === 'running';
+          const running = s.service && sourceProject(s)?.state === 'running';
           const clients = t('terminalClients', { count: s.clients });
           const row = drag.row(s.id);
           const split = selected === s.id ? splitTerminal :
@@ -134,14 +135,15 @@ export function TerminalPanes({ sessions, projects, panes, selected, floating, l
                 {running && <span className="size-1.5 shrink-0 rounded-full bg-[var(--accent)]" role="img" aria-label={t('running')} />}
                 #{s.number}<span className="truncate">{title}</span>
               </span>
-              {s.exit && <span className="muted">{t('failed')} · {s.exit.signal ?? s.exit.exitCode}</span>}
+              {s.install && s.exit && <span className="muted">{t(s.exit.exitCode === 0 && !s.exit.signal ? 'installed' : 'installFailed')}</span>}
+              {!s.install && s.exit && <span className="muted">{t('failed')} · {s.exit.signal ?? s.exit.exitCode}</span>}
               {s.clients > 1 && <span className="accent">{clients}</span>}
             </button>
             <div className="session-actions">
               {row['data-group'] ? <IconButton label={t('separateTerminal') + ' #' + s.number}
                 onClick={() => separate(s.id)}><Ungroup size={14} /></IconButton> : split && <IconButton label={t('splitTerminal') + ' #' + s.number} disabled={selected === s.id && busy}
                 onClick={split}><Columns2 size={14} /></IconButton>}
-              <IconButton disabled={busy} label={t(s.exit ? 'clearTerminal' : 'removeTerminal') + ' #' + s.number}
+              <IconButton disabled={busy || !!s.install && !s.exit} label={t(s.exit ? 'clearTerminal' : 'removeTerminal') + ' #' + s.number}
                 onClick={() => remove(s)}><Trash2 size={14} /></IconButton>
             </div>
           </div>;

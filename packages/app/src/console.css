@@ -5,7 +5,7 @@
   min-height: 0;
   font-size: 12px;
 }
-.console-tools, .log-tools label {
+.console-tools, .find-tools label {
   display: flex;
   align-items: center;
   min-width: 0;
@@ -98,7 +98,7 @@
   .session-select { padding-inline: 0; }
   .session-actions .icon-button { width: 20px; }
 }
-.shell-body, .log-output { flex: 1; min-height: 0; position: relative; }
+.shell-body { flex: 1; min-height: 0; position: relative; }
 .shell-body { background: #0d1015; padding: 5px 4px 3px 10px; overflow: hidden; }
 .shell-screen, .shell-screen .xterm { height: 100%; }
 .shell-screen .xterm-viewport { scrollbar-width: thin; }
@@ -122,8 +122,7 @@
   85% { color: #55b9f1; }
 }
 .shell-status { position: absolute; top: 4px; right: 20px; color: #a1aec0; background: #0d1015; }
-.log-tools .select-menu { max-width: min(42%, 230px); min-width: 78px; padding: 3px 7px; font-size: 12px; }
-.log-tools label {
+.find-tools label {
   min-width: 84px;
   color: var(--muted);
   padding: 3px 7px;
@@ -131,8 +130,8 @@
   border-radius: 5px;
   background: var(--surface);
 }
-.log-tools label:focus-within { outline: 1px solid var(--accent); }
-.log-tools input { min-width: 0; width: 145px; color: var(--ink); outline: none; }
+.find-tools label:focus-within { outline: 1px solid var(--accent); }
+.find-tools input { min-width: 0; width: 145px; color: var(--ink); outline: none; }
 .terminal-find {
   position: absolute;
   right: 6px;
@@ -145,17 +144,6 @@
   z-index: 2;
 }
 .terminal-find label { min-width: 32px; }
-.run-detail { flex: none; min-width: 0; padding: 3px 8px; color: var(--muted); }
-.run-detail pre { max-height: 80px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
-.log-output {
-  overflow: auto;
-  line-height: 1.6;
-  background: var(--surface);
-  padding: 5px 8px;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-
 #bottom .pane-header { container-type: inline-size; }
 #bottom .pane-tabs { flex: 0 0 auto; max-width: 50%; }
 #bottom .pane-tools { display: flex; flex: 1; align-items: center; min-width: 0; gap: 4px; justify-content: flex-end; }
@@ -164,5 +152,5 @@
   #bottom .pane-tabs { padding-inline: 4px; gap: 2px; }
   #bottom .pane-tab { justify-content: center; width: 26px; font-size: 0; gap: 0; }
   #bottom .console-tools { gap: 2px; }
-  #bottom .log-tools input { width: 94px; }
+  #bottom .find-tools input { width: 94px; }
 }

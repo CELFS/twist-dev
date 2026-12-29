@@ -46,7 +46,7 @@ export function workspacePanels({ right, bottom, expanded, filter }: WorkspacePa
   check(['details', 'review', 'files', 'records'].includes(right) && ['terminal', 'logs', 'tasks'].includes(bottom) &&
     Array.isArray(expanded));
   const roots = new Set(groups.flatMap(group => group.ids));
-  return { right, bottom, expanded: [...new Set(expanded)].filter(id => roots.has(id)),
+  return { right, bottom: bottom === 'logs' ? 'terminal' : bottom, expanded: [...new Set(expanded)].filter(id => roots.has(id)),
     filter: groups.some(g => g.name === filter) ? filter : '' };
 }
 
@@ -110,7 +110,7 @@ export function captureProfile(name: string, projects: Project[], groups: Projec
   const slot = (id: number) => projects.findIndex(p => p.id === id);
   const folders = projects.map(p => ({ name: p.name, parent: p.parent ? slot(p.parent) : null }));
   const shells = sessions.flatMap(s => {
-    if (s.service || !s.project) return [];
+    if (s.service || s.install || !s.project) return [];
     const project = slot(s.project);
     const root = projects[project]?.path;
     if (!root || (s.path !== root && !s.path.startsWith(root + '/'))) return [];

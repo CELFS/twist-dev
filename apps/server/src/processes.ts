@@ -7,7 +7,6 @@ import { setTimeout as wait } from 'node:timers/promises';
 import { servicePort, webPort } from '@twist/core';
 import type { Project } from '@twist/types';
 import { plainFile, ProjectError, run } from './directories.ts';
-import { processLogs } from './logs.ts';
 import type { Entry } from './project-store.ts';
 
 export function listening(port: number) {
@@ -71,7 +70,6 @@ interface Job {
 type Status = Pick<Project, 'state' | 'pid' | 'memory' | 'url' | 'task'>;
 
 export function processes(changed: () => void, terminals: ReturnType<typeof createTerminals>) {
-  const logs = processLogs();
   const jobs = new Map<number, Job>();
   const failed = new Set<number>();
   // A PTY leader may exit before the service listening in its process group.
@@ -121,11 +119,10 @@ export function processes(changed: () => void, terminals: ReturnType<typeof crea
     if (install) {
       const child = spawn(tool, args, { cwd: path, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
       job.pid = child.pid;
-      logs.capture(id, child);
+      terminals.registerInstall(id, path, child);
       child.once('error', () => finish(false));
       child.once('close', code => finish(code === 0));
     } else {
-      // The service owns this PTY. The searchable log consumes the same output once.
       let child;
       try { child = pty.spawn(tool, args, { cwd: path, cols: 100, rows: 24, name: 'xterm-256color' }); }
       catch {
@@ -135,9 +132,7 @@ export function processes(changed: () => void, terminals: ReturnType<typeof crea
         throw new ProjectError('serviceLaunchFailed');
       }
       job.pid = child.pid;
-      const data = child.onData(logs.writer(id));
       const exit = child.onExit(({ exitCode }) => {
-        data.dispose();
         exit.dispose();
         finish(exitCode === 0);
       });
@@ -192,7 +187,7 @@ export function processes(changed: () => void, terminals: ReturnType<typeof crea
   }
 
   return {
-    status, start, stop, logs,
+    status, start, stop,
     owns: (id: number, session: string) => jobs.get(id)?.session === session,
     installing: (id: number) => !!jobs.get(id)?.install,
     active: (id: number) => jobs.has(id) || retiringProject(id),
@@ -214,8 +209,7 @@ export function processes(changed: () => void, terminals: ReturnType<typeof crea
     },
     async close() {
       closing = true;
-      try { await this.drain(); }
-      finally { logs.retain(new Set()); }
+      await this.drain();
     },
   };
 }

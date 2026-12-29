@@ -1,7 +1,7 @@
 import { createContext, useContext, useLayoutEffect, useState } from 'react';
 import {
   Clipboard, ClipboardPaste, Copy, CopyX, Eraser, FileDiff, FilePlus2, Files, FileSymlink, Folder, FolderInput, FolderSearch,
-  FolderTree, GitBranch, History, Link, Logs, Pencil, Pin, PinOff, Scan, Search, Settings, Terminal, TextCursorInput, X,
+  FolderTree, GitBranch, GitGraph, History, Link, Pencil, Pin, PinOff, Scan, Search, Settings, Terminal, TextCursorInput, X,
 } from 'lucide-react';
 import { workspaceRequest } from '@twist/client';
 import { commandHint, contextCommands, routes, type CommandContext } from '@twist/core';
@@ -13,11 +13,11 @@ import type { Notify } from './project-notices';
 const icons = {
   newFile: FilePlus2, renameFile: Pencil, moveFile: FolderInput, copyFile: Copy, pinFile: Pin, unpinFile: PinOff,
   locateFile: FolderTree, closeOtherFiles: CopyX, reopenFile: History, closeUnpinnedFiles: CopyX,
-  files: Files, git: GitBranch, projectTerminal: Terminal, logs: Logs, projectSettings: Settings,
+  files: Files, git: GitBranch, projectTerminal: Terminal, commitGraph: GitGraph, projectSettings: Settings,
   copyName: Copy, copyEntryName: TextCursorInput, copyRelativePath: Link, copyAbsolutePath: Clipboard,
   openFolder: Folder, showInFinder: FolderSearch, contextOpenDiff: FileDiff, contextOpenFile: FileSymlink,
-  contextCopy: Copy, contextPaste: ClipboardPaste, editorSelectAll: Scan, noteCopyAll: Copy, searchOutput: Search,
-  clearScreen: Eraser, clearLogs: Eraser, restoreLogs: History, close: X,
+  contextCopy: Copy, contextPaste: ClipboardPaste, editorSelectAll: Scan, searchOutput: Search,
+  clearScreen: Eraser, close: X,
 };
 
 type MenuContext = Exclude<CommandContext, 'editor' | 'text'>;

@@ -79,7 +79,6 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
     if (!closing && JSON.stringify(next) !== JSON.stringify(snapshot)) {
       const ids = new Set(next.map(p => p.id));
       for (const id of reads.keys()) if (!ids.has(id)) reads.delete(id);
-      runner.logs.retain(ids);
       terminals.retain(ids);
       previews.retain(ids);
       snapshot = next;
@@ -337,7 +336,7 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
     const project = snapshot.find(p => p.id === id);
     if (!entry || !project || ('version' in action && project.version !== action.version)) throw new ProjectError('outdated');
     if (action.action === 'stop') {
-      // Only installs lack a terminal session. Never stop a newer service using a stale project row.
+      // Only installs lack an interactive service PTY. Never stop a newer service using a stale project row.
       if (!runner.installing(id)) throw new ProjectError('outdated');
       previews.cancel(id);
       return runner.stop(id);
@@ -486,7 +485,6 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
       }
       await runner.drain();
     },
-    subscribeLog: runner.logs.subscribe,
     stopService(id: number, session: string, expected?: { clients: number; joins: number }, allowed?: () => boolean) {
       const key = id + '/' + session;
       const existing = stopping.get(key);

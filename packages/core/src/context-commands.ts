@@ -2,7 +2,7 @@
 const locations = ['copyEntryName', 'copyRelativePath', 'copyAbsolutePath', 'showInFinder'] as const;
 const editing = ['editorUndo', 'editorRedo', 'contextCut', 'contextCopy', 'contextPaste', 'editorSelectAll'] as const;
 export const contextCommands = {
-  project: ['files', 'git', 'projectTerminal', 'logs', 'copyName', 'copyAbsolutePath', 'openFolder', 'projectSettings'],
+  project: ['files', 'git', 'projectTerminal', 'commitGraph', 'copyName', 'copyAbsolutePath', 'openFolder', 'projectSettings'],
   tree: ['contextOpenFile', 'newFile', 'renameFile', 'moveFile', 'copyFile', ...locations],
   tab: ['pinFile', 'unpinFile', 'locateFile', ...locations, 'close', 'closeOtherFiles', 'reopenFile', 'closeUnpinnedFiles'],
   search: ['contextOpenFile', ...locations],
@@ -11,7 +11,6 @@ export const contextCommands = {
   editor: [...editing, ...locations, 'save', 'editorCommands', 'editorLastEdit'],
   text: editing,
   terminal: ['contextCopy', 'contextPaste', 'editorSelectAll', 'searchOutput', 'clearScreen'],
-  logs: ['contextCopy', 'noteCopyAll', 'editorSelectAll', 'clearLogs', 'restoreLogs'],
 } as const;
 
 export type CommandContext = keyof typeof contextCommands;
@@ -23,7 +22,6 @@ export function commandHint(context: CommandContext, command: ContextCommand, ma
     if (command === 'searchOutput') return mac ? '⌘F' : 'Ctrl+Shift+F';
     if (command === 'editorSelectAll' || !mac) return;
   }
-  if (context === 'logs') return;
   const mod = mac ? '⌘' : 'Ctrl+';
   switch (command) {
     case 'contextCut': return mod + 'X';
