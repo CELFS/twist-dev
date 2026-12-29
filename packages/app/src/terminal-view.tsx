@@ -6,7 +6,7 @@ import { useLocale } from '@twist/i18n';
 import { ChevronDown, ChevronUp, X } from 'lucide-react';
 import { IconButton } from '@twist/ui';
 import { useTerminalMenu } from './terminal-menu';
-import { terminalText, findOutput } from './terminal-output';
+import { animatePrompt, terminalText, findOutput } from './terminal-output';
 import type { TerminalControls } from './terminal-panes';
 import '@xterm/xterm/css/xterm.css';
 
@@ -59,6 +59,7 @@ export default function TerminalView({ session, exited, floating, selected, cont
     terminal.loadAddon(fit);
     screen.current = terminal;
     terminal.open(host);
+    const prompt = animatePrompt(terminal);
     if (isSelected() && !isFloating() && (document.activeElement === document.body ||
       document.activeElement?.closest('.terminal-workspace, .console-tools'))) terminal.focus();
     let send: StreamWrite | undefined;
@@ -161,6 +162,7 @@ export default function TerminalView({ session, exited, floating, selected, cont
       stop();
       observer.disconnect();
       input.dispose();
+      prompt?.disconnect();
       terminal.dispose();
     };
   }, [session, controls]);

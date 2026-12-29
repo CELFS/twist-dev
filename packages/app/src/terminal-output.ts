@@ -1,5 +1,48 @@
 import type { Terminal } from '@xterm/xterm';
 
+// Match the two truecolor endpoints of the bundled zsh prompt, even across wraps.
+function promptCells(terminal: Terminal, rows: HTMLCollection) {
+  const buffer = terminal.buffer.active;
+  const cursor = buffer.baseY + buffer.cursorY;
+  if (buffer.type !== 'normal' || cursor >= buffer.viewportY + terminal.rows) return [];
+  let start = cursor;
+  while (start > buffer.viewportY && buffer.getLine(start)?.isWrapped) start--;
+  const cells: HTMLElement[] = [];
+  for (let y = start; y <= cursor; y++) {
+    const row = rows[y - buffer.viewportY];
+    if (!row) return [];
+    for (const span of row.children) {
+      if (!(span instanceof HTMLElement) || !span.style.color) return [];
+      if (!cells.length && (span.textContent !== '•' || span.style.color !== 'rgb(85, 199, 220)')) return [];
+      cells.push(span);
+      if (span.style.color === 'rgb(145, 239, 169)' && /^[%#]$/.test(span.textContent ?? '')) return cells;
+    }
+  }
+  return [];
+}
+
+// xterm replaces spans on repaint. Keep the same phase while typing without
+// touching the terminal buffer, cursor or PTY.
+export function animatePrompt(terminal: Terminal) {
+  const rows = terminal.element?.querySelector('.xterm-rows');
+  if (!rows) return;
+  let active: HTMLElement[] = [];
+  // Focus and selection also replace rows without firing xterm's onRender.
+  const observer = new MutationObserver(() => {
+    const cells = promptCells(terminal, rows.children);
+    if (active.length === cells.length && cells.every((cell, i) => cell === active[i])) return;
+    for (const cell of active) cell.classList.remove('prompt-flow');
+    const phase = Number(document.timeline.currentTime) % 3200;
+    cells.forEach((cell, i) => {
+      cell.style.setProperty('--prompt-phase', (i / cells.length * 2400 - 3200 - phase) + 'ms');
+      cell.classList.add('prompt-flow');
+    });
+    active = cells;
+  });
+  observer.observe(rows, { childList: true, subtree: true });
+  return observer;
+}
+
 export function terminalText(terminal: Terminal) {
   if (terminal.hasSelection()) return terminal.getSelection();
   const buffer = terminal.buffer.active;

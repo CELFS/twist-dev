@@ -57,6 +57,8 @@
 .session-item:hover { background: var(--hover); color: var(--ink); }
 .session-item:has([aria-pressed="true"]) { background: var(--selected); color: var(--accent); }
 .session-select { flex: 1; min-width: 0; padding: 4px; text-align: left; cursor: pointer; }
+.session-label { white-space: nowrap; overflow: hidden; }
+.session-label > .truncate { min-width: 0; }
 .session-select > .muted, .session-select > .accent { display: block; font-size: 11px; }
 .session-actions {
   position: absolute;
@@ -68,21 +70,30 @@
 }
 .session-item:is(:hover, :has(:focus-visible)) .session-actions { position: static; flex: none; opacity: 1; pointer-events: auto; }
 @media (hover: none) {
-  .session-item { flex-wrap: wrap; gap: 0; }
-  .session-select { flex-basis: 72px; }
   .session-actions { position: static; margin-left: auto; opacity: 1; pointer-events: auto; }
 }
-@container (max-width: 116px) {
-  .session-label { flex-direction: column; align-items: start; gap: 0; }
-  .session-label > span { max-width: 100%; }
-}
 @container (max-width: 95px) {
-  .session-actions { flex-direction: column; }
+  .session-list { padding-inline: 2px; }
+  .session-item { gap: 0; }
+  .session-label { gap: 2px; }
+  .session-select { padding-inline: 0; }
+  .session-actions .icon-button { width: 20px; }
 }
 .shell-body, .log-output { flex: 1; min-height: 0; position: relative; }
 .shell-body { background: #0d1015; padding: 5px 4px 3px 10px; overflow: hidden; }
 .shell-screen, .shell-screen .xterm { height: 100%; }
 .shell-screen .xterm-viewport { scrollbar-width: thin; }
+@media (prefers-reduced-motion: no-preference) {
+  .shell-screen .prompt-flow { animation: prompt-flow 3.2s linear infinite; animation-delay: var(--prompt-phase); }
+}
+@keyframes prompt-flow {
+  0%, 100% { color: #55c7dc; }
+  24% { color: #58e7d1; }
+  42% { color: #91efa9; }
+  54% { color: #ddfff2; }
+  65% { color: #6de3c3; }
+  85% { color: #55b9f1; }
+}
 .shell-status { position: absolute; top: 4px; right: 20px; color: #a1aec0; background: #0d1015; }
 .log-tools .select-menu { max-width: min(42%, 230px); min-width: 78px; padding: 3px 7px; font-size: 12px; }
 .log-tools label {
