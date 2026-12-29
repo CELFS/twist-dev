@@ -233,7 +233,7 @@ function CommitLine({ entry, labels, time, outgoing, action, children }: {
           </button>
         </Tooltip.Trigger>
         <Tooltip.Portal>
-          <Tooltip.Content side="right" sideOffset={6} collisionPadding={8} className="tip commit-tip custom-scrollbar">
+          <Tooltip.Content side="bottom" align="start" sideOffset={6} collisionPadding={8} className="tip commit-tip custom-scrollbar">
             <strong>{entry.subject || hash}</strong>
             <span className="muted">{entry.author} · {time}</span>
             {body && <span className="whitespace-pre-wrap">{body}</span>}

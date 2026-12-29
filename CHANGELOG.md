@@ -6,6 +6,7 @@
 - Scroll continuously through the commit graph and resume around a search result or bookmark.
 - Choose whether desktop review links open in the background or switch to the browser.
 - Undo the latest unpublished single-parent commit after checking all configured remotes. Keep changes staged and restore the commit message. Revert commit remains a separate action that creates a new commit.
+- Show commit details below or above the hovered row so the Undo and Revert buttons stay accessible.
 
 ## 0.1.50
 
