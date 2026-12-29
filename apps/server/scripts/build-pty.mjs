@@ -22,6 +22,7 @@ if (process.platform === 'darwin') {
   const patched = source
     .replace('Napi::Object init(', () => processes + '\nNapi::Object init(')
     .replace('  return exports;', `  exports.Set("processBirth", Napi::Function::New(env, processBirth));
+  exports.Set("processUsage", Napi::Function::New(env, processUsage));
   exports.Set("processTable", Napi::Function::New(env, processTable));
   return exports;`)
     .replace('  int low_fds[3];', `  struct SpawnFiles {

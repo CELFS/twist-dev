@@ -1,5 +1,7 @@
 // Linked into the macOS PTY binding by build-pty.mjs. Never inspect arguments or environments.
 #include <libproc.h>
+#include <mach/mach_time.h>
+#include <sys/resource.h>
 #include <napi.h>
 #include <unistd.h>
 #include <vector>
@@ -18,6 +20,22 @@ static Napi::Value processBirth(const Napi::CallbackInfo& args) {
   proc_bsdinfo info;
   if (!identity(args[0].As<Napi::Number>().Int32Value(), info)) return args.Env().Undefined();
   return Napi::Number::New(args.Env(), birth(info));
+}
+
+// Sample only known members. Recheck birth after reading counters to reject recycled PIDs.
+static Napi::Value processUsage(const Napi::CallbackInfo& args) {
+  const pid_t pid = args[0].As<Napi::Number>().Int32Value();
+  rusage_info_v2 usage{};
+  proc_bsdinfo info;
+  mach_timebase_info_data_t clock;
+  if (proc_pid_rusage(pid, RUSAGE_INFO_V2, reinterpret_cast<rusage_info_t*>(&usage)) != 0 ||
+      !identity(pid, info) || birth(info) != args[1].As<Napi::Number>().DoubleValue() ||
+      mach_timebase_info(&clock) != KERN_SUCCESS) return args.Env().Undefined();
+  auto row = Napi::Object::New(args.Env());
+  row.Set("name", info.pbi_name[0] ? info.pbi_name : info.pbi_comm);
+  row.Set("bytes", static_cast<double>(usage.ri_resident_size));
+  row.Set("seconds", (usage.ri_user_time + usage.ri_system_time) * 1e-9 * clock.numer / clock.denom);
+  return row;
 }
 
 static Napi::Value processTable(const Napi::CallbackInfo& args) {

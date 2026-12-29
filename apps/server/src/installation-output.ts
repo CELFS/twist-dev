@@ -34,7 +34,7 @@ export function installationOutput(info: TerminalSession, child: ChildProcess, c
     changed();
   });
   return {
-    info,
+    info, pid: child.pid,
     screen: () => ({ type: 'screen' as const, text: history, cols: 100, rows: 24 }),
     attach(send: Send) {
       send({ type: 'screen', text: history, cols: 100, rows: 24 });

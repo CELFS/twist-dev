@@ -369,6 +369,11 @@ export function createTerminals(changed: () => void, language: () => Language, v
   }
   return {
     force,
+    usage(at: number) {
+      const active = new Map<TerminalSession, number>();
+      for (const { info, pid } of installs.values()) if (pid && !info.exit) active.set(info, pid);
+      return processes.usage(active, at);
+    },
     async drain(stop: () => Promise<void>) {
       draining = true;
       try {

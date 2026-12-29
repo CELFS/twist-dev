@@ -214,7 +214,11 @@ export interface Project {
 export interface ToolUsage { cpu?: number; bytes: number }
 export interface ProcessUsage extends ToolUsage { pid: number; type: string; name?: string }
 export interface DesktopUsage extends ToolUsage { processes: ProcessUsage[] }
-export interface ServerUsage extends ToolUsage { pid: number; at: number }
+export interface SessionUsage {
+  number: number; project: number | null; name?: string; service?: boolean; install?: boolean;
+  processes: (ProcessUsage & { parent: number })[];
+}
+export interface ServerUsage extends ToolUsage { pid: number; at: number; sessions?: SessionUsage[] }
 export type ServiceSample = Pick<Project, 'id' | 'state' | 'managed' | 'pid' | 'memory' | 'url' | 'task'>;
 export interface Candidate {
   path: string; name: string; duplicate: boolean;

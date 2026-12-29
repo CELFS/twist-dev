@@ -84,7 +84,7 @@ export async function createService(database: string, dev: boolean, clientsChang
       ? (seconds - previous.seconds) * 100000 / (at - previous.at) : undefined;
     previous = { at, seconds };
     const usage = { cpu, bytes: process.memoryUsage.rss(), pid: process.pid, at: Date.now() };
-    const frame = JSON.stringify({ usage });
+    const frame = JSON.stringify({ usage: { ...usage, sessions: sessions.terminals.usage(at) } });
     for (const socket of meters) if (socket.readyState === socket.OPEN && !socket.bufferedAmount) socket.send(frame);
   }
   const sampling = setInterval(measure, 3000).unref();
