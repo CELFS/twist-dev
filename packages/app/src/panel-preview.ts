@@ -2,10 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import type { Layout, Panel } from '@twist/types';
 import { visibility } from './layout';
 
+const travelDelay = 550;
 const popup = () => document.querySelector('[role="dialog"], [role="menu"]');
 
 export function usePanelPreview(layout: Layout, disabled: boolean) {
   const [active, setActive] = useState<Panel>();
+  const edge = useRef<Panel>(undefined);
   const opening = useRef<number>(undefined);
   const closing = useRef<number>(undefined);
   const distance = useRef<number>(undefined);
@@ -60,7 +62,7 @@ export function usePanelPreview(layout: Layout, disabled: boolean) {
         Math.max(rect.top - event.clientY, 0, event.clientY - rect.bottom));
       if (next < distance.current) {
         distance.current = next;
-        leave(550);
+        leave(travelDelay);
       }
     }
     window.addEventListener('keydown', escape, { capture: true });
@@ -74,10 +76,13 @@ export function usePanelPreview(layout: Layout, disabled: boolean) {
     };
   }, [floating]);
 
+  function canPreview(panel: Panel, event: React.PointerEvent) {
+    return event.pointerType !== 'touch' && !event.buttons && !disabled && !layout[visibility(panel)];
+  }
   function trigger(panel: Panel) {
     return {
       onPointerEnter(event: React.PointerEvent) {
-        if (event.pointerType === 'touch' || event.buttons || disabled || layout[visibility(panel)]) return;
+        if (!canPreview(panel, event)) return;
         if (floating === panel) return cancel();
         window.clearTimeout(opening.current);
         opening.current = window.setTimeout(() => {
@@ -88,9 +93,37 @@ export function usePanelPreview(layout: Layout, disabled: boolean) {
         window.clearTimeout(opening.current);
         if (floating === panel) {
           distance.current = Infinity;
-          leave(550);
+          leave(travelDelay);
         }
       },
+    };
+  }
+  function edges(gap: number) {
+    function leaveEdge() {
+      if (edge.current) trigger(edge.current).onPointerLeave();
+      edge.current = undefined;
+    }
+    return {
+      onPointerMoveCapture(event: React.PointerEvent) {
+        const { clientX, clientY, target } = event;
+        let next: Panel | undefined;
+        if (clientY >= window.innerHeight - gap) next = 'bottom';
+        else if (clientX < gap || clientX >= window.innerWidth - gap) {
+          if (target instanceof Element && target.closest('.work-area')) next = clientX < gap ? 'left' : 'right';
+        }
+        if (next === edge.current) return;
+        // The panel's own enter handler has already canceled dismissal when crossing into it.
+        if (edge.current && target instanceof Element && target.closest('[data-floating]')) edge.current = undefined;
+        else leaveEdge();
+        if (next && canPreview(next, event)) {
+          // Use the toolbar's travel window so the previous panel doesn't close mid-hover.
+          if (floating && floating !== next) leave(travelDelay);
+          edge.current = next;
+          trigger(next).onPointerEnter(event);
+        }
+      },
+      onPointerDownCapture: leaveEdge,
+      onPointerLeave: leaveEdge,
     };
   }
   function panel(id: Panel) {
@@ -101,5 +134,5 @@ export function usePanelPreview(layout: Layout, disabled: boolean) {
       onPointerLeave: floating === id ? () => leave(180) : undefined,
     };
   }
-  return { floating, trigger, panel, preview, dismiss, cancelOpening: () => window.clearTimeout(opening.current) };
+  return { floating, trigger, edges, panel, preview, dismiss, cancelOpening: () => window.clearTimeout(opening.current) };
 }

@@ -2,6 +2,7 @@
 
 ## 0.1.60
 
+- Hover near the left, right or bottom edge of the window to preview a collapsed panel without resizing the workspace.
 - Keep the Git diff toolbar at a stable height so scrolling past a change in a narrow panel no longer makes the view jump or flicker.
 - Select a project in Projects or Focus to preview the collapsed left sidebar without changing the layout.
 - Split a terminal or remove a session without a confirmation dialog. Removing a live session stops it for all connected windows.

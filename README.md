@@ -28,7 +28,7 @@ The top bar switches clients without closing the original window. It carries the
 
 Switching copies the current file draft and commit message through the local service. The receiving editor starts with auto save off for an unsaved draft. A different unsaved file draft requires confirmation, and a nonempty commit message in the destination takes priority. Drafts do not merge as you type. The handoff expires after 30 seconds or the first successful claim. The browser URL carries only a one-time ticket.
 
-Use the gear button to change the language or theme. Use the three panel buttons to show or hide the sidebars and bottom panel. Drag a divider to resize a panel, or focus it and use the arrow keys. Hold Shift for larger steps. Choose **Layout → Reset layout** to restore the default sizes and visibility.
+Use the gear button to change the language or theme. Use the three panel buttons to show or hide the sidebars and bottom panel. Hover near the corresponding window edge to preview a hidden panel without changing the layout. Drag a divider to resize a panel, or focus it and use the arrow keys. Hold Shift for larger steps. Choose **Layout → Reset layout** to restore the default sizes and visibility.
 
 | Toggle | macOS | Windows and Linux keyboards |
 | --- | --- | --- |

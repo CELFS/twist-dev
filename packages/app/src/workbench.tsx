@@ -725,7 +725,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
   const empty = (message: string) => <p className="empty">{message}</p>;
   return (
     <CommandWorkspace value={{ projects, notify: notices.notify }}>
-    <div className="workbench" {...textMenu} style={{
+    <div className="workbench" {...textMenu} {...peek.edges(sizes.gap)} style={{
       '--panel-gap': sizes.gap + 'px', '--inner-gap': sizes.innerGap + 'px', '--top-gap': sizes.topGap + 'px',
     } as React.CSSProperties}>
       {actions.popup}
