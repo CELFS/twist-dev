@@ -14,10 +14,10 @@ import { createTerminals } from './terminals.ts';
 
 const project = { type: 'integer', minimum: 1, maximum: Number.MAX_SAFE_INTEGER };
 const session = { type: 'string', pattern: '^[0-9a-f]{48}$' };
-function command(action: string[], fields: Record<string, unknown>) {
+function command(action: string[], fields: Record<string, unknown>, optional: Record<string, unknown> = {}) {
   return {
     type: 'object', additionalProperties: false, required: ['action', ...Object.keys(fields)],
-    properties: { action: { enum: action }, ...fields },
+    properties: { action: { enum: action }, ...fields, ...optional },
   };
 }
 
@@ -29,7 +29,8 @@ function sameOrigin(request: FastifyRequest) {
 }
 
 export function consoleRoutes(app: FastifyInstance, storage: () => ReturnType<typeof openPreferences>,
-  projects: () => ReturnType<typeof createProjects>, changed: () => void, draining: () => boolean) {
+  projects: () => ReturnType<typeof createProjects>, changed: () => void, draining: () => boolean,
+  soleClient: (viewer: string) => boolean) {
   const terminals = createTerminals(changed);
   const grants = new Map<string, { target: StreamTarget; origin: string; expires: number }>();
   const streams = new Map<WebSocket, StreamTarget | undefined>();
@@ -110,12 +111,32 @@ export function consoleRoutes(app: FastifyInstance, storage: () => ReturnType<ty
       case 'removeTerminal': {
         if (data.exited) terminals.clear(data.session);
         else {
-          const { info } = terminals.get(data.session);
-          if (data.clients !== info.clients || data.joins !== info.joins) throw new ProjectError('outdated');
+          const session = terminals.get(data.session);
+          const { info } = session;
+          const current = () => data.clients === info.clients && data.joins === info.joins;
+          if (!current()) throw new ProjectError('outdated');
+          const viewer = request.headers['x-twist-viewer'];
+          const kind = info.service ? 'serviceTerminal' : 'idleShell';
+          const token = session.token();
+          const exclusive = () => typeof viewer === 'string' && !!viewer && soleClient(viewer) &&
+            current() && info.clients <= 1 && token === session.token() && !closed && !draining() &&
+            ![...streams].some(([socket, target]) => target?.kind === 'terminal' && target.session === info.id &&
+              viewers.get(socket) !== viewer);
+          const allowed = () => exclusive() && (data.mode !== 'try' || storage().read().skippedConfirmations.includes(kind));
+          if (data.mode) {
+            const safe = (info.service || await session.idle()) && exclusive();
+            if (data.mode === 'try' && (!safe || !allowed())) return { confirm: safe ? 'checked' : 'required' };
+            if (!safe) throw new ProjectError('outdated');
+          }
           if (info.service) {
-            await projects().stopService(info.project!, info.id, data);
+            await projects().stopService(info.project!, info.id, data, data.mode ? allowed : undefined);
             terminals.clear(info.id);
-          } else await terminals.endShell(info.id);
+          } else if (data.mode) await terminals.exitIdle(info.id);
+          else await terminals.endShell(info.id);
+          if (data.mode === 'remember') {
+            storage().remember(kind);
+            changed();
+          }
         }
         return {};
       }
@@ -148,7 +169,7 @@ export function consoleRoutes(app: FastifyInstance, storage: () => ReturnType<ty
       command(['end'], { session }),
       command(['split'], { session, cwd: { type: 'string', minLength: 1, maxLength: 4096 } }),
       command(['removeTerminal'], { session, clients: { type: 'integer', minimum: 0 },
-        joins: { type: 'integer', minimum: 0 }, exited: { type: 'boolean' } }),
+        joins: { type: 'integer', minimum: 0 }, exited: { type: 'boolean' } }, { mode: { enum: ['try', 'checked', 'remember'] } }),
       command(['rename'], { session, name: { type: 'string', minLength: 1, maxLength: 60 } }),
       command(['attach'], { kind: { const: 'terminal' }, session }),
       command(['attach'], { kind: { const: 'logs' }, project }),

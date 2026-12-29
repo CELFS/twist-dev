@@ -78,6 +78,10 @@ function Workspace({ client }: { client: ClientKind }) {
             } catch { setFailed(true); }
           }} />
       </div>}
+      {!!state?.preferences.skippedConfirmations?.length && <div className="preference border-t pt-2 mt-2">
+        <button className="action" disabled={disabled}
+          onClick={() => update.mutate({ resetConfirmations: true })}>{t('resetTerminalConfirmations')}</button>
+      </div>}
       {(update.isError || failed) && <p role="alert" className="error mt-4 text-sm">{t('saveFailed')}</p>}
     </Modal>
   );

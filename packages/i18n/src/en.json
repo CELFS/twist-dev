@@ -173,7 +173,7 @@
   "chooseTerminalDirectory": "Set default folder",
   "restoreHome": "Use home folder",
   "endTerminal": "End session",
-  "endTerminalHint": "End this session for all windows? Running commands may stop. Unsubmitted input and the terminal screen will be lost.",
+  "endTerminalHint": "End this terminal for all windows and discard pending input?",
   "selectTerminal": "Select a session to reconnect or start a new terminal.",
   "terminalClients": "{{count}} connected",
   "searchLogs": "Search logs",
@@ -818,7 +818,7 @@
   "locateTerminal": "Show terminal",
   "clearTerminal": "Remove exited session",
   "removeTerminal": "End and remove session",
-  "removeServiceHint": "Stop this service for all connected windows and remove its terminal screen? The service log will remain available.",
+  "removeServiceHint": "Stop this service and remove its terminal for all windows?",
   "splitTerminal": "Split terminal",
   "detachTerminal": "Close pane and keep the session",
   "exitPending": "Shell did not exit. Check it before ending the session.",
@@ -1358,5 +1358,8 @@
   "undoingCommit": "Checking remotes and undoing commit",
   "undoDirty": "Resolve staged, unstaged and untracked changes before undoing a commit.",
   "undoShared": "A remote or tracking ref already includes this commit. To reverse its changes, use Revert commit separately.",
-  "undoUnknown": "Cannot verify that this commit is unpublished. Check the upstream and remote connections, then fetch and retry."
+  "undoUnknown": "Cannot verify that this commit is unpublished. Check the upstream and remote connections, then fetch and retry.",
+  "skipIdle": "Don’t ask again for idle shells",
+  "skipService": "Don’t ask again for service terminals",
+  "resetTerminalConfirmations": "Restore terminal removal prompts"
 }

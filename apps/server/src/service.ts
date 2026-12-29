@@ -165,7 +165,8 @@ export async function createService(database: string, dev: boolean, clientsChang
     openStorage();
     return projects!;
   };
-  const sessions = consoleRoutes(app, openStorage, registry, broadcast, () => restarting || shuttingDown);
+  const sessions = consoleRoutes(app, openStorage, registry, broadcast, () => restarting || shuttingDown,
+    viewer => connections.size === 1 && viewers.get(connections.keys().next().value!) === viewer);
   const switching = switchClients(app, dev, connections);
   const branches = branchGuard(connections, broadcast, () => switching.busy() || shuttingDown);
   projectRoutes(app, registry, openStorage, broadcast);
@@ -230,6 +231,7 @@ export async function createService(database: string, dev: boolean, clientsChang
         additionalProperties: false,
         properties: {
           language: { enum: languages },
+          resetConfirmations: { const: true },
           theme: { enum: themes },
           layout: {
             type: 'object',

@@ -173,7 +173,7 @@
   "chooseTerminalDirectory": "设置默认目录",
   "restoreHome": "恢复主目录",
   "endTerminal": "结束会话",
-  "endTerminalHint": "要在所有窗口中结束此会话吗？运行中的命令可能会中断，未提交的输入和终端画面将丢失。",
+  "endTerminalHint": "结束此终端并丢弃所有窗口中未提交的输入？",
   "selectTerminal": "选择已有会话重新连接，或新建终端。",
   "terminalClients": "{{count}} 个连接",
   "searchLogs": "搜索日志",
@@ -818,7 +818,7 @@
   "locateTerminal": "定位终端",
   "clearTerminal": "清理已退出会话",
   "removeTerminal": "结束并移除会话",
-  "removeServiceHint": "停止所有窗口中的这项服务并移除终端画面吗？服务日志仍可查看。",
+  "removeServiceHint": "停止此服务并移除所有窗口中的终端？",
   "splitTerminal": "拆分终端",
   "detachTerminal": "关闭分屏并保留会话",
   "exitPending": "Shell 未退出，请检查后再结束会话。",
@@ -1358,5 +1358,8 @@
   "undoingCommit": "正在核对远端并撤销提交",
   "undoDirty": "请先处理暂存和未暂存的更改及未跟踪文件，再撤销提交。",
   "undoShared": "远端或本地跟踪引用已包含该提交，不能撤销。如需抵消更改，请另行创建反向提交。",
-  "undoUnknown": "无法确认该提交尚未推送。请检查上游和远端连接，获取最新引用后重试。"
+  "undoUnknown": "无法确认该提交尚未推送。请检查上游和远端连接，获取最新引用后重试。",
+  "skipIdle": "移除空闲终端时不再提示",
+  "skipService": "移除服务终端时不再提示",
+  "resetTerminalConfirmations": "恢复终端移除确认"
 }

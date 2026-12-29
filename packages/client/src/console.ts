@@ -2,10 +2,10 @@ import { viewer } from './connection.ts';
 import { routes } from '@twist/core';
 import type { ConsoleAction, ConsoleFrame, StreamTarget } from '@twist/types';
 
-export async function consoleAction(data: ConsoleAction, signal?: AbortSignal): Promise<{ session?: string; ticket?: string }> {
+export async function consoleAction(data: ConsoleAction, signal?: AbortSignal): Promise<{ session?: string; ticket?: string; confirm?: 'checked' | 'required' }> {
   const response = await fetch(routes.console, {
     method: 'POST', mode: 'same-origin', redirect: 'error',
-    headers: { 'Content-Type': 'application/json', 'X-Twist-Dev': '1' },
+    headers: { 'Content-Type': 'application/json', 'X-Twist-Dev': '1', 'X-Twist-Viewer': viewer },
     body: JSON.stringify(data), signal,
   }).catch(() => { throw new Error('consoleFailed'); });
   if (response.status === 409) throw new Error((await response.json()).error);

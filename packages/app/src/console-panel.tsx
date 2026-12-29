@@ -11,7 +11,7 @@ import { TerminalPanes, type TerminalControls } from './terminal-panes';
 import { rememberedTerminals, rememberTerminals, resolveTerminals, terminalLayout } from './terminal-layout';
 import './console.css';
 
-type Dialog = { kind: 'start'; project?: Project; split?: boolean; source?: TerminalSession } | { kind: 'settings' } | { kind: 'rename' | 'end'; session: TerminalSession };
+type Dialog = { kind: 'start'; project?: Project; split?: boolean; source?: TerminalSession } | { kind: 'settings' } | { kind: 'rename' | 'end'; session: TerminalSession; checked?: boolean };
 
 export function useConsole(state: WorkspaceSnapshot | undefined, current: Project | undefined, reveal: () => void, floating: boolean, registered: Project[]) {
   const { t } = useLocale();
@@ -30,6 +30,7 @@ export function useConsole(state: WorkspaceSnapshot | undefined, current: Projec
   const [visit, setVisit] = useState(0);
   const controls = useRef<TerminalControls>(new Map());
   const [focus, setFocus] = useState<{ id: string; complete(): void }>();
+  const [remember, setRemember] = useState(false);
   const [dialog, setDialog] = useState<Dialog>();
   const [busy, setBusy] = useState(false);
   const sending = useRef(false);
@@ -69,6 +70,7 @@ export function useConsole(state: WorkspaceSnapshot | undefined, current: Projec
 
   function show(next?: Dialog) {
     setError('');
+    setRemember(false);
     setDialog(next);
   }
   function detach(id: string) {
@@ -108,7 +110,8 @@ export function useConsole(state: WorkspaceSnapshot | undefined, current: Projec
   }
   function remove(session: TerminalSession) {
     if (session.exit) void run({ action: 'removeTerminal', session: session.id, clients: 0, joins: session.joins, exited: true });
-    else show({ kind: 'end', session });
+    else void run({ action: 'removeTerminal', session: session.id, clients: session.clients, joins: session.joins,
+      exited: false, mode: 'try' });
   }
   async function run(request: ConsoleAction) {
     if (sending.current || !state) return;
@@ -120,6 +123,9 @@ export function useConsole(state: WorkspaceSnapshot | undefined, current: Projec
       if ((request.action === 'start' || request.action === 'split') && result.session) {
         activate(result.session, dialog?.kind === 'start' && dialog.split, request.action === 'split' ? source?.project : request.project);
         show();
+      } else if (request.action === 'removeTerminal' && result.confirm) {
+        const session = sessions.find(s => s.id === request.session);
+        if (session) show({ kind: 'end', session, checked: result.confirm === 'checked' });
       } else if (request.action === 'removeTerminal' || request.action === 'rename') {
         show();
       }
@@ -129,6 +135,7 @@ export function useConsole(state: WorkspaceSnapshot | undefined, current: Projec
   }
 
   const removing = dialog?.kind === 'end' ? sessions.find(s => s.id === dialog.session.id && !s.exit) : undefined;
+  const exclusive = !!state && state.clients.desktop + state.clients.web === 1;
   const inspected = dialog && 'session' in dialog ? sessions.find(s => s.id === dialog.session.id) ?? dialog.session : undefined;
   const modal = dialog && <Modal title={t(action)} closeLabel={t('close')} onDismiss={() => { if (!busy) show(); }}
     description={t(dialog.kind === 'rename' ? 'terminalName' : dialog.kind === 'end' ?
@@ -166,7 +173,11 @@ export function useConsole(state: WorkspaceSnapshot | undefined, current: Projec
         {t('newTerminal')}
       </button>}
       {dialog.kind === 'end' && <>
-        <p role="status">{removing ? t('terminalClients', { count: removing.clients }) : t('outdated')}</p>
+        {removing && dialog.checked && removing.joins === dialog.session.joins &&
+          removing.clients === dialog.session.clients && exclusive ?
+          <label className="flex items-center gap-2"><input type="checkbox" checked={remember} disabled={busy}
+            onChange={event => setRemember(event.target.checked)} />{t(removing.service ? 'skipService' : 'skipIdle')}</label> :
+          <p role="status">{removing ? t('terminalClients', { count: removing.clients }) : t('outdated')}</p>}
         <div className="flex justify-end gap-2">
           <button className="action" disabled={busy} onClick={() => show()}>{t('restartCancel')}</button>
           {removing && (removing.joins !== dialog.session.joins || removing.clients !== dialog.session.clients) ?
@@ -175,7 +186,7 @@ export function useConsole(state: WorkspaceSnapshot | undefined, current: Projec
             </button> :
             <button className="action" disabled={busy || !removing}
               onClick={() => removing && void run({ action: 'removeTerminal', session: removing.id, clients: removing.clients,
-                joins: removing.joins, exited: false })}>{t('removeTerminal')}</button>}
+                joins: removing.joins, exited: false, mode: dialog.checked && exclusive ? remember ? 'remember' : 'checked' : undefined })}>{t('removeTerminal')}</button>}
         </div>
       </>}
     </div>

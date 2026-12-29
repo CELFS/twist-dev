@@ -309,6 +309,13 @@ export function createTerminals(changed: () => void) {
       if (closing || !finished.delete(id)) throw new ProjectError('outdated');
       changed();
     },
+    async exitIdle(id: string) {
+      const session = get(id);
+      if (!session.idleCandidate()) throw new ProjectError('outdated');
+      session.requestExit();
+      for (let i = 0; sessions.has(id) && i < 30; i++) await wait(50);
+      if (sessions.has(id)) throw new ProjectError('exitPending');
+    },
     async endShell(id: string) {
       const owned = new Set<number>();
       const session = get(id);

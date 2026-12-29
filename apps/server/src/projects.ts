@@ -456,7 +456,7 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
       await runner.drain();
     },
     subscribeLog: runner.logs.subscribe,
-    stopService(id: number, session: string, expected?: { clients: number; joins: number }) {
+    stopService(id: number, session: string, expected?: { clients: number; joins: number }, allowed?: () => boolean) {
       const key = id + '/' + session;
       const existing = stopping.get(key);
       if (existing) {
@@ -465,7 +465,7 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
       }
       const result = serial(async () => {
         const { info } = terminals.get(session);
-        if (!runner.owns(id, session) || expected && (info.joins !== expected.joins || info.clients !== expected.clients)) {
+        if (!runner.owns(id, session) || (allowed && !allowed()) || expected && (info.joins !== expected.joins || info.clients !== expected.clients)) {
           throw new ProjectError('outdated');
         }
         previews.cancel(id);

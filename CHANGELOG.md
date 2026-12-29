@@ -13,6 +13,7 @@
 - Check remotes automatically when undoing a local commit and shorten Git warnings.
 - Use the desktop browser preference for project links, batch previews and review links.
 - Close idle terminals and managed services automatically on desktop exit or restart and show only the first blocker.
+- Remember removal choices separately for idle shells and service terminals and restore prompts from preferences.
 
 ## 0.1.50
 

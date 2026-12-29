@@ -1,6 +1,6 @@
 import { DatabaseSync } from 'node:sqlite';
 import { defaultLayout, emptyReview } from '@twist/core';
-import type { Preferences, PreferenceChange, ReviewSettings } from '@twist/types';
+import type { Preferences, PreferenceChange, ReviewSettings, TerminalConfirmation } from '@twist/types';
 import { notebook } from './notebook.ts';
 import { archiveStore } from './review-archives.ts';
 import { migrateProjects, projectStore } from './project-store.ts';
@@ -90,6 +90,10 @@ export function openPreferences(filename: string) {
 }
 
 function preferenceStore(db: DatabaseSync) {
+  db.exec("CREATE TABLE IF NOT EXISTS skipped_confirmations (kind TEXT PRIMARY KEY CHECK(kind IN ('idleShell','serviceTerminal'))) STRICT");
+  const skipped = db.prepare('SELECT kind FROM skipped_confirmations');
+  const remember = db.prepare('INSERT OR IGNORE INTO skipped_confirmations VALUES (?)');
+  const reset = db.prepare('DELETE FROM skipped_confirmations');
   const saved = db.prepare('SELECT settings FROM review WHERE id = 1').get();
   let review: ReviewSettings = saved ? JSON.parse(String(saved.settings)) : emptyReview;
   const writeReview = db.prepare('INSERT OR REPLACE INTO review VALUES (1, ?)');
@@ -114,13 +118,16 @@ function preferenceStore(db: DatabaseSync) {
       if (folder) setDirectory.run(folder.path, folder.identity);
       else resetDirectory.run();
     },
+    remember(kind: TerminalConfirmation) { remember.run(kind); },
     read(): Preferences {
       const row = read.get() as { theme: Preferences['theme']; language: Preferences['language']; layout: string };
-      return { ...row, layout: { ...defaultLayout, ...JSON.parse(row.layout) } };
+      const skippedConfirmations = skipped.all().map(entry => entry.kind as TerminalConfirmation);
+      return { ...row, skippedConfirmations, layout: { ...defaultLayout, ...JSON.parse(row.layout) } };
     },
     update(change: PreferenceChange) {
       if ('theme' in change) theme.run(change.theme);
       else if ('language' in change) language.run(change.language);
+      else if ('resetConfirmations' in change) reset.run();
       else layout.run(JSON.stringify(change.layout));
     },
     close: () => db.close(),

@@ -84,7 +84,9 @@ export type Panel = 'left' | 'right' | 'bottom';
 export type RightTab = 'details' | 'review' | 'files' | 'records';
 export type Layout = Record<Panel, number> & Record<`${Panel}Open`, boolean> & { leftTab?: 'files' | 'search' | 'git'; rightOrder?: RightTab[] };
 
+export type TerminalConfirmation = 'idleShell' | 'serviceTerminal';
 export interface Preferences {
+  skippedConfirmations: TerminalConfirmation[];
   theme: Theme;
   language: Language;
   layout: Layout;
@@ -157,7 +159,7 @@ export interface WorkspaceSnapshot {
   };
 }
 
-export type PreferenceChange = { theme: Theme } | { language: Language } | { layout: Partial<Layout> };
+export type PreferenceChange = { resetConfirmations: true } | { theme: Theme } | { language: Language } | { layout: Partial<Layout> };
 
 export type Manager = 'npm' | 'pnpm' | 'yarn';
 export type ServiceState = 'off' | 'stopped' | 'starting' | 'running' | 'stopping' | 'external' | 'occupied' | 'failed' | 'missing' | 'installing';
@@ -374,7 +376,7 @@ export type ConsoleAction =
   | { action: 'template'; project: number; version: string; relative: string; name: string }
   | { action: 'start'; project: number | null; version: string }
   | { action: 'end'; session: string }
-  | { action: 'removeTerminal'; session: string; clients: number; joins: number; exited: boolean }
+  | { action: 'removeTerminal'; session: string; clients: number; joins: number; exited: boolean; mode?: 'try' | 'checked' | 'remember' }
   | { action: 'rename'; session: string; name: string }
   | { action: 'choose' | 'home' }
   | ({ action: 'attach' } & StreamTarget);
