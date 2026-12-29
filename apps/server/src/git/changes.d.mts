@@ -7,6 +7,7 @@ export interface Checkout {
   guardRestore?: (paths: string[], work: (verify: () => void) => Promise<void>) => Promise<void>;
   beginRead: () => (summary: GitSummary) => Promise<void>;
 }
+export function clearDiffPages(): void;
 export class ChangeError extends Error {}
 export function safePath(path: string): boolean;
 export function sensitive(path: string): boolean;

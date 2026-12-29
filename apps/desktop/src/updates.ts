@@ -20,7 +20,9 @@ async function stage(item: Candidate, zip: string) {
     }
     if (request.url !== token + '.zip') return response.writeHead(404).end();
     response.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Length': item.size });
-    createReadStream(zip).on('error', () => response.destroy()).pipe(response);
+    const stream = createReadStream(zip);
+    response.once('close', () => stream.destroy());
+    stream.on('error', () => response.destroy()).pipe(response);
   });
   try {
     server.listen(0, loopback);
@@ -66,7 +68,10 @@ export async function enableUpdates(window: BrowserWindow, lock: { begin(): bool
   let checking = false;
   let quitting = false;
   const contents = window.webContents;
-  autoUpdater.on('error', error => console.error('Native update failed', error.message));
+  const onError = (error: Error) => console.error('Native update failed', error.message);
+  if (contents.isDestroyed()) return;
+  autoUpdater.on('error', onError);
+  window.once('closed', () => autoUpdater.off('error', onError));
   function notify() {
     if (status && !contents.isDestroyed() && contents.getURL() === serviceOrigin + '/') contents.send('update-status', status);
   }

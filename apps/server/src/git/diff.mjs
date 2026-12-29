@@ -6,6 +6,11 @@ const rowLength = 1024;
 const snapshots = new Map();
 const budget = 16 * 1024 * 1024;
 
+export function clearDiffPages() {
+  for (const entry of snapshots.values()) clearTimeout(entry.timer);
+  snapshots.clear();
+}
+
 export function cachedPage(key, version, page) {
   const entry = snapshots.get(key);
   if (!entry || entry.version !== version || !entry.pages.has(page)) return;

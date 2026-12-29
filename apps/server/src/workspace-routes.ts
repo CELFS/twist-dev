@@ -10,7 +10,7 @@ import { searchInWorker } from './search-dispatch.ts';
 import { htmlPreviews } from './html-preview.ts';
 import { changeFile, inspectEntry } from './file-actions.ts';
 import { projectFiles } from './files.ts';
-import { ChangeError, projectChanges } from './git/changes.mjs';
+import { ChangeError, projectChanges, clearDiffPages } from './git/changes.mjs';
 import type { branchGuard } from './branch-guard.ts';
 import type { createProjects } from './projects.ts';
 
@@ -24,6 +24,10 @@ const actions = {
 export function workspaceRoutes(app: FastifyInstance, registry: () => ReturnType<typeof createProjects>, notify: (id: number) => void,
   branches: ReturnType<typeof branchGuard>) {
   const previews = htmlPreviews();
+  const reads = new Set<AbortController>();
+  function abortReads() {
+    for (const controller of reads) controller.abort();
+  }
   const watches = new Map<string, { watcher: FSWatcher; expires: number; inode: bigint }>();
   const pending = new Map<number, NodeJS.Timeout>();
   function invalidate(id: number) {
@@ -64,7 +68,9 @@ export function workspaceRoutes(app: FastifyInstance, registry: () => ReturnType
     }
   }, 10000).unref();
   app.addHook('onClose', async () => {
-    previews.close();
+    abortReads();
+    clearDiffPages();
+    await previews.close();
     clearInterval(cleanup);
     for (const timer of pending.values()) clearTimeout(timer);
     for (const lease of watches.values()) lease.watcher.close();
@@ -91,6 +97,7 @@ export function workspaceRoutes(app: FastifyInstance, registry: () => ReturnType
           typeof recent !== 'string' || recent.length > 16384 ||
           (action !== 'names' && action !== 'contents') || (action === 'contents' && !query.length)) return reply.code(400).send();
         const controller = new AbortController();
+        reads.add(controller);
         reply.raw.once('close', () => controller.abort());
         reply.header('Cache-Control', 'no-store');
         try {
@@ -102,7 +109,7 @@ export function workspaceRoutes(app: FastifyInstance, registry: () => ReturnType
               : searchFiles(project, action, query, paths, controller.signal));
         } catch (error) {
           return reply.code(409).send({ error: error instanceof ProjectError ? error.message : 'searchFailed' });
-        }
+        } finally { reads.delete(controller); }
       }
       if (!git) {
         if (!Object.hasOwn(actions, action)) return reply.code(400).send();
@@ -116,7 +123,10 @@ export function workspaceRoutes(app: FastifyInstance, registry: () => ReturnType
         action === 'pushBranch' || action === 'publishBranch') ?
         { action, remote: data.remote } as const : undefined;
       const controller = new AbortController();
-      if (!write) reply.raw.once('close', () => controller.abort());
+      if (!write) {
+        reads.add(controller);
+        reply.raw.once('close', () => controller.abort());
+      }
       try {
         return await registry().access(id, git && write ? 'git' : write, async project => {
           if (git && ['switchBranch', 'pullBranch', 'undoCommit', 'revertCommit'].includes(action)) {
@@ -149,6 +159,7 @@ export function workspaceRoutes(app: FastifyInstance, registry: () => ReturnType
         const code = error instanceof ProjectError || error instanceof ChangeError ? error.message : git ? 'gitFailed' : 'fileFailed';
         return reply.code(409).send({ error: code });
       } finally {
+        reads.delete(controller);
         if (write) {
           const rows = registry().snapshot();
           const owner = rows.find(p => p.id === id);
@@ -165,4 +176,5 @@ export function workspaceRoutes(app: FastifyInstance, registry: () => ReturnType
       }
     });
   }
+  return { abortReads };
 }

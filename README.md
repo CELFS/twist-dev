@@ -276,7 +276,9 @@ Open **Twist Dev** to start the packaged service. Open [the workspace](http://12
 
 The packaged service stores its workspace under `~/Library/Application Support/Twist Dev/workspace`. Source builds keep their own workspace in `local/`. Both use the same port, so stop one before starting the other. Installing an update leaves the packaged workspace in place.
 
-Closing or restarting the desktop app as the last connected client automatically ends idle shells and stops project services it manages. Unsaved work, active shell commands and installations still block a full shutdown. If another client is connected, closing the window leaves the workspace running.
+Choose **Restart Twist Dev** in the app menu or About to end the workspace’s terminals, running commands and managed services in one step. Unsubmitted terminal input is discarded. **Restart and install** uses the same checks. Save edits in all connected windows first. Pending writes, installations and workspace transfers must finish before the app can restart. Connected browsers reconnect when the service returns.
+
+Closing the last desktop window ends idle shells and stops managed services. Active shell commands and unsubmitted input still block an ordinary quit. If another client is connected, closing the window leaves the workspace running.
 
 After the last client disconnects, the packaged background service checks for work every five seconds and releases port 4311 when idle. Project processes, installations, terminal sessions, pending handoffs and ongoing operations keep it alive. If no client connects after launch, the initial grace period is 20 seconds. Manually started source services keep their existing lifecycle.
 

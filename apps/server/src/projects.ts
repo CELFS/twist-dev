@@ -18,6 +18,12 @@ type Tree = Awaited<ReturnType<typeof registered>>[number];
 export function createProjects(store: ProjectStore, broadcast: (samples?: ServiceSample[]) => void,
   terminals: ReturnType<typeof createTerminals>, pick = choose, observed = () => true) {
   const picker = importer(pick);
+  const helpers = new Set<AbortController>();
+  function launchPreview(file: string, args: string[], timeout?: number) {
+    const controller = new AbortController();
+    helpers.add(controller);
+    return run(file, args, { signal: controller.signal, timeout }).finally(() => helpers.delete(controller));
+  }
   const runner = processes(schedule, terminals);
   const stopping = new Map<string, Promise<void>>();
   const watches = new Map<string, FSWatcher>();
@@ -364,7 +370,7 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
       if (!runner.owns(id, action.session) || project.state !== 'running' || project.changed || project.needsInstall) {
         throw new ProjectError('outdated');
       }
-      await runner.stop(id);
+      await runner.stop(id, true);
     }
     if (runner.active(id)) throw new ProjectError('busy');
     const info = await manifest(entry.path);
@@ -416,9 +422,9 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
         if (current() && mode === 'previewBackground') {
           const helper = join(root, 'apps/server/dist/prebuilds', 'darwin-' + process.arch, 'preview-helper');
           // Start under the project lock, but wait for browser activation outside it.
-          return { opened: run(helper, [url.href], { timeout: 10000 }) };
+          return { opened: launchPreview(helper, [url.href], 10000) };
         }
-        if (current()) await run('/usr/bin/open', mode === 'previewForeground' ? [url.href] : ['-g', url.href]);
+        if (current()) await launchPreview('/usr/bin/open', mode === 'previewForeground' ? [url.href] : ['-g', url.href]);
       }
       return true;
     }
@@ -469,8 +475,15 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
       for (const id of writing.values()) tasks.push({ id, state: 'pendingWrite' });
       return tasks;
     },
-    async drain() {
+    async drain(restart?: () => boolean) {
       previews.cancelAll();
+      for (const controller of helpers) controller.abort();
+      if (restart) {
+        // Drain any preview step already inside the project lock before retiring its PTY.
+        await queue;
+        if (!restart() || writing.size || runner.installingAny()) throw new ProjectError('busy');
+        await terminals.force();
+      }
       await runner.drain();
     },
     subscribeLog: runner.logs.subscribe,
@@ -570,6 +583,7 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
     async close() {
       closing = true;
       previews.close();
+      for (const controller of helpers) controller.abort();
       clearInterval(interval);
       clearInterval(probe);
       clearTimeout(timer);

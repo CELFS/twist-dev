@@ -4,6 +4,7 @@ import { constants, homedir } from 'node:os';
 import { setTimeout as wait } from 'node:timers/promises';
 import type { IPty } from 'node-pty';
 import pty from './pty.ts';
+import { terminalProcesses } from './terminal-processes.ts';
 import headless from '@xterm/headless';
 import serializer from '@xterm/addon-serialize';
 import type { ConsoleFrame, TerminalSession } from '@twist/types';
@@ -162,6 +163,7 @@ function createSession(info: TerminalSession, changed: () => void, remove: (fina
 
   return {
     info,
+    pid: shell.pid,
     idleCandidate,
     token: () => info.id + ':' + revision,
     status: () => ending ? 'stopping' : info.clients > 1 ? 'sharedTerminal' :
@@ -252,6 +254,8 @@ function createSession(info: TerminalSession, changed: () => void, remove: (fina
 }
 
 export function createTerminals(changed: () => void) {
+  const processes = terminalProcesses();
+  const snapshots = new Set<Promise<Screen>>();
   const sessions = new Map<string, ReturnType<typeof createSession>>();
   // Retain only the latest service screen per project in memory. It owns no PTY or restart lock.
   const finished = new Map<string, { info: TerminalSession; screen: Promise<Screen> }>();
@@ -265,6 +269,18 @@ export function createTerminals(changed: () => void) {
     }
     return group.size > 0;
   }
+  function survivors() {
+    return processes.remaining().filter(info => !sessions.has(info.id) && ![...starting].some(s => s.info === info));
+  }
+  async function force(target?: string) {
+    const pending = () => (target ? sessions.has(target) : sessions.size || starting.size || childrenAlive()) ||
+      processes.alive(target);
+    // Do not write to a terminal during restart, even at an apparently empty prompt.
+    processes.force(target);
+    for (let i = 0; i < 40 && pending(); i++) await wait(50);
+    if (pending()) throw new ProjectError('terminalStillRunning');
+    if (!target) await Promise.all(snapshots);
+  }
   let next = 0;
   let closing = false;
   function get(id: string) {
@@ -273,6 +289,7 @@ export function createTerminals(changed: () => void) {
     return session;
   }
   return {
+    force,
     list: () => [...sessions.values(), ...finished.values()].map(s => s.info).sort((a, b) => a.number - b.number),
     retain(ids: Set<number>) {
       for (const [id, entry] of finished) if (!ids.has(entry.info.project!)) finished.delete(id);
@@ -297,10 +314,16 @@ export function createTerminals(changed: () => void) {
       for (const [key, entry] of finished) if (entry.info.project === project) finished.delete(key);
       const info = { id, number: ++next, project, path, service: true, clients: 0, joins: 0 };
       const session = createSession(info, changed, screen => {
+        processes.retire(id);
         if (!sessions.delete(id)) return;
-        if (!closing && screen) finished.set(id, { info, screen });
+        if (screen) {
+          snapshots.add(screen);
+          void screen.finally(() => snapshots.delete(screen));
+          if (!closing) finished.set(id, { info, screen });
+        }
         changed();
       }, child);
+      processes.register(info, child.pid);
       sessions.set(id, session);
       changed();
       return id;
@@ -332,7 +355,7 @@ export function createTerminals(changed: () => void) {
       session.info.name = name.trim();
       changed();
     },
-    busy: () => sessions.size > 0 || starting.size > 0 || childrenAlive(),
+    busy: () => sessions.size > 0 || starting.size > 0 || childrenAlive() || processes.alive(),
     async inspect() {
       const list = [...sessions.values()];
       const ids = () => list.map(s => s.token()).join(',');
@@ -342,8 +365,8 @@ export function createTerminals(changed: () => void) {
       const valid = () => ids() === before && sessions.size === list.length && !starting.size && !childrenAlive() &&
         list.every(s => sessions.get(s.info.id) === s);
       childrenAlive();
-      const waiting = [...new Set(children.values())];
-      const idle = (includeServices = false) => valid() && list.every((s, i) =>
+      const waiting = [...new Set([...children.values(), ...survivors()])];
+      const idle = (includeServices = false) => !waiting.length && valid() && list.every((s, i) =>
         includeServices && s.info.service ? s.info.clients <= 1 : checks[i] && s.idleCandidate());
       return {
         ids: before, idle,
@@ -375,9 +398,11 @@ export function createTerminals(changed: () => void) {
       if (closing) throw new ProjectError('busy');
       const id = randomBytes(24).toString('hex');
       const session = createSession({ id, number: ++next, name: name || undefined, project, path, clients: 0, joins: 0 }, changed, () => {
+        processes.retire(id);
         if (sessions.delete(id)) changed();
         starting.delete(session);
       });
+      processes.register(session.info, session.pid);
       starting.add(session);
       try {
         await session.verify();
@@ -396,6 +421,7 @@ export function createTerminals(changed: () => void) {
     async close() {
       closing = true;
       finished.clear();
+      await Promise.all(snapshots);
       await Promise.all([...sessions.values(), ...starting].filter(session => !session.info.service).map(session => session.end()));
     },
   };

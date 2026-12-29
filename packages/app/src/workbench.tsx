@@ -5,7 +5,7 @@ import {
   LayoutGrid, Logs, PanelBottom, PanelLeft, PanelRight, Search, Terminal, X,
 } from 'lucide-react';
 import { defaultLayout, projectHomepage } from '@twist/core';
-import { consoleAction, acknowledgeBranch, useProjectAction } from '@twist/client';
+import { consoleAction, acknowledgeBranch, guardRestart, useProjectAction } from '@twist/client';
 import { useLocale } from '@twist/i18n';
 import type { ClientKind, FileMatch, Layout, Panel, ProjectView, WorkspaceSnapshot, WorkspaceView } from '@twist/types';
 import { RecordDocument, useRecordTabs } from './record-tabs';
@@ -273,6 +273,10 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
   const editingPaths = local.filter(item => item.draft.current || (saving && active === item)).map(item => item.path);
   const restore = useRestoreChanges(git, editingPaths);
   const check = state?.branchCheck;
+  const restartDrafts = dirty || git.hasDrafts || fileComposing;
+  useLayoutEffect(() => {
+    if (client === 'web') return guardRestart(() => restartDrafts || saving || !!pending || transferring);
+  }, [client, restartDrafts, saving, pending, transferring]);
   const blocked = (id: number) => replacing || !!pending || transferring || git.draftFor(id) ||
     tabs.some(item => item.project === id && (item.draft.current || ((saving || fileComposing) && item === active)));
   const normalized = (path: string) => path.normalize().toLowerCase();
@@ -902,7 +906,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
             if (!layout.bottomOpen) save({ bottomOpen: true });
           }}><Activity size={14} aria-hidden />{running.length}</button>}
         {active && <EditorStatus key={JSON.stringify([visit, active.project, active.path])} report={metrics} />}
-        {client === 'desktop' && <UpdateButton drafts={dirty || git.hasDrafts}
+        {client === 'desktop' && <UpdateButton drafts={restartDrafts}
           offline={disabled} busy={saving || !!pending || !!check || output.busy} transferring={transferring} />}
         {notices.bell}
         {status(output.showOutput)}

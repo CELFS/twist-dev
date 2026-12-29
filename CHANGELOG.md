@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.59
+
+- Restart from the app menu, About or a ready update without confirming individual terminals. Unsubmitted lines are discarded and managed commands and services stop before the app reopens.
+- Check for unsaved edits across desktop and browser windows and leave independent processes running. Closing a shared window still leaves the workspace available.
+
 ## 0.1.58
 
 - Keep the selected sidebar tab across projects and switch between current and all project notes with counts and search.

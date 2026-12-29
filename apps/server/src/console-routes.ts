@@ -238,6 +238,7 @@ export function consoleRoutes(app: FastifyInstance, storage: () => ReturnType<ty
         }
         if (!terminal || !Array.isArray(frame)) return socket.close(1008);
         const [type, a, b] = frame;
+        if (type === 'input' && draining()) return;
         if (type === 'input' && frame.length === 2 && typeof a === 'string') terminal.input(a);
         else if (type === 'resize' && frame.length === 3 && Number.isInteger(a) && a >= 2 && a <= 600 &&
           Number.isInteger(b) && b >= 1 && b <= 300) terminal.fit(a, b);

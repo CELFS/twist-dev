@@ -94,7 +94,7 @@ export function useWorkspace(client: ClientKind) {
 }
 
 export { consoleAction, connectStream, type StreamWrite } from './console.ts';
-export { watchProject, acknowledgeBranch } from './connection.ts';
+export { watchProject, acknowledgeBranch, guardRestart } from './connection.ts';
 
 export async function workspaceRequest<T>(route: typeof routes.git | typeof routes.files | typeof routes.search, id: number,
   payload: Record<string, string>, signal?: AbortSignal): Promise<T> {

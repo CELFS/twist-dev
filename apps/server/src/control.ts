@@ -5,6 +5,7 @@ import { mkdirSync } from 'node:fs';
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { chmod, lstat, unlink } from 'node:fs/promises';
+import type { Socket } from 'node:net';
 import { createServer, request } from 'node:http';
 import { join, relative, resolve } from 'node:path';
 
@@ -31,13 +32,13 @@ async function hasControlSocket() {
   return true;
 }
 
-type RestartResult = `details:${string}` | 'busy' | 'sessions' | 'idle' | 'clients' | 'handoff' | 'work';
+type RestartResult = `details:${string}` | 'busy' | 'sessions' | 'idle' | 'clients' | 'handoff' | 'work' | 'drafts';
 type Result = RunMode | 'shared' | 'stopped' | 'legacy' | RestartResult;
-type Command = 'status' | 'stop' | 'activate' | 'prepare-update' | 'confirm-restart' | 'desktop-close' | 'confirm-close';
+type Command = 'status' | 'stop' | 'activate' | 'restart' | 'desktop-close' | 'confirm-close';
 // Allow the bounded request drain, idle shell checks and service shutdown to finish.
 const stopTimeout = 28000;
 export async function control(action: Command): Promise<Result> {
-  if (!await hasControlSocket()) return action === 'prepare-update' || action === 'confirm-restart' ? 'busy' : 'stopped';
+  if (!await hasControlSocket()) return action === 'restart' ? 'busy' : 'stopped';
   return sendCommand(action);
 }
 
@@ -57,7 +58,7 @@ async function waitForExit(pid: number): Promise<Result> {
 
 function sendCommand(action: Command): Promise<Result> {
   const closing = action === 'desktop-close' || action === 'confirm-close';
-  const restarting = action === 'prepare-update' || action === 'confirm-restart';
+  const restarting = action === 'restart';
   return new Promise((resolve, reject) => {
     const req = request({
       socketPath,
@@ -84,7 +85,7 @@ function sendCommand(action: Command): Promise<Result> {
         } else if (closing && result === 'shared') {
           resolve('shared');
         } else if ((closing || restarting) &&
-          (result.startsWith('details:') || result === 'idle' || result === 'sessions' || result === 'clients' || result === 'work' || result === 'handoff')) {
+          (result.startsWith('details:') || result === 'idle' || result === 'sessions' || result === 'clients' || result === 'work' || result === 'drafts' || result === 'handoff')) {
           resolve(result as RestartResult);
         } else if (result === 'foreground' || result === 'background' || result === 'development' ||
           result === 'stopped' || result === 'busy') {
@@ -107,7 +108,7 @@ function sendCommand(action: Command): Promise<Result> {
 export async function listenForControl(mode: RunMode, shutdown: () => Promise<void>,
   requestStop: () => Promise<boolean>,
   activate?: (build: string, desktop?: number) => 'reuse' | 'busy' | 'replace',
-  prepareUpdate?: (confirmed: boolean, desktop?: number) => Promise<RestartResult | 'ready'>,
+  restart?: (desktop: number) => Promise<RestartResult | 'ready'>,
   selectDropped?: (paths: unknown) => Promise<unknown>,
   closeDesktop?: (desktop: number, confirmed: boolean) => Promise<RestartResult | 'shared' | 'ready'>) {
   if (await hasControlSocket()) {
@@ -118,7 +119,9 @@ export async function listenForControl(mode: RunMode, shutdown: () => Promise<vo
   }
 
   // Lifecycle commands stay on the private socket, outside the browser HTTP API.
+  const incomplete = new Set<Socket>();
   const server = createServer((req, res) => {
+    incomplete.delete(req.socket);
     res.setHeader('X-Twist-Dev', '1');
     res.setHeader('Connection', 'close');
     const pid = Number(req.headers['x-twist-desktop']);
@@ -137,6 +140,7 @@ export async function listenForControl(mode: RunMode, shutdown: () => Promise<vo
     }
     if (req.method === 'POST' && req.url === '/project-drop' && selectDropped && mode === 'background') {
       if (!buildId || req.headers['x-twist-build'] !== buildId) return res.writeHead(403).end();
+      incomplete.add(req.socket);
       const length = Number(req.headers['content-length']);
       if (!(length > 0 && length <= 131072)) return res.writeHead(413).end();
       req.setEncoding('utf8');
@@ -144,17 +148,18 @@ export async function listenForControl(mode: RunMode, shutdown: () => Promise<vo
       req.on('data', chunk => { body += chunk; });
       req.on('error', () => res.destroy());
       req.on('end', async () => {
+        incomplete.delete(req.socket);
         try { res.end(JSON.stringify(await selectDropped(JSON.parse(body)))); }
         catch { res.writeHead(400).end(); }
       });
       return;
     }
     if (req.method === 'GET' && req.url === '/status') return res.end(mode);
-    if (req.method === 'POST' && (req.url === '/prepare-update' || req.url === '/confirm-restart') && prepareUpdate) {
-      if (!buildId || req.headers['x-twist-build'] !== buildId) return res.end('busy');
+    if (req.method === 'POST' && req.url === '/restart') {
+      if (!restart || !desktop || !buildId || req.headers['x-twist-build'] !== buildId) return res.end('busy');
       req.setTimeout(stopTimeout);
       res.setHeader('X-Twist-Pid', process.pid);
-      void prepareUpdate(req.url === '/confirm-restart', desktop).then(async result => {
+      void restart(desktop).then(async result => {
         if (result !== 'ready') return res.end(result);
         await shutdown();
         res.end('stopped');
@@ -178,6 +183,10 @@ export async function listenForControl(mode: RunMode, shutdown: () => Promise<vo
     }
     res.writeHead(404).end();
   });
+  server.on('connection', socket => {
+    incomplete.add(socket);
+    socket.once('close', () => incomplete.delete(socket));
+  });
   server.setTimeout(5000, socket => socket.destroy());
   server.listen(socketPath);
   await once(server, 'listening');
@@ -187,5 +196,11 @@ export async function listenForControl(mode: RunMode, shutdown: () => Promise<vo
     server.close();
     throw error;
   }
-  return server;
+  return {
+    close() {
+      // The stop response still needs its socket until shutdown completes.
+      server.close();
+      for (const socket of incomplete) socket.destroy();
+    },
+  };
 }

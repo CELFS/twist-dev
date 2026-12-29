@@ -162,7 +162,7 @@ export function processes(changed: () => void, terminals: ReturnType<typeof crea
     changed();
   }
 
-  async function stop(id: number) {
+  async function stop(id: number, restart = false) {
     const job = jobs.get(id);
     if (!job) throw new ProjectError('outdated');
     if (job.stopping) throw new ProjectError('busy');
@@ -180,7 +180,8 @@ export function processes(changed: () => void, terminals: ReturnType<typeof crea
     }
     try {
       if (!job.install) retiring.set(pid, id);
-      signal('SIGTERM');
+      if (restart && job.session) await terminals.force(job.session);
+      else signal('SIGTERM');
       for (let i = 0; i < 40 && (jobs.get(id) === job || retiringProject(id)); i++) await wait(50);
       if (jobs.get(id) === job || retiringProject(id)) throw new ProjectError('terminalStillRunning');
     } finally {
@@ -205,7 +206,7 @@ export function processes(changed: () => void, terminals: ReturnType<typeof crea
       if ([...jobs.values()].some(job => job.install)) throw new ProjectError('busy');
       // An acceptance task may already be stopping the same child.
       for (let i = 0; i < 40 && [...jobs.values()].some(job => job.stopping); i++) await wait(50);
-      const stopped = await Promise.allSettled([...jobs.keys()].map(stop));
+      const stopped = await Promise.allSettled([...jobs.keys()].map(id => stop(id)));
       for (let i = 0; i < 40 && groupsAlive(); i++) await wait(50);
       if (stopped.some(result => result.status === 'rejected') || jobs.size || groupsAlive()) {
         throw new ProjectError('terminalStillRunning');

@@ -54,12 +54,14 @@ export function previewPath(host: string, prefix: string, request: {
 
 export function htmlPreviews() {
   const openPages = new Set<Server>();
+  const reads = new Set<Promise<unknown>>();
   return {
-    close() {
-      for (const instance of openPages) {
-        instance.close();
+    async close() {
+      await Promise.all([...openPages].map(instance => new Promise<void>(resolve => {
+        instance.close(() => resolve());
         instance.closeAllConnections();
-      }
+      })));
+      await Promise.allSettled(reads);
     },
     async launch(project: Checkout, page: string) {
       if (!/\.html?$/i.test(page)) throw new ProjectError('invalidRequest');
@@ -77,7 +79,9 @@ export function htmlPreviews() {
         active++;
         try {
           const path = previewPath(host, prefix, request);
-          const { data, type } = await asset(project, page, path);
+          const read = asset(project, page, path);
+          reads.add(read);
+          const { data, type } = await read.finally(() => reads.delete(read));
           if (request.headers.origin === 'null') response.setHeader('Access-Control-Allow-Origin', 'null');
           response.writeHead(200, { 'Content-Type': type }).end(data);
         } catch { response.writeHead(404).end(); }

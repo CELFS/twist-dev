@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { branchGuard } from './branch-guard.ts';
 import { consoleRoutes } from './console-routes.ts';
 import { switchClients } from './switch-client.ts';
@@ -20,7 +21,7 @@ import { identity } from './directories.ts';
 const panelSize = { type: 'integer', minimum: 1, maximum: Number.MAX_SAFE_INTEGER };
 
 export async function createService(database: string, dev: boolean, clientsChanged?: (count: number) => void) {
-  const app = Fastify({ ajv: { customOptions: { removeAdditional: false, coerceTypes: false } } });
+  const app = Fastify({ forceCloseConnections: true, ajv: { customOptions: { removeAdditional: false, coerceTypes: false } } });
   const origins = new Set([serviceOrigin]);
   if (dev) origins.add(webOrigin);
   const hosts = new Set([...origins].map(origin => new URL(origin).host));
@@ -40,6 +41,7 @@ export async function createService(database: string, dev: boolean, clientsChang
 
   let shuttingDown = false;
   let restarting = false;
+  let restartReply: ((socket: WebSocket, data: string) => void) | undefined;
   let requests = 0;
   let preferencesRevision = 0;
   // A client can leave while its last save, Git operation or process launch is still pending.
@@ -85,16 +87,16 @@ export async function createService(database: string, dev: boolean, clientsChang
     clearInterval(heartbeat);
     clearInterval(sampling);
     // Give the normal close handshake a chance, even if a peer stopped responding.
-    if (connections.size) {
+    if (app.websocketServer.clients.size) {
       closeDeadline = setTimeout(() => {
-        for (const socket of connections.keys()) socket.terminate();
+        for (const socket of app.websocketServer.clients) socket.terminate();
       }, 1000).unref();
     }
   });
   app.addHook('onClose', async () => {
     // WebSocket close events can arrive after Fastify has stopped listening.
     clearTimeout(closeDeadline);
-    for (const socket of connections.keys()) socket.terminate();
+    for (const socket of app.websocketServer.clients) socket.terminate();
     connections.clear();
     pendingPongs.clear();
     meters.clear();
@@ -176,7 +178,7 @@ export async function createService(database: string, dev: boolean, clientsChang
     : root;
   notebookRoutes(app, openStorage, () => { noteRevision++; broadcast(); });
   archiveRoutes(app, openStorage, broadcast, checkout ? await identity(checkout).catch(() => undefined) : undefined);
-  workspaceRoutes(app, registry, id => {
+  const workspace = workspaceRoutes(app, registry, id => {
     registry().refreshCounts([id]);
     const event = JSON.stringify({ invalidate: id });
     for (const socket of connections.keys()) if (socket.readyState === socket.OPEN) socket.send(event);
@@ -197,7 +199,10 @@ export async function createService(database: string, dev: boolean, clientsChang
     if (restarting || shuttingDown || branches.current()) return socket.close(1013);
     connections.set(socket, request.query.client);
     if (request.query.viewer) viewers.set(socket, request.query.viewer);
-    socket.on('message', data => branches.receive(socket, data.toString()));
+    socket.on('message', data => {
+      restartReply?.(socket, data.toString());
+      branches.receive(socket, data.toString());
+    });
     clientsChanged?.(connections.size);
     if (request.query.samples === '1') incremental.add(socket);
     if (connections.size === 1) {
@@ -264,24 +269,68 @@ export async function createService(database: string, dev: boolean, clientsChang
     return shuttingDown || restarting || connections.size > 0 || requests > 0 || switching.busy() ||
       sessions.busy() || !!projects?.busy();
   }
-  let consent: { ids: string; until: number; client: WebSocket | string; close: boolean } | undefined;
+  let consent: { ids: string; until: number; client: WebSocket | string } | undefined;
   let checking = false;
-  async function prepareStop(close: boolean, orphan: boolean, confirmed: boolean, launching: () => boolean, owned: boolean) {
-    if (checking || restarting || shuttingDown || launching()) return 'busy' as const;
+  // Live file and Git reads also use POST. Stop admitting requests before waiting
+  // so overlapping polls cannot keep a restart busy indefinitely.
+  async function drainRequests(pending?: () => boolean) {
+    for (let i = 0; i < 120 && (requests || pending?.()); i++) await wait(50);
+  }
+
+  async function prepareRestart(owned: () => boolean) {
+    if (checking || restarting || shuttingDown || !owned()) return 'busy' as const;
+    if (switching.busy()) return 'handoff' as const;
+    const browsers = [...connections].filter(([, kind]) => kind === 'web').map(([socket]) => socket);
+    const pending = new Set(browsers);
+    const token = randomBytes(24).toString('hex');
+    let drafts = false;
+    restarting = true;
+    consent = undefined;
+    try {
+      // Browsers reconnect in place. Check their drafts before disconnecting their streams.
+      restartReply = (socket, reply) => {
+        if (!pending.has(socket)) return;
+        if (reply === token + ':blocked') drafts = true;
+        if (reply === token + ':ready' || drafts) pending.delete(socket);
+      };
+      for (const socket of browsers) {
+        if (socket.readyState === socket.OPEN) socket.send(JSON.stringify({ restartCheck: token }));
+      }
+      workspace.abortReads();
+      await drainRequests(() => !drafts && pending.size > 0);
+      if (drafts) return 'drafts' as const;
+      if (pending.size) return 'clients' as const;
+      if (!owned() || requests || projects?.writing() || branches.current()) return 'work' as const;
+      if (switching.busy()) return 'handoff' as const;
+      await registry().drain(owned);
+      if (sessions.busy() || projects?.busy()) return 'busy' as const;
+      shuttingDown = true;
+      return 'ready' as const;
+    } finally {
+      restartReply = undefined;
+      restarting = false;
+      if (!shuttingDown) for (const socket of browsers) {
+        if (socket.readyState === socket.OPEN) socket.send(JSON.stringify({ restartCheck: null }));
+      }
+    }
+  }
+
+  async function prepareClose(orphan: boolean, confirmed = false) {
+    if (checking || restarting || shuttingDown) return 'busy' as const;
     const client = connections.keys().next().value;
     const owner = client && viewers.get(client);
     const identity = owner ?? client;
     function blocker() {
-      if (shuttingDown || launching()) return 'busy' as const;
+      if (shuttingDown) return 'busy' as const;
       if (switching.busy()) return 'handoff' as const;
       // Only an owner-verified close may retire an empty backend after the page disconnected.
       // A missing viewer can never confirm ending a shell or a pending operation.
-      if (!orphan && !client && (!close || connections.size || sessions.busy() || projects?.busy() || requests)) {
-        return close ? 'shared' as const : 'clients' as const;
+      if (!orphan && !client && (connections.size || sessions.busy() || projects?.busy() || requests)) {
+        return 'shared' as const;
       }
       if ((!orphan && client && ![...connections.keys()].some(socket => (viewers.get(socket) ?? socket) === identity)) || sessions.shared(owner) ||
         [...connections].some(([socket, kind]) => orphan || kind !== 'desktop' || (viewers.get(socket) ?? socket) !== identity)) {
-        return close ? 'shared' as const : 'clients' as const;
+        return 'shared' as const;
       }
     }
     checking = true;
@@ -290,11 +339,9 @@ export async function createService(database: string, dev: boolean, clientsChang
     try {
       const initial = blocker();
       if (initial) return initial;
-      // Live file and Git reads also use POST. Stop admitting requests before waiting
-      // so overlapping polls cannot keep a restart busy indefinitely.
       restarting = true;
       // Let accepted saves, Git commands, search workers and installs finish before any signals.
-      for (let i = 0; i < 120 && requests; i++) await wait(50);
+      await drainRequests();
       let inspection = await sessions.terminals.inspect();
       const reason = blocker();
       if (reason) return reason;
@@ -310,15 +357,15 @@ export async function createService(database: string, dev: boolean, clientsChang
       if (requests && !items.some(item => item.status === 'pendingWrite') ||
         projects?.busy() && !items.some(item => item.service || !item.id)) items.push({ status: 'pendingWrite' });
       // Only the owning desktop may retire managed previews and services on explicit exit.
-      const drain = owned && !orphan && !!projects?.busy() && !projects.writing();
+      const drain = !orphan && !!projects?.busy() && !projects.writing();
       const idle = inspection.idle(drain) && !requests && (drain || !projects?.busy());
       if (items.length) {
         if (!orphan && (!confirmed || !idle)) {
-          if (idle && identity) consent = { ids: inspection.ids, client: identity, close, until: Date.now() + 60000 };
+          if (idle && identity) consent = { ids: inspection.ids, client: identity, until: Date.now() + 60000 };
           return `details:${JSON.stringify({ idle, items })}` as const;
         }
         if (!idle) return 'sessions' as const;
-        if (!orphan && (!identity || prior?.client !== identity || prior.close !== close ||
+        if (!orphan && (!identity || prior?.client !== identity ||
           prior.ids !== inspection.ids || prior.until < Date.now())) return 'busy' as const;
         if (drain) {
           try { await projects!.drain(); }
@@ -342,14 +389,6 @@ export async function createService(database: string, dev: boolean, clientsChang
       checking = false;
     }
   }
-  async function prepareUpdate(confirmed: boolean, launching: () => boolean, owned = false) {
-    const result = await prepareStop(false, false, confirmed, launching, owned);
-    return result === 'shared' ? 'clients' : result;
-  }
-  function prepareClose(orphan: boolean, confirmed = false) {
-    return prepareStop(true, orphan, confirmed, () => false, !orphan);
-  }
-
   async function selectDropped(paths: unknown) {
     if (shuttingDown || restarting || switching.busy() || ![...connections.values()].includes('desktop')) {
       throw new Error('busy');
@@ -358,5 +397,5 @@ export async function createService(database: string, dev: boolean, clientsChang
     try { return await registry().selectDropped(paths); }
     finally { requests--; }
   }
-  return { app, openStorage, busy, stopping: () => checking || shuttingDown, prepareUpdate, prepareClose, selectDropped };
+  return { app, openStorage, busy, stopping: () => checking || restarting || shuttingDown, prepareRestart, prepareClose, selectDropped };
 }

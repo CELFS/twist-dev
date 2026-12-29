@@ -18,7 +18,12 @@ if (process.platform === 'darwin') {
   }
   // The parent owns the spare descriptors, its copy of the slave and the waiter's kqueue.
   // Transfer only the actual master to the JS stream after a successful spawn.
+  const processes = await readFile(join(import.meta.dirname, 'pty-processes.cc'), 'utf8');
   const patched = source
+    .replace('Napi::Object init(', () => processes + '\nNapi::Object init(')
+    .replace('  return exports;', `  exports.Set("processBirth", Napi::Function::New(env, processBirth));
+  exports.Set("processTable", Napi::Function::New(env, processTable));
+  return exports;`)
     .replace('  int low_fds[3];', `  struct SpawnFiles {
     int low[3] = {-1, -1, -1};
     int slave = -1;

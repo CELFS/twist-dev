@@ -18,6 +18,12 @@ export function acknowledgeBranch(token: string, ready: boolean) {
   respond?.(token, ready);
 }
 
+let restartBlocked: (() => boolean) | undefined;
+export function guardRestart(blocked: () => boolean) {
+  restartBlocked = blocked;
+  return () => { if (restartBlocked === blocked) restartBlocked = undefined; };
+}
+
 export function watchProject(id: number, refresh: () => void) {
   changes.addEventListener(String(id), refresh);
   return () => changes.removeEventListener(String(id), refresh);
@@ -41,7 +47,13 @@ export function subscribeWorkspace(
   let delay = 500;
   let suspended = false;
 
+  let paused = false;
+  function resumeInput() {
+    if (paused) document.body.inert = false;
+    paused = false;
+  }
   function release() {
+    resumeInput();
     window.clearTimeout(retry);
     window.clearTimeout(firstSnapshot);
     const previous = socket;
@@ -69,7 +81,14 @@ export function subscribeWorkspace(
     firstSnapshot = window.setTimeout(reconnect, 5000);
     current.onmessage = event => {
       if (current !== socket) return;
-      const message = JSON.parse(event.data) as EventFrame | { switchTicket: string };
+      const message = JSON.parse(event.data) as EventFrame | { switchTicket: string } | { restartCheck: string | null };
+      if ('restartCheck' in message) {
+        if (client !== 'web' || !message.restartCheck) return resumeInput();
+        const blocked = !restartBlocked || restartBlocked() || document.body.inert;
+        if (!blocked) document.body.inert = paused = true;
+        current.send(message.restartCheck + (blocked ? ':blocked' : ':ready'));
+        return;
+      }
       if ('usage' in message) {
         changes.dispatchEvent(new CustomEvent('usage', { detail: message.usage }));
         return;

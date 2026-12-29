@@ -6,6 +6,7 @@ import { promisify } from 'node:util';
 import { remoteActions, remoteState, runRemote, undoRemotes, TargetError } from './remote.mjs';
 import { locateRepository, repository, noLinks } from '../directories.ts';
 import { graphCounts } from './graph-relations.mjs';
+export { clearDiffPages } from './diff.mjs';
 import { cachedPage, diffPages, streamDiff } from './diff.mjs';
 
 const run = promisify(execFile);

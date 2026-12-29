@@ -248,7 +248,7 @@
   "updateDownloading": "正在下载更新",
   "updateVerifying": "正在校验下载文件和应用签名",
   "updateReady": "已准备好安装 · v{{version}}（{{build}}）",
-  "updateConfirm": "Twist Dev 将关闭并安装更新，完成后自动重新打开。",
+  "updateConfirm": "重启将停止受管命令和服务，丢弃终端中尚未执行的输入。更新安装完成后，Twist Dev 会自动重新打开。",
   "updateInstalling": "正在准备重启",
   "updateRestart": "重启并安装",
   "updateLater": "稍后",
@@ -1612,5 +1612,18 @@
   "checkNoteCode": "代码块与导出",
   "checkNoteCodeNote": "准备一条工作笔记和一条私人笔记。",
   "checkNoteCodeSteps": "用花括号按钮插入包含缩进和反引号的多行代码。重新打开笔记，复制并导出选中的内容块。",
-  "checkNoteCodeExpected": "代码保留换行和缩进，汇总导出不含私人笔记。"
+  "checkNoteCodeExpected": "代码保留换行和缩进，汇总导出不含私人笔记。",
+  "releaseSummary59": "一键重启并回收受管终端和服务，保护各窗口中未保存的编辑。",
+  "checkRestartTerminals": "带着运行中的终端重启",
+  "checkRestartTerminalsNote": "准备临时终端、空闲提示符和运行中的服务。",
+  "checkRestartTerminalsSteps": "输入创建文件的命令但不按回车。在其他终端中运行前台和后台作业。分别从应用菜单、关于窗口和已就绪的更新重启。",
+  "checkRestartTerminalsExpected": "每次只重启一次，无需逐个确认终端。文件未创建，旧命令和服务已结束，输入不会重放。",
+  "checkRestartOwnership": "回收受管端口与进程",
+  "checkRestartOwnershipNote": "在同一目录用不同端口启动受管服务和独立监听进程。",
+  "checkRestartOwnershipSteps": "让子进程在父进程退出后继续监听并忽略挂断和终止信号。打开日志与分屏终端，多次重启并检查原端口。",
+  "checkRestartOwnershipExpected": "受管端口可立即复用，独立进程持续监听。工作区服务只启动一个实例，终端句柄和订阅不会累积。",
+  "checkRestartClients": "保护多端编辑",
+  "checkRestartClientsNote": "让桌面端和网页端连接同一个工作区。",
+  "checkRestartClientsSteps": "分别在两端保留未保存的编辑并尝试重启。保存后正常关闭桌面窗口，再打开并快速连续触发两次重启。",
+  "checkRestartClientsExpected": "未保存的编辑完整保留。正常关窗后共享工作区仍可用。连续触发只重启一次，网页端自动重连。"
 }

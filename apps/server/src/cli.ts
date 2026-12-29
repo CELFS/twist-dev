@@ -52,8 +52,7 @@ function portReleased() {
 }
 
 async function run(command: string | undefined) {
-  if ((command === 'prepare-update' || command === 'confirm-restart' ||
-    command === 'desktop-close' || command === 'confirm-close') && buildId) {
+  if ((command === 'restart' || command === 'desktop-close' || command === 'confirm-close') && buildId) {
     const result = await control(command);
     if (result === 'stopped' && !await portReleased()) throw new Error('Local service port is still in use.');
     console.log(result);

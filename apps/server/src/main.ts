@@ -19,7 +19,7 @@ async function start() {
   let owner: number | undefined;
   let detached = true;
   const owned = managed && process.argv.includes('--desktop');
-  const { app, openStorage, busy, stopping, prepareUpdate, prepareClose, selectDropped } = await createService(join(storage, 'twist.sqlite'), dev, count => {
+  const { app, openStorage, busy, stopping, prepareRestart, prepareClose, selectDropped } = await createService(join(storage, 'twist.sqlite'), dev, count => {
     if (!managed || closing) return;
     launching = false;
     detached = count === 0;
@@ -48,6 +48,7 @@ async function start() {
     if (stopping() || closing) return 'busy';
     if (build !== buildId) return launching || busy() || (owned && owner && alive(owner)) ? 'busy' : 'replace';
     if (owned && desktop) {
+      if (!alive(desktop)) return 'busy';
       if (!detached && desktop === owner) return 'reuse';
       if (owner && desktop !== owner && alive(owner)) return 'busy';
       owner = desktop;
@@ -65,11 +66,17 @@ async function start() {
     await shutdown();
     return true;
   }
+  const signals = ['SIGINT', 'SIGTERM', 'SIGHUP'] as const;
+  function stopOnSignal() {
+    void requestStop().catch(error => console.error(error.message));
+  }
   function shutdown() {
     if (!closing) {
       clearTimeout(idle);
       controller?.close();
-      closing = app.close();
+      closing = app.close().finally(() => {
+        for (const signal of signals) process.off(signal, stopOnSignal);
+      });
     }
     return closing;
   }
@@ -89,16 +96,11 @@ async function start() {
     // Only the process that owns the listening port initializes the database.
     openStorage();
     controller = await listenForControl(mode, shutdown, requestStop, managed ? activate : undefined,
-      managed ? async (confirmed, desktop) => launching || !desktop || (owned && desktop !== owner) ? 'busy' :
-        prepareUpdate(confirmed, () => launching, owned) : undefined,
+      owned ? desktop => prepareRestart(() => !launching && !closing && desktop === owner && alive(desktop)) : undefined,
       managed ? selectDropped : undefined,
       owned ? async (desktop, confirmed) => desktop === owner && !closing ? prepareClose(false, confirmed) : 'busy' : undefined);
     if (managed && buildId) activate(buildId);
-    for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {
-      process.on(signal, () => {
-        void requestStop().catch(error => console.error(error.message));
-      });
-    }
+    for (const signal of signals) process.on(signal, stopOnSignal);
     console.log(`Twist Dev  ${dev ? webOrigin : serviceOrigin}`);
     process.send?.('ready');
   } catch (error) {

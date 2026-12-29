@@ -12,7 +12,7 @@ export const blockers = {
   clients: 'updateClients', sessions: 'restartSessions', work: 'updateWork', handoff: 'updateHandoff',
 } as const;
 
-export function setupAbout(window: BrowserWindow, command: (action: 'prepare-update' | 'confirm-restart' | 'desktop-close' | 'confirm-close') => Promise<string>,
+export function setupAbout(window: BrowserWindow, command: (action: 'restart' | 'desktop-close' | 'confirm-close') => Promise<string>,
   restore: () => Promise<unknown>, resources: string) {
   const languages = new Map([['zh', zh], ['en', en]]);
   let language = new Intl.Locale(app.getLocale()).language;
@@ -71,9 +71,8 @@ export function setupAbout(window: BrowserWindow, command: (action: 'prepare-upd
     async function check(confirmed: boolean) {
       if (contents.isCrashed()) return mode === 'close' ? 'shared' : 'offline';
       if (!await checkRenderer()) return 'busy';
-      if (guard !== 'clear' && !(mode === 'close' && guard === 'offline')) return guard;
-      return command(close ? confirmed ? 'confirm-close' : 'desktop-close' :
-        confirmed ? 'confirm-restart' : 'prepare-update');
+      if (guard !== 'clear' && !(mode !== 'complete' && guard === 'offline')) return guard;
+      return command(close ? confirmed ? 'confirm-close' : 'desktop-close' : 'restart');
     }
     let result: string;
     window.setEnabled(false);
@@ -81,14 +80,14 @@ export function setupAbout(window: BrowserWindow, command: (action: 'prepare-upd
     try {
       result = await check(false);
       // Keep the renderer and server rechecks together while input is suspended.
-      if (result.startsWith('details:') && JSON.parse(result.slice(8)).idle) result = await check(true);
+      if (close && result.startsWith('details:') && JSON.parse(result.slice(8)).idle) result = await check(true);
     } finally {
       if (!window.isDestroyed()) {
         window.setEnabled(true);
         window.setProgressBar(-1);
       }
     }
-    if (result.startsWith('details:')) {
+    if (close && result.startsWith('details:')) {
       const { items }: { items: StopItem[] } = JSON.parse(result.slice(8));
       const target = items.find(item => !item.service && item.status !== 'idleTerminal' && item.id) ??
         items.find(item => !item.id) ?? items.find(item => item.service);
@@ -100,7 +99,7 @@ export function setupAbout(window: BrowserWindow, command: (action: 'prepare-upd
         buttons: locate ? [t('restartCancel'), t(target?.id ? 'locateTerminal' : 'runTasks')] : [t('close')],
       });
       if (locate && response === 1) contents.send('locate-work', target?.id);
-      return mode === 'update' ? 'cancelled' : false;
+      return false;
     }
     // Ordinary quit can leave a shared backend running. Complete quit needs a verified stop.
     if (result === 'stopped' || mode === 'close' && result === 'shared') return true;
@@ -185,7 +184,7 @@ export function setupAbout(window: BrowserWindow, command: (action: 'prepare-upd
   return {
     prepareInstall: () => prepareStop('update'),
     begin() {
-      if (active || installing || guard !== 'clear') return false;
+      if (active || installing || quitting || guard !== 'clear') return false;
       installing = true;
       return true;
     },

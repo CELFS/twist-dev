@@ -20,7 +20,7 @@ const resources = realpathSync(process.resourcesPath);
 const sampleUsage = appMeter(() => app.getAppMetrics());
 let opening = false;
 
-async function serviceCommand(command: 'start' | 'prepare-update' | 'confirm-restart' | 'desktop-close' | 'confirm-close') {
+async function serviceCommand(command: 'start' | 'restart' | 'desktop-close' | 'confirm-close') {
   const runtime = join(resources, 'runtime');
   const bin = join(runtime, 'bin');
   const cli = join(runtime, 'apps', 'server', 'dist', 'cli.js');

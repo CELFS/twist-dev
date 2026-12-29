@@ -248,7 +248,7 @@
   "updateDownloading": "Downloading the update",
   "updateVerifying": "Verifying the download and app signature",
   "updateReady": "Ready to install · v{{version}} ({{build}})",
-  "updateConfirm": "Twist Dev will close, install the update and reopen.",
+  "updateConfirm": "Restarting stops managed commands and services and discards unsubmitted terminal input. Twist Dev will install the update and reopen.",
   "updateInstalling": "Preparing to restart",
   "updateRestart": "Restart and install",
   "updateLater": "Later",
@@ -1612,5 +1612,18 @@
   "checkNoteCode": "Code blocks and export",
   "checkNoteCodeNote": "Use a work note and a private note.",
   "checkNoteCodeSteps": "Insert multiline code with braces, indentation and backticks. Reopen the note, copy it and export selected blocks.",
-  "checkNoteCodeExpected": "Code retains line breaks and indentation. Private notes stay out of collected exports."
+  "checkNoteCodeExpected": "Code retains line breaks and indentation. Private notes stay out of collected exports.",
+  "releaseSummary59": "Restart in one step, release managed terminals and services, and protect unsaved edits across windows.",
+  "checkRestartTerminals": "Restart with active terminals",
+  "checkRestartTerminalsNote": "Use disposable shells, an idle prompt and a running service.",
+  "checkRestartTerminalsSteps": "Type a file creation command without pressing Enter. Run foreground and background jobs in other shells. Restart separately from the app menu, About and a ready update.",
+  "checkRestartTerminalsExpected": "Each restart runs once without terminal prompts. The file is never created. Old commands and services end and no input is replayed.",
+  "checkRestartOwnership": "Release managed ports and processes",
+  "checkRestartOwnershipNote": "Start a managed service and an independent listener in the same directory on different ports.",
+  "checkRestartOwnershipSteps": "Keep a child listening after its parent exits. Have it ignore hangup and termination signals. Open logs and split terminals, then restart repeatedly and check the original ports.",
+  "checkRestartOwnershipExpected": "The managed port can be reused immediately. The independent listener stays up. Only one workspace service returns, with no buildup of terminal handles or subscriptions.",
+  "checkRestartClients": "Protect edits across windows",
+  "checkRestartClientsNote": "Connect the desktop app and a browser to the same workspace.",
+  "checkRestartClientsSteps": "Try restarting with unsaved edits in each window in turn. Save the edits, close the desktop window normally, reopen it and trigger restart twice in quick succession.",
+  "checkRestartClientsExpected": "Unsaved edits stay intact. Closing a shared window keeps the workspace available. A single restart completes and the browser reconnects."
 }
