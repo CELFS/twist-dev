@@ -34,7 +34,7 @@ interface OutputActions {
   showOutput: (project: Project) => void;
   stopService: ReturnType<typeof useServiceStop>;
   hasShell: (id: number) => boolean;
-  terminal: (project?: Project) => void;
+  terminal: (project?: Project, direct?: boolean) => void;
   logs: (project: Project) => void;
 }
 
@@ -271,7 +271,7 @@ function ProjectRow({ project: p, focusView, notify, gitWrites, drafts, deselect
           onClick={event => { event.stopPropagation(); openReview(p); }}><ClipboardCheck size={15} /></IconButton>
         <IconButton label={t('logs')} disabled={disabled} onClick={() => logs(p)}><Logs size={15} /></IconButton>
         <IconButton className="icon-button project-terminal" label={t('projectTerminal')} disabled={unavailable}
-          onClick={() => terminal(p)}><Terminal size={15} className={hasShell(p.id) ? 'accent' : undefined} /></IconButton>
+          onClick={() => terminal(p, true)}><Terminal size={15} className={hasShell(p.id) ? 'accent' : undefined} /></IconButton>
         {p.managed ? <>
           {p.state === 'running' && <IconButton label={t('restart')} disabled={disabled || service.busy || !canStart || !service.session}
             onClick={() => service.session && send({ action: 'restart', ...row, session: service.session }, () => openService(p))}><RotateCw size={15} /></IconButton>}

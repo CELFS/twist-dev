@@ -7,7 +7,7 @@ unset ZDOTDIR TWIST_PTY_MARKER
 typeset -g _twist_default_prompt=$PROMPT
 _twist_prompt() {
   [[ $PROMPT == "$_twist_default_prompt" ]] || return 0
-  local text='● %m %1~ %#' color result=''
+  local text='•%m %1~ %#' color result=''
   text=${(%)text}
   local -i i last=$(( ${#text} - 1 ))
   for (( i = 0; i <= last; i++ )); do

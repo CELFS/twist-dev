@@ -106,8 +106,12 @@ export default function TerminalView({ session, exited, floating, selected, cont
           ready = true;
           measure();
         });
-      } else if (frame.type === 'resize') terminal.resize(frame.cols, frame.rows);
-      else if (frame.type === 'output') terminal.write(frame.text, () => transmit(['ack', frame.text.length]));
+      } else if (frame.type === 'resize') {
+        // Apply the new geometry after all output sent at the previous size.
+        terminal.write('', () => {
+          if (!disposed && send === transmit) terminal.resize(frame.cols, frame.rows);
+        });
+      } else if (frame.type === 'output') terminal.write(frame.text, () => transmit(['ack', frame.text.length]));
     }, value => {
       if (value !== 'connected') { ready = false; send = undefined; }
       setStatus(value);

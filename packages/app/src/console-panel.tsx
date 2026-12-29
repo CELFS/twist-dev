@@ -97,13 +97,19 @@ export function useConsole(state: WorkspaceSnapshot | undefined, current: Projec
     setFocus(request);
     reveal();
   }
-  function openTerminal(project?: Project) {
+  function openTerminal(project?: Project, direct?: boolean) {
     const id = project?.id ?? null;
     const existing = active?.project === id && !active.service ? active :
       sessions.find(s => s.id === choices[id ?? 0]?.selected && s.project === id && !s.service)
       ?? sessions.find(s => s.project === id && !s.service);
     if (existing) activate(existing.id);
-    else show({ kind: 'start', project });
+    else if (direct && project) {
+      if (busy || !folder) return;
+      void run({ action: 'start', project: project.id, version: project.version }, () => {
+        setPanel('terminal');
+        reveal();
+      });
+    } else show({ kind: 'start', project });
   }
   function openLogs(project: Project) {
     setLog(project.id);
@@ -115,7 +121,7 @@ export function useConsole(state: WorkspaceSnapshot | undefined, current: Projec
     else void run({ action: 'removeTerminal', session: session.id, clients: session.clients, joins: session.joins,
       exited: false, mode: 'try' });
   }
-  async function run(request: ConsoleAction) {
+  async function run(request: ConsoleAction, onError?: () => void) {
     if (sending.current || !state) return;
     sending.current = true;
     setBusy(true);
@@ -133,6 +139,7 @@ export function useConsole(state: WorkspaceSnapshot | undefined, current: Projec
       }
     } catch (err) {
       setError((err as Error).message);
+      onError?.();
     } finally { sending.current = false; setBusy(false); }
   }
 

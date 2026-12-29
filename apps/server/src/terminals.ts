@@ -109,6 +109,28 @@ function createSession(info: TerminalSession, changed: () => void, remove: (fina
   function emit(frame: ConsoleFrame) {
     for (const [send, view] of viewers) if (view.ready) send(frame);
   }
+  // Keep macOS clear's scrollback erase, home and display erase at one size,
+  // even when the PTY splits them across reads. Forward every byte unchanged.
+  const erase = '\x1b[3J\x1b[H\x1b[2J';
+  let tail = '';
+  let resizePending = false;
+  function resizeScreen() {
+    if (exited || ending) return;
+    const { cols, rows } = size;
+    if (screen.cols === cols && screen.rows === rows) return;
+    const start = tail.lastIndexOf('\x1b[3J');
+    if (start >= 0 && erase.startsWith(tail.slice(start))) {
+      resizePending = true;
+      return;
+    }
+    screen.resize(cols, rows);
+    emit({ type: 'resize', cols, rows });
+  }
+  function queueResize() {
+    resizePending = false;
+    if (!service && buffered) screen.write('', resizeScreen);
+    else resizeScreen();
+  }
   function resize() {
     if (exited || ending) return;
     const sizes = [...viewers.values()].flatMap(view => view.size ?? []);
@@ -116,11 +138,12 @@ function createSession(info: TerminalSession, changed: () => void, remove: (fina
     // One PTY has one viewport. Both clients must be able to see its last line.
     const cols = Math.min(...sizes.map(s => s.cols));
     const rows = Math.min(...sizes.map(s => s.rows));
-    if (cols === screen.cols && rows === screen.rows) return;
+    if (cols === size.cols && rows === size.rows) return;
     try {
       shell.resize(cols, rows);
-      screen.resize(cols, rows);
-      emit({ type: 'resize', cols, rows });
+      size.cols = cols;
+      size.rows = rows;
+      queueResize();
     } catch { /* The child may have exited before its exit event arrived. */ }
   }
   const dataListener = shell.onData(text => {
@@ -135,6 +158,8 @@ function createSession(info: TerminalSession, changed: () => void, remove: (fina
         changed();
       }
       emit({ type: 'output', text });
+      if (!service) tail = (tail + text.slice(-erase.length)).slice(-erase.length);
+      if (resizePending) queueResize();
       if (!exited && paused && buffered < 64 * 1024) { shell.resume(); paused = false; }
     });
   });
