@@ -1,3 +1,4 @@
+import { copyGesture } from './copy-gesture';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, X } from 'lucide-react';
 import type { NoteBlock } from '@twist/types';
@@ -25,18 +26,7 @@ export function richContent(blocks: NoteBlock[]) {
 
 export async function copyBlocks(blocks: NoteBlock[]) {
   const { html, text } = richContent(blocks);
-  // A trusted copy gesture works without granting the renderer clipboard read access.
-  let copied = false;
-  function copy(event: ClipboardEvent) {
-    if (!event.clipboardData) return;
-    event.preventDefault();
-    event.clipboardData.setData('text/html', html);
-    event.clipboardData.setData('text/plain', text);
-    copied = true;
-  }
-  document.addEventListener('copy', copy);
-  try { if (document.execCommand('copy') && copied) return; }
-  finally { document.removeEventListener('copy', copy); }
+  if (copyGesture(text, html)) return;
   await navigator.clipboard.write([new ClipboardItem({
     'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([text], { type: 'text/plain' }),
   })]);
