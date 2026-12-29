@@ -11,6 +11,7 @@
 - Keep right sidebar icons visible and show labels on selection, hover or keyboard focus.
 - Identify the running macOS build by its eight-character signature hash in About.
 - Check remotes automatically when undoing a local commit and shorten Git warnings.
+- Use the desktop browser preference for project links, batch previews and review links.
 
 ## 0.1.50
 

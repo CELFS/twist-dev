@@ -43,11 +43,12 @@ export function useReview(state: WorkspaceSnapshot | undefined, show: () => void
   const ready = (p: Project) => !pending(p) && (!!p.url || startable(p) || p.state === 'starting');
   const starters = selected.filter(p => startable(p) && !pending(p));
   const busy = !state || mutation.isPending;
+  const preview = foreground ? 'previewForeground' : 'preview';
   function run(action: 'preview' | 'startSelected', rows: Project[]) {
     if (busy || !rows.length) return;
     if (action === 'preview' && !path) return show();
     mutation.mutate({
-      action, revision, path: action === 'preview' ? path : '',
+      action: action === 'preview' ? preview : action, revision, path: action === 'preview' ? path : '',
       targets: rows.map(({ id, version }) => ({ id, version })),
     }, { onError: show });
   }
@@ -78,7 +79,7 @@ export function useReview(state: WorkspaceSnapshot | undefined, show: () => void
     if (!rows.length || busy) return;
     const language = target?.language ?? choice.language;
     const prefix = language && language !== config.defaultLanguage ? '/' + language : '';
-    mutation.mutate({ action: foreground ? 'previewForeground' : 'preview', revision, path: prefix + page,
+    mutation.mutate({ action: preview, revision, path: prefix + page,
       targets: rows.map(({ id, version }) => ({ id, version })) }, { onError: show });
   }
   const error = mutation.error?.message;

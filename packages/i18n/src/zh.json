@@ -1353,7 +1353,7 @@
   "checkSessionCleanupNote": "用可清理的项目，记录初始内存、会话数和监听端口。",
   "checkSessionCleanupSteps": "两端共享终端，反复分屏、切换项目和启停服务。定时记录内存，断开一端，最后关闭测试会话并清理退出画面。",
   "checkSessionCleanupExpected": "另一端仍能输入。清理后会话和端口回到初始状态，空闲内存不持续增长，重新连接不会重复响应。",
-  "reviewLinks": "桌面端验收链接",
+  "reviewLinks": "桌面端项目与验收链接",
   "reviewBackground": "后台打开",
   "reviewForeground": "切换到浏览器",
   "sharedAppearance": "主题和语言会同步到所有已连接的客户端。",
