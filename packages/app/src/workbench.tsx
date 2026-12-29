@@ -803,7 +803,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
                 }} />
             </Suspense>}
             {active && <FileView models={models} metrics={metrics} reveal={files.reveal} key={JSON.stringify([visit, active.project, active.path, current?.branch])}
-              composing={fileComposing} setComposing={setFileComposing}
+              autoSave={!!state?.preferences.autoSave} composing={fileComposing} setComposing={setFileComposing}
               jump={jump} trackText={leftVisible && tab === 'search'} draft={active.draft} position={active.position} editing={active.editing}
               id={active.project} path={active.path} connected={!!current && current.state !== 'missing'}
               paused={!!pending || managing || replacing || affected(active.project) || git.progress?.action === 'switchBranch' || git.progress?.action === 'undoCommit'} report={report} {...viewer} close={() => close(active)} />}

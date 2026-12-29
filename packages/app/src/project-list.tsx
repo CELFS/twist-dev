@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ChevronDown, Circle, CircleAlert, CircleCheck, CircleDashed, CircleStop, ClipboardCheck, Copy, ExternalLink, Folder, FolderOpen, GitBranch,
-  FolderInput, FolderPlus, GripVertical, LockKeyhole, Logs, Terminal, Play, Plus, RotateCw, Settings, Square,
+  Focus, FolderInput, FolderPlus, GripVertical, LockKeyhole, Logs, Minus, Terminal, Play, Plus, RotateCw, Settings, Square,
 } from 'lucide-react';
 import { workspaceRequest, type useProjectAction } from '@twist/client';
 import { routes } from '@twist/core';
@@ -143,7 +143,7 @@ function ProjectTitle({ project, disabled, send, copy, dir, select, selected, ch
   );
 }
 
-function ProjectService({ project, edit, disabled, task, showOutput }: Pick<RowProps, 'project' | 'edit' | 'disabled' | 'showOutput'> & {
+function ProjectService({ project, edit, disabled, task, showOutput, send }: Pick<RowProps, 'project' | 'edit' | 'disabled' | 'showOutput' | 'send'> & {
   task?: PreviewTask;
 }) {
   const { t } = useLocale();
@@ -156,7 +156,7 @@ function ProjectService({ project, edit, disabled, task, showOutput }: Pick<RowP
   const detail = [t(state), task?.error ? t(task.error) : progress, url, memory !== undefined && memory + ' MiB', pid && 'PID ' + pid].filter(Boolean).join(' · ');
   const label = [t('port') + ' ' + actual, actual !== port && t('projectSettings') + ' · ' + port,
     project.managed ? t('busy') : state === 'missing' ? t(state) : actual === port && t('projectSettings')].filter(Boolean).join(' · ');
-  return <div className="service-line" data-state={state} title={detail}>
+  return <div className="service-line" data-state={state}>
     <button type="button" className="service-state" title={t('showOutput') + ' · ' + detail}
       disabled={disabled || !project.managed && !port && !task} onClick={() => showOutput(project)}>
       {task?.error ? <CircleAlert size={13} className="error" aria-hidden /> : pending ? <Spinner size={13} /> : <Icon size={13} aria-hidden />}
@@ -168,7 +168,14 @@ function ProjectService({ project, edit, disabled, task, showOutput }: Pick<RowP
         event.stopPropagation();
         edit({ kind: 'save', project, focusPort: true });
       }}>:{actual}</button>}
-    {memory !== undefined && <span className="service-memory truncate">{memory} MiB</span>}
+    {memory !== undefined && <span className="service-memory truncate" title={detail}>{memory} MiB</span>}
+    <span className="project-focus">
+      <IconButton label={t(project.focused ? 'removeFocus' : 'addFocus') + ' · ' + project.name}
+        disabled={disabled} aria-pressed={!!project.focused}
+        onClick={() => send({ action: 'focus', id: project.id, focused: !project.focused })}>
+        {project.focused ? <Minus size={15} /> : <Plus size={15} />}
+      </IconButton>
+    </span>
   </div>;
 }
 
@@ -251,7 +258,7 @@ function ProjectRow({ project: p, notify, gitWrites, drafts, deselect, connected
           </div>}
         </div>
       </div>
-      <ProjectService project={p} edit={edit} disabled={disabled} task={opening ? undefined : task} showOutput={showOutput} />
+      <ProjectService project={p} edit={edit} send={send} disabled={disabled} task={opening ? undefined : task} showOutput={showOutput} />
       <div className="project-notices">
         {p.changed && p.state !== 'missing' && <span className="error">{t('changedScript')}</span>}
         {p.task && <button type="button" className="status-action" disabled={disabled} onClick={() => logs(p)}>{t(p.task)}</button>}
@@ -304,6 +311,18 @@ export function ProjectList({ notify, drafts, mutation, projects, selected, sele
   const [moving, setMoving] = useState<ProjectGroup[]>();
   const [dialog, setDialog] = useState<DialogState>();
   const list = useRef<HTMLElement>(null);
+  const [focus, setFocus] = useState(() => {
+    try { return localStorage.getItem('twist.focusView') === '1'; } catch { return false; }
+  });
+  const focused = projects.filter(project => project.focused);
+  const positions = useRef([0, 0]);
+  function switchView() {
+    const view = list.current?.parentElement;
+    positions.current[Number(focus)] = view?.scrollTop ?? 0;
+    setFocus(!focus);
+    try { localStorage.setItem('twist.focusView', focus ? '0' : '1'); } catch {}
+    if (view) requestAnimationFrame(() => { view.scrollTop = positions.current[Number(!focus)] ?? 0; });
+  }
   const [destination, setDestination] = useState<number>();
   useLayoutEffect(() => {
     if (!destination) return;
@@ -376,11 +395,17 @@ export function ProjectList({ notify, drafts, mutation, projects, selected, sele
     <section ref={list} className="project-list" {...drop.handlers} data-dragging={drop.over && !dialog || undefined}>
       {drop.over && !dialog && <span className="drop-hint">{t(typeof window !== 'undefined' && window.twistProjectDrop ? 'dropProject' : 'dropPickerOnly')}</span>}
       <div className="project-heading">
-        <h1 className="flex items-center gap-2 text-base font-semibold">
-          <FolderOpen className="accent" size={19} aria-hidden /><span className="truncate">{t('projects')}</span>
-          <span className="change-group-count">{roots.length}</span>
+        <h1 className="flex items-center gap-1 text-base font-semibold">
+          <button type="button" className="focus-view" aria-label={t('projects')} aria-pressed={!focus} onClick={() => focus && switchView()}>
+            <FolderOpen size={18} aria-hidden /><span className="truncate">{t('projects')}</span>
+            <span className="change-group-count">{roots.length}</span>
+          </button>
+          <button type="button" className="focus-view" aria-label={t('focusView')} aria-pressed={focus} onClick={() => !focus && switchView()}>
+            <Focus size={16} aria-hidden /><span className="truncate">{t('focusView')}</span>
+            <span className="change-group-count">{focused.length}</span>
+          </button>
         </h1>
-        {groups.length > 0 && <SelectMenu label={t('groupFilter')} value={activeFilter} onChange={setFilter}
+        {!focus && groups.length > 0 && <SelectMenu label={t('groupFilter')} value={activeFilter} onChange={setFilter}
           options={[{ label: t('allGroups'), value: '' }, ...groups.map(value => ({ label: value, value }))]} />}
         <IconButton label={t('standaloneTerminal')} disabled={disabled} onClick={() => terminal()}>
           <Terminal size={15} aria-hidden />
@@ -402,7 +427,13 @@ export function ProjectList({ notify, drafts, mutation, projects, selected, sele
           if (activeFilter && activeFilter !== name) setFilter('');
           setMoving(undefined);
         })} />}
-      {!roots.length && !groups.length ? <div className="project-empty rounded-lg border">
+      {focus ? focused.length ? <div className="project-rows focused-rows">
+        {focused.map(p => <div className="project-block" key={p.id}>
+          <ProjectRow project={p} selected={selected === p.id} select={tab => select(p.id, tab)} {...common} />
+        </div>)}
+      </div> : <div className="project-empty rounded-lg border">
+        {connected ? <button type="button" className="muted text-sm" onClick={switchView}>{t('focusEmpty')}</button> : <Loading label={t('connecting')} />}
+      </div> : !roots.length && !groups.length ? <div className="project-empty rounded-lg border">
         <img src="/twist-dev.svg" width="30" height="30" alt="" />
         {connected ? <p>{t('noProjects')}</p> : <Loading label={t('connecting')} />}
       </div> : organizer.list(activeFilter, organize, connected ? projects : [], selected, locate, (id, onDrag) => {

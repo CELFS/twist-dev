@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.57
+
+- Add projects and worktrees to Focus from their service rows without changing groups or order.
+- Control source file auto save in Workspace preferences. It starts off. Save manually with the toolbar icon or keyboard shortcut.
+- Show a compact, right-aligned partial staging label in both Git lists.
+
 ## 0.1.56
 
 - Preview and apply checklist changes for a project or group from the local CLI or HTTP API. Replace a release checklist, update individual checks, reorder, merge or remove them.

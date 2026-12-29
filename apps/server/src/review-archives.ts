@@ -221,6 +221,9 @@ const included = [
   ['0.1.56', 'checkChecklistReplace', 'review'],
   ['0.1.56', 'checkChecklistMerge', 'review'],
   ['0.1.56', 'checkChecklistRestore', 'review'],
+  ['0.1.57', 'checkFocusView', 'projects'],
+  ['0.1.57', 'checkSourceAuto', 'files'],
+  ['0.1.57', 'checkPartialRow', 'git'],
 ] as const;
 
 export function archiveStore(db: DatabaseSync) {

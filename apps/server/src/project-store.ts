@@ -13,6 +13,7 @@ export interface Entry {
   script: string;
   signature: string;
   mainReminder?: number;
+  focused?: number;
 }
 
 export function migrateProjects(db: DatabaseSync) {
@@ -47,8 +48,15 @@ export function projectStore(db: DatabaseSync) {
   ) STRICT`);
   const enableReminder = db.prepare('INSERT OR IGNORE INTO main_reminders VALUES (?)');
   const disableReminder = db.prepare('DELETE FROM main_reminders WHERE project=?');
-  const list = db.prepare(`SELECT projects.*, project IS NOT NULL AS mainReminder FROM projects
-    LEFT JOIN main_reminders ON project=id ORDER BY position, id`);
+  db.exec(`CREATE TABLE IF NOT EXISTS focused_projects (
+    project INTEGER PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE
+  ) STRICT`);
+  const focus = db.prepare('INSERT OR IGNORE INTO focused_projects VALUES (?)');
+  const unfocus = db.prepare('DELETE FROM focused_projects WHERE project=?');
+  const list = db.prepare(`SELECT projects.*, main_reminders.project IS NOT NULL AS mainReminder,
+    focused_projects.project IS NOT NULL AS focused FROM projects
+    LEFT JOIN main_reminders ON main_reminders.project=id
+    LEFT JOIN focused_projects ON focused_projects.project=id ORDER BY position, id`);
   const insert = db.prepare(`INSERT INTO projects
     (path,identity,parent,name,category,position,port,manager,script,signature)
     VALUES (?,?,?,?,?,(SELECT coalesce(max(position),0)+1 FROM projects),?,?,?,?)`);
@@ -78,6 +86,7 @@ export function projectStore(db: DatabaseSync) {
   }
   return {
     groups,
+    focus(id: number, enabled: boolean) { (enabled ? focus : unfocus).run(id); },
     organize(before: ProjectGroup[], next: ProjectGroup[]) {
       const current = groups();
       if (!sameGroupOrder(current, before) || current.some((g, i) => g.collapsed !== before[i]?.collapsed)) return false;

@@ -273,7 +273,8 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
         recount.push(id);
       }
       next.push({
-        id, name, path, parent, port, manager, script, group, version, mainReminder: !!entry.mainReminder, automatic: !!info?.automatic, changed,
+        id, name, path, parent, port, manager, script, group, version, focused: !!entry.focused,
+        mainReminder: !!entry.mainReminder, automatic: !!info?.automatic, changed,
         changeCounts: same ? prior.changeCounts : undefined,
         tracking: same ? prior.tracking : undefined,
         git: repo?.git,
@@ -305,7 +306,7 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
     if (closing) throw new ProjectError('busy');
   }
 
-  async function apply(action: Exclude<ManagedAction, { action: 'choose' }>, current = () => true) {
+  async function apply(action: Exclude<ManagedAction, { action: 'choose' | 'focus' }>, current = () => true) {
     if (action.action === 'organize') {
       if (!store.organize(action.before, action.groups)) throw new ProjectError('outdated');
       return;
@@ -539,6 +540,13 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
     selectDropped: (paths: unknown) => picker.selectDropped(paths, known()),
     async execute(action: ManagedAction) {
       if (action.action === 'choose') return picker.select(action.source, known());
+      if (action.action === 'focus') return serial(async () => {
+        if (!snapshot.some(p => p.id === action.id)) throw new ProjectError('outdated');
+        store.focus(action.id, action.focused);
+        snapshot = snapshot.map(p => p.id === action.id ? { ...p, focused: action.focused } : p);
+        broadcast();
+        return null;
+      });
       if (action.action === 'restart' && !runner.owns(action.id, action.session)) throw new ProjectError('outdated');
       if ('id' in action && action.action !== 'stop' && action.action !== 'reveal' && action.action !== 'open' && action.action !== 'move') {
         previews.cancel(action.id);

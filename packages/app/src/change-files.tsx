@@ -3,7 +3,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { ChevronDown, FileSymlink, FolderTree, List, Minus, Plus, Undo2 } from 'lucide-react';
 import { useLocale } from '@twist/i18n';
 import type { Change, ChangeSide, GitAction, HistoryFile } from '@twist/types';
-import { IconButton } from '@twist/ui';
+import { IconButton, Tooltip } from '@twist/ui';
 import { useContextMenu, useLocations } from './context-menu';
 import { ChangeIcon } from './change-icon';
 
@@ -146,7 +146,6 @@ export function ChangeFiles({ project, files, readOnly, tree, side, selected, di
         <ChangeIcon name={name} />
         <span className="truncate">{file.old ? file.old + ' → ' + path : name}</span>
         {file.blocked && <small className="muted">{t('readOnly')}</small>}
-        {file.partial && <small className="muted">{t('partialIndex')}</small>}
         {!tree && path !== name && <small className="truncate muted">{path.slice(0, -name.length - 1)}</small>}
       </button>
       <div className="change-actions">
@@ -156,6 +155,10 @@ export function ChangeFiles({ project, files, readOnly, tree, side, selected, di
         <ChangeButtons file={file} side={side} disabled={disabled} editingPaths={editingPaths}
           run={run} restore={restore} pending={pending} />
       </div>
+      {file.partial && <Tooltip.Root>
+        <Tooltip.Trigger asChild><small className="partial-state truncate muted" aria-label={t('partialIndex')}>{t('partialShort')}</small></Tooltip.Trigger>
+        <Tooltip.Portal><Tooltip.Content className="tip" side="bottom" sideOffset={6} collisionPadding={8}>{t('partialIndex')}</Tooltip.Content></Tooltip.Portal>
+      </Tooltip.Root>}
       <b className="change-state" data-state={state} title={untracked ? t('restoreUntracked') : !version ? t('readOnly') : undefined}>
         {untracked ? 'U' : state}
       </b>

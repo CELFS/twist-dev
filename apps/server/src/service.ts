@@ -232,6 +232,7 @@ export async function createService(database: string, dev: boolean, clientsChang
         properties: {
           language: { enum: languages },
           resetConfirmations: { const: true },
+          autoSave: { type: 'boolean' },
           theme: { enum: themes },
           layout: {
             type: 'object',

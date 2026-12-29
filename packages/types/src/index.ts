@@ -86,6 +86,7 @@ export type Layout = Record<Panel, number> & Record<`${Panel}Open`, boolean> & {
 
 export type TerminalConfirmation = 'idleShell' | 'serviceTerminal';
 export interface Preferences {
+  autoSave: boolean;
   skippedConfirmations: TerminalConfirmation[];
   theme: Theme;
   language: Language;
@@ -159,7 +160,7 @@ export interface WorkspaceSnapshot {
   };
 }
 
-export type PreferenceChange = { resetConfirmations: true } | { theme: Theme } | { language: Language } | { layout: Partial<Layout> };
+export type PreferenceChange = { autoSave: boolean } | { resetConfirmations: true } | { theme: Theme } | { language: Language } | { layout: Partial<Layout> };
 
 export type Manager = 'npm' | 'pnpm' | 'yarn';
 export type ServiceState = 'off' | 'stopped' | 'starting' | 'running' | 'stopping' | 'external' | 'occupied' | 'failed' | 'missing' | 'installing';
@@ -177,6 +178,7 @@ export interface Project {
   group: string;
   branch: string;
   mainReminder: boolean;
+  focused?: boolean;
   commit: string;
   port: number | null;
   manager: Manager;
@@ -242,6 +244,7 @@ export type ReviewAction =
   | { action: 'stopSelected'; ids: number[] };
 export interface Selection { token: string; folders: Candidate[] }
 export type ProjectAction =
+  | { action: 'focus'; id: number; focused: boolean }
   | { action: 'openHomepage'; id: number; version: string; homepage: string }
   | ReviewAction
   | { action: 'choose'; source: 'folder' | 'workspace' }

@@ -11,6 +11,23 @@
 }
 .project-heading { margin-bottom: 8px; }
 .project-heading h1 { margin-right: auto; min-width: 0; }
+.focus-view { display: flex; align-items: center; gap: 5px; padding: 4px; color: var(--muted); font-size: 13px; border-radius: 6px; }
+.focus-view[aria-pressed="true"] { color: var(--accent); background: var(--selected); }
+.focus-view[aria-pressed="false"]:hover { background: var(--hover); }
+.project-focus { flex: none; display: flex; }
+.project-focus .icon-button { width: 23px; height: 24px; }
+@media (hover: hover) {
+  .project-row:not(:hover, :focus-within) .project-focus { opacity: 0; pointer-events: none; }
+}
+.focused-rows .project-row:not([data-tree="true"]) .project-info { grid-column: 1 / -1; }
+@container (max-width: 410px) {
+  .focus-view .truncate { display: none; }
+  .project-heading .select-menu { max-width: 29%; }
+}
+@container (max-width: 340px) {
+  .project-heading { flex-wrap: wrap; }
+  .project-row .service-line { flex-wrap: wrap; }
+}
 .project-heading > button.icon-button { flex: none; }
 @container (max-width: 320px) {
   .project-heading { gap: 3px; }
@@ -193,7 +210,7 @@
 .group-destination > div { grid-template-columns: auto minmax(0, 1fr); align-items: center; }
 .candidates input { accent-color: var(--accent); }
 @container (width < 930px) {
-  .project-row { --primary: 32px; --service: 132px; }
+  .project-row { --primary: 32px; --service: 154px; }
   .project-title .directory, .service-memory, .row-tools .action span { display: none; }
   .row-tools .action { height: 28px; padding: 0; }
 }

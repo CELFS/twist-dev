@@ -41,6 +41,7 @@ export function projectRoutes(app: FastifyInstance, projects: () => ReturnType<t
         token: text, indexes: { type: 'array', uniqueItems: true, minItems: 1, items: { type: 'integer', minimum: 0 } },
       }), required: ['action', 'token', 'indexes'] },
       command(['stop', 'reveal', 'open'], { id }),
+      command(['focus'], { id, focused: { type: 'boolean' } }),
       command(['openHomepage'], { id, version, homepage: { type: 'string', maxLength: 262 } }),
       command(['start', 'remove', 'syncEnv', 'install'], { id, version }),
       command(['restart'], { id, version, session: { type: 'string', pattern: '^[0-9a-f]{48}$' } }),

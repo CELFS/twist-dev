@@ -166,6 +166,7 @@
 .change-row { gap: 0; padding-right: 4px; }
 .change-row .file-entry { padding: 4px; gap: 5px; }
 .change-row .file-entry small { max-width: 45%; }
+.partial-state { max-width: min(32%, 6ch); min-width: 0; text-align: right; font-size: 10px; }
 .change-actions { display: flex; width: 0; overflow: hidden; pointer-events: none; }
 .change-row:is(:hover, :focus-within) .change-actions,
 .change-actions:has([aria-busy="true"]) { width: auto; flex-shrink: 0; pointer-events: auto; }
