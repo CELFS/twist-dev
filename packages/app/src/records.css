@@ -17,13 +17,20 @@
 }
 .record-editor:focus-within { border-color: var(--accent); }
 .record-inputs { max-height: min(32dvh, 330px); overflow: auto; padding: 3px; }
-.record-entry { position: relative; min-height: 60px; padding-bottom: 17px; }
+.record-entry { position: relative; min-height: 60px; padding-bottom: 21px; }
 #right .record-entry > .resize-handle { --handle-size: 9px; top: -11px; left: 0; }
-.record-entry > .record-foot { position: absolute; inset: auto 0 0; height: 17px; pointer-events: none; }
-.record-entry .record-line textarea:not([data-kind="task"], [data-kind="checked"]) { min-height: 37px; }
+.record-entry > .record-foot { position: absolute; inset: auto 0 4px; height: 17px; padding-top: 0; pointer-events: none; }
+.record-entry:not([data-sized]) > .record-inputs {
+  line-height: 1.55;
+  min-height: calc(3lh + 6px);
+  max-height: calc(7lh + 6px);
+}
+.record-entry:not([data-sized]) textarea { max-height: 7lh; overflow-y: auto; }
+.record-entry:not([data-sized]) .record-line:only-child textarea { min-height: 3lh; }
+.record-entry:not([data-sized]) textarea[data-long] { height: 7lh; }
 .record-entry[data-sized] > .record-inputs { height: 100%; max-height: none; container-type: size; }
 .record-entry[data-sized] textarea { max-height: 100cqh; }
-.record-entry[data-sized] .record-line:only-child textarea { height: 100cqh; }
+.record-entry[data-sized] .record-line:only-child textarea { min-height: 0; height: 100cqh; }
 .record-line { display: flex; align-items: start; gap: 6px; min-width: 0; }
 .record-line + .record-line { margin-top: 5px; }
 .record-line canvas { min-width: 0; height: auto; }
@@ -119,4 +126,7 @@
   .records .record-tools .icon-button { width: 20px; }
   .record-tools .record-next span { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
   .record-tools .select-menu { max-width: 64px; }
+}
+@container (min-width: 216px) and (max-width: 252px) {
+  .record-entry + .record-tools .record-next span { position: static; clip-path: none; width: auto; height: auto; overflow: visible; }
 }

@@ -47,7 +47,8 @@ export function RecordEditor({ draft, disabled, project, finish, center, discard
   const { state, store } = draft;
   const { note, images, error, dirty, saving } = state;
   const { blocks } = note;
-  const canSave = !!note.id || hasContent(note);
+  const populated = hasContent(note);
+  const canSave = !!note.id || populated;
   const [notice, notify] = useState('');
   const picker = useRef<HTMLInputElement>(null);
   const root = useRef<HTMLFieldSetElement>(null);
@@ -120,9 +121,9 @@ export function RecordEditor({ draft, disabled, project, finish, center, discard
     </div>;
   const info = <div className="record-foot muted">
       <span role="status">{saving || images || dirty && !error ? t('recordSaving') :
-        note.id && !error ? <><Check size={12} />{t('recordSaved')}</> : null}</span>
+        note.id && !error && (!composer || populated) ? <><Check size={12} />{t('recordSaved')}</> : null}</span>
       <small className="truncate">{finish ? t('recordInline') : project}</small>
-      {composer && <kbd>{t('recordLineBreak')}</kbd>}
+      {composer && <kbd aria-label={t('recordLineBreak')}>⇧ ↵</kbd>}
     </div>;
   return <fieldset className="record-editor" disabled={disabled}
     onCompositionStart={() => store.compose(true)} onCompositionEnd={() => store.compose(false)}
@@ -153,7 +154,7 @@ export function RecordEditor({ draft, disabled, project, finish, center, discard
       <IconButton label={t('noteImage')} disabled={images} onClick={() => picker.current?.click()}><ImagePlus size={15} /></IconButton>
       {!center && <button className="record-next" disabled={images || !!error || saving || !canSave}
         title={composer ? t('recordNext') + ' · ' + (navigator.platform.startsWith('Mac') ? '⌘' : 'Ctrl') + ' ↵' : undefined} onClick={next}>
-        {finish ? <Check size={14} /> : <Plus size={13} />}<span>{t(finish ? 'recordFinish' : 'recordNext')}</span></button>}
+        {finish ? <Check size={14} /> : <Plus size={13} />}<span>{t(finish ? 'recordFinish' : 'noteNew')}</span></button>}
     </div>
     {!composer && info}
     {(error || notice || dirty && !canSave) && <div role="alert" className="muted">
