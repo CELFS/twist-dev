@@ -237,6 +237,7 @@ const included = [
   ['0.1.60', 'checkPromptColor', 'terminal'],
   ['0.1.60', 'checkFocusButton', 'projects'],
   ['0.1.60', 'checkReviewGroupState', 'review'],
+  ['0.1.60', 'checkTerminalPanes', 'terminal'],
 ] as const;
 
 export function archiveStore(db: DatabaseSync) {

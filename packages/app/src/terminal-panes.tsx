@@ -8,12 +8,13 @@ const TerminalView = lazy(() => import('./terminal-view'));
 export type TerminalControls = Map<string, { focus(): void; clear(): void; search(): void; text(): string }>;
 
 export function TerminalPanes({ sessions, projects, panes, selected, floating, layout, resize, controls,
-  activate, detach, remove, start, busy, focusRequest }: {
+  activate, splitTerminal, detach, remove, start, busy, focusRequest }: {
   sessions: TerminalSession[]; projects: Project[]; panes: TerminalSession[]; selected: string;
   floating: boolean; layout: TerminalLayout; resize: (change: Partial<TerminalLayout>) => void;
   controls: React.RefObject<TerminalControls>; busy: boolean;
   focusRequest?: { id: string; complete(): void };
   activate: (id: string, split?: boolean) => void; detach: (id: string) => void;
+  splitTerminal?: () => void;
   remove: (session: TerminalSession) => void; start: (project: Project) => void;
 }) {
   const { t } = useLocale();
@@ -83,7 +84,7 @@ export function TerminalPanes({ sessions, projects, panes, selected, floating, l
           id={'terminal-' + s.id} style={{ flex: index === 0 && panes.length === 2 ? '0 0 ' + value + 'px' : 1 }}>
           <div className="terminal-caption">
             <button type="button" className="terminal-title" title={directory(s)} onClick={() => focus(s.id)}>
-              #{s.number}<span className="truncate">{title}</span>
+              #{s.number}<span className="terminal-name truncate">{title}</span>
               {!s.service && <span className="terminal-directory truncate" dir="rtl">
                 <bdi dir="ltr">{s.cwd || t('terminalPathUnknown')}</bdi>
               </span>}
@@ -116,6 +117,8 @@ export function TerminalPanes({ sessions, projects, panes, selected, floating, l
         {sessions.map(s => {
           const title = label(s);
           const clients = t('terminalClients', { count: s.clients });
+          const split = selected === s.id ? splitTerminal :
+            selected && !panes.some(p => p.id === s.id) ? () => activate(s.id, true) : undefined;
           return <div className="session-item" key={s.id}>
             <button type="button" className="session-select" onClick={() => focus(s.id)} aria-pressed={selected === s.id}
               title={[[title, clients].join(' · '), directory(s)].join('\n')}>
@@ -124,8 +127,8 @@ export function TerminalPanes({ sessions, projects, panes, selected, floating, l
               {s.clients > 1 && <span className="accent">{clients}</span>}
             </button>
             <div className="session-actions">
-              {selected && !panes.some(p => p.id === s.id) && <IconButton label={t('splitTerminal') + ' #' + s.number}
-                onClick={() => activate(s.id, true)}><Columns2 size={14} /></IconButton>}
+              {split && <IconButton label={t('splitTerminal') + ' #' + s.number} disabled={selected === s.id && busy}
+                onClick={split}><Columns2 size={14} /></IconButton>}
               <IconButton disabled={busy} label={t(s.exit ? 'clearTerminal' : 'removeTerminal') + ' #' + s.number}
                 onClick={() => remove(s)}><Trash2 size={14} /></IconButton>
             </div>

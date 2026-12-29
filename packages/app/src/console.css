@@ -35,10 +35,11 @@
 #bottom .terminal-pane > .resize-handle[aria-orientation="vertical"] { top: 0; right: var(--handle-offset); }
 #bottom .terminal-pane > .resize-handle[aria-orientation="horizontal"] { top: auto; bottom: var(--handle-offset); }
 .terminal-caption, .terminal-title, .session-label, .session-item { align-items: center; gap: 4px; }
-.terminal-caption { height: 24px; flex-shrink: 0; padding-inline: 6px 2px; color: var(--muted); }
-.terminal-title { flex: 1; cursor: pointer; }
-.terminal-directory { flex: 1 0 50%; min-width: 0; text-align: right; margin-inline-start: 4px; }
-.terminal-pane[data-active] .terminal-caption { color: var(--accent); background: var(--selected); }
+.terminal-caption { height: 24px; flex-shrink: 0; padding-inline: 8px 2px; background: var(--panel); color: var(--muted); font-size: 11px; }
+.terminal-title { flex: 1; cursor: pointer; gap: 6px; }
+.terminal-name { color: var(--ink); font-size: 12px; font-weight: 600; }
+.terminal-directory { flex: 1 0 40%; min-width: 0; text-align: right; margin-inline-start: 4px; }
+.terminal-pane[data-active] .terminal-caption { box-shadow: inset 3px 0 var(--accent); }
 .terminal-workspace .icon-button { flex-shrink: 0; width: 23px; height: 22px; }
 .session-rail {
   position: relative;
@@ -65,15 +66,18 @@
   opacity: 0;
   pointer-events: none;
 }
-.session-item:is(:hover, :has(:focus-visible)) .session-actions { opacity: 1; pointer-events: auto; }
+.session-item:is(:hover, :has(:focus-visible)) .session-actions { position: static; flex: none; opacity: 1; pointer-events: auto; }
 @media (hover: none) {
   .session-item { flex-wrap: wrap; gap: 0; }
   .session-select { flex-basis: 72px; }
   .session-actions { position: static; margin-left: auto; opacity: 1; pointer-events: auto; }
 }
-@container (max-width: 85px) {
+@container (max-width: 116px) {
   .session-label { flex-direction: column; align-items: start; gap: 0; }
   .session-label > span { max-width: 100%; }
+}
+@container (max-width: 95px) {
+  .session-actions { flex-direction: column; }
 }
 .shell-body, .log-output { flex: 1; min-height: 0; position: relative; }
 .shell-body { background: #0d1015; padding: 5px 4px 3px 10px; overflow: hidden; }

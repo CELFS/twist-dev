@@ -73,6 +73,8 @@ export function useConsole(state: WorkspaceSnapshot | undefined, current: Projec
     setRemember(false);
     setDialog(next);
   }
+  const splitTerminal = active && panes.length < 2 ? () => show({ kind: 'start', split: true,
+    source: active.cwd ? active : undefined, project: projects.find(p => p.id === active.project && p.state !== 'missing') }) : undefined;
   function detach(id: string) {
     const other = panes.find(s => s.id !== id);
     setChoices(old => ({ ...old, [owner]: { selected: other?.id ?? '' } }));
@@ -241,9 +243,7 @@ export function useConsole(state: WorkspaceSnapshot | undefined, current: Projec
         <IconButton label={t('terminalSettings')} disabled={!state} onClick={() => show({ kind: 'settings' })}>
           <Settings2 size={15} />
         </IconButton>
-        {active && panes.length < 2 && <IconButton label={t('splitTerminal')} disabled={!state || busy}
-          onClick={() => show({ kind: 'start', split: true, source: active.cwd ? active : undefined,
-            project: projects.find(p => p.id === active.project && p.state !== 'missing') })}>
+        {splitTerminal && <IconButton label={t('splitTerminal')} disabled={!state || busy} onClick={splitTerminal}>
           <Columns2 size={15} />
         </IconButton>}
         {serviceProject && <IconButton label={t('logs')} onClick={() => openLogs(serviceProject)}>
@@ -266,7 +266,7 @@ export function useConsole(state: WorkspaceSnapshot | undefined, current: Projec
       {service?.error && <p className="error" role="alert">{t(service.error)}</p>}
       <TerminalPanes sessions={sessions} projects={registered} panes={panes} selected={selected}
         focusRequest={focus && resolveTerminals({ selected: focus.id }, sessions).selected === selected ? focus : undefined}
-        floating={floating} controls={controls} layout={layout} resize={resize} busy={busy} activate={activate} detach={detach} remove={remove}
+        floating={floating} controls={controls} layout={layout} resize={resize} busy={busy} activate={activate} splitTerminal={splitTerminal} detach={detach} remove={remove}
         start={p => void run({ action: 'start', project: p.id, version: p.version })} />
     </div>,
     logs: logs.content,

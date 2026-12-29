@@ -1626,7 +1626,7 @@
   "checkRestartClientsNote": "Connect the desktop app and a browser to the same workspace.",
   "checkRestartClientsSteps": "Try restarting with unsaved edits in each window in turn. Save the edits, close the desktop window normally, reopen it and trigger restart twice in quick succession.",
   "checkRestartClientsExpected": "Unsaved edits stay intact. Closing a shared window keeps the workspace available. A single restart completes and the browser reconnects.",
-  "releaseSummary60": "A green terminal icon marks projects with active terminals. Hovering over it no longer adds a background. Imported and generated checks support nested groups. Review remembers expanded and collapsed groups when you switch projects or versions. New terminals show a dot and a three-color zsh prompt. In Projects, the Focus icon accompanies the plus and minus signs. The minus button stays visible for projects in Focus.",
+  "releaseSummary60": "A green terminal icon marks projects with active terminals. Hovering over it no longer adds a background. Imported and generated checks support nested groups. Review remembers expanded and collapsed groups when you switch projects or versions. New terminals show a gradient zsh prompt. A slim accent marks the active pane, and the session list offers a split button. In Projects, the Focus icon accompanies the plus and minus signs. The minus button stays visible for projects in Focus.",
   "checkProjectTerminals": "Terminal status by project",
   "checkProjectTerminalsNote": "Use two projects with no open terminals. Run a service only in the first project.",
   "checkProjectTerminalsSteps": "Open two terminals in the second project and one in the first. Switch between projects. Close the second project’s terminals one at a time, then close the first project’s terminal.",
@@ -1643,10 +1643,10 @@
   "checkReviewRegroupNote": "Save feedback on a check and mark it completed.",
   "checkReviewRegroupSteps": "Keep the ID and change only the group path. Preview and apply the edit, query the checklist and restore the previous backup.",
   "checkReviewRegroupExpected": "The preview requires no retest. The path matches each checklist after the edit and restore. Completion and feedback stay intact.",
-  "checkPromptColor": "Three-color shell prompt",
+  "checkPromptColor": "Gradient shell prompt",
   "checkPromptColorNote": "Open a new terminal with the default zsh prompt.",
-  "checkPromptColorSteps": "Change directories, narrow the pane and type a long command. Run commands with plain and colored output. Recall a command, copy it with and without the prompt, then reconnect.",
-  "checkPromptColorExpected": "The dot and hostname are cyan, the directory is teal and the prompt symbol is mint, even after reconnecting. The dot and space take two columns. The cursor follows wrapped input. The dot appears only when copied with the prompt and stays out of command history. Input and output keep their own colors.",
+  "checkPromptColorSteps": "Switch to a folder with Chinese characters, spaces and a percent sign in its name. Narrow the pane and type a long command. Run commands with plain and colored output. Recall a command, copy it with and without the prompt, then reconnect. Set a custom prompt and change folders.",
+  "checkPromptColorExpected": "The default prompt fades smoothly from cyan at the dot to mint at the prompt symbol. The folder name displays literally, even after reconnecting. Custom prompts stay unchanged. The dot and space take two columns. The cursor follows wrapped input. The dot appears only when copied with the prompt and stays out of command history. Input and output keep their own colors.",
   "checkFocusButton": "Add to and remove from Focus in Projects",
   "checkFocusButtonNote": "Use projects with running and stopped services and one without a service.",
   "checkFocusButtonSteps": "In the desktop and web apps, narrow the Projects panel. Hover over a row or use Tab to reach the Focus button. Add the project, move the pointer and keyboard focus away, then remove it from Focus.",
@@ -1654,5 +1654,9 @@
   "checkReviewGroupState": "Remember expanded and collapsed review groups",
   "checkReviewGroupStateNote": "Use the same group names in two projects and two versions of one project. In one checklist, separate two runs of the same path with an ungrouped check.",
   "checkReviewGroupStateSteps": "Select headings to expand some groups and collapse others. Collapse and reopen a parent. Switch projects and versions, change the open groups in each checklist and switch back.",
-  "checkReviewGroupStateExpected": "Each project and version restores its own group states in the same window. Separate runs of a path stay independent. Reopening a parent restores its subgroups. Focus review still expands the path to the current check."
+  "checkReviewGroupStateExpected": "Each project and version restores its own group states in the same window. Separate runs of a path stay independent. Reopening a parent restores its subgroups. Focus review still expands the path to the current check.",
+  "checkTerminalPanes": "Terminal pane titles and split controls",
+  "checkTerminalPanesNote": "Open two sessions with long names and paths on desktop and in the browser.",
+  "checkTerminalPanesSteps": "Narrow the panel. Hover over the selected session, open the split dialog and cancel. Tab to the other session’s split button and press Enter. Switch panes, close one and check the removal prompt for a busy session.",
+  "checkTerminalPanesExpected": "A slim accent marks the active pane. The project name stands out and the end of the path stays visible. Session names truncate before the controls. The selected row opens the toolbar’s split dialog. The other row displays that session alongside the current one. Closing a pane keeps its session, and ending a busy session still requires confirmation."
 }
