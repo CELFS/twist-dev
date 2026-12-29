@@ -1,5 +1,9 @@
 import type { Terminal } from '@xterm/xterm';
 
+function isPromptDot(span: Element | null) {
+  return span instanceof HTMLElement && span.style.color === 'rgb(85, 199, 220)' && span.textContent === '•';
+}
+
 // Match the two truecolor endpoints of the bundled zsh prompt, even across wraps.
 function promptCells(terminal: Terminal, rows: HTMLCollection) {
   const buffer = terminal.buffer.active;
@@ -13,7 +17,7 @@ function promptCells(terminal: Terminal, rows: HTMLCollection) {
     if (!row) return [];
     for (const span of row.children) {
       if (!(span instanceof HTMLElement) || !span.style.color) return [];
-      if (!cells.length && (span.textContent !== '•' || span.style.color !== 'rgb(85, 199, 220)')) return [];
+      if (!cells.length && !isPromptDot(span)) return [];
       cells.push(span);
       if (span.style.color === 'rgb(145, 239, 169)' && /^[%#]$/.test(span.textContent ?? '')) return cells;
     }
@@ -28,7 +32,13 @@ export function animatePrompt(terminal: Terminal) {
   if (!rows) return;
   let active: HTMLElement[] = [];
   // Focus and selection also replace rows without firing xterm's onRender.
-  const observer = new MutationObserver(() => {
+  const observer = new MutationObserver(changes => {
+    // Keep the dot the same size when xterm redraws earlier prompts in scrollback.
+    for (const { target } of changes) {
+      if (target.parentNode !== rows || !(target instanceof HTMLElement)) continue;
+      const dot = target.firstElementChild;
+      if (dot && isPromptDot(dot)) dot.classList.add('prompt-dot');
+    }
     const cells = promptCells(terminal, rows.children);
     if (active.length === cells.length && cells.every((cell, i) => cell === active[i])) return;
     for (const cell of active) cell.classList.remove('prompt-flow');

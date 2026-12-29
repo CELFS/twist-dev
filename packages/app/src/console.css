@@ -83,6 +83,7 @@
 .shell-body { background: #0d1015; padding: 5px 4px 3px 10px; overflow: hidden; }
 .shell-screen, .shell-screen .xterm { height: 100%; }
 .shell-screen .xterm-viewport { scrollbar-width: thin; }
+.shell-screen .prompt-dot { -webkit-text-stroke: 4px currentColor; }
 @media (prefers-reduced-motion: no-preference) {
   .shell-screen .prompt-flow { animation: prompt-flow 3.2s linear infinite; animation-delay: var(--prompt-phase); }
 }
