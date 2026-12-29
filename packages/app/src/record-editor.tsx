@@ -13,6 +13,7 @@ export function RecordEditor({ draft, disabled }: {
   const { state, store } = draft;
   const { note, images, error, dirty, saving } = state;
   const { blocks } = note;
+  const canSave = !!note.id || hasContent(note);
   const [notice, notify] = useState('');
   const picker = useRef<HTMLInputElement>(null);
   const root = useRef<HTMLFieldSetElement>(null);
@@ -48,7 +49,7 @@ export function RecordEditor({ draft, disabled }: {
     onKeyDown={e => {
       if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.nativeEvent.isComposing && e.keyCode !== 229) {
         e.preventDefault();
-        if (!e.repeat && !error && hasContent(note)) void next();
+        if (!e.repeat && !error && canSave) void next();
       }
     }}
     onPaste={e => {
@@ -106,12 +107,12 @@ export function RecordEditor({ draft, disabled }: {
       <input hidden type="file" ref={picker} accept="image/png,image/jpeg,image/webp" multiple
         onChange={e => { if (e.target.files) attach(e.target.files); e.target.value = ''; }} />
       <IconButton label={t('noteImage')} disabled={images} onClick={() => picker.current?.click()}><ImagePlus size={15} /></IconButton>
-      <button className="record-next" disabled={images || !!error || saving || !hasContent(note)} onClick={next}>
+      <button className="record-next" disabled={images || !!error || saving || !canSave} onClick={next}>
         <Plus size={13} />{t('recordNext')}</button>
     </div>
     <div role="status" className="muted">
       {notice && <button onClick={() => notify('')}>{t(notice)} ×</button>}
-      {images || saving ? t('recordSaving') : error || dirty && !hasContent(note) ? <>
+      {images || saving ? t('recordSaving') : error || dirty && !canSave ? <>
         <span className="error">{t(error || 'recordEmpty')}</span>
         {error === 'noteError' && <button className="action" onClick={() => void store.flush()}>{t('recordRetry')}</button>}
         {error === 'recordConflict' && hasContent(note) && <button className="action" onClick={() => {

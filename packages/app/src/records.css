@@ -41,8 +41,14 @@
 .record-search input { min-width: 0; width: 100%; }
 .record-day { width: 100%; font-size: 12px; color: var(--muted); padding: 6px 0; font-weight: 600; }
 .record-day[aria-expanded="false"] svg { transform: rotate(-90deg); }
-.record-card { border-top: 1px solid var(--line); padding: 6px 2px 9px; line-height: 1.55; }
+.record-card {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; overflow-wrap: anywhere;
+  border-top: 1px solid var(--line); padding: 6px 2px 9px; line-height: 1.55;
+}
 .record-card .record-bar small { flex: 1; font-size: 11px; }
+.record-card > * { grid-column: 1; }
+.record-card > .record-bar { grid-column: 1 / -1; }
+.record-card .record-copy { grid-area: 2 / 2; align-self: start; margin-left: 4px; color: var(--muted); }
 .record-card > .record-link { margin-top: 5px; }
 .record-link { color: var(--muted); font-size: 12px; }
 .records button:enabled:hover { color: var(--accent); }

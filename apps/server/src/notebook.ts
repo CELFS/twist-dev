@@ -6,16 +6,18 @@ import { isDeepStrictEqual } from 'node:util';
 import type { Note, NoteIndex } from '@twist/types';
 import type { openPreferences } from './preferences.ts';
 
+const dailyKinds = ['work', 'todo', 'private'];
+
 function valid(note: Note) {
   if (note.kind === 'template' || note.kind === 'run') {
     return note.title.trim() && note.steps.length && !note.blocks.length && note.steps.every(s =>
       s.title.trim() && (!s.file || safePath(s.file) && !sensitive(s.file)));
   }
-  const daily = note.kind !== 'capture';
+  const daily = dailyKinds.includes(note.kind);
   if (daily && (!/^\d{4}-\d{2}-\d{2}$/.test(note.day) || !Number.isFinite(Date.parse(note.day)) ||
     new Date(note.day).toISOString().slice(0, 10) !== note.day)) return false;
   const content = note.blocks.some(b => b.value.trim());
-  return (daily ? note.title.trim() || content : note.title.trim() && note.version.trim() && content) &&
+  return (daily ? note.id > 0 || note.title.trim() || content : note.title.trim() && note.version.trim() && content) &&
     note.blocks.every(b => b.kind === 'image'
       ? b.value.startsWith('data:image/png;base64,iVBORw0KGgo') && !/[^A-Za-z0-9+/=]/.test(b.value.slice(22))
       : b.value.length <= (daily ? 200000 : 32000));
@@ -28,6 +30,18 @@ export function notebook(db: DatabaseSync) {
   ) STRICT`);
   // A lost create response can be retried even after the window has reloaded.
   db.exec("CREATE UNIQUE INDEX IF NOT EXISTS notebook_creation ON notebook(project,json_extract(metadata,'$.creation'))");
+  // Retain only the creation token so a delayed retry cannot recreate a deleted note.
+  db.exec(`CREATE TABLE IF NOT EXISTS deleted_note_tokens (
+    project INTEGER NOT NULL, token TEXT NOT NULL, PRIMARY KEY(project, token)
+  ) WITHOUT ROWID;
+  CREATE TRIGGER IF NOT EXISTS remember_deleted_note AFTER DELETE ON notebook
+    WHEN json_extract(OLD.metadata,'$.creation') IS NOT NULL
+    BEGIN
+      INSERT OR IGNORE INTO deleted_note_tokens VALUES (OLD.project,json_extract(OLD.metadata,'$.creation'));
+    END`);
+  const deleted = db.prepare('SELECT 1 FROM deleted_note_tokens WHERE project=? AND token=?');
+  const remove = db.prepare(`DELETE FROM notebook WHERE project=? AND id=? AND revision=?
+    AND json_extract(metadata,'$.kind') IN ('work','todo','private')`);
   const existing = db.prepare("SELECT * FROM notebook WHERE project=? AND json_extract(metadata,'$.creation')=?");
   const list = db.prepare('SELECT id,project,revision,metadata FROM notebook WHERE project=? ORDER BY id DESC');
   const read = db.prepare('SELECT * FROM notebook WHERE project=? AND id=?');
@@ -51,27 +65,30 @@ export function notebook(db: DatabaseSync) {
       const row = read.get(project, id);
       if (row) return decode(row);
     },
+    remove(project: number, id: number, revision: number) {
+      return remove.run(project, id, revision).changes;
+    },
     archive(project: number, id: number, revision: number, archived: boolean) {
       const row = kind.get(project, id);
-      return row && ['work', 'todo', 'private'].includes(String(row.kind)) &&
+      return row && dailyKinds.includes(String(row.kind)) &&
         archive.run(JSON.stringify(archived), project, id, revision).changes;
     },
     save(note: Note, token?: string) {
-      if (!valid(note)) return;
+      if (!valid(note) || (!note.id && token && deleted.get(note.project, token))) return;
       if (note.kind === 'run' && !note.id && kind.get(note.project, note.template)?.kind !== 'template') return;
       if (note.steps.some(step => step.evidence && kind.get(note.project, step.evidence)?.kind !== 'capture')) return;
       const { id, project, revision, blocks, ...rest } = note;
       const row = id ? read.get(project, id) : token ? existing.get(project, token) : undefined;
       if (!row && (id || revision)) return;
       const previous = row && unpack(row);
+      const daily = dailyKinds.includes(note.kind);
       if (row) {
-        if (previous.archived) return;
+        if (previous.archived || daily !== dailyKinds.includes(previous.kind)) return;
         const same = isDeepStrictEqual(decode(row), { ...note, id: row.id, revision: row.revision });
         if (same && (revision === row.revision || revision + 1 === row.revision))
           return { id: Number(row.id), revision: Number(row.revision) };
         if (!id || revision !== row.revision) return;
       }
-      const daily = ['work', 'todo', 'private'].includes(note.kind);
       const now = Date.now();
       // The journal date on older notes was editable and is not a creation time.
       const meta = JSON.stringify({ ...rest, creation: id ? previous.creation : token,
@@ -102,12 +119,14 @@ export function notebookRoutes(app: FastifyInstance, storage: () => ReturnType<t
     }) },
   });
   type Action = { action: 'report'; from: string; to: string } | { action: 'list'; project: number } | { action: 'read'; project: number; id: number } |
+    { action: 'delete'; project: number; id: number; revision: number } |
     { action: 'archive'; project: number; id: number; revision: number; archived: boolean } |
     { action: 'save'; note: Note } | { action: 'record'; note: Note; token: string };
   app.post<{ Body: Action }>(routes.notebook, { bodyLimit: 24 * 1024 * 1024, schema: { body: { oneOf: [
     fields({ action: { const: 'report' }, from: text, to: text }),
     fields({ action: { const: 'list' }, project: number }),
     fields({ action: { const: 'read' }, project: number, id: number }),
+    fields({ action: { const: 'delete' }, project: number, id: number, revision: number }),
     fields({ action: { const: 'save' }, note }),
     fields({ action: { const: 'record' }, note, token: { type: 'string', pattern: '^[0-9a-f]{32}$' } }),
     fields({ action: { const: 'archive' }, project: number, id: number, revision: number, archived: { type: 'boolean' } }),
@@ -124,11 +143,11 @@ export function notebookRoutes(app: FastifyInstance, storage: () => ReturnType<t
     if (!store.projects.entries().some(entry => entry.id === project)) return reply.code(404).send();
     if (body.action === 'list') return store.notes.list(project);
     if (body.action === 'read') return store.notes.read(project, body.id) ?? reply.code(404).send();
-    const result = body.action === 'archive'
-      ? store.notes.archive(project, body.id, body.revision, body.archived)
+    const result = body.action === 'delete' ? store.notes.remove(project, body.id, body.revision)
+      : body.action === 'archive' ? store.notes.archive(project, body.id, body.revision, body.archived)
       : store.notes.save(body.note, body.action === 'record' ? body.token : undefined);
     if (!result) return reply.code(409).send();
     changed();
-    return body.action === 'archive' ? { ok: true } : result;
+    return body.action === 'archive' || body.action === 'delete' ? { ok: true } : result;
   });
 }

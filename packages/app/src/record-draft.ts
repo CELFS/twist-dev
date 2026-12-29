@@ -51,7 +51,7 @@ function session(key: string, project: number) {
     if (state.saving || state.images || composing) return false;
     if (!state.dirty) return true;
     const { note, token } = state;
-    if (!hasContent(note)) return false;
+    if (!note.id && !hasContent(note)) return false;
     if (note.blocks.some(b => b.kind !== 'image' && b.value.length > 200000) ||
       new Blob([JSON.stringify(note)]).size > 20 * 1024 * 1024) {
       emit({ error: 'recordLength' });

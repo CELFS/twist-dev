@@ -1,20 +1,22 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Archive, ArchiveRestore, Ellipsis, FilePenLine, Image, Pencil } from 'lucide-react';
+import { Archive, ArchiveRestore, Ellipsis, FilePenLine, Image, Pencil, Trash2 } from 'lucide-react';
 import { ActionMenu, IconButton } from '@twist/ui';
 import { useLocale } from '@twist/i18n';
 import type { Note, NoteIndex } from '@twist/types';
 import { notes } from './notebook';
 import { Screenshot } from './note-blocks';
+import { RecordCopy } from './record-copy';
 import { isTask } from './record-draft';
 import type { Picked } from './record-export';
 
-export function RecordCard({ row, disabled, picking, chosen, select, edit, details, archive, toggle }: {
+export function RecordCard({ row, disabled, picking, chosen, select, edit, details, archive, remove, toggle }: {
   row: NoteIndex; disabled: boolean; picking: boolean; chosen: Picked; select: (next: Picked) => void;
-  edit: () => void; details: () => void; archive: () => void; toggle: (i: number) => void;
+  edit: () => void; details: () => void; archive: () => void; remove: () => void; toggle: (i: number) => void;
 }) {
   const { t, i18n } = useLocale();
   const [expanded, expand] = useState(false);
+  const [removing, confirm] = useState<number>();
   const { id, project, revision } = row;
   const current = useQuery({ queryKey: ['record', project, id, revision, expanded], enabled: expanded, gcTime: 0, retry: false,
     queryFn: ({ signal }) => notes<Note>({ action: 'read', project, id }, signal) });
@@ -53,13 +55,25 @@ export function RecordCard({ row, disabled, picking, chosen, select, edit, detai
         {time(row.createdAt)}</time> : row.day}
         {row.updatedAt && row.updatedAt !== row.createdAt && <time title={new Date(row.updatedAt).toLocaleString(i18n.language)}>
           {' · ' + t('recordUpdated') + ' ' + time(row.updatedAt)}</time>}</small>
-      {!picking && !row.archived && <IconButton label={t('edit')} disabled={disabled} onClick={edit}><Pencil size={13} /></IconButton>}
-      {!picking && <ActionMenu trigger={<IconButton disabled={disabled} label={t('recordActions')}><Ellipsis size={16} /></IconButton>}
-        items={[...(!row.archived ? [
-          { label: t('recordDetails'), icon: <FilePenLine size={14} />, run: details },
-        ] : []), { label: t(row.archived ? 'recordRestore' : 'recordArchive'),
-          icon: row.archived ? <ArchiveRestore size={14} /> : <Archive size={14} />, run: archive }]} />}
+      {!picking && (removing === revision ? <div className="record-bar"
+        onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); confirm(undefined); } }}>
+        <button type="button" className="action" autoFocus onClick={() => confirm(undefined)}>{t('cancel')}</button>
+        <button type="button" className="action error" disabled={disabled} onClick={() => {
+          confirm(undefined);
+          remove();
+        }}><Trash2 size={13} />{t('noteRemove')}</button>
+      </div> : <>
+        {!row.archived && <IconButton label={t('edit')} disabled={disabled} onClick={edit}><Pencil size={13} /></IconButton>}
+        <ActionMenu trigger={<IconButton disabled={disabled} label={t('recordActions')}><Ellipsis size={16} /></IconButton>}
+          items={[...(!row.archived ? [
+            { label: t('recordDetails'), icon: <FilePenLine size={14} />, run: details },
+          ] : []), { label: t(row.archived ? 'recordRestore' : 'recordArchive'),
+            icon: row.archived ? <ArchiveRestore size={14} /> : <Archive size={14} />, run: archive },
+          { label: t('noteRemove'), icon: <Trash2 size={14} />, run: () => confirm(revision) }]} />
+      </>)}
     </div>
+    {!picking && (row.title || !blocks || blocks.length > 0) &&
+      <RecordCopy key={revision} row={row} disabled={disabled} />}
     {row.title && <strong>{row.title}</strong>}
     {!blocks && <p className="record-preview">{row.words}</p>}
     {(expanded || picking ? blocks : blocks?.slice(0, 4))?.map((b, i) =>

@@ -43,10 +43,15 @@ export function Records({ project, revision, settings, archive, choice, pending 
     .sort((a,b) => b.version.localeCompare(a.version, undefined, { numeric: true }))[0]?.version;
   const version = choice.scope && scopes.includes(choice.scope) ? choice.release ?? latest : latest;
   const active = draft.state.note.id;
+  const listed = useRef(0);
   useEffect(() => {
+    if (!list.data || list.isPlaceholderData) return;
     const latest = list.data?.find(row => row.id === active);
-    if (!draft.busy && latest && latest.revision > draft.state.note.revision) draft.store.reset();
-  }, [list.data, active, draft.busy, draft.state.note.revision, draft.store]);
+    // The first save may finish before its new row arrives in the list.
+    if (latest) listed.current = active;
+    if (!draft.busy && active && (latest ? latest.revision > draft.state.note.revision : listed.current === active))
+      draft.store.reset();
+  }, [list.data, list.isPlaceholderData, active, draft.busy, draft.state.note.revision, draft.store]);
   const rows = useMemo(() => {
     const term = search.trim().toLowerCase();
     return (list.data ?? []).filter(row => ['work', 'todo', 'private'].includes(row.kind) && !!row.archived === archived &&
@@ -81,9 +86,13 @@ export function Records({ project, revision, settings, archive, choice, pending 
       if (!controller.signal.aborted) void list.refetch();
     } finally { operation.current = null; lock(false); }
   }
-  function modify(row: NoteIndex, action: 'archive' | 'edit' | number) {
+  function modify(row: NoteIndex, action: 'archive' | 'delete' | 'edit' | number) {
     void run(async signal => {
       const identity = { project: project.id, id: row.id };
+      if (action === 'delete') {
+        await notes({ action, ...identity, revision: row.revision }, signal);
+        return '';
+      }
       if (action === 'archive') {
         await notes({ action, ...identity, revision: row.revision, archived: !archived }, signal);
         return '';
@@ -152,7 +161,8 @@ export function Records({ project, revision, settings, archive, choice, pending 
         {!folded.has(day) && entries.map(row =>
           <RecordCard key={row.id} row={row} disabled={disabled} picking={picking} chosen={chosen}
             select={next => { choose(next); notify(''); }} details={() => show(row.id)}
-            archive={() => modify(row, 'archive')} toggle={i => modify(row, i)} edit={() => modify(row, 'edit')} />)}
+            archive={() => modify(row, 'archive')} remove={() => modify(row, 'delete')}
+            toggle={i => modify(row, i)} edit={() => modify(row, 'edit')} />)}
       </section>)}
       {rows.length > limit && <button className="action" onClick={() => more(limit + 40)}>{t('recordMore')}</button>}
       {!rows.length && !list.isFetching && <p className="muted">{t('recordNone')}</p>}
