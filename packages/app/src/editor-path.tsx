@@ -1,11 +1,22 @@
 import { useLocale } from '@twist/i18n';
+import { Tooltip } from '@twist/ui';
 import { OutputCopy } from './output-copy';
 
 export function EditorPath({ path, original, dirty }: { path: string; original?: string; dirty?: boolean }) {
   const { t } = useLocale();
   const title = original ? original + ' → ' + path : path;
   return <span className="editor-path" key={path}>
-    <span className="no-scrollbar" title={title} tabIndex={0}>{title}</span>
+    <Tooltip.Root>
+      <Tooltip.Trigger asChild>
+        <span className="no-scrollbar" tabIndex={0}>{title}</span>
+      </Tooltip.Trigger>
+      <Tooltip.Portal>
+        <Tooltip.Content side="bottom" align="start" sideOffset={6} collisionPadding={8}
+          className="tip git-tip custom-scrollbar overflow-auto whitespace-pre-wrap max-h-[var(--radix-tooltip-content-available-height)]">
+          {title}
+        </Tooltip.Content>
+      </Tooltip.Portal>
+    </Tooltip.Root>
     {dirty && <span role="img" aria-label={t('unsavedChanges')}>*</span>}
     <OutputCopy label="copyRelativePath" read={() => path} />
   </span>;

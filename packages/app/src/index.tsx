@@ -27,7 +27,7 @@ function Workspace({ client }: { client: ClientKind }) {
   const { settings, reviewForeground } = useWorkspacePreferences(client, state?.preferences, update, connected);
 
   return (
-    <TooltipProvider delayDuration={350}>
+    <TooltipProvider delayDuration={0}>
       <Workbench client={client} reviewForeground={reviewForeground} ticket={ticket} state={connected ? state : undefined}
         layout={pendingLayouts.reduce<Layout>((next, patch) => ({ ...next, ...patch }), layout)}
         save={saveLayout} settings={settings}

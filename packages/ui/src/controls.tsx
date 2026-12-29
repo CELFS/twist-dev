@@ -31,7 +31,7 @@ export function IconButton({ label, hint, children, loading, tipClassName, ...pr
         </button>
       </Tooltip.Trigger>
       <Tooltip.Portal>
-        <Tooltip.Content sideOffset={6} className={tipClassName ? 'tip ' + tipClassName : 'tip'} collisionPadding={8}>
+        <Tooltip.Content side="bottom" sideOffset={6} className={tipClassName ? 'tip ' + tipClassName : 'tip'} collisionPadding={8}>
           {label}{hint && <kbd>{hint}</kbd>}
         </Tooltip.Content>
       </Tooltip.Portal>
