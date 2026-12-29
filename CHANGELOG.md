@@ -5,6 +5,7 @@
 - The terminal icon in each project row turns green while the project has an active terminal and returns to its usual color when the last one closes. Hovering over the icon no longer adds a background.
 - Organize imported and generated checks in nested groups. Expand or collapse each level in Review and Focus review without changing check order or progress.
 - New terminals mark the default zsh prompt with a dot and use distinct shades of cyan, teal and mint for the hostname, directory and prompt symbol. Commands and their output keep their own colors.
+- In Projects, the Focus icon appears next to the plus or minus sign. Projects in Focus keep the minus button visible even when the pointer moves away.
 
 ## 0.1.59
 

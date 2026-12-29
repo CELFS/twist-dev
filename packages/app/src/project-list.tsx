@@ -41,6 +41,7 @@ interface OutputActions {
 interface RowProps extends OutputActions {
   gitWrites: ReturnType<typeof useGitWrites>;
   project: Project;
+  focusView: boolean;
   connected: boolean;
   selected: boolean;
   deselect: () => void;
@@ -144,7 +145,7 @@ function ProjectTitle({ project, disabled, send, copy, dir, select, selected, ch
   );
 }
 
-function ProjectService({ project, edit, disabled, task, showOutput, send }: Pick<RowProps, 'project' | 'edit' | 'disabled' | 'showOutput' | 'send'> & {
+function ProjectService({ project, focusView, edit, disabled, task, showOutput, send }: Pick<RowProps, 'project' | 'focusView' | 'edit' | 'disabled' | 'showOutput' | 'send'> & {
   task?: PreviewTask;
 }) {
   const { t } = useLocale();
@@ -170,10 +171,11 @@ function ProjectService({ project, edit, disabled, task, showOutput, send }: Pic
         edit({ kind: 'save', project, focusPort: true });
       }}>:{actual}</button>}
     {memory !== undefined && <span className="service-memory truncate" title={detail}>{memory} MiB</span>}
-    <span className="project-focus">
+    <span className="project-focus" data-pinned={!focusView && project.focused || undefined}>
       <IconButton label={t(project.focused ? 'removeFocus' : 'addFocus') + ' · ' + project.name}
         disabled={disabled} aria-pressed={!!project.focused}
         onClick={() => send({ action: 'focus', id: project.id, focused: !project.focused })}>
+        {!focusView && <Focus size={14} aria-hidden />}
         {project.focused ? <Minus size={15} /> : <Plus size={15} />}
       </IconButton>
     </span>
@@ -188,7 +190,7 @@ function ProjectTracking({ project, notify, drafts, disabled }: Pick<RowProps, '
   return <TrackingCounts git={git} drafts={drafts(project.id)} disabled={disabled} zeros />;
 }
 
-function ProjectRow({ project: p, notify, gitWrites, drafts, deselect, connected, selected, select, disabled, send, edit, hasShell, terminal, logs, children, onDrag, openReview, review, openService, showOutput, stopService }: RowProps) {
+function ProjectRow({ project: p, focusView, notify, gitWrites, drafts, deselect, connected, selected, select, disabled, send, edit, hasShell, terminal, logs, children, onDrag, openReview, review, openService, showOutput, stopService }: RowProps) {
   const { t } = useLocale();
   const menu = useContextMenu<null>('project');
   const request = useRef(0);
@@ -259,7 +261,7 @@ function ProjectRow({ project: p, notify, gitWrites, drafts, deselect, connected
           </div>}
         </div>
       </div>
-      <ProjectService project={p} edit={edit} send={send} disabled={disabled} task={opening ? undefined : task} showOutput={showOutput} />
+      <ProjectService project={p} focusView={focusView} edit={edit} send={send} disabled={disabled} task={opening ? undefined : task} showOutput={showOutput} />
       <div className="project-notices">
         {p.changed && p.state !== 'missing' && <span className="error">{t('changedScript')}</span>}
         {p.task && <button type="button" className="status-action" disabled={disabled} onClick={() => logs(p)}>{t(p.task)}</button>}
@@ -391,7 +393,7 @@ export function ProjectList({ notify, drafts, mutation, projects, selected, sele
     if (!action || !mutation.error || !('id' in action) || dialog || organizer.modal) return;
     notify(mutation.error.message, projects.find(p => p.id === action.id)?.name ?? '', action.id);
   }, [mutation.error, notify]);
-  const common = { notify, drafts, deselect, gitWrites, send, connected, disabled, edit, hasShell, terminal, logs, openReview, review, openService, showOutput, stopService };
+  const common = { focusView: focus, notify, drafts, deselect, gitWrites, send, connected, disabled, edit, hasShell, terminal, logs, openReview, review, openService, showOutput, stopService };
   return (
     <section ref={list} className="project-list" {...drop.handlers} data-dragging={drop.over && !dialog || undefined}>
       {drop.over && !dialog && <span className="drop-hint">{t(typeof window !== 'undefined' && window.twistProjectDrop ? 'dropProject' : 'dropPickerOnly')}</span>}

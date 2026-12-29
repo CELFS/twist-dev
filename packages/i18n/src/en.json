@@ -1626,7 +1626,7 @@
   "checkRestartClientsNote": "Connect the desktop app and a browser to the same workspace.",
   "checkRestartClientsSteps": "Try restarting with unsaved edits in each window in turn. Save the edits, close the desktop window normally, reopen it and trigger restart twice in quick succession.",
   "checkRestartClientsExpected": "Unsaved edits stay intact. Closing a shared window keeps the workspace available. A single restart completes and the browser reconnects.",
-  "releaseSummary60": "A green terminal icon marks projects with active terminals. Hovering over it no longer adds a background. Imported and generated checks support nested groups. New terminals show a dot and a three-color zsh prompt.",
+  "releaseSummary60": "A green terminal icon marks projects with active terminals. Hovering over it no longer adds a background. Imported and generated checks support nested groups. New terminals show a dot and a three-color zsh prompt. In Projects, the Focus icon accompanies the plus and minus signs. The minus button stays visible for projects in Focus.",
   "checkProjectTerminals": "Terminal status by project",
   "checkProjectTerminalsNote": "Use two projects with no open terminals. Run a service only in the first project.",
   "checkProjectTerminalsSteps": "Open two terminals in the second project and one in the first. Switch between projects. Close the second project’s terminals one at a time, then close the first project’s terminal.",
@@ -1646,5 +1646,9 @@
   "checkPromptColor": "Three-color shell prompt",
   "checkPromptColorNote": "Open a new terminal with the default zsh prompt.",
   "checkPromptColorSteps": "Change directories, narrow the pane and type a long command. Run commands with plain and colored output. Recall a command, copy it with and without the prompt, then reconnect.",
-  "checkPromptColorExpected": "The dot and hostname are cyan, the directory is teal and the prompt symbol is mint, even after reconnecting. The dot and space take two columns. The cursor follows wrapped input. The dot appears only when copied with the prompt and stays out of command history. Input and output keep their own colors."
+  "checkPromptColorExpected": "The dot and hostname are cyan, the directory is teal and the prompt symbol is mint, even after reconnecting. The dot and space take two columns. The cursor follows wrapped input. The dot appears only when copied with the prompt and stays out of command history. Input and output keep their own colors.",
+  "checkFocusButton": "Add to and remove from Focus in Projects",
+  "checkFocusButtonNote": "Use projects with running and stopped services and one without a service.",
+  "checkFocusButtonSteps": "In the desktop and web apps, narrow the Projects panel. Hover over a row or use Tab to reach the Focus button. Add the project, move the pointer and keyboard focus away, then remove it from Focus.",
+  "checkFocusButtonExpected": "One button shows the Focus icon with a plus before adding and a persistent minus afterward. The tooltip and accessible name describe the action. Removing the project from Focus leaves it in Projects and restores the plus on hover or keyboard focus."
 }
