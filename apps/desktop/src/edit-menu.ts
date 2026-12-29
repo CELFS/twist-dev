@@ -17,7 +17,7 @@ export function enableEditMenu(window: BrowserWindow, origin: string) {
     return new Promise<void | ContextCommand>(resolve => {
       const menu = Menu.buildFromTemplate(commands.map(command => ({
         label: text[command], enabled: enabled.includes(command),
-        accelerator: commandHint(kind, command, true)?.replace('⇧', 'Shift+').replace('⌘', 'Command+'),
+        accelerator: commandHint(kind, command, process.platform === 'darwin')?.replace('⇧', 'Shift+').replace('⌘', 'Command+'),
         registerAccelerator: false,
         click: () => {
           if (active !== menu || !enabled.includes(command) || contents.isDestroyed() || frame !== contents.mainFrame || !window.isFocused()) return;

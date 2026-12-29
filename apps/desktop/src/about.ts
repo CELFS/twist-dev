@@ -129,7 +129,13 @@ export function setupAbout(window: BrowserWindow, command: (action: 'restart' | 
     let preparing = false;
     try {
       const restart = t('restartApp');
-      if (showAbout) {
+      if (showAbout && process.platform === 'win32') {
+        const { response } = await dialog.showMessageBox(window, {
+          message: app.getName(), detail: t('appVersion') + ' ' + app.getVersion() + '\n© CELFS',
+          buttons: [t('close'), restart], defaultId: 0, cancelId: 0,
+        });
+        if (response !== 1) return;
+      } else if (showAbout) {
         const plist = join(resources, '../Info.plist');
         const field = async (name: string) => (await promisify(execFile)('/usr/bin/plutil', ['-extract', name, 'raw', plist])).stdout.trim();
         // resources is resolved at launch, even if a newer build replaces the launcher target.
@@ -148,7 +154,7 @@ export function setupAbout(window: BrowserWindow, command: (action: 'restart' | 
         });
         if (response !== 1) return;
       }
-      const execPath = await localExecutable(resources);
+      const execPath = process.platform === 'win32' ? process.execPath : await localExecutable(resources);
       preparing = true;
       if (await prepareStop('restart') !== true) return;
       // Electron starts the replacement only after this process (and its single-instance lock) exits.
@@ -165,6 +171,16 @@ export function setupAbout(window: BrowserWindow, command: (action: 'restart' | 
     }
   }
 
+  if (process.platform === 'win32') {
+    Menu.setApplicationMenu(Menu.buildFromTemplate([
+      { label: app.getName(), submenu: [
+        { label: t('appVersion'), click: () => void restartWorkbench(true) },
+        { label: t('restartApp'), click: () => void restartWorkbench(false) },
+        { label: t('quitCompletely') + '…', click: () => void quitCompletely() },
+      ] },
+      { role: 'editMenu' },
+    ]));
+  }
   const menu = Menu.getApplicationMenu();
   const group = menu?.items[0]?.submenu;
   const original = group?.items.find(item => item.role === 'about');

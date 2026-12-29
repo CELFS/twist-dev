@@ -28,8 +28,13 @@ async function serviceCommand(command: 'start' | 'restart' | 'desktop-close' | '
   const env = { ...process.env };
   delete env.NODE_OPTIONS;
   delete env.NODE_PATH;
-  env.PATH = [bin, env.PATH, '/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/bin'].filter(Boolean).join(':');
-  const { stdout } = await promisify(execFile)(join(bin, 'node'), [cli, command, '--desktop'], { cwd: runtime, env, timeout: command === 'start' ? 20000 : 35000 });
+  const windows = process.platform === 'win32';
+  if (windows) {
+    const path = env.PATH;
+    for (const key of Object.keys(env)) if (key.toUpperCase() === 'PATH') delete env[key];
+    env.PATH = [bin, path].filter(Boolean).join(';');
+  } else env.PATH = [bin, env.PATH, '/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/bin'].filter(Boolean).join(':');
+  const { stdout } = await promisify(execFile)(join(bin, windows ? 'node.exe' : 'node'), [cli, command, '--desktop'], { cwd: runtime, env, windowsHide: windows, timeout: command === 'start' ? 20000 : 35000 });
   return stdout.trim();
 }
 
@@ -110,12 +115,12 @@ async function openWorkbench() {
       backgroundColor: '#0d1015',
       webPreferences: {
         nodeIntegration: false, contextIsolation: true, sandbox: true,
-        preload: !integrated ? undefined : app.isPackaged
+        preload: app.isPackaged
           ? join(resources, 'app.asar', 'preload.cjs') : join(__dirname, 'fullscreen.cjs'),
       },
     });
+    enableEditMenu(window, origin);
     if (integrated) {
-      enableEditMenu(window, origin);
       let sent: boolean | undefined;
       function syncFrame(fullscreen: boolean, replay = true) {
         if (!fullscreen) window.setWindowButtonPosition(windowButtons(window.getContentBounds().width));
@@ -139,8 +144,8 @@ async function openWorkbench() {
     window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     window.webContents.on('will-navigate', event => event.preventDefault());
     window.webContents.on('will-redirect', event => event.preventDefault());
-    const restart = integrated && app.isPackaged ? setupAbout(window, serviceCommand, startPackagedService, resources) : undefined;
-    if (integrated && build) {
+    const restart = app.isPackaged ? setupAbout(window, serviceCommand, startPackagedService, resources) : undefined;
+    if (build) {
       enableProjectDrop(window, origin, build);
       window.webContents.ipc.handle('tool-usage', (event, pid) =>
         event.senderFrame === window.webContents.mainFrame && new URL(window.webContents.mainFrame.url).origin === origin &&
@@ -148,7 +153,7 @@ async function openWorkbench() {
     }
     await window.loadURL(origin);
     window.show();
-    if (restart) {
+    if (integrated && restart) {
       void enableUpdates(window, restart, restart.prepareInstall,
         startPackagedService).catch(error => console.error('Update initialization failed', error));
     }

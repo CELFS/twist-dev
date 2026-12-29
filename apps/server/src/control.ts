@@ -1,10 +1,11 @@
+import { randomBytes } from 'node:crypto';
 import { isMainThread } from 'node:worker_threads';
 import { once } from 'node:events';
 import { setTimeout as wait } from 'node:timers/promises';
 import { mkdirSync } from 'node:fs';
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { chmod, lstat, unlink } from 'node:fs/promises';
+import { chmod, lstat, unlink, writeFile } from 'node:fs/promises';
 import type { Socket } from 'node:net';
 import { createServer, request } from 'node:http';
 import { join, relative, resolve } from 'node:path';
@@ -14,13 +15,22 @@ declare const TWIST_PACKAGED: boolean;
 export const packaged = typeof TWIST_PACKAGED !== 'undefined' && TWIST_PACKAGED;
 export const buildId: string | undefined = packaged
   ? JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).build : undefined;
-export const storage = packaged ? join(homedir(), 'Library', 'Application Support', 'Twist Dev', 'workspace') : join(root, 'local');
+const windows = process.platform === 'win32';
+const data = windows ? process.env.LOCALAPPDATA! : join(homedir(), 'Library', 'Application Support');
+export const storage = packaged ? join(data, 'Twist Dev', 'workspace') : join(root, 'local');
 // A checkout's absolute path can exceed the macOS Unix socket path limit.
 if (packaged && isMainThread) {
   mkdirSync(storage, { recursive: true, mode: 0o700 });
   process.chdir(storage);
 }
 const socketPath = relative(process.cwd(), join(storage, 'twist-dev.sock'));
+const pipeFile = join(storage, 'control.key');
+const pipe = '\\\\.\\pipe\\twist-dev-' + (packaged ? 'app-' : 'dev-');
+function controlKey() {
+  const key = readFileSync(pipeFile, 'utf8');
+  if (!/^[a-f0-9]{64}$/.test(key)) throw new Error('Invalid control key');
+  return key;
+}
 export type RunMode = 'development' | 'foreground' | 'background';
 
 async function hasControlSocket() {
@@ -38,7 +48,7 @@ type Command = 'status' | 'stop' | 'activate' | 'restart' | 'desktop-close' | 'c
 // Allow the bounded request drain, idle shell checks and service shutdown to finish.
 const stopTimeout = 28000;
 export async function control(action: Command): Promise<Result> {
-  if (!await hasControlSocket()) return action === 'restart' ? 'busy' : 'stopped';
+  if (!windows && !await hasControlSocket()) return action === 'restart' ? 'busy' : 'stopped';
   return sendCommand(action);
 }
 
@@ -60,13 +70,20 @@ function sendCommand(action: Command): Promise<Result> {
   const closing = action === 'desktop-close' || action === 'confirm-close';
   const restarting = action === 'restart';
   return new Promise((resolve, reject) => {
+    let key: string | undefined;
+    try { if (windows) key = controlKey(); }
+    catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') return resolve(restarting ? 'busy' : 'stopped');
+      return reject(error);
+    }
     const req = request({
-      socketPath,
+      socketPath: key ? pipe + key.slice(0, 32) : socketPath,
       method: action === 'status' ? 'GET' : 'POST',
-      headers: action !== 'status' && action !== 'stop' && buildId ? {
+      headers: { ...(key && { 'X-Twist-Control': key.slice(32) }),
+        ...(action !== 'status' && action !== 'stop' && buildId && {
         'X-Twist-Build': buildId,
         ...(process.argv[3] === '--desktop' ? { 'X-Twist-Desktop': process.ppid } : {}),
-      } : {},
+        }) },
       path: '/' + action,
       agent: false,
       signal: AbortSignal.timeout(closing || restarting || action === 'stop' ? stopTimeout : 5000),
@@ -111,7 +128,7 @@ export async function listenForControl(mode: RunMode, shutdown: () => Promise<vo
   restart?: (desktop: number) => Promise<RestartResult | 'ready'>,
   selectDropped?: (paths: unknown) => Promise<unknown>,
   closeDesktop?: (desktop: number, confirmed: boolean) => Promise<RestartResult | 'shared' | 'ready'>) {
-  if (await hasControlSocket()) {
+  if (!windows && await hasControlSocket()) {
     if (await sendCommand('status') !== 'stopped') {
       throw new Error('The local control path is already in use.');
     }
@@ -120,7 +137,10 @@ export async function listenForControl(mode: RunMode, shutdown: () => Promise<vo
 
   // Lifecycle commands stay on the private socket, outside the browser HTTP API.
   const incomplete = new Set<Socket>();
+  // A per-launch pipe name and a separate proof held in the user's local profile.
+  const key = windows ? randomBytes(32).toString('hex') : undefined;
   const server = createServer((req, res) => {
+    if (key && req.headers['x-twist-control'] !== key.slice(32)) return res.writeHead(403).end();
     incomplete.delete(req.socket);
     res.setHeader('X-Twist-Dev', '1');
     res.setHeader('Connection', 'close');
@@ -188,10 +208,11 @@ export async function listenForControl(mode: RunMode, shutdown: () => Promise<vo
     socket.once('close', () => incomplete.delete(socket));
   });
   server.setTimeout(5000, socket => socket.destroy());
-  server.listen(socketPath);
+  server.listen(key ? pipe + key.slice(0, 32) : socketPath);
   await once(server, 'listening');
   try {
-    await chmod(socketPath, 0o600);
+    if (key) await writeFile(pipeFile, key);
+    else await chmod(socketPath, 0o600);
   } catch (error) {
     server.close();
     throw error;
