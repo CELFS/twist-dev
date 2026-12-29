@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.63
+
+- Expand the CPU and memory panel to inspect the app, local service, managed project tasks and terminal processes. Each process contributes once to the total. The status bar keeps its original scope.
+
 ## 0.1.62
 
 - Restore open terminals, working directories and output after quitting or restarting. Stopped services leave an interactive prompt in the same tab. Each launch gets a new tab. Turn restoration off in workspace preferences.

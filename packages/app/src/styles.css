@@ -178,7 +178,10 @@ aside[data-floating] > .pane > .pane-header > .pane-tools { display: flex; flex:
 }
 #right .pane-tab[data-drop] { outline: 1px dashed var(--accent); outline-offset: -2px; cursor: grabbing; }
 .service-summary .popup.service-popover { bottom: 22px; max-height: min(50dvh, 420px); }
-.popup.service-popover.usage-popover { width: min(376px, calc(100vw - 24px)); white-space: normal; }
+.popup.service-popover.usage-popover { width: min(472px, calc(100vw - 24px)); white-space: normal; overflow: auto; }
+.usage-popover .usage-group { font-weight: 600; }
+.usage-popover button:hover { color: var(--accent); }
+.usage-popover button { overflow-wrap: anywhere; cursor: pointer; }
 .usage-popover table { width: 100%; margin-block: 8px; text-align: right; }
 .usage-popover :is(th, td) { padding: 5px 0 5px 8px; white-space: nowrap; }
 .usage-popover :is(th, td):first-child { padding-left: 0; text-align: left; white-space: normal; overflow-wrap: anywhere; }

@@ -1788,5 +1788,14 @@
   "checkProjectCopyExpected": "Both actions copy only the directory name.",
   "serviceStopped": "Service stopped",
   "serviceExitReason": "Service exited · {{code}}",
-  "serviceEnded": "Service exited normally"
+  "serviceEnded": "Service exited normally",
+  "usageProjects": "Project services and tasks",
+  "usageTerminals": "Terminal sessions",
+  "usageShare": "Share",
+  "usageDesktopTree": "The status bar shows Twist Dev and its local service. This panel also includes managed tasks and terminals. CPU is per core. Resident memory includes shared pages.",
+  "usageWebTree": "The status bar shows the local service. This panel adds managed tasks and terminals, excluding the browser. CPU is per core. Resident memory includes shared pages.",
+  "checkUsageTree": "Process tree and memory share",
+  "checkUsageTreeNote": "Use a project service and a separate terminal running a command.",
+  "checkUsageTreeSteps": "Hover over CPU and memory on desktop and web. Expand and collapse groups, then stop the service and end the command.",
+  "checkUsageTreeExpected": "Each PID counts once. Groups show subtotals. The new shell appears under terminals. Exited commands disappear and the status bar keeps its original scope."
 }

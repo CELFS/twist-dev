@@ -28,7 +28,7 @@ export function ServicePanel({ client, state, status, showOutput }: {
   return (
     <>
       <span id={id + '-status'} className="sr-only" role="status">{status}</span>
-      <div className="ml-auto min-w-0">{state && <ToolMeter client={client} />}</div>
+      <div className="ml-auto min-w-0">{state && <ToolMeter client={client} projects={state.projects} />}</div>
       <div {...summary(overview)}>
         <button type="button" className="service-trigger flex items-center gap-1 px-1 py-1 rounded" aria-label={label}
           aria-controls={id + '-services'} onFocus={() => overview.current?.showPopover()} onClick={() => overview.current?.showPopover()}>

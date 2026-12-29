@@ -1788,5 +1788,14 @@
   "checkProjectCopyExpected": "两种方式都只复制目录名。",
   "serviceStopped": "服务已停止",
   "serviceExitReason": "服务已退出 · {{code}}",
-  "serviceEnded": "服务已正常退出"
+  "serviceEnded": "服务已正常退出",
+  "usageProjects": "项目服务与任务",
+  "usageTerminals": "终端会话",
+  "usageShare": "内存占比",
+  "usageDesktopTree": "底栏仅统计应用和本地后台。面板合计还包括托管任务与终端。CPU 每核按 100% 计算，常驻内存包含共享页。",
+  "usageWebTree": "底栏仅统计本地后台。面板合计还包括托管任务与终端，不含浏览器。CPU 每核按 100% 计算，常驻内存包含共享页。",
+  "checkUsageTree": "进程树与内存占比",
+  "checkUsageTreeNote": "准备一个项目服务，另开终端执行命令。",
+  "checkUsageTreeSteps": "在桌面端和网页端悬停底栏 CPU 和内存，展开和折叠分组，再停止服务并结束命令。",
+  "checkUsageTreeExpected": "每个 PID 只统计一次，分组展示小计。停止服务后新命令行归入终端，退出的命令消失。底栏统计范围保持不变。"
 }
