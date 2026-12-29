@@ -30,7 +30,8 @@ async function serviceCommand(command: 'start' | 'restart' | 'desktop-close' | '
   delete env.NODE_PATH;
   const windows = process.platform === 'win32';
   if (windows) {
-    const path = env.PATH;
+    // Spreading process.env into an ordinary object makes the Windows Path key case-sensitive.
+    const path = process.env.PATH;
     for (const key of Object.keys(env)) if (key.toUpperCase() === 'PATH') delete env[key];
     env.PATH = [bin, path].filter(Boolean).join(';');
   } else env.PATH = [bin, env.PATH, '/opt/homebrew/bin', '/usr/local/bin', '/usr/bin', '/bin'].filter(Boolean).join(':');
