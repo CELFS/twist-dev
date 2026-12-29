@@ -42,7 +42,7 @@ export function GraphSync({ branch, choose, disabled }: Omit<BranchProps, 'head'
   const { upstream, sync, target } = branch;
   const title = upstream && t('graphTracking', { branch: branch.name, upstream: upstream.name });
   if (!sync || sync.ahead === undefined || sync.behind === undefined) {
-    return <span className="muted" title={title}>{syncText(branch, t)}</span>;
+    return <span className="muted" title={title || syncText(branch, t)}>{syncText(branch, t)}</span>;
   }
   return <span className="graph-counts" title={title}>
     {(['ahead', 'behind'] as const).map(side => {

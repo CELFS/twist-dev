@@ -24,6 +24,9 @@ const editor = fields({ lineNumber: id, column: id, top: number, left: number,
   }) },
 }, ['lineNumber', 'column', 'top', 'left']);
 const oid = { type: 'string', pattern: '^[0-9a-f]{40}([0-9a-f]{24})?$' };
+const boundary = { page: { type: 'integer', minimum: 0, maximum: 999999 },
+  lanes: { type: 'array', maxItems: 128, items: oid }, colors: { type: 'array', maxItems: 128,
+    items: { type: 'integer', minimum: 0, maximum: 9 } } };
 const endpoint = fields({ slot: { type: 'string', pattern: '^(?:[hb]|0|[1-9][0-9]{0,5})$' },
   name: text, target: digest, local: flag, commit: flag }, ['slot', 'name', 'target', 'local']);
 const panels = {
@@ -65,9 +68,7 @@ const view = fields({
     filter: text, expanded: ids, graphOpen: flag, graphTop: number,
     graphFiles: fields({ target: digest, tree: flag, height: number, closed: { type: 'array', items: text, uniqueItems: true } },
       ['target', 'tree', 'closed']),
-    graph: fields({ page: { type: 'integer', minimum: 0, maximum: 999999 },
-      lanes: { type: 'array', maxItems: 128, items: oid }, colors: { type: 'array', maxItems: 128,
-        items: { type: 'integer', minimum: 0, maximum: 9 } }, revision: digest, oid, base: digest,
+    graph: fields({ ...boundary, viewport: fields(boundary, ['page', 'lanes']), revision: digest, oid, base: digest,
       pair: fields({ from: endpoint, to: endpoint }, ['to']),
       track: oid, sync: digest, side: { enum: ['ahead', 'behind'] }, commit: digest,
       rangePage: { type: 'integer', minimum: 0, maximum: 999999 } }, ['page', 'lanes']),

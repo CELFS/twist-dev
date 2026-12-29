@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { create } from 'zustand';
 import {
-  Activity, ClipboardCheck, NotebookPen, Files, GitBranch, Info,
+  Activity, ArrowLeft, ArrowRight, ClipboardCheck, NotebookPen, Files, GitBranch, Info,
   LayoutGrid, Logs, PanelBottom, PanelLeft, PanelRight, Search, Terminal, X,
 } from 'lucide-react';
 import { defaultLayout, projectHomepage } from '@twist/core';
@@ -59,14 +59,14 @@ const useView = create<{
 interface WorkbenchProps {
   state?: WorkspaceSnapshot;
   layout: Layout;
-  client: ClientKind;
+  client: ClientKind; reviewForeground: boolean;
   ticket?: string;
   settings: React.ReactNode;
   status: (showOutput: ReturnType<typeof useConsole>['showOutput']) => React.ReactNode;
   save: (change: Partial<Layout>) => void;
 }
 
-export function Workbench({ state: original, layout: shared, client, ticket, settings, status, save: saveShared }: WorkbenchProps) {
+export function Workbench({ state: original, layout: shared, client, reviewForeground, ticket, settings, status, save: saveShared }: WorkbenchProps) {
   const [space, setSpace] = useState<(Resolved & { name: string })>();
   const home = useRef<WorkspacePanels | undefined>(undefined);
   const registered = original?.projects ?? [];
@@ -139,7 +139,7 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
   const review = useReview(state, () => {
     setRight('review');
     if (!layout.rightOpen) save({ rightOpen: true });
-  }, selected, page => {
+  }, selected, reviewForeground, page => {
     if (page === 'projects') navigate();
     else if (page === 'review' || page === 'records') {
       setRight(page);
@@ -487,8 +487,6 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
   });
   const last = closed.find(entry => entry.project === selected && !lists.strip.some(t => t.path === entry.path));
   const fileTabs = { graph, lists, path, open, group: graphKey,
-    back: nav.back.length ? () => travel('back') : undefined,
-    forward: nav.forward.length ? () => travel('forward') : undefined,
     saving: saving || !!pending || transferring, close, home: () => navigate(),
     locations: actions.locations,
     locate: (item: FileTab) => {
@@ -696,6 +694,10 @@ export function Workbench({ state: original, layout: shared, client, ticket, set
         <img src="/twist-dev.svg" width="24" height="24" alt="" className="shrink-0" />
         <strong className="whitespace-nowrap text-sm">Twist Dev</strong>
         <small className="build-version muted tabular-nums">{TWIST_VERSION}</small>
+        <div className="flex shrink-0">
+          <IconButton label={t('navigateBack')} disabled={!nav.back.length || fileTabs.saving} onClick={() => travel('back')}><ArrowLeft size={14} /></IconButton>
+          <IconButton label={t('navigateForward')} disabled={!nav.forward.length || fileTabs.saving} onClick={() => travel('forward')}><ArrowRight size={14} /></IconButton>
+        </div>
         <button type="button" className="quick-open" disabled={disabled} aria-expanded={quick}
           aria-controls={quick ? 'quick-files' : undefined} onClick={() => setQuick(!quick)}
           aria-label={t('quickFiles')} title={t('quickFiles') + (native ? ' · ⌘P' : '')}>

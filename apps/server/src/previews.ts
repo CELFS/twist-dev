@@ -5,7 +5,7 @@ import type { openPreferences } from './preferences.ts';
 import { ProjectError } from './directories.ts';
 
 type Target = Pick<Project, 'id' | 'version'>;
-type Step = (target: Target, path: string, first: boolean, current: () => boolean) => Promise<boolean>;
+type Step = (target: Target, path: string, first: boolean, current: () => boolean, foreground: boolean) => Promise<boolean>;
 
 export function saveReview(storage: ReturnType<typeof openPreferences>, action: Extract<ReviewAction, { action: 'saveReview' }>) {
   if (storage.review().revision !== action.revision) throw new ProjectError('reviewChanged');
@@ -23,7 +23,7 @@ export function saveReview(storage: ReturnType<typeof openPreferences>, action: 
 export function createPreviews(snapshot: () => Project[], broadcast: () => void, step: Step,
   stop: (id: number) => Promise<void>) {
   const tasks = new Map<number, PreviewTask>();
-  const waiting: { task: PreviewTask; target: Target; path: string }[] = [];
+  const waiting: { task: PreviewTask; target: Target; path: string; foreground: boolean }[] = [];
   let active = 0;
   let closed = false;
   const lifetime = new AbortController();
@@ -37,7 +37,7 @@ export function createPreviews(snapshot: () => Project[], broadcast: () => void,
     broadcast();
   }
 
-  async function work({ task, target, path }: typeof waiting[number]) {
+  async function work({ task, target, path, foreground }: typeof waiting[number]) {
     const current = () => tasks.get(task.id) === task;
     const deadline = Date.now() + 90000;
     let first = true;
@@ -45,7 +45,7 @@ export function createPreviews(snapshot: () => Project[], broadcast: () => void,
     broadcast();
     try {
       while (current()) {
-        if (await step(target, path, first, current)) break;
+        if (await step(target, path, first, current, foreground)) break;
         first = false;
         if (Date.now() >= deadline) throw new ProjectError('previewTimeout');
         await wait(500, undefined, { signal: lifetime.signal });
@@ -89,20 +89,20 @@ export function createPreviews(snapshot: () => Project[], broadcast: () => void,
         broadcast();
         return;
       }
-      const path = action.action === 'preview' ? action.path : '';
-      if (action.action === 'preview' && !validPreviewPath(path)) throw new ProjectError('invalidPreview');
+      const path = action.action !== 'startSelected' ? action.path : '';
+      if (action.action !== 'startSelected' && !validPreviewPath(path)) throw new ProjectError('invalidPreview');
       const seen = new Set<number>();
       for (const { id, version } of action.targets) {
         const p = projects.get(id);
         if (!p?.port || p.version !== version || seen.has(id) ||
-          (p.parent && (action.action !== 'preview' || action.targets.length !== 1))) throw new ProjectError('outdated');
+          (p.parent && (action.action === 'startSelected' || action.targets.length !== 1))) throw new ProjectError('outdated');
         if (tasks.has(id) && tasks.get(id)?.state !== 'failed') throw new ProjectError('previewBusyProject');
         seen.add(id);
       }
       for (const target of action.targets) {
         const task: PreviewTask = { id: target.id, state: 'queued' };
         tasks.set(task.id, task);
-        waiting.push({ task, target, path });
+        waiting.push({ task, target, path, foreground: action.action === 'previewForeground' });
       }
       broadcast();
       pump();

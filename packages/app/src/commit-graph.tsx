@@ -1,21 +1,21 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeftRight, Search, Bookmark, ChevronLeft, ChevronRight, GitCompare, MoreHorizontal, RefreshCw, Tag, X } from 'lucide-react';
+import { ArrowLeftRight, Search, Bookmark, GitCompare, MoreHorizontal, RefreshCw, Tag, X } from 'lucide-react';
 import { workspaceRequest, watchProject } from '@twist/client';
 import { routes } from '@twist/core';
 import { useLocale } from '@twist/i18n';
-import type { GraphAnchor as Anchor, GraphEndpoint as Endpoint, GraphBranch, GraphEntry, GraphPage, Project, ProjectView } from '@twist/types';
+import type { GraphAnchor as Anchor, GraphEndpoint as Endpoint, GraphBoundary, GraphBranch, GraphEntry, GraphPage, Project, ProjectView } from '@twist/types';
 import { IconButton, Loading, SelectMenu } from '@twist/ui';
 import { ComparisonPicker, HistoryError, OutgoingIcon, outgoingIds } from './git-history';
 import { GraphFiles, type GraphFileView } from './graph-files';
 import { GraphComparison, GraphRef, GraphSync, branchSummary, type Comparison } from './graph-branches';
 import { GraphSearch } from './graph-search';
-import { graphContinuations, graphLanes } from './graph-lanes';
+import { graphContinuations } from './graph-lanes';
+import { GraphTimeline, type Boundary } from './graph-timeline';
 import { TrackingCounts } from './git-directions';
 import type { Git } from './git-panel';
 import './graph.css';
 
-interface Boundary extends Pick<Anchor, 'page' | 'lanes' | 'colors' | 'revision'> { next?: Record<string, string> }
 const trailLimit = 256;
 interface Mark extends Anchor { group: string; oid: string }
 const first: Anchor = { page: 0, lanes: [] };
@@ -33,7 +33,7 @@ export function CommitGraph({ memory, project, history, paused, open, saved, lin
 }) {
   const { t, i18n } = useLocale();
   const key = 'twist.graph:' + project.path;
-  const [anchor, move] = useState(() => memory.graph ?? read(sessionStorage, key, first));
+  const [anchor, move] = useState(() => ({ ...(memory.graph ?? read(sessionStorage, key, first)) }));
   const [marks, save] = useState<Mark[]>(() => read(localStorage, key, []));
   const [group, choose] = useState('');
   const [name, rename] = useState('');
@@ -44,22 +44,33 @@ export function CommitGraph({ memory, project, history, paused, open, saved, lin
   const trailKey = key + ':pages';
   const [pages] = useState(() => new Map<number, Boundary>(read<[number, Boundary][]>(sessionStorage, trailKey, [])));
   const trail = useRef(pages);
-  const scroll = useRef<HTMLDivElement>(null);
-  const focus = useRef<'first' | 'last' | 'selected' | null>(null);
-  const restoring = useRef<AbortController | null>(null);
-  const [rebuilding, rebuild] = useState(false);
+  // A click changes the selection, not the origin of the scrolling window.
+  const [seed, setSeed] = useState(anchor);
+  const [jump, reset] = useState(0);
+  const [picked, pick] = useState<GraphEntry>();
+  const viewport = useRef(anchor.viewport);
+  const revision = useRef(anchor.revision);
+  function locate(next: Anchor) {
+    viewport.current = undefined;
+    revision.current = next.revision;
+    memory.graphTop = undefined;
+    setSeed(next);
+    pick(undefined);
+    move(next);
+    reset(value => value + 1);
+  }
   const { id, tracking } = project;
   const { page, lanes, colors, oid } = anchor;
   const query = useQuery({
-    queryKey: ['graph', id, history, tracking, project.fetchedAt, page],
+    queryKey: ['graph', id, history, tracking, project.fetchedAt, seed.page],
     enabled: !!history && !paused, retry: false, gcTime: 0, networkMode: 'always',
     queryFn: ({ signal }) => workspaceRequest<GraphPage>(routes.git, id,
-      { action: 'viewGraph', version: history!, page: String(page) }, signal),
+      { action: 'viewGraph', version: history!, page: String(seed.page) }, signal),
   });
   const data = query.data;
   const outgoing = useMemo(() => outgoingIds(tracking, data), [tracking, data]);
-  const changed = !!data && !!anchor.revision && anchor.revision !== data.revision;
-  const current = !changed && !query.error && data?.entries.find(item => item.oid === oid);
+  const changed = !!data && !!revision.current && revision.current !== data.revision;
+  const current = !changed && !query.error && (picked?.oid === oid ? picked : data?.entries.find(item => item.oid === oid));
   const branches = useMemo(() => {
     const list = data?.branches ?? [];
     return {
@@ -98,22 +109,22 @@ export function CommitGraph({ memory, project, history, paused, open, saved, lin
     target: current.target, logPage: 'g' + page, label: current.subject,
     title: [current.oid.slice(0, 8), current.subject, current.author].join(' · '),
   } : undefined;
-  function branchTrack(tip: string) {
-    for (let i = Math.max(0, page - trailLimit); i < page; i++) {
+  function branchTrack(page: number) {
+    const resumed = anchor.viewport?.page ?? anchor.page;
+    const continued = !!anchor.track && resumed <= page;
+    let tip = continued ? anchor.track : current ? current.oid : base?.oid;
+    if (!tip) return;
+    for (let i = Math.max(continued ? resumed : 0, page - trailLimit); i < page; i++) {
       const boundary = trail.current.get(i);
       if (boundary && boundary.revision === data?.revision) tip = boundary.next?.[tip] ?? tip;
     }
     return tip;
   }
-  const track = current ? current.oid : base ? anchor.track ?? branchTrack(base.oid) : undefined;
-  const graph = useMemo(() => {
-    try { return graphLanes(data?.entries ?? [], lanes, colors, track); } catch { return undefined; }
-  }, [data, lanes, colors, track]);
   function compare(selection: Comparison) {
     if (!data || changed || paused || query.error) return;
     setError('');
     move({ page, lanes, colors, revision: data.revision, ...selection,
-      track: selection.base === anchor.base ? anchor.track : undefined });
+      viewport: anchor.viewport, track: selection.base === anchor.base ? anchor.track : undefined });
   }
   const sync = branches.head?.sync;
   const canSync = tracking && branches.head?.upstream?.name === tracking.upstream &&
@@ -124,124 +135,64 @@ export function CommitGraph({ memory, project, history, paused, open, saved, lin
   useEffect(() => {
     if (!history || paused) return;
     return watchProject(id, () => { void query.refetch(); });
-  }, [id, history, paused, page]);
-  useEffect(() => {
-    if (changed || (data && !query.error && anchor.base && !base)) {
-      focus.current = null;
-      trail.current.clear();
-      memory.graph = undefined;
-      memory.graphTop = undefined;
-      try { sessionStorage.removeItem(trailKey); } catch {}
-      if (pair || anchor.base) setError('comparisonMoved');
-      move(first);
-      return;
-    }
-    if (query.error) focus.current = null;
-    if (!data || query.error) return;
-    if (focus.current === 'first' || focus.current === 'last') {
-      const entry = data.entries.at(focus.current === 'first' ? 0 : -1);
-      focus.current = entry ? 'selected' : null;
-      if (entry) {
-        move({ pair, page, lanes, colors, revision: data.revision, oid: entry.oid });
-        return;
-      }
-    }
-    const restore = memory.graph?.page === page && memory.graph.revision === data.revision &&
-      memory.graph.oid === oid && memory.graph.base === anchor.base && memory.graphTop !== undefined && !focus.current;
-    const { sync, side, rangePage, commit, track } = anchor;
-    memory.graph = { page, lanes, colors, oid, base: anchor.base, sync, side, rangePage, commit, track, pair, revision: data.revision };
-    try { sessionStorage.setItem(key, JSON.stringify(memory.graph)); } catch {}
-    if (restore && scroll.current) {
-      scroll.current.scrollTop = memory.graphTop!;
-      return;
-    }
-    const selected = scroll.current?.querySelector('[aria-current="true"]');
-    if (selected) {
-      if (focus.current) selected.querySelector<HTMLButtonElement>('.graph-node')?.focus({ preventScroll: true });
-      selected.scrollIntoView({ block: 'nearest' });
-    } else if (base) {
-      scroll.current?.querySelector('.graph-branch[data-selected="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-    } else if (scroll.current && !pair) scroll.current.scrollTop = 0;
-    memory.graphTop = scroll.current?.scrollTop;
-    focus.current = null;
-  }, [changed, anchor, data, key, query.error, base, pair]);
-  useEffect(() => () => restoring.current?.abort(), [anchor, id, history, paused]);
+  }, [id, history, paused, seed.page]);
   function rememberPage({ page, lanes, colors, revision }: Boundary, entries: GraphEntry[]) {
-    trail.current.set(page, { page, lanes, colors, revision, next: graphContinuations(entries, lanes) });
+    const tips = oid && entries.some(item => item.oid === oid) ? [...lanes, oid] : lanes;
+    trail.current.set(page, { page, lanes, colors, revision, next: graphContinuations(entries, tips) });
     if (trail.current.size > trailLimit) trail.current.delete(trail.current.keys().next().value!);
   }
-  async function previousPage(keyboard: boolean) {
-    if (!data || !history || !page || paused || query.isFetching || query.error || changed || restoring.current) return;
-    const controller = restoring.current = new AbortController();
-    const { signal } = controller;
-    try {
-      // Bookmarks survive a new window, but the page trail is session-local.
-      // Rebuild missing lane boundaries from the nearest verified page.
-      let previous: Boundary = { ...first, revision: data.revision };
-      for (const saved of trail.current.values()) {
-        if (saved.page >= previous.page && saved.page < page && saved.revision === data.revision) previous = saved;
-      }
-      if (previous.page < page - 1) rebuild(true);
-      while (previous.page < page - 1) {
-        const part = await workspaceRequest<GraphPage>(routes.git, id,
-          { action: 'viewGraph', version: history, page: String(previous.page) }, signal);
-        if (signal.aborted) return;
-        if (!part.more || part.revision !== data.revision) return setError('graphMoved');
-        const layout = graphLanes(part.entries, previous.lanes, previous.colors);
-        rememberPage(previous, part.entries);
-        previous = { page: previous.page + 1, lanes: layout.next, colors: layout.colors, revision: part.revision };
-      }
-      setError('');
-      focus.current = keyboard ? 'last' : null;
-      // The commit range has its own pagination. Restore only the graph boundary from the trail.
-      move({ ...(base ? anchor : {}), pair, page: previous.page, lanes: previous.lanes, colors: previous.colors,
-        revision: data.revision, track: undefined });
-    } catch {
-      if (!signal.aborted) setError('graphMoved');
-    } finally {
-      restoring.current = null;
-      rebuild(false);
+  useLayoutEffect(() => {
+    if (changed || (data && !query.error && anchor.base && !base)) {
+      trail.current.clear();
+      memory.graph = undefined;
+      try { sessionStorage.removeItem(trailKey); } catch {}
+      if (pair || anchor.base) setError('comparisonMoved');
+      locate(first);
+      return;
     }
-  }
-  function nextPage() {
-    if (!data?.more || !graph || paused || query.isFetching || query.error || changed) return;
-    rememberPage({ ...anchor, revision: data.revision }, data.entries);
-    try { sessionStorage.setItem(trailKey, JSON.stringify([...trail.current])); } catch {}
-    move({ ...(base ? anchor : {}), pair, page: page + 1, lanes: graph.next, colors: graph.colors,
-      revision: data.revision, track: base ? graph.track : undefined });
-  }
-  function step(event: React.KeyboardEvent, index: number) {
-    if (!data || paused || changed || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-    const destination = event.key === 'ArrowUp' ? index - 1 : event.key === 'ArrowDown' ? index + 1 :
-      event.key === 'Home' ? 0 : event.key === 'End' ? data.entries.length - 1 : undefined;
-    if (destination === undefined) return;
-    event.preventDefault();
-    const entry = data.entries[destination];
-    if (entry) {
-      focus.current = 'selected';
-      move({ pair, page, lanes, colors, revision: data.revision, oid: entry.oid });
-    } else if (!query.isFetching) {
-      if (destination < 0) {
-        void previousPage(true);
-      } else if (destination > index && data.more) {
-        focus.current = 'first';
-        nextPage();
-      }
+    if (!data || query.error) return;
+    revision.current = data.revision;
+    const { sync, side, rangePage, commit, track } = anchor;
+    memory.graph = { page, lanes, colors, oid, base: anchor.base, sync, side, rangePage, commit, track, pair,
+      viewport: viewport.current, revision: data.revision };
+    if (viewport.current) memory.graph.track = branchTrack(viewport.current.page);
+    try { sessionStorage.setItem(key, JSON.stringify(memory.graph)); } catch {}
+  }, [changed, anchor, data, key, query.error, base, pair]);
+  useLayoutEffect(() => {
+    if (!data || changed) return;
+    rememberPage({ ...seed, revision: data.revision }, data.entries);
+    return () => {
+      try {
+        if (memory.graph) sessionStorage.setItem(key, JSON.stringify(memory.graph));
+        sessionStorage.setItem(trailKey, JSON.stringify([...trail.current]));
+      } catch {}
+    };
+  }, [data, changed, seed, trailKey]);
+  function position(boundary: GraphBoundary, top: number) {
+    viewport.current = boundary;
+    if (memory.graph && memory.graph.viewport !== boundary) {
+      memory.graph.viewport = boundary;
+      memory.graph.track = branchTrack(boundary.page);
     }
+    memory.graphTop = top;
+  }
+  function select(boundary: GraphBoundary, entry?: GraphEntry) {
+    pick(entry);
+    move({ ...boundary, pair, revision: data!.revision, oid: entry?.oid });
   }
   function store(next: Mark[]) {
     try { localStorage.setItem(key, JSON.stringify(next)); save(next); setError(''); }
     catch { setError('saveFailed'); }
   }
   const groups = [...new Set(marks.map(m => m.group))];
-  function mark(hash: string) {
+  function mark(hash: string, boundary: GraphBoundary = { page, lanes, colors }) {
     setError('');
     const existing = marks.find(m => m.oid === hash);
     if (existing) {
       store(marks.filter(m => m !== existing));
       if (existing.group === group && !marks.some(m => m !== existing && m.group === group)) choose('');
     }
-    else store([...marks, { group: name.trim() || group, oid: hash, page, lanes, colors, revision: data?.revision }]);
+    else store([...marks, { group: name.trim() || group, oid: hash, ...boundary, revision: data?.revision }]);
   }
   return <section className="commit-graph">
     <div className="graph-heading">
@@ -272,23 +223,20 @@ export function CommitGraph({ memory, project, history, paused, open, saved, lin
       <IconButton label={t('findCommit')} aria-expanded={searching} onClick={() => search(!searching)}><Search size={15} /></IconButton>
       <IconButton label={t('graphMarks')} aria-expanded={bookmarks} onClick={() => toggle(!bookmarks)}><Bookmark size={15} /></IconButton>
       <IconButton label={t('refresh')} disabled={paused || !history} loading={query.isFetching} onClick={() => {
-        if (page) move(first); else void query.refetch();
+        setError('');
+        locate(first);
+        if (!seed.page) void query.refetch();
       }}><RefreshCw size={14} /></IconButton>
-      <IconButton label={t('graphPrev')} loading={rebuilding} disabled={paused || !page || query.isFetching || !!query.error || changed}
-        onClick={() => void previousPage(false)}><ChevronLeft size={15} /></IconButton>
-      <span>{page + 1}</span>
-      <IconButton label={t('graphNext')} disabled={paused || query.isFetching || !data?.more || !graph || changed || !!query.error}
-        onClick={nextPage}><ChevronRight size={15} /></IconButton>
     </div>
     <div className="graph-freshness muted">
       <span>{t('graphScope')}</span><span>{t('graphSnapshot')} · {fetched}</span>
     </div>
     {searching && history && <GraphSearch key={history} id={id} selection={anchor} version={history} revision={data?.revision}
-      disabled={paused || changed || !!query.error || rebuilding} remember={rememberPage} close={() => search(false)}
+      disabled={paused || changed || !!query.error} remember={rememberPage} close={() => search(false)}
       locate={(boundary, oid) => {
         setError('');
         try { sessionStorage.setItem(trailKey, JSON.stringify([...trail.current])); } catch {}
-        move(old => ({ ...boundary, oid, pair: old.pair }));
+        locate({ ...boundary, oid, pair });
       }} />}
     {pair && data && !changed && !query.error && <div className="graph-heading">
       <ComparisonPicker label={t('compareFrom')} bases={[...options.values()]} value={pair.from?.target ?? t('compareFrom')}
@@ -307,8 +255,8 @@ export function CommitGraph({ memory, project, history, paused, open, saved, lin
       {marks.filter(m => !group || m.group === group).map(m => <div key={m.oid} className="flex items-center gap-1">
         <button type="button" className="action" title={m.oid} disabled={paused || !data || changed || !!query.error} onClick={() => {
           setError('');
-          if (data?.entries.some(row => row.oid === m.oid)) move({ pair, page, lanes, colors, revision: data.revision, oid: m.oid });
-          else if (m.revision === data?.revision) move({ ...m, pair });
+          if (data?.entries.some(row => row.oid === m.oid)) locate({ pair, page: seed.page, lanes: seed.lanes, colors: seed.colors, revision: data.revision, oid: m.oid });
+          else if (m.revision === data?.revision) locate({ page: m.page, lanes: m.lanes, colors: m.colors, oid: m.oid, revision: m.revision, pair });
           else setError('graphMoved');
         }}>{m.group} · {m.oid.slice(0, 8)}</button>
         <IconButton label={t('unmarkCommit')} onClick={() => mark(m.oid)}><Bookmark size={13} fill="currentColor" /></IconButton>
@@ -317,15 +265,19 @@ export function CommitGraph({ memory, project, history, paused, open, saved, lin
     {error && <p role="alert" className="error">{t(error)}</p>}
     <div className="graph-body">
     {query.error ? <HistoryError message={query.error.message} retry={() => query.refetch()} /> :
-      !data || changed ? <Loading label={t('loading')} /> : !graph ? <p className="error">{t('graphWide')}</p> :
+      !data || changed || !history ? <Loading label={t('loading')} /> :
       !data.entries.length ? <p className="empty">{t('noCommits')}</p> :
-      <div ref={scroll} className="graph-rows custom-scrollbar" onScroll={event => { memory.graphTop = Math.max(0, event.currentTarget.scrollTop); }}>
-        {data.entries.map((entry, index) => {
+      <GraphTimeline key={history + ':' + data.revision + ':' + jump} id={id} version={history} data={data}
+        seed={{ page: seed.page, lanes: seed.lanes, colors: seed.colors }} resume={viewport.current} offset={memory.graphTop}
+        selected={oid} paused={paused} trail={trail.current} remember={rememberPage} track={branchTrack} position={position} select={select}>
+        {(entry, boundary, graph, index, step) => {
           const { lane, edges, continuing, color, active } = graph.rows[index]!;
+          const extent = edges.reduce((max, edge) => Math.max(max, edge.from, edge.to), lane);
           const marked = marks.some(m => m.oid === entry.oid);
           const time = new Date(entry.time).toLocaleString(i18n.language);
-          return <div className="graph-line" key={entry.oid} aria-current={oid === entry.oid}>
-            <svg aria-hidden width={graph.width * 14 + 4} height={28}>
+          return <>
+            <svg aria-hidden width={graph.width * 14 + 4} height={28}
+              style={{ minWidth: x(extent) + 9 }}>
               {continuing && <path d={'M' + x(lane) + ' 0v14'} stroke={ink(color)} strokeWidth={active ? 3 : 1.5} />}
               {edges.map(({ from, to, merge, color: stroke, active: lit }, n) => {
                 const y = from === lane ? 14 : 0;
@@ -346,17 +298,17 @@ export function CommitGraph({ memory, project, history, paused, open, saved, lin
             })}
             <button type="button" className="graph-node" disabled={paused}
               title={[entry.subject, entry.author, time, entry.oid].join(' · ')}
-              onKeyDown={event => step(event, index)}
-              onClick={() => move({ pair, page, lanes, colors, revision: data.revision, oid: entry.oid === oid ? undefined : entry.oid })}>
+              onKeyDown={step}
+              onClick={() => select(boundary, entry.oid === oid ? undefined : entry)}>
               <span className="truncate flex-1">{entry.subject || entry.oid.slice(0, 8)}</span>
               <span className="muted truncate graph-author">{entry.author} · {time}</span>
               <code className="muted">{entry.oid.slice(0, 8)}</code>
             </button>
             <IconButton label={t(marked ? 'unmarkCommit' : 'markCommit')} aria-pressed={marked}
-              onClick={() => mark(entry.oid)}><Bookmark size={13} fill={marked ? 'currentColor' : 'none'} /></IconButton>
-          </div>;
-        })}
-      </div>}
+              onClick={() => mark(entry.oid, boundary)}><Bookmark size={13} fill={marked ? 'currentColor' : 'none'} /></IconButton>
+          </>;
+        }}
+      </GraphTimeline>}
     {details && history && <GraphFiles key={details.target + details.logPage} id={id} history={history} {...details}
       enabled={!paused} link={link} open={open}
       saved={saved?.selection.project === id && saved.selection.target === details.target && saved.selection.logPage === details.logPage && saved.selection.history === history ? saved : undefined} />}

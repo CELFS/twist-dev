@@ -31,9 +31,13 @@ export interface TerminalLayout {
   ratio: number;
 }
 export interface GraphEndpoint { slot: string; name: string; target: string; local: boolean; commit?: boolean }
-export interface GraphAnchor {
+export interface GraphBoundary {
+  page: number; lanes: string[]; colors?: number[];
+}
+export interface GraphAnchor extends GraphBoundary {
+  viewport?: GraphBoundary;
   pair?: { from?: GraphEndpoint; to: GraphEndpoint };
-  page: number; lanes: string[]; colors?: number[]; revision?: string; oid?: string; base?: string;
+  revision?: string; oid?: string; base?: string;
   sync?: string; side?: 'ahead' | 'behind'; rangePage?: number; commit?: string; track?: string;
 }
 export interface WorkbenchLocation {
@@ -221,7 +225,7 @@ export interface PreviewTask {
 }
 export type ReviewAction =
   | ({ action: 'saveReview' } & ReviewSettings)
-  | { action: 'preview' | 'startSelected'; revision: number; targets: Pick<Project, 'id' | 'version'>[]; path: string }
+  | { action: 'preview' | 'previewForeground' | 'startSelected'; revision: number; targets: Pick<Project, 'id' | 'version'>[]; path: string }
   | { action: 'stopSelected'; ids: number[] };
 export interface Selection { token: string; folders: Candidate[] }
 export type ProjectAction =

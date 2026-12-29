@@ -10,7 +10,7 @@ import './review.css';
 
 const ReviewDialog = lazy(() => import('./review-dialog').then(module => ({ default: module.ReviewDialog })));
 
-export function useReview(state: WorkspaceSnapshot | undefined, show: () => void, current: number | undefined, visit: (page: string) => void) {
+export function useReview(state: WorkspaceSnapshot | undefined, show: () => void, current: number | undefined, foreground: boolean, visit: (page: string) => void) {
   const { t } = useLocale();
   const settings = state?.review ?? emptyReview;
   const { revision, config, bindings } = settings;
@@ -78,7 +78,7 @@ export function useReview(state: WorkspaceSnapshot | undefined, show: () => void
     if (!rows.length || busy) return;
     const language = target?.language ?? choice.language;
     const prefix = language && language !== config.defaultLanguage ? '/' + language : '';
-    mutation.mutate({ action: 'preview', revision, path: prefix + page,
+    mutation.mutate({ action: foreground ? 'previewForeground' : 'preview', revision, path: prefix + page,
       targets: rows.map(({ id, version }) => ({ id, version })) }, { onError: show });
   }
   const error = mutation.error?.message;

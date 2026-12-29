@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Circle, CopyX, Folder, FolderTree, GitGraph, History, LockKeyhole, Pin, PinOff, X } from 'lucide-react';
+import { Circle, CopyX, Folder, FolderTree, GitGraph, History, LockKeyhole, Pin, PinOff, X } from 'lucide-react';
 import { useLocale } from '@twist/i18n';
 import type { ChangeSide, OpenFile } from '@twist/types';
 import { ActionMenu, IconButton } from '@twist/ui';
@@ -91,7 +91,6 @@ export function fileLists(tabs: FileTab[], setTabs: (change: (all: FileTab[]) =>
 
 interface TabProps {
   group: string;
-  back?: () => void; forward?: () => void;
   closeOthers: (item: FileTab) => void;
   locate: (item: FileTab) => void;
   reopen?: () => void;
@@ -123,10 +122,8 @@ export function FileTabs(props: TabProps) {
     onFocus={event => { focused.current = event.target; }}>
     <button type="button" disabled={props.saving} className="project-tab" onClick={props.home}
       aria-pressed={home} title={t('projectList')} aria-label={t('projectList')}>
-      <Folder size={15} aria-hidden /><span className="truncate">{t('projectList')}</span>
+      <Folder size={15} aria-hidden />
     </button>
-    <IconButton label={t('navigateBack')} disabled={!props.back || props.saving} onClick={props.back}><ArrowLeft size={14} /></IconButton>
-    <IconButton label={t('navigateForward')} disabled={!props.forward || props.saving} onClick={props.forward}><ArrowRight size={14} /></IconButton>
     {(reopen || !!lists.strip.length || props.graph || props.comparison) && <FileGroup key={props.group} {...props} list="strip" />}
   </div>;
   return <>
@@ -167,6 +164,19 @@ function FileGroup({ lists, list, path, graph, comparison, sidebar, saving, open
   const source = comparison && [t('readOnly'), comparison.path, marker ?? comparison.label].join(' · ');
   if (!visible.length && !graph && !comparison && !reopen) return null;
   const heading = t(list === 'pinned' ? 'pinnedFiles' : 'openFiles');
+  function middleClose(run: () => void) {
+    return sidebar ? {} : {
+      onMouseDown(event: React.MouseEvent) {
+        if (event.button === 1) event.preventDefault();
+      },
+      onAuxClick(event: React.MouseEvent) {
+        if (event.button !== 1) return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (!saving) run();
+      },
+    };
+  }
   function closeButton(onClick: () => void) {
     return <button type="button" className="icon-button" aria-label={t('close')} title="" disabled={saving} onClick={onClick}>
       <X size={14} aria-hidden />
@@ -186,7 +196,7 @@ function FileGroup({ lists, list, path, graph, comparison, sidebar, saving, open
       ]} />}
     {!sidebar && reopen && <IconButton label={t('reopenFile')} disabled={saving} onClick={reopen}><History size={15} /></IconButton>}
     {comparison && <div ref={comparison.show ? undefined : active} data-selected={!comparison.show} className="diff-tab" aria-current={comparison.show ? undefined : 'page'}
-      role="group" title={source} aria-label={source}>
+      role="group" {...middleClose(comparison.close)} title={source} aria-label={source}>
       <button type="button" disabled={saving} aria-label={source} aria-pressed={!comparison.show} onClick={comparison.show}>
         <LockKeyhole size={13} aria-hidden /><span className="truncate">{comparison.path.split('/').pop()}</span>
         {marker && !comparison.show ? <Circle size={10} fill={comparison.side === 'staged' ? 'currentColor' : 'none'} aria-hidden /> :
@@ -194,7 +204,7 @@ function FileGroup({ lists, list, path, graph, comparison, sidebar, saving, open
       </button>
       {closeButton(comparison.close)}
     </div>}
-    {!sidebar && graph && <div ref={graph.active ? active : undefined} data-selected={graph.active}>
+    {!sidebar && graph && <div ref={graph.active ? active : undefined} data-selected={graph.active} {...middleClose(graph.close)}>
       <button type="button" aria-pressed={graph.active} onClick={graph.show} disabled={saving}>
         <GitGraph size={14} />{t('commitGraph')}
       </button>
@@ -207,15 +217,7 @@ function FileGroup({ lists, list, path, graph, comparison, sidebar, saving, open
       return <div key={name} ref={name === path && (list !== 'opened' || !pinned) ? active : undefined}
         data-file={name} data-selected={name === path} data-preview={preview}
         data-drop={drag.edge?.path === name ? drag.edge.after ? 'after' : 'before' : undefined}
-        onMouseDown={event => {
-          if (!sidebar && event.button === 1) event.preventDefault();
-        }}
-        onAuxClick={event => {
-          if (sidebar || event.button !== 1) return;
-          event.preventDefault();
-          event.stopPropagation();
-          if (!saving) close(tab);
-        }}
+        {...middleClose(() => close(tab))}
         onContextMenu={event => {
           event.preventDefault();
           const target = event.currentTarget.querySelector('button')!;

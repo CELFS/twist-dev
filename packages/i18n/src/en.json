@@ -1352,5 +1352,9 @@
   "checkSessionCleanup": "Extended use and resource cleanup",
   "checkSessionCleanupNote": "Use disposable projects. Record initial memory, session counts and listening ports.",
   "checkSessionCleanupSteps": "Share a terminal across clients. Repeatedly split panes, switch projects and restart services. Sample memory at intervals, disconnect one client, then close the test sessions and clear exited screens.",
-  "checkSessionCleanupExpected": "The other client still accepts input. Session and port counts return to baseline after cleanup. Idle memory levels off and reconnecting does not duplicate events."
+  "checkSessionCleanupExpected": "The other client still accepts input. Session and port counts return to baseline after cleanup. Idle memory levels off and reconnecting does not duplicate events.",
+  "reviewLinks": "Desktop review links",
+  "reviewBackground": "Open in background",
+  "reviewForeground": "Switch to browser",
+  "sharedAppearance": "Theme and language apply to all connected clients."
 }

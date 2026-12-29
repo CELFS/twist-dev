@@ -392,7 +392,7 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
     if (current()) runner.start(entry, false);
   }
 
-  const previews = createPreviews(() => snapshot, broadcast, (target, path, first, current) => serial(async () => {
+  const previews = createPreviews(() => snapshot, broadcast, (target, path, first, current, foreground) => serial(async () => {
     if (!current()) return true;
     const entry = store.entries().find(e => e.id === target.id);
     const project = snapshot.find(p => p.id === target.id);
@@ -405,7 +405,7 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
         const url = new URL(path, status.url);
         if (url.origin !== new URL(status.url).origin) throw new ProjectError('invalidPreview');
         await verify(entry, project);
-        if (current()) await run('/usr/bin/open', ['-g', url.href]);
+        if (current()) await run('/usr/bin/open', foreground ? [url.href] : ['-g', url.href]);
       }
       return true;
     }

@@ -233,7 +233,7 @@
   position: sticky; top: 0; z-index: 1; background: var(--panel); height: 34px;
   padding-inline: 6px; border-bottom: 1px solid var(--line); font-size: 12px;
 }
-.project-tab { gap: 5px; padding-inline: 8px; height: 29px; border-radius: 5px; flex: none; max-width: 40%; }
+.project-tab { justify-content: center; width: 32px; height: 29px; border-radius: 5px; flex: none; }
 .project-tab svg { flex: none; }
 .project-tab:hover { background: var(--hover); }
 .project-tab[aria-pressed="true"] { background: var(--selected); color: var(--accent); }
@@ -249,16 +249,20 @@
 .quick-open {
   display: flex; align-items: center; justify-content: center; gap: 6px;
   position: absolute; left: 50%; transform: translateX(-50%);
-  width: min(36vw, 420px, 100% - 500px); height: 26px;
+  width: min(36vw, 420px, 100% - 604px); height: 26px;
   padding-inline: 6px; color: var(--ink); font-size: 13px; border-radius: 6px; cursor: pointer;
 }
 .quick-open:hover { background: var(--hover); }
 .quick-open svg { flex-shrink: 0; }
-@media (max-width: 670px) {
+@media (max-width: 780px) {
   .quick-open { position: static; transform: none; flex: 1; min-width: 24px; }
 }
-@media (max-width: 420px) {
-  .quick-open span { display: none; }
+@media (max-width: 580px) {
+  .topbar[data-native] > strong { display: none; }
+}
+@media (max-width: 465px) {
+  .quick-open span, .topbar > img { display: none; }
+  .topbar .icon-button:not(.client-switch) { width: 22px; }
   .topbar[data-native] { gap: 2px; }
   .topbar[data-native] .client-switch { padding-inline: 2px; }
   .topbar .toolbar-actions .toolbar-settings { margin-left: 2px; padding-left: 2px; }
