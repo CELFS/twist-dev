@@ -242,6 +242,7 @@ const included = [
   ['0.1.60', 'checkProjectSidebar', 'projects'],
   ['0.1.60', 'checkDiffScroll', 'git'],
   ['0.1.60', 'checkPanelEdges', 'projects'],
+  ['0.1.60', 'checkAddProjectPreview', 'projects'],
 ] as const;
 
 export function archiveStore(db: DatabaseSync) {

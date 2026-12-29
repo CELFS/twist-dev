@@ -3,7 +3,7 @@ import { FileCode, FolderPlus, Trash2 } from 'lucide-react';
 import { useLocale } from '@twist/i18n';
 import type { Manager, Project, ProjectAction, ProjectGroup, Selection } from '@twist/types';
 import { Choice, Modal, SelectMenu } from '@twist/ui';
-import { ProjectCandidates } from './project-candidates';
+import { CandidateDetails, ProjectImportActions } from './project-candidates';
 
 export type DialogState = { kind: 'add'; initial?: Selection & { workspace: boolean } } | { kind: 'save'; project: Project; focusPort?: boolean } | {
   kind: 'remove' | 'install' | 'syncEnv';
@@ -27,6 +27,7 @@ function AddProjects({ busy, send, close, dialog, dragging, groups, filter }: Pr
   const { t } = useLocale();
   const initial = dialog.kind === 'add' ? dialog.initial : undefined;
   const [selection, setSelection] = useState(initial);
+  const indexes = selection?.folders.flatMap((item, index) => item.duplicate || item.invalid ? [] : [index]) ?? [];
   function choose(source: 'folder' | 'workspace') {
     send({ action: 'choose', source }, result => {
       if (!result?.folders.length) return;
@@ -36,15 +37,19 @@ function AddProjects({ busy, send, close, dialog, dragging, groups, filter }: Pr
   return (
     <div className="add-projects">
       <div className="folder-drop" data-dragging={dragging || undefined}>
+        {selection && <div key={selection.token} className="candidates custom-scrollbar" role="status">
+          {selection.folders.map((item, i) => <CandidateDetails key={i} item={item} />)}
+        </div>}
         <div className="flex flex-wrap justify-center gap-2">
           <button className="action" disabled={busy} onClick={() => choose('folder')}><FolderPlus size={15} />{t('pickProjectFolders')}</button>
           <button className="action" disabled={busy} onClick={() => choose('workspace')}><FileCode size={15} />{t('pickWorkspace')}</button>
         </div>
         {typeof window !== 'undefined' && window.twistProjectDrop && <p>{t('dropProject')}</p>}
       </div>
-      {selection &&
-        <ProjectCandidates key={selection.token} selection={selection} busy={busy}
-          groups={groups} initial={filter}
+      {selection && indexes.length > 0 &&
+        <ProjectImportActions key={selection.token} selection={selection} busy={busy}
+          groups={groups} initial={filter} indexes={indexes}
+          label={indexes.length === 1 ? t('addProject') : t('addProjectCount', { count: indexes.length })}
           confirm={(indexes, group) => send({ action: 'import', indexes, group, token: selection.token }, close)} />}
     </div>
   );

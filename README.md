@@ -38,7 +38,7 @@ Use the gear button to change the language or theme. Use the three panel buttons
 
 ## Projects and worktrees
 
-On macOS, choose **Add project** and select one or more local folders or a `.code-workspace` file. On desktop you can also drop folders and workspace files onto the project list. Review paths, Git roots and branches, select the folders you trust and choose a group. Duplicate and unavailable entries are disabled. The importer reads local folder entries only. Adding a project leaves its services stopped.
+On macOS, choose **Add project** and select one or more local folders or a `.code-workspace` file. On desktop you can also drop folders and workspace files onto the project list. Review the paths, Git roots and branches in the drop area. Choose a group and add the available folders in one step. Duplicate and unavailable entries are marked and excluded. The importer reads local folder entries only. Adding a project leaves its services stopped.
 
 - Select a project name to see its details. Use the folder button to reveal its directory in Finder or the copy button to copy the directory name.
 - Use project settings to change the display name, select an existing group, create a group or choose **Ungrouped**. Save the workspace to keep its group changes separate from other workspaces. Drag the handle to reorder a project and its worktrees together. The order and port assignments are stored independently.
