@@ -17,6 +17,13 @@
 }
 .record-editor:focus-within { border-color: var(--accent); }
 .record-inputs { max-height: min(32dvh, 330px); overflow: auto; padding: 3px; }
+.record-entry { position: relative; min-height: 60px; padding-bottom: 17px; }
+#right .record-entry > .resize-handle { --handle-size: 9px; top: -11px; left: 0; }
+.record-entry > .record-foot { position: absolute; inset: auto 0 0; height: 17px; pointer-events: none; }
+.record-entry .record-line textarea:not([data-kind="task"], [data-kind="checked"]) { min-height: 37px; }
+.record-entry[data-sized] > .record-inputs { height: 100%; max-height: none; container-type: size; }
+.record-entry[data-sized] textarea { max-height: 100cqh; }
+.record-entry[data-sized] .record-line:only-child textarea { height: 100cqh; }
 .record-line { display: flex; align-items: start; gap: 6px; min-width: 0; }
 .record-line + .record-line { margin-top: 5px; }
 .record-line canvas { min-width: 0; height: auto; }

@@ -1,10 +1,43 @@
-import { useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Braces, Check, ImagePlus, ListTodo, Plus, Type, X } from 'lucide-react';
 import { useLocale } from '@twist/i18n';
 import type { Note, NoteBlock } from '@twist/types';
-import { IconButton, SelectMenu } from '@twist/ui';
+import { IconButton, ResizeHandle, SelectMenu } from '@twist/ui';
 import { Screenshot } from './note-blocks';
 import { hasContent, isTask, type useRecordDraft } from './record-draft';
+
+function NoteEntry({ disabled, children }: { disabled: boolean; children: ReactNode }) {
+  const { t } = useLocale();
+  const entry = useRef<HTMLDivElement>(null);
+  const [height, resize] = useState<number>();
+  const [preview, setPreview] = useState<number | null>(null);
+  const min = 60;
+  const [{ current, max }, measure] = useState({ current: min, max: min });
+  useLayoutEffect(() => {
+    const node = entry.current!;
+    const panel = node.closest<HTMLElement>('.records')!;
+    const list = panel.querySelector<HTMLElement>('.record-list')!;
+    const update = () => {
+      const current = node.offsetHeight;
+      const available = current + list.clientHeight - (panel.scrollHeight - panel.clientHeight);
+      measure({ current, max: Math.max(min, available) });
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(node);
+    observer.observe(panel);
+    observer.observe(list);
+    return () => observer.disconnect();
+  }, []);
+  const size = preview ?? height;
+  const value = Math.min(max, size ?? current);
+  return <div className="record-entry" id="note-entry" ref={entry} data-sized={size !== undefined || undefined}
+    style={{ height: size === undefined ? undefined : value }}>
+    <ResizeHandle label={t('recordResize')} target="note-entry" axis="y" reverse value={value} min={min} max={max}
+      disabled={disabled || max === min} onPreview={setPreview} onCommit={resize} />
+    {children}
+  </div>;
+}
 
 export function RecordEditor({ draft, disabled, project, finish, center, discard }: {
   project: string; finish?: () => void; center?: boolean; discard?: () => void;
@@ -47,22 +80,8 @@ export function RecordEditor({ draft, disabled, project, finish, center, discard
       focus(0);
     }
   }
-  return <fieldset className="record-editor" disabled={disabled}
-    onCompositionStart={() => store.compose(true)} onCompositionEnd={() => store.compose(false)}
-    onKeyDown={e => {
-      if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.nativeEvent.isComposing && e.keyCode !== 229) {
-        e.preventDefault();
-        if (!e.repeat && !error && canSave) void next();
-      }
-    }}
-    onPaste={e => {
-      if (e.clipboardData.files.length) { e.preventDefault(); attach(e.clipboardData.files); }
-    }}
-    onDragOver={e => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); }}
-    onDrop={e => {
-      if (e.dataTransfer.files.length) { e.preventDefault(); e.stopPropagation(); attach(e.dataTransfer.files); }
-    }} ref={root}>
-    <div className="record-inputs custom-scrollbar">
+  const composer = !finish && !center;
+  const inputs = <div className="record-inputs custom-scrollbar">
       {note.title && <strong className="record-title">{note.title}</strong>}
       {blocks.map((b, i) => <div className="record-line" key={i}>
         {isTask(b) && <input type="checkbox" aria-label={t('todoDone')} checked={b.kind === 'checked'}
@@ -98,7 +117,29 @@ export function RecordEditor({ draft, disabled, project, finish, center, discard
             focus(Math.max(0, i - 1));
           }}><X size={13} /></IconButton>}
       </div>)}
-    </div>
+    </div>;
+  const info = <div className="record-foot muted">
+      <span role="status">{saving || images || dirty && !error ? t('recordSaving') :
+        note.id && !error ? <><Check size={12} />{t('recordSaved')}</> : null}</span>
+      <small className="truncate">{finish ? t('recordInline') : project}</small>
+      {composer && <kbd>{t('recordLineBreak')}</kbd>}
+    </div>;
+  return <fieldset className="record-editor" disabled={disabled}
+    onCompositionStart={() => store.compose(true)} onCompositionEnd={() => store.compose(false)}
+    onKeyDown={e => {
+      if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.nativeEvent.isComposing && e.keyCode !== 229) {
+        e.preventDefault();
+        if (!e.repeat && !error && canSave) void next();
+      }
+    }}
+    onPaste={e => {
+      if (e.clipboardData.files.length) { e.preventDefault(); attach(e.clipboardData.files); }
+    }}
+    onDragOver={e => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); }}
+    onDrop={e => {
+      if (e.dataTransfer.files.length) { e.preventDefault(); e.stopPropagation(); attach(e.dataTransfer.files); }
+    }} ref={root}>
+    {composer ? <NoteEntry disabled={disabled}>{inputs}{info}</NoteEntry> : inputs}
     <div className="record-bar record-tools">
       <SelectMenu label={t('daily')} value={note.kind} options={['work', 'todo', 'private'].map(value => ({ value, label: t(value) }))}
         onChange={kind => { if (kind !== note.kind) store.change({ kind: kind as Note['kind'], done: false }); }} />
@@ -110,15 +151,11 @@ export function RecordEditor({ draft, disabled, project, finish, center, discard
       <input hidden type="file" ref={picker} accept="image/png,image/jpeg,image/webp" multiple
         onChange={e => { if (e.target.files) attach(e.target.files); e.target.value = ''; }} />
       <IconButton label={t('noteImage')} disabled={images} onClick={() => picker.current?.click()}><ImagePlus size={15} /></IconButton>
-      {!center && <button className="record-next" disabled={images || !!error || saving || !canSave} onClick={next}>
+      {!center && <button className="record-next" disabled={images || !!error || saving || !canSave}
+        title={composer ? t('recordNext') + ' · ' + (navigator.platform.startsWith('Mac') ? '⌘' : 'Ctrl') + ' ↵' : undefined} onClick={next}>
         {finish ? <Check size={14} /> : <Plus size={13} />}<span>{t(finish ? 'recordFinish' : 'recordNext')}</span></button>}
     </div>
-    <div className="record-foot muted">
-      <span role="status">{saving || images || dirty && !error ? t('recordSaving') :
-        note.id && !error ? <><Check size={12} />{t('recordSaved')}</> : null}</span>
-      <small className="truncate">{finish ? t('recordInline') : project}</small>
-      {!finish && !center && <kbd>{navigator.platform.startsWith('Mac') ? '⌘' : 'Ctrl'} ↵</kbd>}
-    </div>
+    {!composer && info}
     {(error || notice || dirty && !canSave) && <div role="alert" className="muted">
       {notice && <button onClick={() => notify('')}>{t(notice)} ×</button>}
       {(error || dirty && !canSave) && <>
