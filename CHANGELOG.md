@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.61
+
+- Browse local and remote branches by folder in the commit graph. Filter history by branch without switching the checkout, hide remote branches, and choose topological or date order.
+- Resize the graph, description, commit, author and date columns. Switch to compact rows and see shorter local dates with full timestamps on hover.
+- Jump to a branch tip or tag. Search, file details and comparisons follow the selected history across pages.
+
 ## 0.1.60
 
 - Collapsing a panel from the toolbar keeps it closed until the pointer leaves the button and returns.

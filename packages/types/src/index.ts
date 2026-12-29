@@ -35,6 +35,7 @@ export interface GraphBoundary {
   page: number; lanes: string[]; colors?: number[];
 }
 export interface GraphAnchor extends GraphBoundary {
+  scope?: string;
   viewport?: GraphBoundary;
   pair?: { from?: GraphEndpoint; to: GraphEndpoint };
   revision?: string; oid?: string; base?: string;
@@ -327,12 +328,13 @@ export interface GraphPair {
   target: string; reverse: string; sameTree: boolean; ahead?: number; behind?: number;
 }
 export interface GraphBranch {
+  refId: string;
   target: string; name: string; local: boolean; current: boolean; oid: string;
   relation?: GraphPair;
   upstream?: { name: string; target?: string }; sync?: GraphPair; unresolved?: boolean;
 }
 export interface GraphPage extends Pick<HistoryRefs, 'upstream' | 'outgoing'> {
-  entries: GraphEntry[]; pageSize: number; more: boolean; revision: string; branches: GraphBranch[];
+  entries: GraphEntry[]; pageSize: number; more: boolean; revision: string; branches: GraphBranch[]; tags: { name: string; oid: string }[];
 }
 export interface GraphRange {
   entries: Pick<GraphEntry, 'oid' | 'subject' | 'target'>[]; more: boolean;

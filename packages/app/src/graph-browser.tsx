@@ -1,0 +1,124 @@
+import { useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { AlignJustify, ChevronRight, Cloud, Folder, GitBranch, ListTree, Tag } from 'lucide-react';
+import { useLocale } from '@twist/i18n';
+import type { GraphBranch, GraphPage } from '@twist/types';
+import { IconButton, ResizeHandle, SelectMenu } from '@twist/ui';
+
+interface Filter {
+  scope: string;
+  branches: GraphBranch[];
+  disabled: boolean;
+  change: (scope: string) => void;
+}
+
+interface Group { folders: Map<string, Group>; refs: GraphBranch[] }
+
+function branchTree(branches: GraphBranch[]) {
+  const group = (): Group => ({ folders: new Map(), refs: [] });
+  const root = group();
+  for (const branch of branches) {
+    let parent = root;
+    for (const part of branch.name.split('/').slice(0, -1)) {
+      if (!parent.folders.has(part)) parent.folders.set(part, group());
+      parent = parent.folders.get(part)!;
+    }
+    parent.refs.push(branch);
+  }
+  return root;
+}
+
+export function BranchTree({ scope, branches, disabled, change }: Filter) {
+  const { t } = useLocale();
+  const [local, remote] = useMemo(() => [branchTree(branches.filter(b => b.local)),
+    branchTree(branches.filter(b => !b.local))] as const, [branches]);
+  function items(group: Group): ReactNode {
+    return <>
+      {[...group.folders].map(([name, folder]) => <details key={name} open>
+        <summary title={name}><ChevronRight size={12} /><Folder size={13} /><span className="truncate">{name}</span></summary>
+        {items(folder)}
+      </details>)}
+      {group.refs.map(branch => <button type="button" key={branch.refId} disabled={disabled}
+        title={branch.name} aria-pressed={scope.slice(2) === branch.refId} data-current={branch.current}
+        onClick={() => change(scope.slice(0, 2) + branch.refId)}>
+        {branch.local ? <GitBranch size={13} /> : <Cloud size={13} />}
+        <span className="truncate">{branch.name.split('/').at(-1)}</span>
+        {branch.sync?.ahead ? <small>↑{branch.sync.ahead}</small> : null}
+        {branch.sync?.behind ? <small>↓{branch.sync.behind}</small> : null}
+      </button>)}
+    </>;
+  }
+  return <nav className="graph-tree custom-scrollbar" aria-label={t('graphTree')}>
+    <button type="button" aria-pressed={scope.length === 2} disabled={disabled}
+      onClick={() => change(scope.slice(0, 2))}>{t('graphAll')}</button>
+    <details open><summary><ChevronRight size={12} />{t('graphLocal')}</summary>{items(local)}</details>
+    {scope[1] === 'a' && <details open><summary><ChevronRight size={12} />{t('graphRemote')}</summary>{items(remote)}</details>}
+  </nav>;
+}
+
+export function GraphTools({ scope, branches, disabled, change, tags, tree, toggleTree, compact, toggleCompact, jump, pending }: Filter & {
+  tags: GraphPage['tags']; tree: boolean; toggleTree: () => void; compact: boolean; toggleCompact: () => void;
+  jump: (oid: string) => void; pending: boolean;
+}) {
+  const { t } = useLocale();
+  const remote = scope[1] === 'a';
+  const branch = branches.find(item => item.refId === scope.slice(2));
+  const refs = branches.map(item => ({ value: item.refId, label: item.name,
+    leading: item.local ? <GitBranch size={13} /> : <Cloud size={13} /> }));
+  const targets = [...refs, ...tags.map(tag => ({ value: 'tag/' + tag.name, label: tag.name, leading: <Tag size={13} /> }))];
+  return <div className="graph-tools">
+    <IconButton label={t('graphTree')} aria-pressed={tree} onClick={toggleTree}><ListTree size={15} /></IconButton>
+    <SelectMenu label={t('graphFilter')} value={branch?.refId ?? ''} disabled={disabled}
+      options={[{ value: '', label: t('graphAll') }, ...refs]} onChange={value => change(scope.slice(0, 2) + value)} />
+    <IconButton label={t(remote ? 'graphHideRemote' : 'graphShowRemote')} aria-pressed={remote} disabled={disabled}
+      onClick={() => change(scope[0]! + (remote ? 'l' : 'a') + (branch?.local ? branch.refId : ''))}><Cloud size={15} /></IconButton>
+    <SelectMenu label={t('graphOrder')} value={scope[0]!} disabled={disabled}
+      options={[{ value: 't', label: t('graphTopo') }, { value: 'd', label: t('graphDateOrder') }]}
+      onChange={value => change(value + scope.slice(1))} />
+    <IconButton label={t('graphCompact')} aria-pressed={compact} onClick={toggleCompact}><AlignJustify size={15} /></IconButton>
+    <SelectMenu label={t('graphJump')} value={pending ? t('loading') : t('graphJump')} options={targets}
+      disabled={disabled || pending || !targets.length} onChange={value => {
+        const target = value.startsWith('tag/') ? tags.find(tag => tag.name === value.slice(4)) :
+          branches.find(item => item.refId === value);
+        if (target) jump(target.oid);
+      }} />
+  </div>;
+}
+
+const columns = [
+  ['graphColumn', 52, 32], ['graphDescription', 196, 96], ['graphHash', 76, 48],
+  ['graphAuthor', 76, 48], ['graphDate', 136, 70],
+] as const;
+
+export function GraphTable({ children }: { children: ReactNode }) {
+  const { t } = useLocale();
+  const id = useId();
+  const outer = useRef<HTMLDivElement>(null);
+  const [width, measure] = useState(0);
+  const [sizes, resize] = useState<Record<string, number>>({});
+  const [preview, show] = useState<{ key: string; width: number }>();
+  useLayoutEffect(() => {
+    const observer = new ResizeObserver(([entry]) => measure(entry!.contentRect.width));
+    observer.observe(outer.current!);
+    return () => observer.disconnect();
+  }, []);
+  const widths = columns.map(([key, initial]) => preview?.key === key ? preview.width : sizes[key] ?? initial);
+  const bookmark = 30;
+  const base = columns.reduce((sum, [, initial]) => sum + initial, bookmark);
+  if (!sizes.graphDescription && preview?.key !== 'graphDescription') widths[1] = widths[1]! + Math.max(0, width - base);
+  const total = widths.reduce((a, b) => a + b, bookmark);
+  return <div ref={outer} className="graph-table custom-scrollbar">
+    <div id={id} className="graph-sheet" style={{ width: Math.max(total, width),
+      '--graph-columns': widths.map(n => n + 'px').join(' ') + ' ' + bookmark + 'px' } as React.CSSProperties}>
+      <div className="graph-columns">
+        {columns.map(([key, , min], i) => <div key={key}>
+          <span className="truncate">{t(key)}</span>
+          <ResizeHandle label={t('resize', { panel: t(key) })} axis="x" reverse={false} target={id}
+            min={min} max={Math.max(1600, width, sizes[key] ?? 0)} value={widths[i]!} disabled={false}
+            onPreview={size => show(size === null ? undefined : { key, width: size })}
+            onCommit={size => resize(values => ({ ...values, [key]: size }))} />
+        </div>)}
+      </div>
+      {children}
+    </div>
+  </div>;
+}

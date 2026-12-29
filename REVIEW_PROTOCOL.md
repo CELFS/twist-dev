@@ -1,6 +1,6 @@
 # Local review protocol
 
-**Twist Dev 0.1.60** · Use the running local service on the same machine. Run the CLI from a matching source checkout with its dependencies available (Node 24.22.1 and pnpm). Keep input files and responses local. Only a person can approve checks in the review UI. Checklist edits never run scripts or follow links.
+**Twist Dev 0.1.61** · Use the running local service on the same machine. Run the CLI from a matching source checkout with its dependencies available (Node 24.22.1 and pnpm). Keep input files and responses local. Only a person can approve checks in the review UI. Checklist edits never run scripts or follow links.
 
 ## Choose a scope and transport
 

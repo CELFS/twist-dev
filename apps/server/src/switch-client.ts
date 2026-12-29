@@ -45,7 +45,7 @@ const location = {
     fields({ kind: { const: 'file' }, path: text }),
     fields({ kind: { const: 'diff' }, path: text, draft: text, side: { enum: ['changes', 'staged', 'conflict'] } }),
     fields({ kind: { const: 'history' }, project: id, history: digest, target: digest, file: digest,
-      logPage: { type: 'string', pattern: '^(|(?:g|r[0-9a-f]{64})?(?:0|[1-9][0-9]{0,5})|c(?:(?:[hb]|0|[1-9][0-9]{0,5}):){2}[0-9a-f]{64}|f[0-9a-f]{40}(?:[0-9a-f]{24})?)$' }, path: text, label: text }),
+      logPage: { type: 'string', pattern: '^(|(?:r[0-9a-f]{64})?(?:0|[1-9][0-9]{0,5})|(?:g(?:0|[1-9][0-9]{0,5})|c(?:(?:[hb]|0|[1-9][0-9]{0,5}):){2}[0-9a-f]{64})(?:@[td][al](?:[0-9a-f]{64})?)?|f[0-9a-f]{40}(?:[0-9a-f]{24})?)$' }, path: text, label: text }),
   ] },
   diff: fields({ mode: { enum: ['hunks', 'full'] }, row: number, within: number, left: number, bottom: flag }, []),
 };
@@ -68,7 +68,7 @@ const view = fields({
     filter: text, expanded: ids, graphOpen: flag, graphTop: number,
     graphFiles: fields({ target: digest, tree: flag, height: number, closed: { type: 'array', items: text, uniqueItems: true } },
       ['target', 'tree', 'closed']),
-    graph: fields({ ...boundary, viewport: fields(boundary, ['page', 'lanes']), revision: digest, oid, base: digest,
+    graph: fields({ ...boundary, scope: { type: 'string', pattern: '^[td][al](?:[0-9a-f]{64})?$' }, viewport: fields(boundary, ['page', 'lanes']), revision: digest, oid, base: digest,
       pair: fields({ from: endpoint, to: endpoint }, ['to']),
       track: oid, sync: digest, side: { enum: ['ahead', 'behind'] }, commit: digest,
       rangePage: { type: 'integer', minimum: 0, maximum: 999999 } }, ['page', 'lanes']),

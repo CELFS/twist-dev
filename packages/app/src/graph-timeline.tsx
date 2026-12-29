@@ -9,7 +9,6 @@ import { graphLanes } from './graph-lanes';
 export interface Boundary extends GraphBoundary { revision: string; next?: Record<string, string> }
 type Batch = Pick<GraphPage, 'entries' | 'more'> & { boundary: GraphBoundary };
 type Layout = ReturnType<typeof graphLanes>;
-const rowHeight = 28;
 const overscan = 10;
 const windowSize = 5;
 
@@ -17,9 +16,9 @@ function after(boundary: GraphBoundary, layout: Layout) {
   return { page: boundary.page + 1, lanes: layout.next, colors: layout.colors };
 }
 
-export function GraphTimeline({ id, version, data, seed, resume, offset, selected, paused, trail, remember,
+export function GraphTimeline({ id, version, scope, rowHeight, data, seed, resume, offset, selected, paused, trail, remember,
   track, position, select, children }: {
-  id: number; version: string; data: GraphPage; seed: GraphBoundary; resume?: GraphBoundary;
+  id: number; version: string; scope: string; rowHeight: number; data: GraphPage; seed: GraphBoundary; resume?: GraphBoundary;
   offset?: number; selected?: string; paused: boolean; trail: Map<number, Boundary>;
   remember: (boundary: Boundary, entries: GraphEntry[]) => void;
   track: (page: number) => string | undefined;
@@ -38,6 +37,7 @@ export function GraphTimeline({ id, version, data, seed, resume, offset, selecte
   const [error, fail] = useState('');
   const [pending, request] = useState<number>();
   const [focused, focus] = useState<number>();
+  const lastHeight = useRef(rowHeight);
   const origin = useRef<number>(undefined);
   const deferred = useRef<number>(undefined);
   const previousSelection = useRef(selected);
@@ -49,11 +49,14 @@ export function GraphTimeline({ id, version, data, seed, resume, offset, selecte
   const layouts = useMemo(() => {
     let active = tip;
     try {
-      return batches.map(({ entries, boundary }) => {
+      const parts = batches.map(({ entries, boundary }) => {
         const layout = graphLanes(entries, boundary.lanes, boundary.colors, active);
         active = layout.track;
         return layout;
       });
+      // Use one horizontal scale for connecting lanes across page boundaries.
+      const width = Math.max(1, ...parts.map(part => part.width));
+      return parts.map(part => ({ ...part, width }));
     } catch { return undefined; }
   }, [batches, tip]);
 
@@ -85,12 +88,16 @@ export function GraphTimeline({ id, version, data, seed, resume, offset, selecte
       deferred.current = undefined;
       if (origin.current !== begin) node.scrollTop += (origin.current - begin) * rowHeight;
     }
+    if (lastHeight.current !== rowHeight) {
+      node.scrollTop = viewport.top * rowHeight / lastHeight.current;
+      lastHeight.current = rowHeight;
+    }
     origin.current = begin;
     update(node);
     const observer = new ResizeObserver(() => update(node));
     observer.observe(node);
     return () => observer.disconnect();
-  }, [batches, error]);
+  }, [batches, error, rowHeight]);
 
   useLayoutEffect(() => {
     if (previousSelection.current === selected) return;
@@ -110,7 +117,7 @@ export function GraphTimeline({ id, version, data, seed, resume, offset, selecte
     const { signal } = controller;
     async function read(page: number, scan = false) {
       const part = await workspaceRequest<GraphPage>(routes.git, id,
-        { action: 'viewGraph', version, page: String(page), ...(scan ? { scan: '1' } : {}) }, signal);
+        { action: 'viewGraph', version, scope, page: String(page), ...(scan ? { scan: '1' } : {}) }, signal);
       signal.throwIfAborted();
       if (part.revision !== revision || part.pageSize !== pageSize || !part.entries.length ||
         (part.more && part.entries.length % pageSize)) throw new Error('graphMoved');
@@ -188,7 +195,7 @@ export function GraphTimeline({ id, version, data, seed, resume, offset, selecte
         const slot = Math.floor(index / pageSize);
         const batch = batches[slot]!;
         const entry = batch.entries[index % pageSize]!;
-        return <div key={entry.oid} className="graph-line" data-row={begin + index} style={{ top: index * rowHeight }}
+        return <div key={entry.oid} className="graph-line" data-row={begin + index} style={{ top: index * rowHeight, height: rowHeight }}
           onFocus={() => focus(begin + index)} onBlur={() => focus(undefined)} aria-current={selected === entry.oid}>
           {children(entry, batch.boundary, layouts[slot]!, index % pageSize, event => step(event, index))}
         </div>;

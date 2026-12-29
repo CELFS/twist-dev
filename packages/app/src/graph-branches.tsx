@@ -64,7 +64,7 @@ export function GraphRef({ branch, head, choose, disabled, selected, linked }: B
   const status = branch.current ? t('graphCurrent') : relationText(branch.relation, t);
   const title = [branch.current ? branch.name : t('compareBranches', { branch: head, base: branch.name }), status,
     branch.upstream && t('graphTracking', { branch: branch.name, upstream: branch.upstream.name })].filter(Boolean).join(' · ');
-  return <span className="graph-branch" data-linked={linked} data-selected={selected}>
+  return <span className="graph-branch" data-kind={branch.current ? "current" : branch.local ? "local" : "remote"} data-linked={linked} data-selected={selected}>
     <button type="button" className="graph-ref" disabled={disabled || !(branch.relation || branch.sync)}
       title={title} aria-pressed={selected} onClick={() => choose({ base: branch.target, sync: branch.current ? branch.sync?.target : undefined })}>
       <Icon size={12} aria-hidden /><span className="truncate">{branch.name}</span>

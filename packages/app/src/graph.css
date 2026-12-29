@@ -12,7 +12,7 @@
   display: flex; flex-direction: column; gap: 4px; min-height: 0; flex: 1;
   height: calc(100% - 34px); container-type: inline-size; font-size: 12px;
 }
-.graph-heading, .graph-marks, .graph-line, .graph-node, .graph-ref {
+.graph-heading, .graph-marks, .graph-tools, .graph-description, .graph-node, .graph-ref {
   display: flex; align-items: center; gap: 5px; min-width: 0;
 }
 .graph-heading, .graph-marks { padding-inline: 6px; flex-wrap: wrap; }
@@ -20,19 +20,17 @@
 .graph-heading strong { margin-right: auto; }
 .graph-marks { max-height: 28%; overflow: auto; }
 .graph-marks input { width: 10rem; padding: 4px; border: 1px solid var(--line); border-radius: 5px; }
-.graph-body { display: flex; flex: 1; flex-direction: column; min-height: 84px; }
+.graph-body { display: flex; min-width: 0; flex: 1; flex-direction: column; min-height: 84px; }
 .graph-body:has(.graph-files) { min-height: 160px; }
-.graph-rows { flex: 1; min-height: 84px; overflow: auto; overflow-anchor: none; }
-.graph-line { position: absolute; left: 0; width: 100%; height: 28px; padding-inline: 4px; }
+.graph-rows { flex: 1; min-height: 0; overflow: hidden auto; overflow-anchor: none; }
+.graph-line { position: absolute; left: 0; width: 100%; }
 .graph-line:hover { background: var(--hover); }
 .graph-line[aria-current="true"] { background: var(--selected); }
-.graph-node { flex: 1; min-width: 84px; text-align: left; white-space: nowrap; cursor: pointer; }
+.graph-node { flex: 1; min-width: 0; text-align: left; white-space: nowrap; cursor: pointer; }
 .graph-node::before { content: ''; position: absolute; inset: 0; }
-.graph-line > :is(.graph-branch, .icon-button, .graph-ref) { position: relative; z-index: 1; }
-.graph-line > svg { flex: none; }
+.graph-line > .icon-button, .graph-pills { position: relative; z-index: 1; }
+.graph-line > svg { max-width: calc(100% - 6px); margin-left: 3px; }
 .graph-node > span.flex-1 { min-width: 0; }
-.graph-author { max-width: min(28cqw, 210px); }
-.graph-line:has(.graph-branch) .graph-author { max-width: 16cqw; }
 .graph-ref { flex: none; width: max-content; color: var(--accent); max-width: 142px; overflow: hidden; }
 .graph-ref svg { flex: none; }
 .graph-freshness { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 8px; padding-inline: 6px; font-size: 11px; }
@@ -62,20 +60,39 @@
 .dialog:has(.graph-file-dialog) { display: flex; flex-direction: column; width: min(1100px, 95vw); height: 85dvh; }
 .dialog:has(.graph-file-dialog) > p { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .graph-file-dialog { flex: 1; font-size: 13px; }
-@container (max-width: 760px) {
-  .graph-line:has(.graph-branch) .graph-author { display: none; }
-  .graph-line { gap: 3px; }
-  .graph-line > svg:first-child { max-width: 15cqw; }
-  .graph-line > .icon-button { flex: none; }
-  .graph-branch { flex-shrink: 1; min-width: min-content; }
-  .graph-branch .graph-ref { flex-shrink: 1; min-width: 32px; }
-  .graph-relation { min-width: 32px; text-overflow: ellipsis; overflow: hidden; }
+.graph-tools { padding-inline: 6px; flex-wrap: wrap; }
+.graph-tools .select-menu { max-width: min(30cqw, 240px); min-width: 0; font-size: 12px; height: 26px; }
+.graph-tools .select-menu:last-child { margin-left: auto; }
+.graph-tools .icon-button { flex: none; }
+.graph-browser { display: flex; flex: 1; min-height: 0; border-top: 1px solid var(--line); }
+.graph-tree { width: clamp(126px, 20cqw, 224px); overflow: auto; border-right: 1px solid var(--line); padding: 4px; }
+.graph-tree :is(summary, button) {
+  display: flex; align-items: center; gap: 4px; width: 100%; padding: 4px; text-align: left;
+  border-radius: 4px; white-space: nowrap; cursor: pointer;
 }
-@container (max-width: 560px) {
-  .graph-author, .graph-line:has(.graph-branch) code { display: none; }
-  .graph-ref { max-width: 86px; }
-  .graph-line:has(.graph-branch) .graph-node { min-width: 56px; }
-  .graph-branch .graph-relation { max-width: 16cqw; }
-  .graph-branch > .muted { max-width: 13cqw; text-overflow: ellipsis; overflow: hidden; }
-  .graph-branch { font-size: 11px; }
-}
+.graph-tree summary::-webkit-details-marker { display: none; }
+.graph-tree summary { color: var(--muted); }
+.graph-tree svg { flex: none; }
+.graph-tree details[open] > summary > svg:first-child { transform: rotate(90deg); }
+.graph-tree details > :is(details, button) { margin-left: 10px; width: calc(100% - 10px); }
+.graph-tree :is(button:enabled, summary):hover { background: var(--hover); }
+.graph-tree [data-current="true"] { font-weight: 600; color: var(--accent); }
+.graph-tree [aria-pressed="true"] { background: var(--selected); }
+.graph-table { flex: 1; min-height: 84px; overflow: auto hidden; }
+.graph-sheet { height: 100%; display: flex; flex-direction: column; }
+.graph-columns, .graph-line { display: grid; align-items: center; grid-template-columns: var(--graph-columns); }
+.graph-columns { font-weight: 600; border-bottom: 1px solid var(--line); }
+.graph-columns > div { position: relative; display: flex; min-width: 0; padding: 4px 6px; border-right: 1px solid var(--line); }
+.graph-columns .resize-handle { right: -5px; }
+.graph-line > :not(.icon-button, svg) { padding-inline: 6px; }
+.graph-line > .icon-button { height: 20px; width: 24px; }
+.graph-line time, .graph-line code { font-size: 11px; font-variant-numeric: tabular-nums; }
+.graph-pills { display: flex; max-width: 56%; gap: 4px; overflow: auto hidden; scrollbar-width: none; font-size: 11px; padding: 1px; }
+.graph-pills::-webkit-scrollbar { display: none; }
+.graph-branch[data-kind="remote"] { --ref-color: var(--graph-1); }
+.graph-branch[data-kind="local"] { --ref-color: var(--graph-3); }
+.graph-branch[data-kind="current"] { --ref-color: var(--accent); }
+.graph-pills > .graph-ref { --ref-color: var(--graph-2); padding-inline: 4px; border-radius: 4px; }
+.graph-pills > :is(.graph-branch, .graph-ref) { background: color-mix(in srgb, var(--ref-color) 12%, transparent); }
+.graph-pills .graph-ref { color: var(--ref-color); max-width: min(142px, 14cqw); }
+.graph-pills .graph-counts button, .graph-pills .graph-relation { padding-block: 0; }

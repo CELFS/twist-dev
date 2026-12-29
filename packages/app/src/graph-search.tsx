@@ -10,20 +10,20 @@ import { graphLanes } from './graph-lanes';
 interface Boundary { page: number; lanes: string[]; colors?: number[]; revision: string }
 interface Cursor extends Boundary { offset: number }
 
-// Walk the same topological order as the graph. Filtering the log first would lose lane boundaries.
-async function findCommit(id: number, version: string, needle: string, start: Cursor,
-  remember: (page: Boundary, entries: GraphPage['entries']) => void, signal: AbortSignal) {
+// Walk the same revision order as the graph. Filtering the log first would lose lane boundaries.
+export async function findCommit(id: number, version: string, scope: string, needle: string, start: Cursor,
+  remember: (page: Boundary, entries: GraphPage['entries']) => void, signal: AbortSignal, hashOnly = false) {
   const { revision } = start;
   let { page, lanes, colors, offset } = start;
   for (;;) {
     const data = await workspaceRequest<Pick<GraphPage, 'entries' | 'pageSize' | 'revision' | 'more'>>(routes.git, id,
-      { action: 'viewGraph', version, page: String(page), scan: '1' }, signal);
+      { action: 'viewGraph', version, scope, page: String(page), scan: '1' }, signal);
     signal.throwIfAborted();
     if (data.revision !== revision || !data.pageSize) throw new Error('staleGit');
     for (let i = 0; i < data.entries.length; i += data.pageSize) {
       const entries = data.entries.slice(i, i + data.pageSize);
       const index = entries.findIndex((entry, n) => n >= offset && (entry.oid.startsWith(needle) ||
-        entry.subject.toLowerCase().includes(needle) || entry.author.toLowerCase().includes(needle)));
+        (!hashOnly && (entry.subject.toLowerCase().includes(needle) || entry.author.toLowerCase().includes(needle)))));
       const boundary = { page, lanes, colors, revision };
       if (index >= 0) return { boundary, oid: entries[index]!.oid, next: { ...boundary, offset: index + 1 } };
       remember(boundary, entries);
@@ -37,8 +37,8 @@ async function findCommit(id: number, version: string, needle: string, start: Cu
   }
 }
 
-export function GraphSearch({ id, version, revision, selection, disabled, remember, locate, close }: {
-  id: number; version: string; revision?: string; selection: object; disabled: boolean;
+export function GraphSearch({ id, version, scope, revision, selection, disabled, remember, locate, close }: {
+  id: number; version: string; scope: string; revision?: string; selection: object; disabled: boolean;
   remember: (page: Boundary, entries: GraphPage['entries']) => void; locate: (page: Boundary, oid: string) => void; close: () => void;
 }) {
   const { t } = useLocale();
@@ -57,7 +57,7 @@ export function GraphSearch({ id, version, revision, selection, disabled, rememb
     report('');
     const cursor = next?.revision === revision ? next : undefined;
     try {
-      const hit = await findCommit(id, version, needle, cursor ?? { page: 0, offset: 0, lanes: [], revision }, remember, signal);
+      const hit = await findCommit(id, version, scope, needle, cursor ?? { page: 0, offset: 0, lanes: [], revision }, remember, signal);
       if (signal.aborted) return;
       advance(hit?.next);
       if (hit) locate(hit.boundary, hit.oid);
