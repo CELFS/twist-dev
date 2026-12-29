@@ -75,6 +75,7 @@ export function DiffView({ id, file, side, history, name, close, wrapped, toggle
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [retry, setRetry] = useState(0);
+  const [hasChanges, setHasChanges] = useState(false);
   const [navigation, navigate] = useState<DiffNavigation>({});
   const [search, setSearch] = useState<DiffSearch>();
   const fileId = history ? history.file : file.id;
@@ -109,6 +110,7 @@ export function DiffView({ id, file, side, history, name, close, wrapped, toggle
     };
     setLoading(true);
     setSearch(undefined);
+    setHasChanges(false);
     navigate({});
     allow(false);
     setError('');
@@ -121,6 +123,8 @@ export function DiffView({ id, file, side, history, name, close, wrapped, toggle
       routes.git, id, { ...request, file: fileId, page: String(page), version }, signal,
     ).then(result => {
       if (!page && !signal.aborted) {
+        // Keep the toolbar height stable even when neither arrow has a target at the current row.
+        setHasChanges(result.changes.length > 0);
         allow(result.sourcePath === path);
         setOldPath(result.oldPath);
       }
@@ -145,7 +149,7 @@ export function DiffView({ id, file, side, history, name, close, wrapped, toggle
       {file && actions && side === 'changes' && <ChangeButtons {...actions} file={file} side={side}
         disabled={actions.disabled || loading || !!error} />}
       {fileHistory}
-      {(navigation.previous || navigation.next) && !error && <>
+      {hasChanges && !error && <>
         <IconButton label={t('previousChange')} disabled={!navigation.previous} onClick={navigation.previous}>
           <ChevronUp size={16} aria-hidden />
         </IconButton>

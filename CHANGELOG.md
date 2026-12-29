@@ -2,6 +2,7 @@
 
 ## 0.1.60
 
+- Keep the Git diff toolbar at a stable height so scrolling past a change in a narrow panel no longer makes the view jump or flicker.
 - Select a project in Projects or Focus to preview the collapsed left sidebar without changing the layout.
 - Split a terminal or remove a session without a confirmation dialog. Removing a live session stops it for all connected windows.
 - The terminal icon in each project row turns green while the project has an active terminal and returns to its usual color when the last one closes. Hovering over the icon no longer adds a background.
