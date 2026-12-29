@@ -1820,5 +1820,11 @@
   "copyShortHash": "Copy short hash",
   "copySubject": "Copy commit subject",
   "copyCommitLine": "Copy short hash and subject",
-  "jumpWithoutCheckout": "Jump to the latest commit without switching branches"
+  "jumpWithoutCheckout": "Jump to the latest commit without switching branches",
+  "viewStagedSide": "Partially staged · View staged changes",
+  "viewWorkingSide": "Partially staged · View unstaged changes",
+  "checkGitReading": "Read commits and partial changes",
+  "checkGitReadingNote": "Use a commit with several labels and a partially staged file.",
+  "checkGitReadingSteps": "Hover the branch, right-click the commit, copy its hash and subject, then click the partial badge on both sides.",
+  "checkGitReadingExpected": "The graph retains its selection. The badge opens the matching diff without changing the index."
 }

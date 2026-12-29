@@ -1820,5 +1820,11 @@
   "copyShortHash": "复制短哈希",
   "copySubject": "复制提交标题",
   "copyCommitLine": "复制短哈希和标题",
-  "jumpWithoutCheckout": "定位到最新提交，不切换分支"
+  "jumpWithoutCheckout": "定位到最新提交，不切换分支",
+  "viewStagedSide": "部分暂存 · 查看已暂存的改动",
+  "viewWorkingSide": "部分暂存 · 查看未暂存的改动",
+  "checkGitReading": "提交和部分暂存阅读",
+  "checkGitReadingNote": "准备带多个标签的提交及部分暂存文件。",
+  "checkGitReadingSteps": "悬停分支、右键提交、复制哈希和标题，然后在两侧点击部分暂存标记。",
+  "checkGitReadingExpected": "提交图保留选中项，点击标记定位对应差异且不改动暂存区。"
 }

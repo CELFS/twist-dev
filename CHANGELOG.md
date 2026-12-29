@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.68
+
+- Simplify graph labels, copy commit information and jump between both sides of partially staged files.
+
 ## 0.1.67
 
 - Keep file searches, commit graph layouts and terminal reading positions across project and client switches.

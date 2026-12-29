@@ -1,5 +1,5 @@
 import { Disclosure } from './disclosure';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { useMutation, useMutationState, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { Check, ChevronDown, CloudUpload, GitGraph, Minus, Plus, RefreshCw, Undo2 } from 'lucide-react';
 import { workspaceRequest } from '@twist/client';
@@ -194,6 +194,8 @@ function Group({ side, project, status, selected, open, readOnly, ...actions }: 
   const { t } = useLocale();
   const { disabled, run } = actions;
   const [expanded, expand] = useState(true);
+  const path = selected?.side === side ? selected.path : undefined;
+  useLayoutEffect(() => { if (path) expand(true); }, [path]);
   const files = useMemo(() => status.files.filter(f => f[side]), [status.files, side]);
   const stage = side === 'changes';
   const count = files.filter(f => stage ? f.version : f.unstage).length;
@@ -217,7 +219,8 @@ function Group({ side, project, status, selected, open, readOnly, ...actions }: 
     </div>
     <Disclosure open={expanded} keep className={actions.tree && side !== 'conflict' ? 'change-tree' : undefined}>
       <ChangeFiles project={project} {...actions} readOnly={readOnly} files={files} side={side} version={status.version}
-        selected={selected?.side === side ? selected.path : undefined}
+        all={status.files} selected={expanded ? path : undefined}
+        jump={(side, path) => open({ kind: 'diff', draft: status.draft, side, path })}
         open={path => open({ kind: 'diff', draft: status.draft, side, path })} />
     </Disclosure>
   </section>;

@@ -1,9 +1,10 @@
 import { Disclosure } from './disclosure';
-import { useMemo, useState, type ReactNode } from 'react';
+import { InlineTip } from './inline-tip';
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown, FileSymlink, FolderTree, List, Minus, Plus, Undo2 } from 'lucide-react';
 import { useLocale } from '@twist/i18n';
 import type { Change, ChangeSide, GitAction, HistoryFile } from '@twist/types';
-import { IconButton, Tooltip } from '@twist/ui';
+import { IconButton } from '@twist/ui';
 import { useContextMenu, useLocations } from './context-menu';
 import { ChangeIcon } from './change-icon';
 
@@ -112,10 +113,43 @@ export function ChangeButtons({ file, side, disabled, editingPaths, run, restore
   </>;
 }
 
-export function ChangeFiles({ project, files, readOnly, tree, side, selected, disabled, editingPaths, open, openFile, restore, run, pending, version }: ChangeActions & {
+export function counterpart(files: Change[], file: Change, side: ChangeSide) {
+  if (!file.partial || side === 'conflict') return;
+  const opposite = side === 'changes' ? 'staged' : 'changes';
+  const candidates = files.filter(f => f[opposite] && (f.path === file.path || f.old === file.path || f.path === file.old));
+  const match = candidates.find(f => f.path === file.path) ?? (candidates.length === 1 ? candidates[0] : undefined);
+  if (match && !match.blocked) return { side: opposite as ChangeSide, path: match.path };
+}
+
+export function ChangeFiles({ project, files, all, jump, readOnly, tree, side, selected, disabled, editingPaths, open, openFile, restore, run, pending, version }: ChangeActions & {
+  all: Change[]; jump: (side: ChangeSide, path: string) => void;
   project: number; readOnly?: boolean; files: Change[]; side: ChangeSide; selected?: string; open: (path: string) => void; version: string;
 }) {
   const { t } = useLocale();
+  const target = useRef<HTMLButtonElement>(null);
+  const reveal = useRef(false);
+  const [closed, setClosed] = useState(new Set<string>());
+  useLayoutEffect(() => {
+    reveal.current = !!selected;
+    if (!selected) return;
+    setClosed(previous => {
+      const next = new Set([...previous].filter(folder => !selected.startsWith(folder + '/')));
+      return next.size === previous.size ? previous : next;
+    });
+  }, [selected, tree]);
+  useLayoutEffect(() => {
+    if (!reveal.current || !target.current || target.current.closest('[inert]')) return;
+    const button = target.current;
+    reveal.current = false;
+    const scroll = () => button.scrollIntoView({ block: 'nearest' });
+    scroll();
+    const pane = button.closest('.git-changes');
+    const finish = (event: Event) => {
+      if (event.target instanceof Element && event.target.contains(button)) scroll();
+    };
+    pane?.addEventListener('transitionend', finish);
+    return () => pane?.removeEventListener('transitionend', finish);
+  }, [selected, tree, closed]);
   const menu = useContextMenu<string>('changes');
   const locations = useLocations();
   const dir = useMemo(() => organize(files, tree, side === 'staged'), [files, tree, side]);
@@ -140,14 +174,17 @@ export function ChangeFiles({ project, files, readOnly, tree, side, selected, di
     const state = file.conflict ? xy : xy[stage ? 1 : 0];
     const untracked = stage && !file.conflict && xy === '.?';
     const readable = readableChange(file);
+    const other = counterpart(all, file, side);
+    const hint = other ? t(stage ? 'viewStagedSide' : 'viewWorkingSide') : t('partialIndex');
     return <div className="change-row" key={id}>
-      <button className="file-entry" {...menu.bind(id)} title={file.old ? file.old + ' → ' + path : path}
+      <InlineTip label={file.old ? file.old + ' → ' + path : path}>
+      <button className="file-entry" {...menu.bind(id)} ref={selected === path ? target : undefined}
         disabled={file.blocked} aria-pressed={selected === path} onClick={() => open(path)}>
         <ChangeIcon name={name} />
         <span className="truncate">{file.old ? file.old + ' → ' + path : name}</span>
         {file.blocked && <small className="muted">{t('readOnly')}</small>}
         {!tree && path !== name && <small className="truncate muted">{path.slice(0, -name.length - 1)}</small>}
-      </button>
+      </button></InlineTip>
       <div className="change-actions">
         {readable && <IconButton label={t('openChangedFile', { path })} onClick={() => openFile(path)}>
           <FileSymlink size={14} />
@@ -155,10 +192,10 @@ export function ChangeFiles({ project, files, readOnly, tree, side, selected, di
         <ChangeButtons file={file} side={side} disabled={disabled} editingPaths={editingPaths}
           run={run} restore={restore} pending={pending} />
       </div>
-      {file.partial && <Tooltip.Root>
-        <Tooltip.Trigger asChild><small className="partial-state truncate muted" aria-label={t('partialIndex')}>{t('partialShort')}</small></Tooltip.Trigger>
-        <Tooltip.Portal><Tooltip.Content className="tip" side="bottom" sideOffset={6} collisionPadding={8}>{t('partialIndex')}</Tooltip.Content></Tooltip.Portal>
-      </Tooltip.Root>}
+      {file.partial && <InlineTip label={hint}>
+        <button type="button" className="partial-state truncate muted" disabled={disabled || !other}
+          aria-label={hint} onClick={() => other && jump(other.side, other.path)}>{t('partialShort')}</button>
+      </InlineTip>}
       <b className="change-state" data-state={state} title={untracked ? t('restoreUntracked') : !version ? t('readOnly') : undefined}>
         {untracked ? 'U' : state}
       </b>
@@ -176,6 +213,6 @@ export function ChangeFiles({ project, files, readOnly, tree, side, selected, di
         ...(!blocked && locations(project, path, readable)),
       };
     })}
-    <DirectoryRows dir={dir} row={row} action={directoryAction} />
+    <DirectoryRows dir={dir} row={row} action={directoryAction} folders={{ closed, setClosed }} />
   </>;
 }

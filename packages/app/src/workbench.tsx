@@ -822,7 +822,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
                 openRoot={rootProject ? () => select(rootProject.id, 'git') : undefined}
                 editingPaths={editingPaths} confirmRestore={restore.confirmRestore}
                 openFile={path => navigate({ kind: 'file', path })}
-                selected={source?.kind === 'diff' ? source : undefined} open={next => navigate(next)} /> :
+                selected={source?.kind === 'diff' && diff ? { ...source, side: diff.side } : undefined} open={next => navigate(next)} /> :
                 <div className="git-changes custom-scrollbar">{empty(t('noRepository'))}</div>}
               <HistoryTree link={sourceLink} currentId={current?.id} projects={projects} current={git} visible={leftVisible && tab === 'git'}
                 drafts={blocked}
