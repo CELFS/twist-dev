@@ -272,7 +272,7 @@ export function FileView({ models, metrics, id, path, jump, trackText, connected
     {error && <p role="alert" className="error p-2 text-sm">{t(error)}
       <IconButton label={t('refresh')} onClick={() => setRetry(n => n + 1)}><RefreshCw size={14} /></IconButton></p>}
     {base ? <Suspense fallback={<Loading label={t('loading')} />}>
-      <CodeEditor models={models} commands={commands} setComposing={composition} metrics={metrics} path={path} jump={jump} text={text} compare={disk?.text} editable={!paused && !cancel && (readable || dirty)} wrap={wrapped} position={position}
+      <CodeEditor project={id} models={models} commands={commands} setComposing={composition} metrics={metrics} path={path} jump={jump} text={text} compare={disk?.text} editable={!paused && !cancel && (readable || dirty)} wrap={wrapped} position={position}
         reveal={readable && !disk ? () => reveal(true) : undefined}
         change={value => { latest.current.dirty = value !== base.text; setText(value); }} save={() => void save()} />
     </Suspense> : !error && <Loading label={t('loading')} />}

@@ -122,7 +122,7 @@ export function SelectMenu({ label, options, value, onChange, disabled, trigger,
 
 export function ActionMenu({ trigger, items, context }: {
   trigger: ReactElement;
-  items: { label: string; icon: ReactNode; run: () => void }[];
+  items: { label: string; icon: ReactNode; run: () => void; disabled?: boolean; hint?: string }[];
   context?: { dismiss: () => void; target: HTMLElement };
 }) {
   const pending = useRef<(() => void) | undefined>(undefined);
@@ -134,14 +134,18 @@ export function ActionMenu({ trigger, items, context }: {
           if (context) {
             event.preventDefault();
             context.dismiss();
+            if (!context.target.isConnected || context.target.matches(':disabled')) return;
             context.target.focus({ preventScroll: true });
           }
           const run = pending.current;
           pending.current = undefined;
           run?.();
         }}>
-        {items.map(item => <Menu.Item key={item.label} className="menu-item"
-          onSelect={() => { pending.current = item.run; }}>{item.icon}{item.label}</Menu.Item>)}
+        {items.map(item => <Menu.Item key={item.label} className="menu-item" disabled={item.disabled}
+          onSelect={() => { pending.current = item.run; }}>{item.icon}
+          {context ? <span className="min-w-0 truncate" title={item.label}>{item.label}</span> : item.label}
+          {item.hint && <kbd>{item.hint}</kbd>}
+        </Menu.Item>)}
       </Menu.Content>
     </Menu.Portal>
   </Menu.Root>;

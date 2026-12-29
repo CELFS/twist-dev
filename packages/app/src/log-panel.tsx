@@ -1,9 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowDownToLine, Eraser, History, Search } from 'lucide-react';
 import { connectStream } from '@twist/client';
 import { useLocale } from '@twist/i18n';
 import type { ConsoleFrame, LogPosition, PreviewTask, Project, TerminalSession } from '@twist/types';
 import { IconButton, SelectMenu } from '@twist/ui';
+import { CommandWorkspace, copyText, menuKey, useContextMenu } from './context-menu';
 import { OutputCopy } from './output-copy';
 
 type Cursor = { source: string; offset: number };
@@ -99,6 +100,8 @@ function LogView({ project, state, tops, cursor, position, change, view, detail 
   cursor: React.RefObject<Cursor | undefined>; change: (patch: Partial<ViewState>) => void;
 }) {
   const { t } = useLocale();
+  const { notify } = useContext(CommandWorkspace)!;
+  const menu = useContextMenu<{ node: HTMLElement; selection: string; previous: boolean }>('logs');
   const [history, setHistory] = useState<HistoryState>({ source: '', offset: 0, text: '' });
   const { id, query, follow, clear } = state;
   const restore = useRef(tops.get(id) ?? state.top);
@@ -120,13 +123,38 @@ function LogView({ project, state, tops, cursor, position, change, view, detail 
     }
     position.current = { id, query, follow, top: node.scrollTop };
   }, [id, output, follow, query, position, cursor, history]);
+  function show(event: React.MouseEvent<HTMLElement> | React.KeyboardEvent<HTMLElement>) {
+    const node = event.currentTarget;
+    const range = window.getSelection();
+    const selection = range && node.contains(range.anchorNode) && node.contains(range.focusNode) ? range.toString() : '';
+    menu.invoke(event, { node, selection, previous: node !== view.current });
+  }
+  const context = {
+    tabIndex: 0, onContextMenu: show,
+    onKeyDown(event: React.KeyboardEvent<HTMLElement>) { if (menuKey(event)) show(event); },
+    onMouseDown(event: React.MouseEvent) {
+      if (event.button === 2 || event.ctrlKey && navigator.platform.startsWith('Mac')) event.preventDefault();
+    },
+  };
   return <div className="console-panel">
+    {menu.popup(({ node, selection, previous }) => {
+      const content = previous ? history.previous : output;
+      return {
+        contextCopy: !!content && !!selection && (() => copyText(selection, notify, id)),
+        noteCopyAll: !!content && (() => copyText(content, notify, id)),
+        editorSelectAll: !!content && (() => window.getSelection()?.selectAllChildren(node)),
+        ...(!previous && {
+          clearLogs: !!output && (() => change({ clear: cursor.current, top: 0 })),
+          restoreLogs: !!clear && (() => change({ clear: undefined })),
+        }),
+      };
+    })}
     {history.previous ? <details className="run-detail">
       <summary className="truncate cursor-pointer" title={detail}>{t('previousOutput')} · {detail}</summary>
-      <pre className="custom-scrollbar">{history.previous}</pre>
+      <pre {...context} className="custom-scrollbar">{history.previous}</pre>
     </details> : <span className="run-detail truncate" title={detail}>{detail}</span>}
     {status !== 'connected' && <span className="muted px-3 text-xs" role="status">{t(status)}</span>}
-    <pre ref={view} className="log-output custom-scrollbar" onScroll={e => {
+    <pre {...context} ref={view} className="log-output custom-scrollbar" onScroll={e => {
       const node = e.currentTarget;
       const top = Math.max(0, node.scrollTop);
       if (position.current) position.current.top = top;

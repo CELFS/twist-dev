@@ -1,9 +1,9 @@
-import { useLayoutEffect, useRef, useState } from 'react';
-import { Circle, CopyX, Folder, FolderTree, GitGraph, History, LockKeyhole, Pin, PinOff, X } from 'lucide-react';
+import { useLayoutEffect, useRef } from 'react';
+import { Circle, Folder, GitGraph, History, LockKeyhole, Pin, X } from 'lucide-react';
 import { useLocale } from '@twist/i18n';
 import type { ChangeSide, OpenFile } from '@twist/types';
-import { ActionMenu, IconButton } from '@twist/ui';
-import type { useFileActions } from './file-actions';
+import { IconButton } from '@twist/ui';
+import { useContextMenu, useLocations } from './context-menu';
 import { useFileDrag } from './file-order';
 import { ChangeIcon } from './change-icon';
 
@@ -94,10 +94,9 @@ interface TabProps {
   closeOthers: (item: FileTab) => void;
   locate: (item: FileTab) => void;
   reopen?: () => void;
-  locations: ReturnType<typeof useFileActions>['locations'];
   lists: ReturnType<typeof fileLists>;
   closeUnpinned: (item: FileTab) => void;
-  comparison?: { side?: ChangeSide; path: string; label: string; show?: () => void; close: () => void };
+  comparison?: { project: number; allowPath: boolean; reveal: boolean; side?: ChangeSide; path: string; label: string; show?: () => void; close: () => void };
   graph?: { active: boolean; show: () => void; close: () => void };
   path?: string; sidebar?: boolean; saving: boolean;
   open: (path: string, permanent?: boolean) => void; pin: (tab: FileTab) => void;
@@ -136,11 +135,11 @@ export function FileTabs(props: TabProps) {
   </>;
 }
 
-function FileGroup({ lists, list, path, graph, comparison, sidebar, saving, open, pin, close, closeUnpinned, closeOthers, reopen, locate, locations }: TabProps & { list: List }) {
+function FileGroup({ lists, list, path, graph, comparison, sidebar, saving, open, pin, close, closeUnpinned, closeOthers, reopen, locate }: TabProps & { list: List }) {
   const { t } = useLocale();
   const visible = lists[list];
-  const [menu, show] = useState<{ path: string; left: number; top: number; target: HTMLElement }>();
-  const item = menu && visible.find(tab => tab.path === menu.path);
+  const menu = useContextMenu<Pick<FileTab, 'path' | 'project'> & { comparison?: boolean }>('tab');
+  const locations = useLocations();
   const drag = useFileDrag(visible, !sidebar, saving, next => lists.reorder(list, next));
   const active = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -184,18 +183,26 @@ function FileGroup({ lists, list, path, graph, comparison, sidebar, saving, open
   }
   return <div {...drag.zone} className={sidebar ? 'open-files' : 'open-files file-content-tabs custom-scrollbar'} role="group" aria-label={heading}>
     {sidebar && <h3>{heading}</h3>}
-    {menu && item && !saving && <ActionMenu context={{ dismiss: () => show(undefined), target: menu.target }}
-      trigger={<span aria-hidden style={{ position: 'fixed', left: menu.left, top: menu.top, pointerEvents: 'none' }} />}
-      items={[
-        { label: t(item.pinned ? 'unpinFile' : 'pinFile'), icon: item.pinned ? <PinOff size={14} /> : <Pin size={14} />, run: () => pin(item) },
-        { label: t('locateFile'), icon: <FolderTree size={14} />, run: () => locate(item) },
-        ...locations(item.path),
-        { label: t('closeOtherFiles'), icon: <CopyX size={14} />, run: () => closeOthers(item) },
-        ...(reopen ? [{ label: t('reopenFile'), icon: <History size={14} />, run: reopen }] : []),
-        { label: t('closeUnpinnedFiles'), icon: <CopyX size={14} />, run: () => closeUnpinned(item) },
-      ]} />}
+    {menu.popup(item => {
+      if (item.comparison) return comparison && comparison.project === item.project && comparison.path === item.path ? {
+        ...(comparison.allowPath && locations(item.project, item.path, !saving && comparison.reveal)),
+        close: !saving && comparison.close,
+      } : {};
+      const tab = visible.find(entry => entry.project === item.project && entry.path === item.path);
+      if (!tab) return {};
+      return {
+        [tab.pinned ? 'unpinFile' : 'pinFile']: !saving && (() => pin(tab)),
+        locateFile: !saving && (() => locate(tab)),
+        ...locations(tab.project, tab.path, !saving),
+        ...(!tab.closed && { close: !saving && (() => close(tab)) }),
+        closeOtherFiles: !saving && (() => closeOthers(tab)),
+        reopenFile: !saving && reopen,
+        closeUnpinnedFiles: !saving && (() => closeUnpinned(tab)),
+      };
+    })}
     {!sidebar && reopen && <IconButton label={t('reopenFile')} disabled={saving} onClick={reopen}><History size={15} /></IconButton>}
-    {comparison && <div ref={comparison.show ? undefined : active} data-selected={!comparison.show} className="diff-tab" aria-current={comparison.show ? undefined : 'page'}
+    {comparison && <div ref={comparison.show ? undefined : active} data-selected={!comparison.show} className="diff-tab"
+      {...menu.bind({ project: comparison.project, path: comparison.path, comparison: true })} aria-current={comparison.show ? undefined : 'page'}
       role="group" {...middleClose(comparison.close)} title={source} aria-label={source}>
       <button type="button" disabled={saving} aria-label={source} aria-pressed={!comparison.show} onClick={comparison.show}>
         <LockKeyhole size={13} aria-hidden /><span className="truncate">{comparison.path.split('/').pop()}</span>
@@ -218,20 +225,9 @@ function FileGroup({ lists, list, path, graph, comparison, sidebar, saving, open
         data-file={name} data-selected={name === path} data-preview={preview}
         data-drop={drag.edge?.path === name ? drag.edge.after ? 'after' : 'before' : undefined}
         {...middleClose(() => close(tab))}
-        onContextMenu={event => {
-          event.preventDefault();
-          const target = event.currentTarget.querySelector('button')!;
-          const box = target.getBoundingClientRect();
-          if (!saving) show({ path: name, target, left: event.clientX || box.left, top: event.clientY || box.bottom });
-        }}>
+        {...menu.bind({ project: tab.project, path: name })}>
         <button type="button" {...drag.handle(name)} title={label} aria-label={label} aria-pressed={name === path} disabled={saving}
-          aria-haspopup="menu" onKeyDown={event => {
-            if (event.key !== 'ContextMenu' && !(event.shiftKey && event.key === 'F10')) return;
-            event.preventDefault();
-            const target = event.currentTarget;
-            const box = target.getBoundingClientRect();
-            show({ path: name, target, left: box.left, top: box.bottom });
-          }}
+          aria-haspopup="menu"
           onClick={() => open(name)} onDoubleClick={() => open(name, true)}>
           <ChangeIcon name={name.split('/').pop()!} /><span className="truncate">{name.split('/').pop()}</span>
           {dirty && <span aria-hidden>*</span>}

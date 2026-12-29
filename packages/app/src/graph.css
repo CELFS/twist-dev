@@ -20,10 +20,6 @@
 .graph-heading strong { margin-right: auto; }
 .graph-marks { max-height: 28%; overflow: auto; }
 .graph-marks input { width: 10rem; padding: 4px; border: 1px solid var(--line); border-radius: 5px; }
-.dialog:has(.tracking-view) { width: min(820px, 95vw); }
-.tracking-view.graph-body { height: 58dvh; flex: none; font-size: 12px; }
-.tracking-view .graph-comparison { flex: 1; max-height: none; }
-.tracking-view .editor-panel { height: 100%; }
 .graph-body { display: flex; flex: 1; flex-direction: column; min-height: 84px; }
 .graph-body:has(.graph-files) { min-height: 160px; }
 .graph-rows { flex: 1; min-height: 84px; overflow: auto; overflow-anchor: none; }

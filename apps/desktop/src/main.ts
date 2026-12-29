@@ -9,6 +9,7 @@ import { panelSpacing, routes, serviceOrigin, serviceStartExit, webOrigin } from
 import zh from '../../../packages/i18n/src/zh.json';
 import en from '../../../packages/i18n/src/en.json';
 import { appMeter } from './usage';
+import { enableEditMenu } from './edit-menu';
 import { enableProjectDrop } from './project-drop';
 import { enableUpdates } from './updates';
 import { blockers, setupAbout } from './about';
@@ -114,6 +115,7 @@ async function openWorkbench() {
       },
     });
     if (integrated) {
+      enableEditMenu(window, origin);
       let sent: boolean | undefined;
       function syncFrame(fullscreen: boolean, replay = true) {
         if (!fullscreen) window.setWindowButtonPosition(windowButtons(window.getContentBounds().width));

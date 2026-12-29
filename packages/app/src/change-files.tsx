@@ -4,6 +4,7 @@ import { ChevronDown, FileSymlink, FolderTree, List, Minus, Plus, Undo2 } from '
 import { useLocale } from '@twist/i18n';
 import type { Change, ChangeSide, GitAction, HistoryFile } from '@twist/types';
 import { IconButton } from '@twist/ui';
+import { useContextMenu, useLocations } from './context-menu';
 import { ChangeIcon } from './change-icon';
 
 export function ChangeViewButton({ tree, setTree }: { tree: boolean; setTree: (tree: boolean) => void }) {
@@ -72,6 +73,10 @@ export function DirectoryRows<T>({ dir, row, action, folders }: {
   </>;
 }
 
+export function readableChange(file: Change) {
+  return !file.blocked && !['D.', 'DD'].includes(file.xy) && (file.conflict || !file.xy.endsWith('D'));
+}
+
 export interface ChangeActions {
   tree: boolean;
   pending?: GitAction;
@@ -107,10 +112,12 @@ export function ChangeButtons({ file, side, disabled, editingPaths, run, restore
   </>;
 }
 
-export function ChangeFiles({ files, readOnly, tree, side, selected, disabled, editingPaths, open, openFile, restore, run, pending, version }: ChangeActions & {
-  readOnly?: boolean; files: Change[]; side: ChangeSide; selected?: string; open: (path: string) => void; version: string;
+export function ChangeFiles({ project, files, readOnly, tree, side, selected, disabled, editingPaths, open, openFile, restore, run, pending, version }: ChangeActions & {
+  project: number; readOnly?: boolean; files: Change[]; side: ChangeSide; selected?: string; open: (path: string) => void; version: string;
 }) {
   const { t } = useLocale();
+  const menu = useContextMenu<string>('changes');
+  const locations = useLocations();
   const dir = useMemo(() => organize(files, tree, side === 'staged'), [files, tree, side]);
   const stage = side === 'changes';
   const Icon = stage ? Plus : Minus;
@@ -132,9 +139,9 @@ export function ChangeFiles({ files, readOnly, tree, side, selected, disabled, e
     const name = path.split('/').at(-1)!;
     const state = file.conflict ? xy : xy[stage ? 1 : 0];
     const untracked = stage && !file.conflict && xy === '.?';
-    const readable = !file.blocked && !['D.', 'DD'].includes(xy) && (file.conflict || !xy.endsWith('D'));
+    const readable = readableChange(file);
     return <div className="change-row" key={id}>
-      <button className="file-entry" title={file.old ? file.old + ' → ' + path : path}
+      <button className="file-entry" {...menu.bind(id)} title={file.old ? file.old + ' → ' + path : path}
         disabled={file.blocked} aria-pressed={selected === path} onClick={() => open(path)}>
         <ChangeIcon name={name} />
         <span className="truncate">{file.old ? file.old + ' → ' + path : name}</span>
@@ -154,5 +161,18 @@ export function ChangeFiles({ files, readOnly, tree, side, selected, disabled, e
       </b>
     </div>;
   }
-  return <DirectoryRows dir={dir} row={row} action={directoryAction} />;
+  return <>
+    {menu.popup(id => {
+      const file = files.find(item => item.id === id);
+      if (!file) return {};
+      const { path, blocked } = file;
+      const readable = !disabled && readableChange(file);
+      return {
+        contextOpenDiff: !disabled && !blocked && (() => open(path)),
+        contextOpenFile: readable && (() => openFile(path)),
+        ...(!blocked && locations(project, path, readable)),
+      };
+    })}
+    <DirectoryRows dir={dir} row={row} action={directoryAction} />
+  </>;
 }

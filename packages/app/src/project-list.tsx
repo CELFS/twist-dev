@@ -7,7 +7,7 @@ import { workspaceRequest, type useProjectAction } from '@twist/client';
 import { routes } from '@twist/core';
 import { useLocale } from '@twist/i18n';
 import type { ClientKind, PreviewTask, Project, ProjectAction, ProjectGroup, Selection } from '@twist/types';
-import { useGitWrites } from './git-panel';
+import { useGit, useGitWrites } from './git-panel';
 import { TrackingCounts } from './git-directions';
 import { ActionMenu, IconButton, Loading, SelectMenu, Spinner } from '@twist/ui';
 import type { Notify } from './project-notices';
@@ -19,12 +19,14 @@ import { MoveProjects } from './move-projects';
 import { regroup, withGroup } from './group-order';
 import { useProjectGroups } from './project-groups';
 import { ChangeCounts, visibleChanges } from './project-changes';
+import { copyText, useContextMenu } from './context-menu';
 import { localEnvFile } from './file-tabs';
 import './projects.css';
 
 const ProjectDialog = lazy(() => import('./project-dialog').then(module => ({ default: module.ProjectDialog })));
 
 interface OutputActions {
+  drafts: (id: number) => boolean;
   notify: Notify;
   openReview: (project: Project) => void;
   review: Review;
@@ -121,20 +123,9 @@ export function ProjectDetails({ project, mutation, client, homepage, open, open
   );
 }
 
-function ProjectTitle({ project, disabled, send, notify, select, selected, children }: Pick<RowProps,
-  'notify' | 'project' | 'disabled' | 'send' | 'select' | 'selected' | 'children'>) {
+function ProjectTitle({ project, disabled, send, copy, dir, select, selected, children }: Pick<RowProps,
+  'project' | 'disabled' | 'send' | 'select' | 'selected' | 'children'> & { copy: () => void; dir: string }) {
   const { t } = useLocale();
-  const request = useRef(0);
-  const dir = project.path.split('/').at(-1) || project.path;
-  async function copy() {
-    const seq = ++request.current;
-    try {
-      await navigator.clipboard.writeText(dir);
-      if (seq === request.current) notify('copyName', dir, project.id);
-    } catch {
-      if (seq === request.current) notify('copyFailed', dir, project.id);
-    }
-  }
   return (
     <div className="project-title" title={project.path}>
       <button className="project-name truncate" title={project.name + ' · ' + project.path}
@@ -181,8 +172,28 @@ function ProjectService({ project, edit, disabled, task, showOutput }: Pick<RowP
   </div>;
 }
 
-function ProjectRow({ project: p, notify, gitWrites, deselect, connected, selected, select, disabled, send, edit, terminal, logs, children, onDrag, openReview, review, openService, showOutput, stopService }: RowProps) {
+function ProjectTracking({ project, notify, drafts, disabled }: Pick<RowProps, 'project' | 'notify' | 'drafts' | 'disabled'>) {
+  const git = useGit(project, false);
+  useEffect(() => {
+    if (git.error) notify(git.error, project.name, project.id);
+  }, [git.error, notify, project.name, project.id]);
+  return <TrackingCounts git={git} drafts={drafts(project.id)} disabled={disabled} zeros />;
+}
+
+function ProjectRow({ project: p, notify, gitWrites, drafts, deselect, connected, selected, select, disabled, send, edit, terminal, logs, children, onDrag, openReview, review, openService, showOutput, stopService }: RowProps) {
   const { t } = useLocale();
+  const menu = useContextMenu<null>('project');
+  const request = useRef(0);
+  const dir = p.path.split('/').at(-1) || p.path;
+  async function copy() {
+    const seq = ++request.current;
+    try {
+      await navigator.clipboard.writeText(dir);
+      if (seq === request.current) notify('copyName', dir, p.id);
+    } catch {
+      if (seq === request.current) notify('copyFailed', dir, p.id);
+    }
+  }
   const unavailable = disabled || p.state === 'missing';
   const tracking = connected && p.state !== 'missing' && p.branch && p.tracking;
   const counts = connected && visibleChanges(p);
@@ -199,13 +210,23 @@ function ProjectRow({ project: p, notify, gitWrites, deselect, connected, select
     previousError.current = task?.error;
   }, [task?.error, notify, p.id, p.name]);
   return (
-    <div className="project-row" data-project={p.id} data-selected={selected} data-tree={!!p.parent}
+    <div className="project-row" {...menu.bind(null)} data-project={p.id} data-selected={selected} data-tree={!!p.parent}
       onClick={event => {
         const target = event.target as Element;
         if (!event.currentTarget.contains(target) || target.closest('button, input, .grip')) return;
         if (selected) deselect();
         else select();
       }}>
+      {menu.popup(() => ({
+        files: !unavailable && (() => select('files')),
+        git: !unavailable && !!(p.branch || p.commit) && (() => select('git')),
+        projectTerminal: !unavailable && (() => terminal(p)),
+        logs: !disabled && (() => logs(p)),
+        copyName: copy,
+        copyAbsolutePath: () => copyText(p.path, notify, p.id),
+        openFolder: !unavailable && (() => send({ action: 'reveal', id: p.id })),
+        projectSettings: !p.managed && !disabled && !(p.parent && p.state === 'missing') && (() => edit({ kind: 'save', project: p })),
+      }))}
       <div className="project-summary">
         <div className="project-identity">
           {onDrag && <span className="grip" draggable={!disabled} title={t('moveProject')} onDragStart={onDrag}>
@@ -213,7 +234,7 @@ function ProjectRow({ project: p, notify, gitWrites, deselect, connected, select
           </span>}
           {!!p.parent && <GitBranch className="tree-branch muted" size={14} aria-hidden />}
           <div className="project-info">
-            <ProjectTitle project={p} notify={notify} disabled={disabled} send={send} select={select} selected={selected}>
+            <ProjectTitle project={p} copy={copy} dir={dir} disabled={disabled} send={send} select={select} selected={selected}>
               {children}
             </ProjectTitle>
           </div>
@@ -226,7 +247,7 @@ function ProjectRow({ project: p, notify, gitWrites, deselect, connected, select
               {counts && <ChangeCounts counts={counts} />}
             </button>
             {tracking && !!(tracking.ahead || tracking.behind) &&
-              <TrackingCounts project={p} zeros disabled={unavailable || p.gitBusy} />}
+              <ProjectTracking project={p} notify={notify} drafts={drafts} disabled={unavailable} />}
           </div>}
         </div>
       </div>
@@ -273,7 +294,7 @@ function ProjectRow({ project: p, notify, gitWrites, deselect, connected, select
   );
 }
 
-export function ProjectList({ notify, mutation, projects, selected, select, connected, terminal, logs, openReview, review, openService, showOutput, stopService,
+export function ProjectList({ notify, drafts, mutation, projects, selected, select, connected, terminal, logs, openReview, review, openService, showOutput, stopService,
   deselect, organize, added, groups: stored, expanded, setExpanded, filter, setFilter }: OutputActions & {
   deselect: () => void; groups?: ProjectGroup[]; organize?: (groups: ProjectGroup[]) => void; added?: (selection: { paths: string[]; group: string }) => void;
   expanded: number[]; setExpanded: (ids: number[]) => void; filter: string; setFilter: (value: string) => void;
@@ -350,7 +371,7 @@ export function ProjectList({ notify, mutation, projects, selected, select, conn
     if (!action || !mutation.error || !('id' in action) || dialog || organizer.modal) return;
     notify(mutation.error.message, projects.find(p => p.id === action.id)?.name ?? '', action.id);
   }, [mutation.error, notify]);
-  const common = { notify, deselect, gitWrites, send, connected, disabled, edit, terminal, logs, openReview, review, openService, showOutput, stopService };
+  const common = { notify, drafts, deselect, gitWrites, send, connected, disabled, edit, terminal, logs, openReview, review, openService, showOutput, stopService };
   return (
     <section ref={list} className="project-list" {...drop.handlers} data-dragging={drop.over && !dialog || undefined}>
       {drop.over && !dialog && <span className="drop-hint">{t(typeof window !== 'undefined' && window.twistProjectDrop ? 'dropProject' : 'dropPickerOnly')}</span>}

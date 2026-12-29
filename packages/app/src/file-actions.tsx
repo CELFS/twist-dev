@@ -1,76 +1,52 @@
 import { useEffect, useState } from 'react';
-import { Clipboard, Copy, FilePlus2, FolderInput, FolderSearch, Link, Pencil, TextCursorInput } from 'lucide-react';
+import { FilePlus2 } from 'lucide-react';
 import { workspaceRequest } from '@twist/client';
 import { routes } from '@twist/core';
 import { useLocale } from '@twist/i18n';
 import type { FileMutation, Project } from '@twist/types';
-import { ActionMenu, IconButton, Modal, Spinner } from '@twist/ui';
+import { IconButton, Modal, Spinner } from '@twist/ui';
+import { locationActions, useContextMenu } from './context-menu';
 import type { Notify } from './project-notices';
 
 type Command = 'newFile' | 'renameFile' | 'moveFile' | 'copyFile';
 type Entry = { path: string; directory: boolean };
-type Context = Entry & { target: HTMLElement; left: number; top: number };
 type Options = {
   project?: Project; disabled: boolean; notify: Notify;
+  open: (path: string, permanent: boolean) => void;
   busy: (active: boolean) => void;
   done: (request: FileMutation) => void;
 };
 
-export function useFileActions({ project, disabled, notify, busy, done }: Options) {
+export function useFileActions({ project, disabled, notify, busy, done, open }: Options) {
   const { t } = useLocale();
-  const [context, show] = useState<Context>();
+  const tree = useContextMenu<Entry>('tree');
   const [dialog, select] = useState<{ command: Command; path: string; project: Project }>();
   useEffect(() => {
-    show(undefined);
+    tree.dismiss();
     select(undefined);
   }, [project?.id]);
-  useEffect(() => { if (disabled) show(undefined); }, [disabled]);
+  useEffect(() => { if (disabled) tree.dismiss(); }, [disabled]);
   function start(command: Command, path: string) {
     if (project && !disabled) select({ command, path, project });
   }
-  function locations(path: string) {
-    if (!project || /(^|\/)\./.test(path)) return [];
-    const { id, path: root } = project;
-    async function copy(value: string) {
-      try {
-        await navigator.clipboard.writeText(value);
-        notify('fileCopied', value, id);
-      } catch { notify('copyFailed', path, id); }
-    }
-    return [
-      { label: t('copyEntryName'), icon: <TextCursorInput size={14} />, run: () => copy(path.split('/').at(-1)!) },
-      { label: t('copyRelativePath'), icon: <Link size={14} />, run: () => copy(path) },
-      { label: t('copyAbsolutePath'), icon: <Clipboard size={14} />, run: () => copy(root.replace(/\/$/, '') + '/' + path) },
-      { label: t('showInFinder'), icon: <FolderSearch size={14} />, run: () => {
-        workspaceRequest(routes.files, id, { action: 'reveal', path }).catch(err => notify(err.message, path, id));
-      } },
-    ];
-  }
   return {
-    locations,
     menu(event: React.MouseEvent | React.KeyboardEvent, path: string, directory: boolean) {
       event.preventDefault();
-      if (disabled || /(^|\/)\./.test(path)) return;
-      const target = event.currentTarget as HTMLElement;
-      const box = target.getBoundingClientRect();
-      show({ target, path, directory, left: ('clientX' in event && event.clientX) || box.left,
-        top: ('clientY' in event && event.clientY) || box.bottom });
+      if (!disabled && !/(^|\/)\./.test(path)) tree.invoke(event, { path, directory });
     },
     create: <IconButton label={t('newFile')} disabled={disabled} onClick={() => start('newFile', '')}>
       <FilePlus2 size={14} />
     </IconButton>,
-    popup: context && !disabled && <ActionMenu context={{ dismiss: () => show(undefined), target: context.target }}
-      trigger={<span aria-hidden style={{ position: 'fixed', left: context.left, top: context.top, pointerEvents: 'none' }} />}
-      items={[
-        { label: t('newFile'), icon: <FilePlus2 size={14} />, run: () => start('newFile',
-          context.directory ? context.path + '/' : context.path.slice(0, context.path.lastIndexOf('/') + 1)) },
-        ...(context.directory ? [] : [
-          { label: t('renameFile'), icon: <Pencil size={14} />, run: () => start('renameFile', context.path) },
-          { label: t('moveFile'), icon: <FolderInput size={14} />, run: () => start('moveFile', context.path) },
-          { label: t('copyFile'), icon: <Copy size={14} />, run: () => start('copyFile', context.path) },
-        ]),
-        ...locations(context.path),
-      ]} />,
+    popup: !disabled && tree.popup(({ path, directory }) => ({
+      newFile: () => start('newFile', directory ? path + '/' : path.slice(0, path.lastIndexOf('/') + 1)),
+      ...(!directory && {
+        contextOpenFile: () => open(path, true),
+        renameFile: () => start('renameFile', path),
+        moveFile: () => start('moveFile', path),
+        copyFile: () => start('copyFile', path),
+      }),
+      ...locationActions(project, path, notify),
+    })),
     dialog: dialog && dialog.project.id === project?.id && <FileDialog {...dialog} disabled={disabled}
       busy={busy} dismiss={() => select(undefined)} done={done} />,
   };

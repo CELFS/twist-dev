@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ArrowRightLeft, ChevronDown, ChevronUp, FileText, RefreshCw, Rows3, WrapText, X } from 'lucide-react';
 import { routes } from '@twist/core';
 import { workspaceRequest } from '@twist/client';
@@ -10,6 +10,40 @@ import { EditorPath } from './editor-path';
 import { WorktreeSource, type SourceLink } from './worktree-source';
 import { showDiff, type DiffNavigation, type DiffSearch } from './diff-window.js';
 import { DiffFind } from './diff-find';
+
+const modeKey = 'twist.diffMode';
+let sessionMode: HistoryMode | undefined;
+
+function readMode(): HistoryMode | undefined {
+  if (sessionMode) return sessionMode;
+  try {
+    const value = localStorage.getItem(modeKey);
+    return value === 'hunks' || value === 'full' ? value : undefined;
+  } catch { return undefined; }
+}
+
+function watchMode(refresh: () => void) {
+  function sync(event: StorageEvent) {
+    if (event.key === modeKey || event.key === null) {
+      sessionMode = undefined;
+      refresh();
+    }
+  }
+  window.addEventListener('storage', sync);
+  window.addEventListener(modeKey, refresh);
+  return () => {
+    window.removeEventListener('storage', sync);
+    window.removeEventListener(modeKey, refresh);
+  };
+}
+
+function chooseMode(mode: HistoryMode) {
+  try {
+    localStorage.setItem(modeKey, mode);
+    sessionMode = undefined;
+  } catch { sessionMode = mode; }
+  window.dispatchEvent(new Event(modeKey));
+}
 
 function visibleLine(output: HTMLElement) {
   const frame = output.getBoundingClientRect();
@@ -48,16 +82,21 @@ export function DiffView({ id, file, side, history, name, close, wrapped, toggle
   const path = history ? history.path : file.path;
   const [available, allow] = useState(false);
   const [oldPath, setOldPath] = useState<string>();
-  const [mode, choose] = useState<HistoryMode>(() => position.current.mode ?? 'hunks');
+  const preference = useSyncExternalStore(watchMode, readMode);
+  const canSwitch = side !== 'conflict';
+  const mode = canSwitch ? preference ?? position.current.mode ?? 'hunks' : 'hunks';
   const nextMode = mode === 'hunks' ? 'full' : 'hunks';
   const ViewIcon = nextMode === 'full' ? FileText : Rows3;
-  const canSwitch = side !== 'conflict';
   const positions = useRef<Partial<Record<HistoryMode, DiffPosition>>>({});
   const original = oldPath ?? file?.old;
   const noNewline = t('diffNoNewline');
   const noDiff = t('noDiff');
   const emptyFile = t('emptyFile');
   useLayoutEffect(() => {
+    if (canSwitch && mode !== (position.current.mode ?? 'hunks')) {
+      positions.current[position.current.mode ?? 'hunks'] = position.current;
+      position.current = positions.current[mode] ?? { mode };
+    }
     const controller = new AbortController();
     const target = output.current!;
     const fail = (err: Error) => {
@@ -99,11 +138,7 @@ export function DiffView({ id, file, side, history, name, close, wrapped, toggle
       <EditorPath path={path} original={original} />
       {canSwitch && <IconButton className="icon-button diff-switch"
         label={t('switchClient', { target: t(nextMode === 'full' ? 'diffFullFile' : 'diffHunks') })}
-        onClick={() => {
-          positions.current[mode] = position.current;
-          position.current = positions.current[nextMode] ?? { mode: nextMode };
-          choose(nextMode);
-        }}>
+        onClick={() => chooseMode(nextMode)}>
         <ViewIcon size={16} aria-hidden />
         <ArrowRightLeft size={14} aria-hidden />
       </IconButton>}

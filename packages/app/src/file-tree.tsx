@@ -8,6 +8,7 @@ import type { DirectoryItem } from '@twist/types';
 import { Loading } from '@twist/ui';
 import { HtmlPreview } from './html-preview';
 import { ChangeIcon } from './change-icon';
+import { menuKey } from './context-menu';
 import type { useFileActions } from './file-actions';
 import { useLiveRead } from './live';
 
@@ -74,7 +75,7 @@ export function FileTree({ path, ...tree }: {
     const menu = {
       onContextMenu: (event: React.MouseEvent) => tree.menu(event, full, item.directory),
       onKeyDown: (event: React.KeyboardEvent) => {
-        if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) tree.menu(event, full, item.directory);
+        if (menuKey(event)) tree.menu(event, full, item.directory);
       },
     };
     const label = <span className="truncate">{item.name}</span>;

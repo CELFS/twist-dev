@@ -39,6 +39,8 @@ export async function showDiff(output, signal, load, position, fail, wrapButton,
   const pages = new Map([[0, first]]);
   const pending = new Map();
   const box = document.createElement('div');
+  const [oldDigits, newDigits] = first.lineDigits ?? [6, 6];
+  box.style.setProperty('--number-width', (oldDigits + newDigits + 2.5) + 'ch');
   const style = getComputedStyle(output);
   const height = parseFloat(style.lineHeight);
   const padding = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
@@ -147,7 +149,7 @@ export async function showDiff(output, signal, load, position, fail, wrapButton,
     const row = Math.min(current.row || 0, total - 1);
     directions(selected ?? row);
     const from = Math.max(0, row - overscan);
-    const to = Math.min(total, row + Math.ceil(output.clientHeight / height) + overscan);
+    const to = Math.min(total, row + Math.ceil(output.clientHeight / height * (output.dataset.diffMode === 'hunks' ? 1.3 : 1)) + overscan);
     if (start === from && end === to && scale() === 1 && !restore) return;
     start = from;
     end = to;
@@ -171,8 +173,7 @@ export async function showDiff(output, signal, load, position, fail, wrapButton,
       if (i === selected) span.setAttribute('aria-current', 'true');
       if (data[2]) span.dataset.line = data[2];
       if (output.dataset.diffMode && ['context', 'added', 'removed'].includes(data[0])) {
-        const number = line => String(line ?? '').padStart(6);
-        span.dataset.numbers = number(data[3]) + '  ' + number(data[2]);
+        span.dataset.numbers = String(data[3] ?? '').padStart(oldDigits) + ' ' + String(data[2] ?? '').padStart(newDigits);
       }
       span.className = data[0];
       span.textContent = content(data);
@@ -181,9 +182,12 @@ export async function showDiff(output, signal, load, position, fail, wrapButton,
     }
     box.replaceChildren(fragment);
     // 批量测量后按原行定位，避免上方行折行时当前内容向下跳动。
-    if (wrapped) {
-      for (const span of box.children) layout.measure(Number(span.dataset.row), Math.max(height, span.offsetHeight));
-    } else {
+    if (wrapped || output.dataset.diffMode === 'hunks') {
+      for (const span of box.children) {
+        if (wrapped || span.className === 'hunk-end') layout.measure(Number(span.dataset.row), span.offsetHeight);
+      }
+    }
+    if (!wrapped) {
       // 各行共用已渲染过的最大宽度，最长行滚出虚拟窗口后仍保留横向位置。
       const widest = box.scrollWidth;
       if (widest > box.clientWidth) box.style.setProperty('--line-width', widest + 'px');
@@ -191,7 +195,7 @@ export async function showDiff(output, signal, load, position, fail, wrapButton,
     const size = layout.top(total);
     box.style.height = Math.min(maxHeight, size) + 'px';
     const within = current.within || 0;
-    const lastLine = layout.top(row + 1) - layout.top(row) - height;
+    const lastLine = Math.max(0, layout.top(row + 1) - layout.top(row) - height);
     const offset = current.bottom ? Math.max(0, size + padding - output.clientHeight) :
       layout.top(row) + Math.min(within, lastLine + within % height);
     const ratio = scale();

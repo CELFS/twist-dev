@@ -5,6 +5,7 @@ import { connectStream, type StreamWrite } from '@twist/client';
 import { useLocale } from '@twist/i18n';
 import { ChevronDown, ChevronUp, X } from 'lucide-react';
 import { IconButton } from '@twist/ui';
+import { useTerminalMenu } from './terminal-menu';
 import { terminalText, findOutput } from './terminal-output';
 import type { TerminalControls } from './terminal-panes';
 import '@xterm/xterm/css/xterm.css';
@@ -27,6 +28,8 @@ export default function TerminalView({ session, exited, floating, selected, cont
   const [query, setQuery] = useState<string>();
   const search = useRef<HTMLInputElement>(null);
   const screen = useRef<Terminal>(undefined);
+  const menu = useTerminalMenu(screen, session, controls, selected, floating, exited);
+  const { canPaste } = menu;
   const [match, setMatch] = useState({ index: 0, count: 0 });
   function find(value: string, index = 0) {
     setQuery(value);
@@ -63,6 +66,7 @@ export default function TerminalView({ session, exited, floating, selected, cont
     let ready = false;
     let ended = false;
     let disposed = false;
+    canPaste.current = () => ready && !!send && !ended && !disposed;
     function measure() {
       if (isFloating() || !send || !host.clientHeight || !host.clientWidth) return;
       const size = fit.proposeDimensions();
@@ -146,6 +150,7 @@ export default function TerminalView({ session, exited, floating, selected, cont
     });
     return () => {
       disposed = true;
+      canPaste.current = undefined;
       screen.current = undefined;
       controls.current.delete(session);
       fitPanel.current = undefined;
@@ -163,7 +168,8 @@ export default function TerminalView({ session, exited, floating, selected, cont
     }
   }, [focusRequest, session, controls]);
   return <div className="shell-body" onFocus={onFocus}>
-    <div ref={container} className="shell-screen" />
+    <div ref={container} className="shell-screen" {...menu.handlers} />
+    {menu.popup}
     {query !== undefined && <div className="terminal-find log-tools console-tools">
       <label><input type="search" autoFocus ref={search} aria-label={t('searchOutput')} placeholder={t('searchOutput')}
         value={query} onChange={event => find(event.target.value)} onKeyDown={event => {

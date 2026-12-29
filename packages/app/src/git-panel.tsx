@@ -1,7 +1,7 @@
 import { Disclosure } from './disclosure';
 import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useMutationState, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
-import { ArrowDown, ArrowUp, Check, ChevronDown, CloudUpload, GitGraph, Minus, Plus, RefreshCw, Undo2 } from 'lucide-react';
+import { Check, ChevronDown, CloudUpload, GitGraph, Minus, Plus, RefreshCw, Undo2 } from 'lucide-react';
 import { workspaceRequest } from '@twist/client';
 import { routes } from '@twist/core';
 import { useLocale } from '@twist/i18n';
@@ -11,7 +11,7 @@ import { useLiveRead } from './live';
 import { ChangeFiles, ChangeViewButton, type ChangeActions } from './change-files';
 import { useCommitHistory } from './git-history';
 import { useCommitMessage } from './commit-message';
-import { TrackingCounts } from './git-directions';
+import { DirectionButton, trackedAction, type Direction } from './git-directions';
 
 export interface DiffSelection { kind: 'diff'; draft: string; side: ChangeSide; path: string }
 
@@ -47,7 +47,8 @@ export function useGitWrites() {
   return new Map(pending.map(item => [item.id, progressOf(item)]));
 }
 interface Write {
-  id: number; family: number; action: GitAction; draft: string;
+  id: number; family: number; action?: GitAction; draft: string;
+  tracked?: { project: Project; direction: Direction };
 }
 
 function gitQuery(client: QueryClient, id: number) {
@@ -89,8 +90,16 @@ export function useGit(project: Project | undefined, visible: boolean, footer = 
   }
   const mutation = useMutation({
     mutationKey: writes, networkMode: 'always', retry: false, gcTime: 0,
-    mutationFn: async ({ id, action }: Write) => {
+    mutationFn: async ({ id, action, tracked }: Write) => {
       await client.cancelQueries({ queryKey: gitKey(id) });
+      // Collapsed repositories and project rows only read the target on an explicit click.
+      if (tracked) {
+        const fresh = await workspaceRequest<GitStatus>(routes.git, id, { action: 'viewChanges' });
+        const request = trackedAction(tracked.project, fresh, tracked.direction);
+        if (typeof request === 'string') throw new Error(request);
+        action = request;
+      }
+      if (!action) throw new Error('staleGit');
       if (action.action === 'undoCommit') {
         const { oid, version, projectVersion } = action;
         const { proof } = await workspaceRequest<{ proof: string }>(routes.git, id, {
@@ -156,6 +165,12 @@ export function useGit(project: Project | undefined, visible: boolean, footer = 
     },
     outcome: outcome?.id === id ? outcome : undefined,
     clearError: () => { if (id) setErrors(old => ({ ...old, [id]: '' })); },
+    runTracked(direction: Direction) {
+      if (!project || !id || !family || project.git?.scoped || project.state === 'missing' || busy || writing()) return;
+      setErrors(old => ({ ...old, [id]: '' }));
+      report(undefined);
+      mutation.mutate({ id, family, draft: '', tracked: { project, direction } });
+    },
     run: (action: GitAction) => {
       if (project?.git?.scoped || !enabled || !family || !draft || query.isError || busy || writing()) return;
       setErrors(old => ({ ...old, [id]: '' }));
@@ -168,8 +183,8 @@ export function useGit(project: Project | undefined, visible: boolean, footer = 
 export const sideLabel = { conflict: 'conflicts', staged: 'stagedChanges', changes: 'changes' } as const;
 export type Git = ReturnType<typeof useGit>;
 
-function Group({ side, status, selected, open, readOnly, ...actions }: ChangeActions & {
-  side: ChangeSide; status: GitStatus; selected?: DiffSelection; readOnly?: boolean;
+function Group({ side, project, status, selected, open, readOnly, ...actions }: ChangeActions & {
+  project: number; side: ChangeSide; status: GitStatus; selected?: DiffSelection; readOnly?: boolean;
   open: (diff: DiffSelection) => void;
 }) {
   const { t } = useLocale();
@@ -197,7 +212,7 @@ function Group({ side, status, selected, open, readOnly, ...actions }: ChangeAct
       <span className="change-group-count" aria-hidden>{files.length}</span>
     </div>
     <Disclosure open={expanded} keep className={actions.tree && side !== 'conflict' ? 'change-tree' : undefined}>
-      <ChangeFiles {...actions} readOnly={readOnly} files={files} side={side} version={status.version}
+      <ChangeFiles project={project} {...actions} readOnly={readOnly} files={files} side={side} version={status.version}
         selected={selected?.side === side ? selected.path : undefined}
         open={path => open({ kind: 'diff', draft: status.draft, side, path })} />
     </Disclosure>
@@ -362,17 +377,12 @@ export function GitPanel({ git, openRoot, selected, open, openFile, editingPaths
           aria-disabled={stale || conflict} onClick={() => !conflict && runRemote('publishBranch')}><CloudUpload size={15} aria-hidden /></IconButton> :
           <>
             <span className="git-counts">
-              {project && comparable && target === upstream &&
-                <TrackingCounts project={project} disabled={stale} numberOnly="behind" />}
-              <IconButton className="icon-button git-direction" tipClassName="git-tip" label={pullLabel} aria-disabled={!canPull}
-                loading={remoteWrite?.action === 'pullBranch' && remoteWrite.remote === target.name}
-                onClick={() => canPull && runRemote('pullBranch')}><ArrowDown size={14} aria-hidden /></IconButton>
-            </span>
-            <span className="git-counts">
-              {project && sameTarget && <TrackingCounts project={project} disabled={stale} numberOnly="ahead" />}
-              <IconButton className="icon-button git-direction" tipClassName="git-tip" label={pushLabel} aria-disabled={!canPush}
-                loading={remoteWrite?.action === 'pushBranch' && remoteWrite.remote === target.name}
-                onClick={() => canPush && runRemote('pushBranch')}><ArrowUp size={14} aria-hidden /></IconButton>
+              <DirectionButton action="pullBranch" count={comparable && target === upstream ? pull?.behind || undefined : undefined}
+                label={pullLabel} disabled={!canPull} loading={remoteWrite?.action === 'pullBranch' && remoteWrite.remote === target.name}
+                run={() => runRemote('pullBranch')} />
+              <DirectionButton action="pushBranch" count={sameTarget ? push?.ahead || undefined : undefined}
+                label={pushLabel} disabled={!canPush} loading={remoteWrite?.action === 'pushBranch' && remoteWrite.remote === target.name}
+                run={() => runRemote('pushBranch')} />
             </span>
           </>}
       </div>}
@@ -409,7 +419,7 @@ export function GitPanel({ git, openRoot, selected, open, openFile, editingPaths
             <Check size={14} />{t('commitStaged')}
           </button>}
       </form>}
-      {(['conflict', 'staged', 'changes'] as const).map(side => <Group key={side} side={side} readOnly={scope?.scoped}
+      {(['conflict', 'staged', 'changes'] as const).map(side => <Group project={git.project!.id} key={side} side={side} readOnly={scope?.scoped}
         tree={git.tree} editingPaths={editingPaths} openFile={openFile} restore={confirmRestore} pending={action}
         status={status} disabled={disabled} selected={selected} open={open} run={run} />)}
       {request && <PublishConfirmation branch={request.branch} remote={request.remote} project={project} allowed={!!canConfirm}

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.54
+
+- Pull or push directly from the matching count and arrow in the Git sidebar, project list, history and status bar. Compare commits in the commit graph.
+
+- Remember the selected diff view across files and projects on this device. Size line numbers to fit each side and reduce the space between change cards.
+- Right-click a project, file, tab, search result or Git entry to open it, copy its path or show it in Finder. Available actions follow the selected item and its permissions.
+- Use editing commands in text fields and the code editor without losing the selection. Open a context menu with Shift+F10 and dismiss it with Escape.
+- Copy selected terminal or log output. Paste into the chosen terminal with multiline protection, or clear and restore a log view.
+
 ## 0.1.53
 
 - Expand a review item to see its page link between the description and the steps.

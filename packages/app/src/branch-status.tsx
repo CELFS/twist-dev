@@ -50,7 +50,7 @@ export function BranchStatus({ git, drafts, openGit, graph, projects, jump }: {
     </button>
     {open && <BranchPicker project={project} projects={projects} jump={jump} version={version} drafts={drafts} dirty={!!status.files.length}
       dismiss={dismiss} switchTo={target => git.run({ action: 'switchBranch', target, projectVersion, version })} />}
-    <TrackingCounts project={project} disabled={open || !ready} zeros />
+    <TrackingCounts git={git} drafts={drafts} disabled={open || !ready} zeros="arrow" />
     <IconButton label={t('refreshLocal')} disabled={open || busy || !git.enabled} onClick={() => git.refresh()}>
       <RefreshCw size={14} />
     </IconButton>

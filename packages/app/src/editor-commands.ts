@@ -1,4 +1,5 @@
 import type { useLocale } from '@twist/i18n';
+import type { locationActions } from './context-menu';
 import type { EditorPosition } from '@twist/types';
 import { type editor, KeyCode, KeyMod } from 'monaco-editor/editor';
 
@@ -10,7 +11,7 @@ export function clearLastEdit(tab: Tab) {
 }
 
 export function editorCommands(view: editor.IStandaloneCodeEditor, t: ReturnType<typeof useLocale>['t'],
-  tab?: Tab, save?: () => void) {
+  tab?: Tab, save?: () => void, locations?: ReturnType<typeof locationActions>) {
   const mac = navigator.platform.startsWith('Mac');
   const actions: { dispose: () => void }[] = [];
   // Standalone quick access lists editor actions, excluding core commands such as undo.
@@ -28,6 +29,13 @@ export function editorCommands(view: editor.IStandaloneCodeEditor, t: ReturnType
         target.focus();
         target.trigger('keyboard', command, null);
       },
+    }));
+  }
+  for (const [id, run] of Object.entries(locations ?? {})) {
+    if (!run) continue;
+    actions.push(view.addAction({
+      id: 'twist.' + id, label: t(id), contextMenuGroupId: '8_location', contextMenuOrder: actions.length,
+      run: target => { if (!target.inComposition) run(); },
     }));
   }
   for (const enable of [true, false]) {

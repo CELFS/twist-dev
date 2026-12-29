@@ -5,7 +5,7 @@ import { routes } from '@twist/core';
 import { useLocale } from '@twist/i18n';
 import type { FileHistoryPage, HistorySelection } from '@twist/types';
 import { Loading, Modal, Spinner } from '@twist/ui';
-import { HistoryError } from './git-history';
+import { HistoryError, useHistoryMenu } from './git-history';
 
 interface FileHistoryProps {
   id: number; path: string; version: string; disabled: boolean; open: (selection: HistorySelection) => void;
@@ -24,6 +24,7 @@ export function FileHistory(props: FileHistoryProps) {
 
 function FileLog({ id, path, version, disabled, open }: FileHistoryProps) {
   const { t, i18n } = useLocale();
+  const menu = useHistoryMenu(!disabled, open);
   const query = useInfiniteQuery({
     queryKey: ['fileHistory', id, version, path], initialPageParam: { path, before: '' },
     enabled: !disabled, retry: false, gcTime: 0, staleTime: Infinity, networkMode: 'always',
@@ -36,14 +37,16 @@ function FileLog({ id, path, version, disabled, open }: FileHistoryProps) {
   });
   const next = () => query.fetchNextPage({ cancelRefetch: false });
   return <div className="file-history custom-scrollbar">
+    {menu.popup}
     {query.isPending && <Loading compact label={t('loading')} />}
     {query.isSuccess && !query.data.pages[0]?.entries.length && <p className="empty">{t('noCommits')}</p>}
     {query.data?.pages.map(page => page.entries.map(({ oid, subject, author, time, file, target }) => {
       const label = oid.slice(0, 8);
       const name = file.old ? file.old + ' → ' + file.path : file.path;
+      const entry: HistorySelection = { kind: 'history', project: id, history: version, file: file.id, target,
+        label, path: file.path, logPage: 'f' + oid };
       return <button key={oid} type="button" disabled={disabled} title={[subject, oid, name].join('\n')}
-        onClick={() => open({ kind: 'history', project: id, history: version, file: file.id, target,
-          label, path: file.path, logPage: 'f' + oid })}>
+        {...menu.bind(entry, file)} onClick={() => open(entry)}>
         <span className="history-line">
           <span className="change-state" data-state={file.state}>{file.state}</span>
           <span className="truncate flex-1">{subject || label}</span><code>{label}</code>

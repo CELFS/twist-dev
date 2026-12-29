@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { create } from 'zustand';
 import {
   Activity, ArrowLeft, ArrowRight, ClipboardCheck, NotebookPen, Files, GitBranch, Info,
@@ -19,6 +19,7 @@ import { useConsole } from './console-panel';
 import { useProjectNotices } from './project-notices';
 import { regroup, withGroup } from './group-order';
 import { ProjectDetails, ProjectList } from './project-list';
+import { readableChange } from './change-files';
 import { ChangeCounts, visibleChanges } from './project-changes';
 import { ReviewDraft } from './review-draft';
 import { useReview } from './review-panel';
@@ -26,6 +27,8 @@ import { GitPanel, resolveDiff, useGit, useRestoreChanges } from './git-panel';
 import { HistoryTree } from './history-tree';
 import { FileHistory } from './file-history';
 import type { GraphFileState } from './graph-files';
+import { useTextMenu } from './text-menu';
+import { CommandWorkspace } from './context-menu';
 import { useFileActions } from './file-actions';
 import { FileView, useFilePanel } from './file-panel';
 import { WorkspaceMenu, type Resolved } from './workspace-menu';
@@ -120,6 +123,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
     p.git?.root === p.path && p.state !== 'missing') : undefined;
   const projectAction = useProjectAction();
   const notices = useProjectNotices(projects, !disabled);
+  const textMenu = useTextMenu(notices.notify);
   const output = useConsole(state, current, () => {
     if (!bottomVisible) save({ bottomOpen: true });
   }, peek.floating === 'bottom', registered);
@@ -486,7 +490,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
     },
   } : undefined;
   const actions = useFileActions({
-    project: current, notify: notices.notify, busy: setManaging,
+    project: current, notify: notices.notify, busy: setManaging, open,
     disabled: !current || current.state === 'missing' || !!current.gitBusy || saving || fileComposing || !!pending || transferring || !!check,
     done(request) {
       const path = request.action === 'create' ? request.path : request.to;
@@ -503,7 +507,6 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
   const last = closed.find(entry => entry.project === selected && !lists.strip.some(t => t.path === entry.path));
   const fileTabs = { graph, lists, path, open, group: graphKey,
     saving: saving || !!pending || transferring, close, home: () => navigate(),
-    locations: actions.locations,
     locate: (item: FileTab) => {
       memory.treePath = undefined;
       if (active === item && leftVisible && tab === 'files') files.reveal(true);
@@ -562,8 +565,12 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
   const viewer = { close: closeComparison, wrapped, toggle: () => setWrapped(v => !v), fileHistory };
   const checkout = historical ? owner : diff ? current : undefined;
   const side = retained?.kind === 'diff' ? retained.side : undefined;
+  const retainedFile = useMemo(() => retained?.kind === 'diff' && git.status ?
+    resolveDiff(git.status, retained)?.file : undefined, [retained, git.status]);
   const comparison = retained ? {
-    side, path: retained.path,
+    side, path: retained.path, project: retained.kind === 'history' ? retained.project : selected!,
+    allowPath: retained.kind === 'history' || !!retainedFile && !retainedFile.blocked,
+    reveal: !!retainedFile && readableChange(retainedFile),
     label: t(retained.kind === 'history' ? ((!retained.logPage || retained.logPage.startsWith('c')) ? 'diffCompare' : 'diffHistory') :
       side === 'staged' ? 'diffIndex' : side === 'changes' ? 'diffWorktree' : 'diffConflict'),
     close: closeComparison,
@@ -698,7 +705,8 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
   }
   const empty = (message: string) => <p className="empty">{message}</p>;
   return (
-    <div className="workbench" style={{
+    <CommandWorkspace value={{ projects, notify: notices.notify }}>
+    <div className="workbench" {...textMenu} style={{
       '--panel-gap': sizes.gap + 'px', '--inner-gap': sizes.innerGap + 'px', '--top-gap': sizes.topGap + 'px',
     } as React.CSSProperties}>
       {actions.popup}
@@ -812,7 +820,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
             </Modal>}
             <div ref={overview} className="overview custom-scrollbar" hidden={!!source}
               onScroll={event => { if (!source) memory.listTop = Math.max(0, event.currentTarget.scrollTop); }}>
-              <ProjectList key={space?.name} notify={notices.notify} groups={state?.groups} organize={space ? groups => setSpace(old => old && ({ ...old, groups })) : undefined}
+              <ProjectList key={space?.name} notify={notices.notify} drafts={blocked} groups={state?.groups} organize={space ? groups => setSpace(old => old && ({ ...old, groups })) : undefined}
                 added={space ? setAwaiting : undefined} deselect={() => navigate(undefined, null)} mutation={projectAction} projects={projects} selected={selected} select={select} connected={!disabled}
                 expanded={expanded} setExpanded={setExpanded} filter={filter} setFilter={setFilter}
                 openReview={project => navigate(undefined, project.id, review.show)}
@@ -882,5 +890,6 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
         {status(output.showOutput)}
       </footer>
     </div>
+    </CommandWorkspace>
   );
 }

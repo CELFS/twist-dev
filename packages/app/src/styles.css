@@ -25,7 +25,7 @@ body, .git-diff .empty, .log-output > .muted {
   user-select: none;
 }
 input, textarea, [contenteditable]:not([contenteditable="false"]),
-.monaco-host, .shell-screen, .git-diff > div, .log-output {
+.monaco-host, .shell-screen, .git-diff > div, .log-output, .run-detail pre {
   -webkit-user-select: text;
   user-select: text;
 }

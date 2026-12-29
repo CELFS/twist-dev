@@ -126,7 +126,6 @@ function RepositoryRow({ project, hidden, active, select, isolate, visible, curr
         <span className="history-name truncate">{name}</span>
         {fetched && <span className="muted truncate">{fetched}</span>}
       </button>
-      {!!pending && <TrackingCounts project={project} disabled={!visible} />}
       <span className="history-tools">
         {isolate && <IconButton label={t('onlyRepository', { name })} onClick={isolate}><Filter size={14} /></IconButton>}
         <IconButton label={t('refreshHistory')} loading={refreshing} disabled={git.busy}
@@ -134,6 +133,7 @@ function RepositoryRow({ project, hidden, active, select, isolate, visible, curr
         {!!refs.data?.bases.length && <IconButton label={t('branchComparison')} aria-pressed={compare}
           onClick={() => { select(); setCompare(!compare); }}><GitCompare size={15} /></IconButton>}
       </span>
+      {!!pending && <TrackingCounts git={git} drafts={editing} disabled={!visible} />}
     </div>
     {!expanded && git.error && <HistoryError message={git.error} retry={refresh} />}
     <Disclosure open={expanded}><div className="history-children" key={status?.history}>
@@ -194,7 +194,7 @@ function BranchState({ project, git, refs, ready, compare, toggle, editing, ...v
       <Cloud size={15} aria-hidden />
       <span className="truncate">{counts && !counts.ahead && !counts.behind ? t('historySynced', { upstream: tracked }) : tracked}</span>
       {project.tracking?.upstream === tracked && !!(project.tracking.ahead || project.tracking.behind) &&
-        <TrackingCounts project={project} disabled={!ready} zeros />}
+        <TrackingCounts git={git} drafts={editing} disabled={!ready} zeros />}
     </div>}
     {!!refs.bases.length && <button className="history-line history-compare" title={label} aria-expanded={compare} onClick={toggle}>
       <ChevronDown size={13} aria-hidden /><GitCompare size={15} aria-hidden /><span className="truncate">{label ?? t('compareTarget')}</span>

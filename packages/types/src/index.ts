@@ -336,6 +336,7 @@ export interface HistorySelection {
 }
 export interface DiffPage {
   version: string;
+  lineDigits?: [number, number];
   changes: number[];
   total: number;
   pageSize: number;

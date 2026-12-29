@@ -8,6 +8,7 @@ import { Choice, Loading, Spinner } from '@twist/ui';
 import { type FileTab } from './file-tabs';
 import { defaults, MatchFlags, SearchTools } from './search-tools';
 import { ReplacePreview, type Replacement } from './search-replace';
+import { useContextMenu, useLocations } from './context-menu';
 import { ChangeIcon } from './change-icon';
 
 type Match = FileMatch & { project: number };
@@ -39,6 +40,8 @@ function revision(draft?: object) {
 export function FileSearch({ projects, current, disabled, open, dismiss, tabs, busy }: Props) {
   const { t } = useLocale();
   const quick = !!dismiss;
+  const menu = useContextMenu<Match>('search');
+  const locations = useLocations();
   const [mode, setMode] = useState<'names' | 'contents'>('names');
   const [scope, setScope] = useState(current ? 'current' : 'all');
   const [settings, change] = useState(defaults);
@@ -59,10 +62,10 @@ export function FileSearch({ projects, current, disabled, open, dismiss, tabs, b
     if (!quick) return;
     function outside(event: Event) {
       const target = event.target;
-      if (target instanceof Element && !popover.current?.contains(target) && !target.closest('.quick-open')) hide();
+      if (target instanceof Element && !popover.current?.contains(target) && !target.closest('.quick-open, [role="menu"]')) hide();
     }
     function escape(event: KeyboardEvent) {
-      if (event.key === 'Escape' && !event.isComposing) {
+      if (event.key === 'Escape' && !event.isComposing && !event.defaultPrevented && !document.querySelector('[role="menu"]')) {
         event.preventDefault();
         hide();
         document.querySelector<HTMLButtonElement>('.quick-open')?.focus();
@@ -185,7 +188,7 @@ export function FileSearch({ projects, current, disabled, open, dismiss, tabs, b
     return items.map((hit, i) => {
       const project = projects.find(p => p.id === hit.project);
       const name = hit.path.split('/').pop()!;
-      return <button type="button" key={key(hit) + ':' + hit.line + ':' + hit.column} data-active={index === offset + i}
+      return <button type="button" {...menu.bind(hit)} key={key(hit) + ':' + hit.line + ':' + hit.column} data-active={index === offset + i}
         disabled={disabled} onClick={e => { select(offset + i); choose(hit, e.detail > 1, e.detail > 0); }}
         title={[project?.name, hit.path, hit.line && hit.line + ':' + hit.column].filter(Boolean).join(' · ')}>
         <span className="flex min-w-0 items-center gap-1"><ChangeIcon name={name} />
@@ -227,6 +230,10 @@ export function FileSearch({ projects, current, disabled, open, dismiss, tabs, b
       close={changed => { show(undefined); if (changed) refresh(n => n + 1); }} />}
     {!quick && loading && <Loading compact label={t('loading')} />}
     {data?.error && <p role="alert" className="error">{t(data.error)}</p>}
+    {menu.popup(hit => ({
+      contextOpenFile: !disabled && (() => choose(hit, true, false)),
+      ...locations(hit.project, hit.path, !disabled),
+    }))}
     <div className="search-results custom-scrollbar" aria-busy={loading} ref={list}>
       {!query && !!first.length && <h3>{t('recentModified')}</h3>}
       {rows(first, 0)}

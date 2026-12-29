@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useImperativeHandle, useRef } from 'react';
+import { useContext, useEffect, useEffectEvent, useImperativeHandle, useRef } from 'react';
 import { useLocale } from '@twist/i18n';
 import { editor, languages, KeyCode, KeyMod, MarkerSeverity } from 'monaco-editor/editor';
 import 'monaco-editor/features/codicon/register.js';
@@ -37,6 +37,7 @@ import 'monaco-editor/features/format/register.js';
 import 'monaco-editor/features/clipboard/register.js';
 import 'monaco-editor/features/contextmenu/register.js';
 import 'monaco-editor/languages/definitions/register.all.js';
+import { CommandWorkspace, locationActions } from './context-menu';
 import { clearLastEdit, editorCommands } from './editor-commands';
 import { jsonQuickFix, languageResolver, registerLanguages } from './editor-language';
 
@@ -54,6 +55,7 @@ editor.addKeybindingRule({
 });
 
 interface Props {
+  project: number;
   models: EditorModels;
   metrics: React.RefObject<ReportMetrics | null>;
   commands: React.RefObject<(() => void) | null>;
@@ -68,8 +70,10 @@ interface Props {
 // Keep full selections local to the open tab. Client handoff carries bounded numeric ranges.
 const selections = new WeakMap<Props['position'], NonNullable<ReturnType<editor.ICodeEditor['getSelections']>>>();
 
-export default function CodeEditor({ models, metrics, commands, path, jump, text, compare, editable, wrap, change, save, setComposing, position, reveal }: Props) {
+export default function CodeEditor({ project, models, metrics, commands, path, jump, text, compare, editable, wrap, change, save, setComposing, position, reveal }: Props) {
   const { t } = useLocale();
+  const workspace = useContext(CommandWorkspace)!;
+  const owner = workspace.projects.find(p => p.id === project);
   const host = useRef<HTMLDivElement>(null);
   const instance = useRef<editor.IStandaloneCodeEditor | null>(null);
   const diskView = useRef<editor.IStandaloneCodeEditor | null>(null);
@@ -206,10 +210,11 @@ export default function CodeEditor({ models, metrics, commands, path, jump, text
     };
   }, [path, comparing]);
   useEffect(() => {
-    const stop = editorCommands(instance.current!, t, position, comparing ? undefined : onSave);
-    const stopOriginal = diskView.current && editorCommands(diskView.current, t);
+    const locations = locationActions(owner, path, workspace.notify);
+    const stop = editorCommands(instance.current!, t, position, comparing ? undefined : onSave, locations);
+    const stopOriginal = diskView.current && editorCommands(diskView.current, t, undefined, undefined, locations);
     return () => { stop(); stopOriginal?.(); };
-  }, [path, comparing, t]);
+  }, [path, comparing, t, project, owner?.path, owner?.state, owner?.gitBusy, workspace.notify]);
   useEffect(() => {
     // Monaco checks readOnly when the code action provider is registered.
     const view = instance.current!;

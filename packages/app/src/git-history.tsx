@@ -7,6 +7,7 @@ import { routes } from '@twist/core';
 import { useLocale } from '@twist/i18n';
 import type { HistoryEntry, HistoryFile, HistoryPage, HistoryRefs, HistorySelection, Project } from '@twist/types';
 import { IconButton, Loading, Modal, SelectMenu, Spinner, Tooltip } from '@twist/ui';
+import { useContextMenu, useLocations } from './context-menu';
 import { ChangeIcon } from './change-icon';
 import { DirectoryRows, organize, type FolderState } from './change-files';
 import { WorktreeSource, type SourceLink } from './worktree-source';
@@ -77,10 +78,24 @@ export function HistoryFiles(props: HistoryFileProps) {
   return <HistoryFileList {...props} query={query} />;
 }
 
+export function useHistoryMenu(enabled: boolean, open: (entry: HistorySelection) => void) {
+  const menu = useContextMenu<{ entry: HistorySelection; deleted: boolean }>('history');
+  const locations = useLocations();
+  return {
+    bind: (entry: HistorySelection, file: HistoryFile) =>
+      !file.blocked && menu.bind({ entry, deleted: file.state === 'D' }),
+    popup: menu.popup(({ entry, deleted }) => ({
+      contextOpenDiff: enabled && (() => open(entry)),
+      ...locations(entry.project, entry.path, enabled && !deleted),
+    })),
+  };
+}
+
 export function HistoryFileList({ id, history, target, logPage, label, enabled, open, selected, link, query, tree, folders }: HistoryFileProps & {
   query: ReturnType<typeof useHistoryFiles>; tree?: boolean; folders?: FolderState;
 }) {
   const { t } = useLocale();
+  const menu = useHistoryMenu(enabled, open);
   const active = useRef<HTMLDivElement>(null);
   const dir = useMemo(() => tree && query.data ? organize(query.data, true) : undefined, [tree, query.data]);
   useLayoutEffect(() => {
@@ -95,7 +110,8 @@ export function HistoryFileList({ id, history, target, logPage, label, enabled, 
     const name = file.path.split('/').at(-1)!;
     const current = selected?.project === id && selected.file === file.id;
     return <div key={file.id} className="history-line history-file" data-active={current} ref={current ? active : undefined}>
-      <button className="history-summary" disabled={!enabled || file.blocked} aria-pressed={current}
+      <button className="history-summary" {...menu.bind(entry, file)}
+        disabled={!enabled || file.blocked} aria-pressed={current}
         title={file.blocked ? t('protectedFile') : title} onClick={() => open(entry)}>
         <ChangeIcon name={name} /><span className="truncate flex-1">{tree ? name : title}</span>
         <span className="change-state" data-state={file.state}>{file.state}</span>
@@ -106,6 +122,7 @@ export function HistoryFileList({ id, history, target, logPage, label, enabled, 
     </div>;
   }
   return <div className={dir ? 'change-tree' : 'history-children'}>
+    {menu.popup}
     {dir ? <DirectoryRows dir={dir} row={row} folders={folders} /> : query.data.map(row)}
   </div>;
 }

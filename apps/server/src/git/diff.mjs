@@ -13,11 +13,11 @@ export function cachedPage(key, version, page) {
   return result(entry, page);
 }
 
-function result({ version, total, pages, addedLines }, page) {
+function result({ version, total, pages, addedLines, lineDigits }, page) {
   const { data, changes, next } = pages.get(page);
   const rows = JSON.parse(data.toString());
   if (!page && addedLines) rows[0][1] = addedLines === 1 ? '+1' : '+1–' + addedLines;
-  return { version, total, pageSize, page, rows,
+  return { version, total, pageSize, page, rows, lineDigits,
     changes:next.row === undefined ? changes : [...changes, next.row] };
 }
 
@@ -51,7 +51,7 @@ function patchRows(mode, append) {
         left = Number(header[2] ?? 1);
         after = Number(header[3]);
         right = Number(header[4] ?? 1);
-        if (cards) append(['hunk', '−' + range(before, left) + '    +' + range(after, right)]);
+        if (cards) append(['hunk', '−' + range(before, left) + '  +' + range(after, right)]);
         if (more) continued = 'skip';
         return;
       }
@@ -79,6 +79,7 @@ export function diffPages(page, added, mode) {
   // Each page keeps the nearest change on either side, even outside the cached window.
   let changes = [], next = {}, changing = false;
   let targetLine = added ? 1 : 0;
+  let lastOld = 0, lastNew = 0;
   let inPatch = !!mode || added;
   function flush() {
     const index = Math.floor((total - 1) / pageSize);
@@ -107,6 +108,9 @@ export function diffPages(page, added, mode) {
     store(row);
   }
   function store(row) {
+    // Keep the gutter stable across pages, even when earlier rows have been evicted.
+    if (row[3]) lastOld = row[3];
+    if (row[2]) lastNew = row[2];
     if (bytes < budget) rows.push(row);
     if (++total % pageSize === 0) flush();
   }
@@ -164,7 +168,8 @@ export function diffPages(page, added, mode) {
       if (rows.length) flush();
       if (!total && !page) pages.set(0, { data:Buffer.from('[]'), changes, next });
       if (!pages.has(page)) throw Error();
-      const entry = { pages, version, total, addedLines:addedCard ? targetLine - 1 : 0 };
+      const lineDigits = mode ? [String(lastOld).length, String(lastNew).length] : undefined;
+      const entry = { pages, version, total, lineDigits, addedLines:addedCard ? targetLine - 1 : 0 };
       const drop = id => {
         clearTimeout(snapshots.get(id).timer);
         snapshots.delete(id);
