@@ -10,12 +10,18 @@ import { animatePrompt, terminalText, findOutput } from './terminal-output';
 import type { TerminalControls } from './terminal-panes';
 import '@xterm/xterm/css/xterm.css';
 
-// Move the prompt to the first row of the local viewport, preserving normal scrollback.
+// Move the current logical line to the top before erasing local scrollback.
 export function clearViewport(terminal: Terminal) {
-  const { type, cursorX, cursorY } = terminal.buffer.active;
-  if (type !== 'normal' || !cursorY) return;
+  const buffer = terminal.buffer.active;
+  if (buffer.type !== 'normal') return;
+  const { cursorX, cursorY, baseY } = buffer;
+  let first = cursorY;
+  while (first > 0 && buffer.getLine(baseY + first)?.isWrapped) first--;
+  terminal.clearSelection();
   terminal.scrollToBottom();
-  terminal.write('\x1b[' + terminal.rows + ';1H' + '\n'.repeat(cursorY) + '\x1b[1;' + (cursorX + 1) + 'H');
+  const move = first ? '\x1b[' + terminal.rows + ';1H' + '\n'.repeat(first) +
+    '\x1b[' + (cursorY - first + 1) + ';' + (cursorX + 1) + 'H' : '';
+  terminal.write(move + '\x1b[3J');
 }
 
 export default function TerminalView({ session, exited, floating, selected, controls, onFocus, focusRequest }: {

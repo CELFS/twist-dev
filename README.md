@@ -202,6 +202,7 @@ For automatic Next.js worktrees, review the target and branch before confirming 
 Choose **Standalone terminal** or the terminal button on a project or worktree. Check the starting directory before launching a shell. Standalone sessions start in your home folder unless you choose a different default in terminal settings. A changed default applies to new sessions only.
 
 - Select a terminal tab to join its live session from the browser or desktop. Both windows can type into the same shell. The shared screen fits the smaller viewport. Use **+** to create another session and choose its starting directory.
+- The eraser and **Clear terminal view** remove earlier output from the current view, including scrollback. The current input line stays in place. Other windows and the shared session history are unchanged.
 - Switching tabs, hiding the panel, or disconnecting a window leaves the shell running. Reconnecting restores the screen and up to 2,000 lines of scrollback. **End session** stops the shell for all connected windows. Stopping the local service ends all sessions.
 - Split the current terminal directly in its working directory when available. Use the split button on another session to show it alongside the current one.
 - Removing a session takes effect immediately in all connected windows. It stops the shell or service and discards pending input. Closing a pane leaves its session running.

@@ -2,6 +2,7 @@
 
 ## 0.1.60
 
+- The terminal eraser and context menu clear scrollback in the current view while keeping the current input line.
 - Drag the top edge of the Notes editor to resize it. The project and line break hint appear inside the editor, and **New note** replaces **Next**.
 - The left sidebar button now sits beside the logo. Hover over the logo to see the app name and version.
 - Add project shows the chosen folders in the drop area and marks duplicates. Add all available folders without selecting them again.
