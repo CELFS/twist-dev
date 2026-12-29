@@ -22,6 +22,7 @@ export interface Catalog {
 interface Props {
   projects: Project[]; groups: ProjectGroup[]; revision: number; settings: number; current?: number; busy: boolean;
   choice: { scope?: string; release?: string };
+  expandedGroups: Set<string>;
   choose: (change: { scope?: string; release?: string }) => void;
   visit: (scope: string, page: string, target?: ReviewTarget) => void;
   available: (scope: string, target?: ReviewTarget) => boolean;
@@ -112,7 +113,7 @@ function Archive(props: Props & { catalog: Catalog; scopes: string[] }) {
     }} />;
 }
 
-function Version({ project, projects, focus, pin, revision, previews, owners, version, versions, select, busy, visit, available }: Props & {
+function Version({ project, projects, focus, pin, revision, previews, owners, version, versions, select, busy, visit, available, expandedGroups }: Props & {
   focus: boolean; pin: (version?: string) => void;
   project?: Project; previews: string[]; owners: string[]; version: string; versions: string[]; select: (value: string) => void;
 }) {
@@ -158,7 +159,7 @@ function Version({ project, projects, focus, pin, revision, previews, owners, ve
       <ReviewFocus archive={revision} runs={runs} items={items} projects={projects} version={version} project={project} busy={busy} visit={visit} available={available}
         close={() => pin()} refresh={() => void detail.refetch()} />
     </Suspense>}
-    <ReviewGroups items={items}>{(item, index) => <CheckRow key={item.scope + '/' + item.id} item={item} version={version}
+    <ReviewGroups items={items} memory={{ project: project?.id, version, expanded: expandedGroups }}>{(item, index) => <CheckRow key={item.scope + '/' + item.id} item={item} version={version}
       index={index} digits={String(items.length).length} mark={mark.mutate} visit={openPage}
       disabled={mark.isPending || detail.isPlaceholderData || busy} canVisit={!busy && available(item.scope, item.pageInfo)} />}</ReviewGroups>
   </section>;

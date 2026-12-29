@@ -158,7 +158,9 @@ With the local service running, use `pnpm review:import --list` from the source 
 | `uploads`, `assets` | A project-relative JSON file listing uploaded URLs for the release and an array of assets. Each asset has a source `file`, an exact public HTTPS `url` and an optional expected lowercase `sha256`. |
 | `typecheck`, `build` | Names of reviewed package scripts for the two checks. |
 
-Add `"groupPath": ["Catalog", "Filters"]` to each related checklist item or page rule. **Review** and **Focus review** show adjacent checks under collapsible headings in the supplied order. Checks without a path can appear alongside grouped checks. Moving a check between groups preserves its progress and feedback.
+For each version, we recommend at most one level of grouping by default. Put checks directly under each heading, use multiple groups side by side or leave checks ungrouped. Add `"groupPath": ["Filters"]` to related checklist items or page rules. Keep the project and version in their own fields. For a deeper checklist, ask the AI for nested groups or supply a path such as `"groupPath": ["Catalog", "Filters"]`.
+
+Select a heading in **Review** or **Focus review** to expand or collapse adjacent checks in their original order. **Review** remembers which groups are open when you switch projects or versions in the same window. Moving a check between groups preserves its progress and feedback.
 
 Use a Markdown heading with a relative page link, a quoted prerequisite and one action and observable result per bullet. Append ` | risk` to the heading to separate an independent scenario.
 

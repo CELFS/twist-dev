@@ -49,8 +49,8 @@ Save the following as `change.json`. Replace the zeroes with the revision you ju
   "change": {
     "mode": "upsert",
     "items": [
-      {"id":"search","title":"Search","page":"/search","note":"Use the sample catalog.","steps":"Enter blue.","expected":"Only blue entries appear.","groupPath":["Catalog","Filters"]},
-      {"id":"clear","title":"Clear filters","page":"/search","note":"Apply a filter.","steps":"Select Clear.","expected":"All entries return.","groupPath":["Catalog","Filters"]}
+      {"id":"search","title":"Search","page":"/search","note":"Use the sample catalog.","steps":"Enter blue.","expected":"Only blue entries appear.","groupPath":["Filters"]},
+      {"id":"clear","title":"Clear filters","page":"/search","note":"Apply a filter.","steps":"Select Clear.","expected":"All entries return.","groupPath":["Filters"]}
     ]
   }
 }
@@ -62,14 +62,16 @@ If the response is lost, retry exactly the same request. A replay returns the or
 
 ## Nested groups
 
-Use the optional `groupPath` array on each imported or updated item, including a merge destination. Supply one nonblank name per level, outermost first. Names are literal. Omit the field on a complete item to place it at the top level. This path is separate from the project or group `scope`.
+For both AI-generated and manually written checklists, we recommend at most one level of grouping by default. A version can have several peer groups with checks directly under each heading. Leave any or all checks ungrouped if that reads better. Keep the project and version in `scope` and `version`.
+
+Use the optional `groupPath` array on each imported or updated item, including a merge destination. Omit the field on a complete item to place it at the top level. For deeper checklists, ask the AI to generate nested groups or supply a path such as `"groupPath":["Catalog","Filters"]`. Supply one nonblank name per level, outermost first. Names are literal.
 
 Adjacent checks share headings for the common part of their paths. A path that resumes after an unrelated row starts a new section so the row order and numbering stay intact. Only checks count toward progress. Changing only the path appears in `updated` and preserves feedback and completed status. Queries and backups include the path.
 
 For `--generate`, add the path to the matching `pages` rule. Match the Markdown page and risk exactly, or list the changed files for the rule. Keep the same path for samples merged into one template and risk. A partial generation without a path keeps the existing group.
 
 ```json
-{"pages":[{"page":"/search","groupPath":["Catalog","Filters"]},{"page":"/filters","groupPath":["Catalog","Filters"]}]}
+{"pages":[{"page":"/search","groupPath":["Filters"]},{"page":"/cart","groupPath":["Checkout"]}]}
 ```
 
 ## Change modes

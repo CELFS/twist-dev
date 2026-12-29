@@ -19,6 +19,7 @@ export function useReview(state: WorkspaceSnapshot | undefined, show: () => void
   const roots = projects.filter(p => !p.parent && p.port && p.state !== 'missing');
   const mutation = useProjectAction();
   const [editing, edit] = useState(false);
+  const [expandedGroups] = useState(() => new Set<string>());
   const defaults = {
     revision, scope: undefined as string | undefined, release: undefined as string | undefined, language: config.defaultLanguage, page: config.defaultPage || 'home',
     custom: '', ids: [] as number[], done: [] as string[],
@@ -90,7 +91,7 @@ export function useReview(state: WorkspaceSnapshot | undefined, show: () => void
     </Suspense>,
     panel: <div className="review-panel">
       {state && <ReviewChecklist revision={state.archiveRevision} settings={revision} current={current} projects={projects} groups={state.groups}
-        choice={choice} choose={update} busy={busy} visit={openPage}
+        choice={choice} choose={update} expandedGroups={expandedGroups} busy={busy} visit={openPage}
         available={(scope, target) => scope === 'app' || !!recommendations(scope, target).length} />}
       {error && <p className="error" role="alert">{t(error)}</p>}
       <details className="review-batch">
