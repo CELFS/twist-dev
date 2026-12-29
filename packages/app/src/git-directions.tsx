@@ -44,7 +44,7 @@ export function TrackingCounts({ git, drafts, disabled, zeros }: {
   const { project, status, progress } = git;
   const tracking = project?.tracking;
   if (!project?.branch || project.git?.scoped || !tracking) return null;
-  return <span className="git-counts">
+  return <span className="git-counts" data-ahead={tracking.ahead > 0 || undefined}>
     {(['pullBranch', 'pushBranch'] as const).map(action => {
       const pull = action === 'pullBranch';
       const count = pull ? tracking.behind : tracking.ahead;

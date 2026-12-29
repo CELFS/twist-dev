@@ -2,6 +2,7 @@
 
 ## 0.1.55
 
+- A border highlights the pull and push counts in the project list when local commits are ahead of the upstream. It stays still when reduced motion is enabled.
 - Switching projects in the list keeps your scroll position, group filter and expanded worktrees.
 - See syntax highlighting in both hunks and full files when reviewing commit history, staged changes and unstaged changes.
 - Open **Keyboard shortcuts** in workspace preferences to see which keys work in each area on your platform.
