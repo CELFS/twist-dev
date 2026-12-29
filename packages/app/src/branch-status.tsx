@@ -30,7 +30,8 @@ export function BranchStatus({ git, drafts, openGit, graph, projects, jump }: {
     wasOpen.current = open;
   }, [picker, open, dismiss]);
   const conflict = git.error === 'branchUnsafe';
-  const title = [project.name, branch || commit, tracking?.upstream].filter(Boolean).join(' · ');
+  const details = [project.name, branch || commit, tracking?.upstream].filter(Boolean);
+  const title = details.join(' · ');
   const reminder = project.mainReminder && branch === 'main' && <AlertCircle size={16} className="main-reminder"
     aria-label={t('mainReminder')} role="img" />;
   if (project.git?.scoped) return <div className="branch-status">
@@ -55,7 +56,8 @@ export function BranchStatus({ git, drafts, openGit, graph, projects, jump }: {
       <RefreshCw size={14} />
     </IconButton>
     <span className="status-divider" aria-hidden />
-    <IconButton className="icon-button status-graph" label={t('commitGraph') + ' · ' + title}
+    <IconButton className="icon-button status-graph" tipClassName="git-tip whitespace-pre-line"
+      label={[t('commitGraph'), ...details].join('\n')}
       disabled={!ready || open || !graph} onClick={graph}>
       <GitGraph size={14} aria-hidden /><span>{t('commitGraph')}</span>
     </IconButton>

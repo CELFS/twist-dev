@@ -461,8 +461,8 @@
   "checkRightOrderExpected": "The new order persists and the selected tab stays active.",
   "checkServices": "Service overview",
   "checkServicesNote": "The status bar uses current project states.",
-  "checkServicesSteps": "Hover over the service count or focus it with Tab.",
-  "checkServicesExpected": "Running counts match the project list and status details are readable.",
+  "checkServicesSteps": "Hover over the service count and the local service connection status, then focus each with Tab.",
+  "checkServicesExpected": "Running counts match the project list. Hovering or focusing either control shows its details without a click.",
   "checkResize": "Sidebar widths",
   "checkResizeNote": "Both sides save their own widths.",
   "checkResizeSteps": "Quickly drag each sidebar to its limit, release and reload at the same window size.",
@@ -887,7 +887,7 @@
   "checkSessionRailExpected": "Split and remove actions appear when needed. Resizing the list preserves the pane ratio and leaves both terminals usable.",
   "checkWindowFrame": "Full screen and status bar",
   "checkWindowFrameNote": "Use a Mac and a branch in sync with its upstream.",
-  "checkWindowFrameSteps": "Start and restore a full-screen window. Leave and reenter full screen. Open the graph to the right of Refresh in the status bar.",
+  "checkWindowFrameSteps": "Start and restore a full-screen window. Leave and reenter full screen. Hover over the commit graph button to the right of Refresh in the status bar. Check that the title, project, branch and upstream appear on separate lines, then open the graph.",
   "checkWindowFrameExpected": "Only a regular window reserves space for window controls. Both arrows stay visible and disabled at zero. The graph opens for this worktree without syncing.",
   "releaseSummary33": "Follow colored branches, inspect changed files, compare Git counts and expand commit messages.",
   "checkGraphTracks": "Follow branch colors",
@@ -1674,8 +1674,8 @@
   "checkDiffScrollExpected": "The toolbar height stays steady and the diff scrolls without jumping or flickering. Arrows with no target are disabled. The other arrows still jump to the corresponding changes.",
   "checkPanelEdges": "Preview collapsed panels at the window edges",
   "checkPanelEdgesNote": "Collapse the left, right and bottom panels on desktop and in the browser.",
-  "checkPanelEdgesSteps": "Narrow the window. Hover near each side, move between the edge and the sidebar, then click the pin in the top right. Collapse each panel from the toolbar. Keep the pointer over the button, then move away and back. Collapse the left sidebar, select a project and pin the preview. Preview the bottom panel, move out or press Esc. Pass quickly over an edge and drag across it.",
-  "checkPanelEdgesExpected": "A collapsed panel stays closed until the pointer leaves and returns. Previews leave the workspace size unchanged and stay open as you move inside. Only floating sidebars show a pin. Pinning hides the pin and keeps the sidebar open on pointer exit or Esc. Unpinned previews close on exit or Esc. Passing quickly or dragging does not open a panel.",
+  "checkPanelEdgesSteps": "Narrow the window. Hover near each side, move between the edge and the sidebar, then click the pin in the top right. Move out, click the project area and press Esc. Click the pin again to unpin. Open and collapse each panel from the toolbar. Keep the pointer over the button, then move away and back. Collapse the left sidebar, select a project and pin the preview. Preview the bottom panel, move out or press Esc. Pass quickly over an edge and drag across it.",
+  "checkPanelEdgesExpected": "A collapsed panel stays closed until the pointer leaves and returns. Previews leave the workspace size unchanged and stay open as you move inside. Only floating sidebars show a pin. The highlighted pin keeps the sidebar floating over the project area and terminal without resizing them. Moving out, clicking elsewhere or pressing Esc leaves it pinned. Unpinned previews close on exit or Esc. Passing quickly or dragging does not open a panel.",
   "addProjectCount": "Add projects ({{count}})",
   "checkAddProjectPreview": "Adding projects and identifying duplicates",
   "checkAddProjectPreviewNote": "Prepare a listed folder, two new folders and a workspace file containing them.",
@@ -1760,5 +1760,6 @@
   "checkGraphActions": "Use Git actions in the commit graph",
   "checkGraphActionsNote": "Use a disposable repository with local and tracking branches and a test remote.",
   "checkGraphActionsSteps": "Select a commit, then another. Open Commit, Pull, Push and Fetch. Check the current branch and remote. Create a branch, switch to it, and merge a different branch. Test Stash with staged and untracked files. Cancel each dialog before repeating the operation.",
-  "checkGraphActionsExpected": "Only the selected commit has an outer ring. Actions appear before the branch name. Commit, Pull and Push badges show changed files, incoming commits and outgoing commits respectively when counts are positive. Commit opens the Git panel. Canceling leaves the repository unchanged. Other actions use the displayed source, destination and file options."
+  "checkGraphActionsExpected": "Only the selected commit has an outer ring. Actions appear before the branch name. Commit, Pull and Push badges show changed files, incoming commits and outgoing commits respectively when counts are positive. Commit opens the Git panel. Canceling leaves the repository unchanged. Other actions use the displayed source, destination and file options.",
+  "unpinSidebar": "Unpin sidebar"
 }

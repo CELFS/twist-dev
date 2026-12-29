@@ -105,12 +105,12 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
   const sizes = fitLayout({ ...layout, ...preview }, width, height, native);
   const disabled = !state;
   const peek = usePanelPreview(layout, disabled);
-  const leftVisible = layout.leftOpen || peek.floating === 'left';
+  const leftVisible = layout.leftOpen || peek.isFloating('left');
   const bottomVisible = layout.bottomOpen || peek.floating === 'bottom';
-  const rightVisible = layout.rightOpen || peek.floating === 'right';
+  const rightVisible = layout.rightOpen || peek.isFloating('right');
   const showLeft = useRetained(leftVisible);
-  const peekLeft = useRetained(peek.floating === 'left');
-  const peekRight = useRetained(peek.floating === 'right');
+  const peekLeft = useRetained(peek.isFloating('left'));
+  const peekRight = useRetained(peek.isFloating('right'));
   const projects = state?.projects ?? [];
   const [nav, setNav] = useState(() => navigation());
   const { selected, source, position } = nav.current;
@@ -161,14 +161,14 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
     show => navigate(undefined, selected, show));
   const review = useReview(state, () => {
     setRight('review');
-    if (!layout.rightOpen) save({ rightOpen: true });
+    if (!layout.rightOpen && !peek.pinned('right')) save({ rightOpen: true });
   }, selected, client !== 'desktop' ? 'preview' : reviewForeground ? 'previewForeground' : 'previewBackground', page => {
     if (page === 'projects') navigate();
     else if (page === 'review' || page === 'records') {
       setRight(page);
-      if (!layout.rightOpen) save({ rightOpen: true });
+      if (!layout.rightOpen && !peek.pinned('right')) save({ rightOpen: true });
     } else if (page === 'files' || page === 'search' || page === 'git') {
-      save({ leftOpen: true, leftTab: page });
+      save(peek.pinned('left') ? { leftTab: page } : { leftOpen: true, leftTab: page });
     } else if (page === 'terminal' || page === 'logs' || page === 'tasks') {
       output.setPanel(page);
       if (!layout.bottomOpen) save({ bottomOpen: true });
@@ -206,7 +206,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
     output.setPanel(view?.bottom ?? 'terminal');
     setExpanded(view?.expanded ?? []);
     setFilter(view?.filter ?? '');
-    peek.dismiss();
+    peek.reset();
     setPreview({});
     setQuick(false);
   }
@@ -373,7 +373,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
       const changed = new Map(views.map(v => [keys.get(v.project), v.graphOpen]));
       if (view.source?.kind === 'graph' && view.selected) changed.set(keys.get(view.selected), true);
       rememberGraph([...graphs.filter(key => !changed.has(key)), ...[...changed].flatMap(([key, open]) => key && open ? [key] : [])]);
-      peek.dismiss();
+      peek.reset();
       setQuick(false);
       setPreview({});
       setExpandedFolders(new Set(view.expandedFolders));
@@ -528,7 +528,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
     locate: (item: FileTab) => {
       memory.treePath = undefined;
       if (active === item && leftVisible && tab === 'files') files.reveal(true);
-      save({ leftOpen: true, leftTab: 'files' });
+      save(peek.pinned('left') ? { leftTab: 'files' } : { leftOpen: true, leftTab: 'files' });
       open(item.path, true);
     },
     reopen: last && (() => {
@@ -632,9 +632,11 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
   }
 
   function sidebarTools(side: 'left' | 'right', tools?: React.ReactNode) {
-    if (peek.floating !== side) return tools;
-    return <>{tools}<IconButton label={t('pinSidebar')} aria-controls={side} onClick={() => toggle(side)}>
-      <Pin size={14} aria-hidden />
+    if (!peek.isFloating(side)) return tools;
+    const pinned = peek.pinned(side);
+    return <>{tools}<IconButton label={t(pinned ? 'unpinSidebar' : 'pinSidebar')} aria-controls={side}
+      aria-pressed={pinned} onClick={() => peek.togglePin(side)}>
+      <Pin size={14} fill={pinned ? 'currentColor' : 'none'} aria-hidden />
     </IconButton></>;
   }
 

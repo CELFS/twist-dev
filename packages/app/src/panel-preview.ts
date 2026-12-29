@@ -8,6 +8,7 @@ const popup = () => document.querySelector('[role="dialog"], [role="menu"]');
 
 export function usePanelPreview(layout: Layout, disabled: boolean) {
   const [active, setActive] = useState<{ panel: Panel; fromProject?: boolean }>();
+  const [pins, setPins] = useState({ left: false, right: false });
   const collapsed = useRef<{ panel: Panel; bounds: DOMRect }>(undefined);
   const edge = useRef<Panel>(undefined);
   const opening = useRef<number>(undefined);
@@ -20,8 +21,25 @@ export function usePanelPreview(layout: Layout, disabled: boolean) {
     window.clearTimeout(closing.current);
     distance.current = undefined;
   }
+  function pinned(id: Panel) {
+    return id !== 'bottom' && pins[id] && !disabled && !layout[visibility(id)];
+  }
+  function isFloating(id: Panel) {
+    return floating === id || pinned(id);
+  }
+  function togglePin(side: 'left' | 'right') {
+    if (!isFloating(side)) return;
+    cancel();
+    const release = pinned(side);
+    setPins(current => ({ ...current, [side]: !release }));
+    setActive(release ? { panel: side } : undefined);
+  }
+  function reset() {
+    dismiss();
+    setPins({ left: false, right: false });
+  }
   function previewProject() {
-    if (disabled || layout.leftOpen) return;
+    if (disabled || layout.leftOpen || pinned('left')) return;
     cancel();
     setActive({ panel: 'left', fromProject: true });
   }
@@ -44,7 +62,10 @@ export function usePanelPreview(layout: Layout, disabled: boolean) {
   useEffect(() => {
     window.clearTimeout(opening.current);
     if (!floating && active) dismiss();
-  }, [disabled, active, floating, layout.leftOpen, layout.bottomOpen, layout.rightOpen]);
+    if ((pins.left && !pinned('left')) || (pins.right && !pinned('right'))) {
+      setPins({ left: pinned('left'), right: pinned('right') });
+    }
+  }, [disabled, active, floating, pins, layout.leftOpen, layout.bottomOpen, layout.rightOpen]);
 
   useEffect(() => {
     function escape(event: KeyboardEvent) {
@@ -99,7 +120,7 @@ export function usePanelPreview(layout: Layout, disabled: boolean) {
   }, [active, floating]);
 
   function canPreview(panel: Panel, event: React.PointerEvent) {
-    return event.pointerType !== 'touch' && !event.buttons && !disabled && !layout[visibility(panel)];
+    return event.pointerType !== 'touch' && !event.buttons && !disabled && !layout[visibility(panel)] && !pinned(panel);
   }
   function blockHover(panel: Panel, button: HTMLElement) {
     collapsed.current = { panel, bounds: button.getBoundingClientRect() };
@@ -160,8 +181,8 @@ export function usePanelPreview(layout: Layout, disabled: boolean) {
   }
   function panel(id: Panel) {
     return {
-      hidden: !layout[visibility(id)] && floating !== id,
-      'data-floating': floating === id || undefined,
+      hidden: !layout[visibility(id)] && !isFloating(id),
+      'data-floating': isFloating(id) || undefined,
       onPointerEnter: floating === id ? () => {
         if (id !== 'bottom' && edge.current === id) edge.current = undefined;
         cancel();
@@ -169,5 +190,6 @@ export function usePanelPreview(layout: Layout, disabled: boolean) {
       onPointerLeave: floating === id ? () => leave(180) : undefined,
     };
   }
-  return { floating, trigger, blockHover, edges, panel, previewProject, dismiss, cancelOpening: () => window.clearTimeout(opening.current) };
+  return { floating, isFloating, pinned, togglePin, reset, trigger, blockHover, edges, panel, previewProject, dismiss,
+    cancelOpening: () => window.clearTimeout(opening.current) };
 }
