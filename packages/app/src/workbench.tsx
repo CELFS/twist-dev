@@ -845,7 +845,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
                 expanded={expanded} setExpanded={setExpanded} filter={filter} setFilter={setFilter}
                 openReview={project => navigate(undefined, project.id, review.show)}
                 review={review} openService={output.openService} showOutput={output.showOutput} stopService={output.stopService}
-                terminal={output.openTerminal} logs={output.openLogs} />
+                hasShell={id => shells.some(s => s.project === id)} terminal={output.openTerminal} logs={output.openLogs} />
             </div>
           </main>
           <section id="bottom" {...peek.panel('bottom')} aria-label={t('bottom')} style={{ height: sizes.bottom.value }}>

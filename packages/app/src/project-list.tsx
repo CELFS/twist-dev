@@ -33,6 +33,7 @@ interface OutputActions {
   openService: (project: Project) => void;
   showOutput: (project: Project) => void;
   stopService: ReturnType<typeof useServiceStop>;
+  hasShell: (id: number) => boolean;
   terminal: (project?: Project) => void;
   logs: (project: Project) => void;
 }
@@ -187,7 +188,7 @@ function ProjectTracking({ project, notify, drafts, disabled }: Pick<RowProps, '
   return <TrackingCounts git={git} drafts={drafts(project.id)} disabled={disabled} zeros />;
 }
 
-function ProjectRow({ project: p, notify, gitWrites, drafts, deselect, connected, selected, select, disabled, send, edit, terminal, logs, children, onDrag, openReview, review, openService, showOutput, stopService }: RowProps) {
+function ProjectRow({ project: p, notify, gitWrites, drafts, deselect, connected, selected, select, disabled, send, edit, hasShell, terminal, logs, children, onDrag, openReview, review, openService, showOutput, stopService }: RowProps) {
   const { t } = useLocale();
   const menu = useContextMenu<null>('project');
   const request = useRef(0);
@@ -267,8 +268,8 @@ function ProjectRow({ project: p, notify, gitWrites, drafts, deselect, connected
         <IconButton label={t('review') + ' · ' + p.name} disabled={disabled || review.busy}
           onClick={event => { event.stopPropagation(); openReview(p); }}><ClipboardCheck size={15} /></IconButton>
         <IconButton label={t('logs')} disabled={disabled} onClick={() => logs(p)}><Logs size={15} /></IconButton>
-        <IconButton label={t('projectTerminal')} disabled={unavailable}
-          onClick={() => terminal(p)}><Terminal size={15} /></IconButton>
+        <IconButton className="icon-button project-terminal" label={t('projectTerminal')} disabled={unavailable}
+          onClick={() => terminal(p)}><Terminal size={15} className={hasShell(p.id) ? 'accent' : undefined} /></IconButton>
         {p.managed ? <>
           {p.state === 'running' && <IconButton label={t('restart')} disabled={disabled || service.busy || !canStart || !service.session}
             onClick={() => service.session && send({ action: 'restart', ...row, session: service.session }, () => openService(p))}><RotateCw size={15} /></IconButton>}
@@ -301,7 +302,7 @@ function ProjectRow({ project: p, notify, gitWrites, drafts, deselect, connected
   );
 }
 
-export function ProjectList({ notify, drafts, mutation, projects, selected, select, connected, terminal, logs, openReview, review, openService, showOutput, stopService,
+export function ProjectList({ notify, drafts, mutation, projects, selected, select, connected, hasShell, terminal, logs, openReview, review, openService, showOutput, stopService,
   deselect, organize, added, groups: stored, expanded, setExpanded, filter, setFilter }: OutputActions & {
   deselect: () => void; groups?: ProjectGroup[]; organize?: (groups: ProjectGroup[]) => void; added?: (selection: { paths: string[]; group: string }) => void;
   expanded: number[]; setExpanded: (ids: number[]) => void; filter: string; setFilter: (value: string) => void;
@@ -390,7 +391,7 @@ export function ProjectList({ notify, drafts, mutation, projects, selected, sele
     if (!action || !mutation.error || !('id' in action) || dialog || organizer.modal) return;
     notify(mutation.error.message, projects.find(p => p.id === action.id)?.name ?? '', action.id);
   }, [mutation.error, notify]);
-  const common = { notify, drafts, deselect, gitWrites, send, connected, disabled, edit, terminal, logs, openReview, review, openService, showOutput, stopService };
+  const common = { notify, drafts, deselect, gitWrites, send, connected, disabled, edit, hasShell, terminal, logs, openReview, review, openService, showOutput, stopService };
   return (
     <section ref={list} className="project-list" {...drop.handlers} data-dragging={drop.over && !dialog || undefined}>
       {drop.over && !dialog && <span className="drop-hint">{t(typeof window !== 'undefined' && window.twistProjectDrop ? 'dropProject' : 'dropPickerOnly')}</span>}

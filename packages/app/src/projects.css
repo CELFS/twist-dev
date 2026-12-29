@@ -167,6 +167,7 @@
   align-items: center;
 }
 .row-tools .icon-button { width: var(--tools); }
+.row-tools .project-terminal:enabled:hover { background: transparent; }
 .row-tools .action { padding: 5px 4px; margin-left: 4px; white-space: nowrap; gap: 4px; justify-content: center; }
 .service-action { grid-column: 5; }
 .row-tools .service-action.error:enabled:hover { outline-color: currentColor; }
