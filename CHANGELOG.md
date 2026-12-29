@@ -2,6 +2,7 @@
 
 ## 0.1.60
 
+- Collapsing a panel from the toolbar keeps it closed until the pointer leaves the button and returns.
 - Collapsed note previews fade at the bottom. Click anywhere on the arrow row to expand or collapse a note.
 - The terminal eraser and context menu clear scrollback in the current view while keeping the current input line.
 - The Notes editor grows to about seven lines as you type. Drag its top edge to resize it further. The project and shortcut symbols appear inside the editor. **New** replaces **Next**, and empty notes no longer show **Saved**.

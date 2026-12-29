@@ -8,6 +8,7 @@ const popup = () => document.querySelector('[role="dialog"], [role="menu"]');
 
 export function usePanelPreview(layout: Layout, disabled: boolean) {
   const [active, setActive] = useState<{ panel: Panel; fromProject?: boolean }>();
+  const collapsed = useRef<{ panel: Panel; bounds: DOMRect }>(undefined);
   const edge = useRef<Panel>(undefined);
   const opening = useRef<number>(undefined);
   const closing = useRef<number>(undefined);
@@ -100,10 +101,14 @@ export function usePanelPreview(layout: Layout, disabled: boolean) {
   function canPreview(panel: Panel, event: React.PointerEvent) {
     return event.pointerType !== 'touch' && !event.buttons && !disabled && !layout[visibility(panel)];
   }
+  function blockHover(panel: Panel, button: HTMLElement) {
+    collapsed.current = { panel, bounds: button.getBoundingClientRect() };
+    window.clearTimeout(opening.current);
+  }
   function trigger(panel: Panel) {
     return {
       onPointerEnter(event: React.PointerEvent) {
-        if (!canPreview(panel, event)) return;
+        if (collapsed.current?.panel === panel || !canPreview(panel, event)) return;
         if (floating === panel) return cancel();
         window.clearTimeout(opening.current);
         opening.current = window.setTimeout(() => {
@@ -127,6 +132,10 @@ export function usePanelPreview(layout: Layout, disabled: boolean) {
     return {
       onPointerMoveCapture(event: React.PointerEvent) {
         const { clientX, clientY, target } = event;
+        // A layout update can send another enter event while the pointer is still on the toggle.
+        const bounds = collapsed.current?.bounds;
+        if (bounds && (clientX < bounds.left || clientX >= bounds.right || clientY < bounds.top || clientY >= bounds.bottom))
+          collapsed.current = undefined;
         let next: Panel | undefined;
         if (clientY >= window.innerHeight - gap) next = 'bottom';
         else if (clientX < sideEdgeWidth || clientX >= window.innerWidth - sideEdgeWidth) {
@@ -146,7 +155,7 @@ export function usePanelPreview(layout: Layout, disabled: boolean) {
         }
       },
       onPointerDownCapture: leaveEdge,
-      onPointerLeave: leaveEdge,
+      onPointerLeave() { collapsed.current = undefined; leaveEdge(); },
     };
   }
   function panel(id: Panel) {
@@ -160,5 +169,5 @@ export function usePanelPreview(layout: Layout, disabled: boolean) {
       onPointerLeave: floating === id ? () => leave(180) : undefined,
     };
   }
-  return { floating, trigger, edges, panel, previewProject, dismiss, cancelOpening: () => window.clearTimeout(opening.current) };
+  return { floating, trigger, blockHover, edges, panel, previewProject, dismiss, cancelOpening: () => window.clearTimeout(opening.current) };
 }

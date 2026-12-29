@@ -697,7 +697,10 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
     const item = items[i]!;
     return (
       <IconButton key={panel} label={item.label} hint={item.hint} aria-pressed={item.checked}
-        aria-controls={panel} {...peek.trigger(panel)} onClick={item.toggle} disabled={disabled}>
+        aria-controls={panel} {...peek.trigger(panel)} onClick={event => {
+          if (item.checked && event.detail) peek.blockHover(panel, event.currentTarget);
+          item.toggle();
+        }} disabled={disabled}>
         <Icon size={17} aria-hidden />
       </IconButton>
     );
