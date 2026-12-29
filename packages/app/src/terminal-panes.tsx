@@ -59,6 +59,9 @@ export function TerminalPanes({ sessions, projects, panes, selected, floating, l
     if (!showList || listMax === listMin) setListPreview(null);
   }, [showList, listMax]);
 
+  function sourceProject(s: TerminalSession) {
+    return projects.find(p => p.id === s.project && p.path === s.path && p.state !== 'missing');
+  }
   function label(s: TerminalSession) {
     const project = s.project === null ? t('standaloneTerminal') :
       projects.find(p => p.id === s.project)?.name ?? s.path.split('/').at(-1);
@@ -76,7 +79,7 @@ export function TerminalPanes({ sessions, projects, panes, selected, floating, l
     <div ref={host} className="terminal-panes" data-stacked={stacked || undefined}>
       {!panes.length && <p className="empty">{t(sessions.length ? 'selectTerminal' : 'noTerminal')}</p>}
       {panes.map((s, index) => {
-        const source = projects.find(p => p.id === s.project && p.path === s.path && p.state !== 'missing');
+        const source = sourceProject(s);
         const title = label(s);
         const exit = s.exit && [t('exitStatus', { code: s.exit.signal ?? s.exit.exitCode }), t('readOnly')].join(' · ');
         const launching = !exit && s.service && source?.state === 'starting' && source.port;
@@ -116,13 +119,17 @@ export function TerminalPanes({ sessions, projects, panes, selected, floating, l
         role="group" aria-label={t('terminalList')}>
         {sessions.map(s => {
           const title = label(s);
+          const running = s.service && !s.exit && sourceProject(s)?.state === 'running';
           const clients = t('terminalClients', { count: s.clients });
           const split = selected === s.id ? splitTerminal :
             selected && !panes.some(p => p.id === s.id) ? () => activate(s.id, true) : undefined;
           return <div className="session-item" key={s.id}>
             <button type="button" className="session-select" onClick={() => focus(s.id)} aria-pressed={selected === s.id}
               title={[[title, clients].join(' · '), directory(s)].join('\n')}>
-              <span className="session-label">#{s.number}<span className="truncate">{title}</span></span>
+              <span className="session-label">
+                {running && <span className="size-1.5 shrink-0 rounded-full bg-[var(--accent)]" role="img" aria-label={t('running')} />}
+                #{s.number}<span className="truncate">{title}</span>
+              </span>
               {s.exit && <span className="muted">{t('failed')} · {s.exit.signal ?? s.exit.exitCode}</span>}
               {s.clients > 1 && <span className="accent">{clients}</span>}
             </button>

@@ -6,7 +6,7 @@
 - Group imported and generated checks under collapsible headings in Review and Focus review, with optional nesting. Review remembers expanded and collapsed groups separately for each project and version in the same window.
 - Copy the title, description, page path, steps and expected result from an expanded check in Review.
 - A cyan-to-mint gradient flows across the current default zsh prompt. Commands and their output keep their own colors.
-- A slim accent marks the active terminal pane beside the project name. Session numbers and names stay on one line. Hover over a session or focus it with the keyboard to split the current pane or show another session alongside it.
+- A slim accent marks the active terminal pane beside the project name. Session numbers and names stay on one line. A green dot marks running services in the session list. Hover over a session or focus it with the keyboard to split the current pane or show another session alongside it.
 - In Projects, the Focus icon appears next to the plus or minus sign. Projects in Focus keep the minus button visible even when the pointer moves away.
 
 ## 0.1.59
