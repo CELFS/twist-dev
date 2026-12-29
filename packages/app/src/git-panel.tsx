@@ -28,13 +28,13 @@ const gitKey = (id?: number) => ['git', id];
 const writes = ['git-write'];
 
 export const progressLabels = {
-  switchBranch: 'switchingBranch',
+  switchBranch: 'switchingBranch', undoCommit: 'undoingCommit',
   commitStaged: 'committing', pushBranch: 'pushing', pullBranch: 'pulling', fetchRemote: 'fetchingRemote', publishBranch: 'publishing',
 };
 
 function progressOf(write?: Write): Project['gitProgress'] {
   const action = write?.action;
-  if (action?.action === 'commitStaged' || action?.action === 'switchBranch') return { action: action.action };
+  if (action?.action === 'commitStaged' || action?.action === 'switchBranch' || action?.action === 'undoCommit') return { action: action.action };
   if (action && 'remote' in action) return { action: action.action, remote: action.remote, sync: !!write?.sync };
 }
 
@@ -64,7 +64,8 @@ function gitQuery(client: QueryClient, id: number) {
   };
 }
 
-export function useGit(project: Project | undefined, visible: boolean, footer = false) {
+export function useGit(project: Project | undefined, visible: boolean, footer = false,
+  restoreMessage?: (key: string, message: string, owner: number) => void) {
   const client = useQueryClient();
   const id = project?.id;
   const family = project?.parent ?? id;
@@ -81,6 +82,10 @@ export function useGit(project: Project | undefined, visible: boolean, footer = 
   const enabled = !!id && (visible || footer) && project?.state !== 'missing';
   const query = useQuery({ ...gitQuery(client, id!), enabled: false });
   const [errors, setErrors] = useState<Record<number, string>>({});
+  function restore(key: string, message: string, owner?: number) {
+    if (owner) setOwners(old => ({ ...old, [key]: owner }));
+    setDrafts(old => old[key] ? old : { ...old, [key]: message });
+  }
   const mutation = useMutation({
     mutationKey: writes, networkMode: 'always', retry: false, gcTime: 0,
     mutationFn: async ({ id, action, sync, tracked }: Write) => {
@@ -93,9 +98,12 @@ export function useGit(project: Project | undefined, visible: boolean, footer = 
         action = request;
       }
       if (!action) throw new Error('staleGit');
-      await workspaceRequest(routes.git, id, sync ? { ...action, sync: '1' } : action);
+      return workspaceRequest<{ message?: string }>(routes.git, id, sync ? { ...action, sync: '1' } : action);
     },
-    onSuccess: (_, { action, draft }) => {
+    onSuccess: (result, { action, draft, id }) => {
+      if (action?.action === 'undoCommit' && result?.message) {
+        (restoreMessage ?? restore)(draft, result.message, id);
+      }
       if (action?.action === 'commitStaged') {
         setDrafts(old => old[draft] === action.message ? { ...old, [draft]: '' } : old);
       }
@@ -133,10 +141,7 @@ export function useGit(project: Project | undefined, visible: boolean, footer = 
     remoteName: draft && remotes[draft],
     setRemote(name: string) { if (draft) choose(old => ({ ...old, [draft]: name })); },
     draftFor: (project: number) => Object.keys(drafts).some(key => owners[key] === project && drafts[key]),
-    restore(key: string, message: string, owner?: number) {
-      if (owner) setOwners(old => ({ ...old, [key]: owner }));
-      setDrafts(old => old[key] ? old : { ...old, [key]: message });
-    },
+    restore,
     stale: query.isError,
     hasDrafts: Object.values(drafts).some(Boolean),
     error: query.error?.message ?? (id && errors[id]),
@@ -354,7 +359,7 @@ export function GitPanel({ git, selected, open, openFile, editingPaths, graph, d
       }}>
         <div className="commit-field">
           <textarea className="custom-scrollbar" aria-label={t('commitMessage')} placeholder={t('commitMessage')}
-            readOnly={progress?.action === 'switchBranch'} rows={1} {...input.props} />
+            readOnly={progress?.action === 'switchBranch' || progress?.action === 'undoCommit'} rows={1} {...input.props} />
           <IconButton label={t(expanded ? 'collapseCommit' : 'expandCommit')} aria-expanded={expanded}
             onClick={() => expand(!expanded)}><ChevronDown size={15} /></IconButton>
         </div>

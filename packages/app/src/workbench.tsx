@@ -251,7 +251,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
   const restore = useRestoreChanges(git, editingPaths);
   const check = state?.branchCheck;
   const blocked = (id: number) => replacing || !!pending || transferring || git.draftFor(id) ||
-    tabs.some(item => item.project === id && (item.draft.current || (saving && item === active)));
+    tabs.some(item => item.project === id && (item.draft.current || ((saving || fileComposing) && item === active)));
   const normalized = (path: string) => path.normalize().toLowerCase();
   const guarded = !!check && (check.restorePaths
     ? replacing || !!pending || transferring || tabs.some(item => item.project === check.id &&
@@ -774,7 +774,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
               composing={fileComposing} setComposing={setFileComposing}
               jump={jump} trackText={leftVisible && tab === 'search'} draft={active.draft} position={active.position} editing={active.editing}
               id={active.project} path={active.path} connected={!!current && current.state !== 'missing'}
-              paused={!!pending || managing || replacing || check?.id === active.project || git.progress?.action === 'switchBranch'} report={report} {...viewer} close={() => close(active)} />}
+              paused={!!pending || managing || replacing || check?.id === active.project || git.progress?.action === 'switchBranch' || git.progress?.action === 'undoCommit'} report={report} {...viewer} close={() => close(active)} />}
             {diff && selected && <Suspense fallback={<Loading label={t('loading')} />}>
               <DiffView actions={{ run: git.run, restore: restore.confirmRestore, editingPaths,
                 disabled: git.stale || git.busy || !git.enabled, pending: git.operation?.action }}
@@ -828,7 +828,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
             reorder={disabled ? undefined : ids => save({ rightOrder: ids as Layout['rightOrder'] })} tabs={[
             { id: 'details', label: t('details'), icon: Info, content: <ProjectDetails project={current} mutation={projectAction}
               key={graphKey} open={open} opened={lists.strip.map(item => item.path)} notify={notices.notify}
-              blocked={fileTabs.saving || !!check || git.progress?.action === 'switchBranch'}
+              blocked={fileTabs.saving || !!check || git.progress?.action === 'switchBranch' || git.progress?.action === 'undoCommit'}
               client={client} homepage={current && state && projectHomepage(current, projects, state.review)} /> },
             { id: 'review', label: t('review'), icon: ClipboardCheck, content: <ReviewDraft.Provider value={reportReview}>{review.panel}</ReviewDraft.Provider> },
             { id: 'records', label: t('records'), icon: NotebookPen, content: current && state ?

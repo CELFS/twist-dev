@@ -19,12 +19,29 @@ async function config(git, key) {
   }
 }
 
-async function endpoint(git, name) {
+async function endpoint(git, name, localRead = false) {
   if (!/^[a-zA-Z0-9_][a-zA-Z0-9._-]*$/.test(name) || name.includes('..') || name.endsWith('.')) return;
   const read = async flags => (await git(['remote', 'get-url', ...flags, '--all', '--', name])).trimEnd();
   const url = await read([]);
-  if (/[\r\n]/.test(url) || !/^(https?:\/\/|ssh:\/\/|(?:[\w.-]+@)?[\w.-]+:(?!:|\/\/))/.test(url)) return;
+  const local = localRead && /^(?:file:\/\/)?\/(?!\/)/.test(url);
+  if (/[\r\n]/.test(url) || !local && !/^(https?:\/\/|ssh:\/\/|(?:[\w.-]+@)?[\w.-]+:(?!:|\/\/))/.test(url)) return;
   return { url, push:await read(['--push']) === url };
+}
+
+export async function undoRemotes(git, head, upstream) {
+  const names = (await git(['remote'])).trimEnd().split('\n').filter(Boolean);
+  const remote = await config(git, 'branch.' + head + '.remote');
+  const merge = await config(git, 'branch.' + head + '.merge');
+  requireTarget(remote.length === 1 && names.includes(remote[0]) && merge.length === 1 &&
+    merge[0].startsWith('refs/heads/') && upstream === remote[0] + '/' + merge[0].slice(11));
+  const result = [];
+  for (const name of names) {
+    const address = await endpoint(git, name, true);
+    requireTarget(address?.push && !(await config(git, 'remote.' + name + '.vcs')).length &&
+      !(await config(git, 'remote.' + name + '.uploadpack')).length);
+    result.push({ name, url:address.url, merge:name === remote[0] ? merge[0] : undefined });
+  }
+  return result;
 }
 
 // 只把名称和校验值交给页面，不返回仓库地址或 Git 输出。

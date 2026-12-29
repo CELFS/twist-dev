@@ -3,7 +3,7 @@ import { createHash, hash } from 'node:crypto';
 import { access, constants, copyFile, link, lstat, mkdir, mkdtemp, open, rename, rm, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
-import { remoteActions, remoteState, runRemote, TargetError } from './remote.mjs';
+import { remoteActions, remoteState, runRemote, undoRemotes, TargetError } from './remote.mjs';
 import { repository, noLinks } from '../directories.ts';
 import { graphCounts } from './graph-relations.mjs';
 import { cachedPage, diffPages, streamDiff } from './diff.mjs';
@@ -37,8 +37,9 @@ function gitCommand(args, index) {
   ] };
 }
 
-export async function git(cwd, args, index, { message, input = message, timeout = 5000, signal, localOnly } = {}) {
+export async function git(cwd, args, index, { message, input = message, timeout = 5000, signal, localOnly, readRemote } = {}) {
   const { env, argv } = gitCommand(args, index);
+  if (readRemote) env.GIT_ALLOW_PROTOCOL = 'https:http:ssh:file';
   if (localOnly) {
     env.GIT_ALLOW_PROTOCOL = '';
     env.GIT_NO_REPLACE_OBJECTS = '1';
@@ -586,6 +587,8 @@ changeActions.add('viewHistoryRefs');
 changeActions.add('viewHistoryFiles');
 changeActions.add('viewHistoryDiff');
 changeActions.add('viewHistorySource');
+changeActions.add('viewUndo');
+changeActions.add('undoCommit');
 changeActions.add('revertCommit');
 for (const action of remoteActions) changeActions.add(action);
 
@@ -1111,6 +1114,108 @@ async function switchBranch(project, tree, request) {
   }
 }
 
+// Only HEAD is eligible. The preview is local and binds the confirmation to this checkout,
+// its index and tracking refs. It never exposes remote addresses to the client.
+async function undoSnapshot(project, tree, request, locked = false, signal) {
+  const current = await worktree(project, signal);
+  check(current.key === tree.key && project.version === request.projectVersion);
+  await checkOperation(tree, locked ? ['BISECT_START'] : revertMarkers);
+  const state = await status(tree, signal, undefined, true);
+  const { head, oid, upstream, counts } = state;
+  check(head !== '(detached)' && oid === request.oid && historyVersion(tree, state) === request.version);
+  check(!state.files.length, 'undoDirty');
+  const local = args => historyGit(tree, args, signal);
+  const branch = 'refs/heads/' + head;
+  check((await local(['symbolic-ref', '--no-recurse', 'HEAD'])).trimEnd() === branch);
+  // A graft can hide a parent, just like a shallow boundary.
+  await checkOperation({ gitDir:tree.common }, ['info/grafts']);
+  const trees = await local(['worktree', 'list', '--porcelain', '-z']);
+  check(trees.split('\0').filter(line => line === 'branch ' + branch).length === 1, 'undoUnknown');
+  check((await local(['rev-parse', '--is-shallow-repository'])).trim() === 'false', 'undoUnknown');
+  const { entries } = await historyPage(tree, state, 0, signal);
+  const entry = entries[0];
+  check(entry?.oid === oid && entry.singleParent, 'revertParent');
+  const parent = (await local(['rev-parse', '--verify', oid + '^'])).trim();
+  check(objectId.test(parent));
+  const index = await indexStat(join(tree.gitDir, 'index'));
+  check(index, 'staleIndex');
+  check((await local(['ls-files', '-v', '-z'])).split('\0').every(row => !row || row.startsWith('H ')), 'undoDirty');
+  await local(['diff-index', '--cached', '--quiet', '--no-ext-diff', oid, '--']);
+  check(upstream && counts, 'undoUnknown');
+  check(counts.ahead, 'undoShared');
+  check(!counts.behind, 'undoUnknown');
+  const tracking = 'refs/remotes/' + upstream;
+  check((await local(['for-each-ref', '--format=%(upstream)', branch])).trimEnd() === tracking, 'undoUnknown');
+  const refs = await local(['for-each-ref', '--format=%(refname)%00%(objectname)%00%(symref)', 'refs/remotes/']);
+  const tip = refs.split('\n').find(row => row.startsWith(tracking + '\0') && row.endsWith('\0'))?.split('\0')[1];
+  check(objectId.test(tip), 'undoUnknown');
+  const remotes = await undoRemotes(local, head, upstream).catch(() => null);
+  check(remotes, 'undoUnknown');
+  await local(['merge-base', '--is-ancestor', tip, parent]).catch(() => check(false, 'undoUnknown'));
+  check(!(await local(['for-each-ref', '--contains=' + oid, '--format=%(refname)', 'refs/remotes/'])), 'undoShared');
+  const proof = digest(request.version, project.version, refs, remotes, ...[index.dev, index.ino, index.ctimeNs, index.size].map(String));
+  return { branch, parent, message:entry.message, proof, remotes, tracking, tip };
+}
+
+async function verifyPublishedRefs(tree, { remotes, tip }, oid) {
+  const tips = new Set();
+  for (const { name, merge } of remotes) {
+    const raw = await git(tree.cwd, ['ls-remote', '--', name], undefined, { timeout:15000, readRemote:true })
+      .catch(() => check(false, 'undoUnknown'));
+    let tracked = false;
+    for (const row of raw.trimEnd().split('\n')) {
+      if (!row) continue;
+      const [id, ref] = row.split('\t');
+      check(objectId.test(id) && ref, 'undoUnknown');
+      check(id !== oid, 'undoShared');
+      if (ref === merge) {
+        check(id === tip, 'undoUnknown');
+        tracked = true;
+      }
+      tips.add(id);
+    }
+    check(!merge || tracked, 'undoUnknown');
+  }
+  // A remote can already contain HEAD on another branch. Unknown objects cannot
+  // prove non-reachability, and the check must never lazily fetch them.
+  const input = [oid, ...[...tips].map(id => '^' + id)].join('\n') + '\n';
+  const unique = await git(tree.cwd, ['rev-list', '--max-count=1', '--stdin'], undefined, { input, localOnly:true })
+    .catch(() => check(false, 'undoUnknown'));
+  check(unique.trim() === oid, 'undoShared');
+}
+
+async function undoCommit(project, tree, request) {
+  const release = lockRepository(tree);
+  try {
+    const before = await undoSnapshot(project, tree, request);
+    check(before.proof === request.proof);
+    check(project.check, 'branchClients');
+    project.check();
+    await verifyPublishedRefs(tree, before, request.oid);
+    const lock = join(tree.gitDir, 'index.lock');
+    const handle = await open(lock, 'wx', 0o600);
+    try {
+      const next = await undoSnapshot(project, tree, request, true);
+      check(next.proof === before.proof && next.parent === before.parent);
+      await checkOperation(tree, ['BISECT_START']);
+      check((await historyGit(tree, ['symbolic-ref', '--no-recurse', 'HEAD'])).trimEnd() === next.branch);
+      await project.verify();
+      project.check();
+      // Soft undo: compare and swap only the verified branch, keeping the index
+      // and working files byte-for-byte intact. Git records the move in the reflog.
+      const input = 'verify ' + next.tracking + ' ' + next.tip + '\n' +
+        'update ' + next.branch + ' ' + next.parent + ' ' + request.oid + '\n';
+      await git(tree.cwd, ['update-ref', '--no-deref', '-m', 'undo: keep changes staged', '--stdin'], undefined, { input, localOnly:true });
+      return { message:next.message };
+    } finally {
+      await handle.close();
+      await unlink(lock);
+    }
+  } finally {
+    release();
+  }
+}
+
 async function revertCommit(project, tree, { version, oid, page }) {
   const release = lockRepository(tree);
   try {
@@ -1212,6 +1317,14 @@ export async function projectChanges(project, request, signal = new AbortControl
         check(/^[a-f0-9]{64}$/.test(request.target), 'invalidRequest');
       }
     }
+    if (action === 'viewUndo' || action === 'undoCommit') {
+      keys.push('version', 'projectVersion', 'oid');
+      check(objectId.test(request.oid) && /^[a-f0-9]{64}$/.test(request.version), 'invalidRequest');
+      if (action === 'undoCommit') {
+        keys.push('proof', 'verifyRemotes');
+        check(request.verifyRemotes === '1' && /^[a-f0-9]{64}$/.test(request.proof), 'invalidRequest');
+      }
+    }
     if (action === 'viewChanges' && Object.hasOwn(request, 'version')) keys.push('version');
     if (remoteActions.has(action)) keys.push('remote', 'version');
     if (action === 'commitStaged') keys.push('message', 'version');
@@ -1268,6 +1381,11 @@ export async function projectChanges(project, request, signal = new AbortControl
     check(Object.keys(request).length === keys.length && keys.every(k => typeof request[k] === 'string'), 'invalidRequest');
     if (action === 'viewDiff') return await viewDiff(project, request, signal);
     const tree = await worktree(project, signal);
+    if (action === 'viewUndo') {
+      const { proof } = await undoSnapshot(project, tree, request, false, signal);
+      return { proof };
+    }
+    if (action === 'undoCommit') return await undoCommit(project, tree, request);
     if (action === 'viewGraph') {
       const state = await historyHead(tree, signal);
       check(historyVersion(tree, state) === request.version);

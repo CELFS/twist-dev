@@ -110,7 +110,7 @@ export function workspaceRoutes(app: FastifyInstance, registry: () => ReturnType
         if (Object.keys(data).length !== keys.length + 1 || keys.some(k => !Object.hasOwn(data, k))) return reply.code(400).send();
       }
       const mutate = !git && (action === 'create' || action === 'move' || action === 'copy');
-      const write = git ? !['viewChanges', 'viewGraph', 'viewBranches', 'viewDiff', 'viewHistory', 'viewHistoryRefs',
+      const write = git ? !['viewChanges', 'viewUndo', 'viewGraph', 'viewBranches', 'viewDiff', 'viewHistory', 'viewHistoryRefs',
         'viewFileHistory', 'viewHistoryFiles', 'viewHistoryDiff', 'viewHistorySource'].includes(action) : mutate || action === 'save';
       const remote = git && data.remote && (action === 'fetchRemote' || action === 'pullBranch' ||
         action === 'pushBranch' || action === 'publishBranch') ?
@@ -120,7 +120,7 @@ export function workspaceRoutes(app: FastifyInstance, registry: () => ReturnType
       if (!write) reply.raw.once('close', () => controller.abort());
       try {
         return await registry().access(id, git && write ? 'git' : write, async project => {
-          if (git && ['switchBranch', 'pullBranch', 'revertCommit'].includes(action)) {
+          if (git && ['switchBranch', 'pullBranch', 'undoCommit', 'revertCommit'].includes(action)) {
             if (action === 'switchBranch' && project.version !== data.projectVersion) throw new ProjectError('outdated');
             return branches.run(id, check => projectChanges({ ...project, check }, { ...data, id: raw }, controller.signal));
           }
@@ -142,7 +142,7 @@ export function workspaceRoutes(app: FastifyInstance, registry: () => ReturnType
             observe(id, action === 'list' ? path : dirname(path));
           }
           return result;
-        }, git && (action === 'commitStaged' || action === 'switchBranch') ? { action } : remote);
+        }, git && (action === 'commitStaged' || action === 'undoCommit' || action === 'switchBranch') ? { action } : remote);
       } catch (error) {
         if (!git && ['read', 'inspect', 'reveal'].includes(action) && (error as NodeJS.ErrnoException).code === 'ENOENT') {
           return reply.code(409).send({ error: 'fileMissing' });
@@ -153,7 +153,7 @@ export function workspaceRoutes(app: FastifyInstance, registry: () => ReturnType
         if (write) {
           const rows = registry().snapshot();
           const family = rows.find(p => p.id === id)?.parent ?? id;
-          const shared = git && ['fetchRemote', 'pullBranch', 'pushBranch', 'publishBranch', 'commitStaged', 'revertCommit', 'switchBranch'].includes(action);
+          const shared = git && ['fetchRemote', 'pullBranch', 'pushBranch', 'publishBranch', 'commitStaged', 'undoCommit', 'revertCommit', 'switchBranch'].includes(action);
           for (const p of rows) {
             if (p.id !== id && !(shared && (p.parent ?? p.id) === family)) continue;
             clearTimeout(pending.get(p.id));

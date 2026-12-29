@@ -225,7 +225,7 @@
   "noCommits": "No commits yet.",
   "olderCommits": "Load older commits",
   "revertCommit": "Revert commit",
-  "revertTarget": "Revert {{hash}}",
+  "revertTarget": "Revert commit {{hash}}",
   "revertHint": "Create a new commit on {{project}} · {{branch}} that reverses the selected changes? Existing history will be preserved. Nothing will be pushed.",
   "revertDirty": "Save any open edits and commit or clear all changes before reverting.",
   "revertParent": "Only commits with one parent can be reverted here.",
@@ -1356,5 +1356,12 @@
   "reviewLinks": "Desktop review links",
   "reviewBackground": "Open in background",
   "reviewForeground": "Switch to browser",
-  "sharedAppearance": "Theme and language apply to all connected clients."
+  "sharedAppearance": "Theme and language apply to all connected clients.",
+  "undoCommit": "Undo commit and keep changes staged",
+  "undoHint": "Confirm to check all configured remotes (read-only). If the latest commit {{hash}} on {{project}} · {{branch}} is unpublished, move the branch to its parent, keep the files and changes staged, and restore the commit message. No new commit or push.",
+  "undoConfirm": "Check remotes and undo",
+  "undoingCommit": "Checking remotes and undoing commit",
+  "undoDirty": "Resolve staged, unstaged and untracked changes before undoing a commit.",
+  "undoShared": "A remote or tracking ref already includes this commit. To reverse its changes, use Revert commit separately.",
+  "undoUnknown": "Cannot verify that this commit is unpublished. Check the upstream and remote connections, then fetch and retry."
 }

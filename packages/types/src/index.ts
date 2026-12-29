@@ -178,7 +178,7 @@ export interface Project {
   changeCounts?: { staged: number; changes: number };
   fetchedAt?: number;
   gitBusy?: boolean;
-  gitProgress?: { action: 'commitStaged' | 'switchBranch' } | { action: Extract<GitAction, { remote: string }>['action']; remote: string; sync: boolean };
+  gitProgress?: { action: 'commitStaged' | 'undoCommit' | 'switchBranch' } | { action: Extract<GitAction, { remote: string }>['action']; remote: string; sync: boolean };
   tracking?: { upstream: string; ahead: number; behind: number };
   needsInstall: boolean;
   installVersion: string;
@@ -341,6 +341,7 @@ export type GitAction =
   | { action: 'stageGroup' | 'unstageGroup'; side: ChangeSide; version: string }
   | { action: 'stageDirectory' | 'unstageDirectory'; side: 'staged' | 'changes'; file: string; depth: string; version: string }
   | { action: 'commitStaged'; message: string; version: string }
+  | { action: 'undoCommit'; oid: string; version: string; projectVersion: string; proof: string; verifyRemotes: '1' }
   | { action: 'revertCommit'; oid: string; page: string; version: string }
   | { action: 'fetchRemote' | 'pullBranch' | 'pushBranch' | 'publishBranch'; remote: string; version: string };
 export interface FileContent { text: string; version: string }

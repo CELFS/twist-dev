@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Close content tabs with a middle click, keep Projects as a compact folder tab and move Back and Forward next to the version.
+- Scroll continuously through the commit graph and resume around a search result or bookmark.
+- Choose whether desktop review links open in the background or switch to the browser.
+- Undo the latest unpublished single-parent commit after checking all configured remotes. Keep changes staged and restore the commit message. Revert commit remains a separate action that creates a new commit.
+
 ## 0.1.50
 
 - Keep menu icons, spacing and form states consistent across themes and fit menus to narrow windows.

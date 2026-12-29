@@ -87,7 +87,7 @@ function RepositoryRow({ project, hidden, active, select, isolate, visible, curr
   const [refreshing, setRefreshing] = useState(false);
   const live = expanded && visible && !hidden;
   const own = project.id === current.project?.id;
-  const other = useGit(!own && visible && !hidden ? project : undefined, live);
+  const other = useGit(!own && visible && !hidden ? project : undefined, live, false, current.restore);
   const git = own ? current : other;
   const { status } = git;
   const history = useCommitHistory(project.id, status?.history, live && !git.stale && !git.busy, true);
