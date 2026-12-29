@@ -9,6 +9,7 @@
 - Show commit details below or above the hovered row so the Undo and Revert buttons stay accessible.
 - Give icon tooltips rounder corners and more space around their labels.
 - Keep right sidebar icons visible and show labels on selection, hover or keyboard focus.
+- Identify the running macOS build by its eight-character signature hash in About.
 
 ## 0.1.50
 

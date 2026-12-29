@@ -138,12 +138,18 @@ export function setupAbout(window: BrowserWindow, command: (action: 'prepare-upd
       if (showAbout) {
         const plist = join(resources, '../Info.plist');
         const field = async (name: string) => (await promisify(execFile)('/usr/bin/plutil', ['-extract', name, 'raw', plist])).stdout.trim();
-        const [copyright, version] = await Promise.all([field('NSHumanReadableCopyright'), field('CFBundleVersion')]);
+        // resources is resolved at launch, even if a newer build replaces the launcher target.
+        const [copyright, signature] = await Promise.all([
+          field('NSHumanReadableCopyright'),
+          promisify(execFile)('/usr/bin/codesign', ['-d', '--verbose=3', join(resources, '../..')], { timeout: 2000 })
+            .then(({ stderr }) => /^CDHash=([0-9a-f]{40})$/m.exec(stderr)?.[1]?.slice(0, 8))
+            .catch(() => undefined),
+        ]);
         // Read the running app's icon directly. The macOS file icon loader traps on the large size.
         const icon = nativeImage.createFromNamedImage('NSImageNameApplicationIcon');
         const { response } = await dialog.showMessageBox(window, {
           type: 'none', icon: icon.isEmpty() ? undefined : icon, message: app.getName(),
-          detail: t('appVersion') + ' ' + app.getVersion() + ' (' + version + ')\n' + copyright,
+          detail: t('appVersion') + ' ' + app.getVersion() + (signature ? ' (' + signature + ')' : '') + '\n' + copyright,
           buttons: [t('close'), restart], defaultId: 0, cancelId: 0,
         });
         if (response !== 1) return;
