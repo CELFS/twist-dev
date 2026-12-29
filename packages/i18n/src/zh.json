@@ -1768,6 +1768,7 @@
   "separateTerminal": "移出分屏组",
   "externalOutput": "仅显示由工作台启动的进程输出。",
   "noRunOutput": "暂无可查看的终端输出。",
+  "restoreTerminals": "启动时恢复打开的终端和输出",
   "serviceStopped": "服务已停止",
   "serviceExitReason": "服务已退出 · {{code}}",
   "serviceEnded": "服务已正常退出"

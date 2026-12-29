@@ -90,6 +90,7 @@ export type Layout = Record<Panel, number> & Record<`${Panel}Open`, boolean> & {
 export type TerminalConfirmation = 'idleShell' | 'serviceTerminal';
 export interface Preferences {
   autoSave: boolean;
+  restoreTerminals: boolean;
   skippedConfirmations: TerminalConfirmation[];
   theme: Theme;
   language: Language;
@@ -164,7 +165,7 @@ export interface WorkspaceSnapshot {
   };
 }
 
-export type PreferenceChange = { autoSave: boolean } | { resetConfirmations: true } | { theme: Theme } | { language: Language } | { layout: Partial<Layout> };
+export type PreferenceChange = { restoreTerminals: boolean } | { autoSave: boolean } | { resetConfirmations: true } | { theme: Theme } | { language: Language } | { layout: Partial<Layout> };
 
 export type Manager = 'npm' | 'pnpm' | 'yarn';
 export type ServiceState = 'off' | 'stopped' | 'starting' | 'running' | 'stopping' | 'external' | 'occupied' | 'failed' | 'missing' | 'installing';

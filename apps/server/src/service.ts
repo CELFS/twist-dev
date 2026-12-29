@@ -39,6 +39,23 @@ export async function createService(database: string, dev: boolean, clientsChang
     return preferences;
   }
 
+  let restoring: Promise<void> | undefined;
+  let frozen: WorkspaceSnapshot['terminals'] | undefined;
+  async function restoreSessions() {
+    const storage = openStorage();
+    const entries = storage.takeTerminals();
+    if (entries.length) await sessions.terminals.restore(entries);
+  }
+  async function captureSessions() {
+    if (!restoring || !preferences?.read().restoreTerminals) return;
+    frozen = sessions.terminals.list();
+    return sessions.terminals.capture();
+  }
+  async function saveSessions(entries: Awaited<ReturnType<typeof captureSessions>>) {
+    if (!entries) return;
+    await sessions.terminals.finishCapture(entries);
+    preferences!.saveTerminals(entries);
+  }
   let shuttingDown = false;
   let restarting = false;
   let restartReply: ((socket: WebSocket, data: string) => void) | undefined;
@@ -83,6 +100,7 @@ export async function createService(database: string, dev: boolean, clientsChang
     }
   }, 15000).unref();
   app.addHook('preClose', async () => {
+    if (!shuttingDown && restoring) await saveSessions(await captureSessions());
     shuttingDown = true;
     clearInterval(heartbeat);
     clearInterval(sampling);
@@ -136,6 +154,7 @@ export async function createService(database: string, dev: boolean, clientsChang
     for (const [socket, client] of connections) audience[client].add(viewers.get(socket) ?? socket);
     const snapshot: WorkspaceSnapshot = {
       ...consoleState,
+      terminals: frozen ?? consoleState.terminals,
       branchCheck: branches.current(),
       preferences: openStorage().read(),
       preferencesRevision,
@@ -194,6 +213,7 @@ export async function createService(database: string, dev: boolean, clientsChang
       if (!request.headers.origin || !clients.includes(request.query.client)) {
         return reply.code(403).send();
       }
+      if (request.ws && !restarting && !shuttingDown) await (restoring ??= restoreSessions());
     },
   }, (socket, request) => {
     if (restarting || shuttingDown || branches.current()) return socket.close(1013);
@@ -238,6 +258,7 @@ export async function createService(database: string, dev: boolean, clientsChang
           language: { enum: languages },
           resetConfirmations: { const: true },
           autoSave: { type: 'boolean' },
+          restoreTerminals: { type: 'boolean' },
           theme: { enum: themes },
           layout: {
             type: 'object',
@@ -302,13 +323,19 @@ export async function createService(database: string, dev: boolean, clientsChang
       if (pending.size) return 'clients' as const;
       if (!owned() || requests || projects?.writing() || branches.current()) return 'work' as const;
       if (switching.busy()) return 'handoff' as const;
+      const saved = await captureSessions();
       await registry().drain(owned);
       if (sessions.busy() || projects?.busy()) return 'busy' as const;
+      await saveSessions(saved);
       shuttingDown = true;
       return 'ready' as const;
     } finally {
       restartReply = undefined;
       restarting = false;
+      if (frozen && !shuttingDown) {
+        frozen = undefined;
+        broadcast();
+      }
       if (!shuttingDown) for (const socket of browsers) {
         if (socket.readyState === socket.OPEN) socket.send(JSON.stringify({ restartCheck: null }));
       }
@@ -359,6 +386,7 @@ export async function createService(database: string, dev: boolean, clientsChang
       // Only the owning desktop may retire managed previews and services on explicit exit.
       const drain = !orphan && !!projects?.busy() && !projects.writing();
       const idle = inspection.idle(drain) && !requests && (drain || !projects?.busy());
+      let saved: Awaited<ReturnType<typeof captureSessions>>;
       if (items.length) {
         if (!orphan && (!confirmed || !idle)) {
           if (idle && identity) consent = { ids: inspection.ids, client: identity, until: Date.now() + 60000 };
@@ -367,6 +395,7 @@ export async function createService(database: string, dev: boolean, clientsChang
         if (!idle) return 'sessions' as const;
         if (!orphan && (!identity || prior?.client !== identity ||
           prior.ids !== inspection.ids || prior.until < Date.now())) return 'busy' as const;
+        saved = await captureSessions();
         if (drain) {
           try { await projects!.drain(); }
           catch { return 'busy' as const; }
@@ -380,12 +409,17 @@ export async function createService(database: string, dev: boolean, clientsChang
           if (!remaining.length || orphan) return 'busy' as const;
           return `details:${JSON.stringify({ idle: false, items: remaining })}` as const;
         }
-      }
+      } else saved = await captureSessions();
       if (sessions.busy() || projects?.busy() || requests || blocker()) return 'busy' as const;
+      await saveSessions(saved);
       shuttingDown = true;
       return 'ready' as const;
     } finally {
       restarting = false;
+      if (frozen && !shuttingDown) {
+        frozen = undefined;
+        broadcast();
+      }
       checking = false;
     }
   }

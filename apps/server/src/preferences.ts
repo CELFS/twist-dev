@@ -93,6 +93,12 @@ function preferenceStore(db: DatabaseSync) {
   if (!db.prepare('PRAGMA table_info(preferences)').all().some(row => row.name === 'auto_save')) {
     db.exec('ALTER TABLE preferences ADD COLUMN auto_save INTEGER NOT NULL DEFAULT 0 CHECK(auto_save IN (0,1))');
   }
+  if (!db.prepare('PRAGMA table_info(preferences)').all().some(row => row.name === 'restore_terminals')) {
+    db.exec('ALTER TABLE preferences ADD COLUMN restore_terminals INTEGER NOT NULL DEFAULT 1 CHECK(restore_terminals IN (0,1))');
+  }
+  db.exec('CREATE TABLE IF NOT EXISTS terminal_resume (id INTEGER PRIMARY KEY CHECK(id = 1), data TEXT NOT NULL) STRICT');
+  const restore = db.prepare('UPDATE preferences SET restore_terminals = ? WHERE id = 1');
+  const clearResume = db.prepare('DELETE FROM terminal_resume');
   const autoSave = db.prepare('UPDATE preferences SET auto_save = ? WHERE id = 1');
   db.exec("CREATE TABLE IF NOT EXISTS skipped_confirmations (kind TEXT PRIMARY KEY CHECK(kind IN ('idleShell','serviceTerminal'))) STRICT");
   const skipped = db.prepare('SELECT kind FROM skipped_confirmations');
@@ -101,7 +107,7 @@ function preferenceStore(db: DatabaseSync) {
   const saved = db.prepare('SELECT settings FROM review WHERE id = 1').get();
   let review: ReviewSettings = saved ? JSON.parse(String(saved.settings)) : emptyReview;
   const writeReview = db.prepare('INSERT OR REPLACE INTO review VALUES (1, ?)');
-  const read = db.prepare('SELECT theme, language, layout, auto_save AS autoSave FROM preferences WHERE id = 1');
+  const read = db.prepare('SELECT theme, language, layout, auto_save AS autoSave, restore_terminals AS restoreTerminals FROM preferences WHERE id = 1');
   const directory = db.prepare('SELECT path, identity FROM terminal_directory WHERE id = 1');
   const setDirectory = db.prepare('INSERT OR REPLACE INTO terminal_directory VALUES (1, ?, ?)');
   const resetDirectory = db.prepare('DELETE FROM terminal_directory');
@@ -115,6 +121,15 @@ function preferenceStore(db: DatabaseSync) {
       writeReview.run(JSON.stringify(value));
       review = value;
     },
+    saveTerminals(entries: import('./terminals.ts').SavedTerminal[]) {
+      if (entries.length && read.get()?.restoreTerminals) {
+        db.prepare('INSERT OR REPLACE INTO terminal_resume VALUES (1, ?)').run(JSON.stringify(entries));
+      } else clearResume.run();
+    },
+    takeTerminals(): import('./terminals.ts').SavedTerminal[] {
+      const row = db.prepare('DELETE FROM terminal_resume RETURNING data').get();
+      return row && read.get()?.restoreTerminals ? JSON.parse(String(row.data)) : [];
+    },
     terminalDirectory() {
       return directory.get() as { path: string; identity: string } | undefined;
     },
@@ -124,12 +139,16 @@ function preferenceStore(db: DatabaseSync) {
     },
     remember(kind: TerminalConfirmation) { remember.run(kind); },
     read(): Preferences {
-      const row = read.get() as { theme: Preferences['theme']; language: Preferences['language']; layout: string; autoSave: number };
+      const row = read.get() as { theme: Preferences['theme']; language: Preferences['language']; layout: string; autoSave: number; restoreTerminals: number };
       const skippedConfirmations = skipped.all().map(entry => entry.kind as TerminalConfirmation);
-      return { ...row, autoSave: !!row.autoSave, skippedConfirmations, layout: { ...defaultLayout, ...JSON.parse(row.layout) } };
+      return { ...row, autoSave: !!row.autoSave, restoreTerminals: !!row.restoreTerminals, skippedConfirmations, layout: { ...defaultLayout, ...JSON.parse(row.layout) } };
     },
     update(change: PreferenceChange) {
       if ('theme' in change) theme.run(change.theme);
+      else if ('restoreTerminals' in change) {
+        restore.run(Number(change.restoreTerminals));
+        if (!change.restoreTerminals) clearResume.run();
+      }
       else if ('autoSave' in change) autoSave.run(Number(change.autoSave));
       else if ('language' in change) language.run(change.language);
       else if ('resetConfirmations' in change) reset.run();

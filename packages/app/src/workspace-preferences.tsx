@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useState } from 'react';
-import { Settings, ExternalLink, Monitor, Moon, Sun, SunMoon, Languages, Save } from 'lucide-react';
+import { Settings, ExternalLink, Monitor, Moon, Sun, SunMoon, Languages, Save, Terminal } from 'lucide-react';
 import type { useWorkspace } from '@twist/client';
 import { languages, themes } from '@twist/core';
 import { i18n, useLocale } from '@twist/i18n';
@@ -69,6 +69,11 @@ export function useWorkspacePreferences(client: ClientKind, preferences: Prefere
         <span className="flex items-center gap-3 text-sm"><Save size={17} aria-hidden />{t('sourceAutoSave')}</span>
         <input type="checkbox" className="size-4 accent-[var(--accent)]" checked={!!preferences?.autoSave} disabled={disabled}
           onChange={event => update.mutate({ autoSave: event.target.checked })} />
+      </label>
+      <label className={row}>
+        <span className="flex items-center gap-3 text-sm"><Terminal size={17} aria-hidden />{t('restoreTerminals')}</span>
+        <input type="checkbox" className="size-4 accent-[var(--accent)]" checked={!!preferences?.restoreTerminals} disabled={disabled}
+          onChange={event => update.mutate({ restoreTerminals: event.target.checked })} />
       </label>
       {desktop && <div className={row}>
         <span className="flex items-center gap-3 text-sm"><ExternalLink size={17} aria-hidden />{t('reviewLinks')}</span>

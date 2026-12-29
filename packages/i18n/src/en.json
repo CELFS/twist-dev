@@ -1768,6 +1768,7 @@
   "separateTerminal": "Remove from split group",
   "externalOutput": "Output is available only for processes started here.",
   "noRunOutput": "No terminal output available.",
+  "restoreTerminals": "Restore open terminals and output on startup",
   "serviceStopped": "Service stopped",
   "serviceExitReason": "Service exited · {{code}}",
   "serviceEnded": "Service exited normally"

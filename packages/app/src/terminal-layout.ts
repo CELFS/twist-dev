@@ -28,7 +28,7 @@ export function rememberedTerminals() {
   const choices: TerminalChoices = {};
   let layout = terminalLayout();
   try {
-    const data = JSON.parse(sessionStorage.getItem(key) ?? '{}');
+    const data = JSON.parse(sessionStorage.getItem(key) ?? localStorage.getItem(key) ?? '{}');
     layout = terminalLayout(data.layout);
     for (const [owner, entry] of Object.entries<Selection | string>(data.choices ?? data)) {
       if (!/^\d+$/.test(owner)) continue;
@@ -42,11 +42,17 @@ export function rememberedTerminals() {
   return { choices, layout };
 }
 
-export function rememberTerminals(choices: TerminalChoices, layout: TerminalLayout) {
+export function rememberTerminals(choices: TerminalChoices, layout: TerminalLayout, restore: boolean, owner: number) {
   // Never persist output, input, directories or pending service aliases.
   const saved = Object.fromEntries(Object.entries(choices).flatMap(([owner, view]) =>
     view.selected === '' || valid(view.selected) ? [[owner, selection(view.selected, view.split)]] : []));
-  try { sessionStorage.setItem(key, JSON.stringify({ choices: saved, layout })); } catch {}
+  try {
+    sessionStorage.setItem(key, JSON.stringify({ choices: saved, layout }));
+    if (restore) {
+      const active = saved[owner];
+      localStorage.setItem(key, JSON.stringify({ choices: active ? { ...saved, 0: active } : saved, layout }));
+    } else localStorage.removeItem(key);
+  } catch {}
 }
 
 export function resolveTerminals(view: Selection, sessions: TerminalSession[]): Selection {

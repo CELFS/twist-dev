@@ -24,7 +24,10 @@ export function useConsole(state: WorkspaceSnapshot | undefined, current: Projec
   }
   const [name, setName] = useState('');
   const owner = current?.id ?? 0;
-  useEffect(() => rememberTerminals(choices, layout), [choices, layout]);
+  const restore = state?.preferences.restoreTerminals;
+  useEffect(() => {
+    if (restore !== undefined) rememberTerminals(choices, layout, restore, owner);
+  }, [choices, layout, restore, owner]);
   const controls = useRef<TerminalControls>(new Map());
   const [focus, setFocus] = useState<{ id: string; complete(): void }>();
   const [dialog, setDialog] = useState<Dialog>();

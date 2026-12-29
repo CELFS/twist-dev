@@ -507,6 +507,47 @@ export function createTerminals(changed: () => void, language: () => Language, v
       };
     },
     get,
+    async capture() {
+      await Promise.all(continuing);
+      const entries = [...sessions.values()].map(s => ({ info: { ...s.info }, screen: s.history() }));
+      for (const value of finished.values()) entries.push({ info: value.info, screen: await value.screen });
+      for (const value of installs.values()) if (value.info.exit) entries.push({ info: value.info, screen: value.screen() });
+      const saved: SavedTerminal[] = [];
+      for (const { info, screen } of entries) {
+        const path = info.cwd ?? info.path;
+        const key = path && await identity(path).catch(() => undefined);
+        if (key) saved.push({ info: { ...info, clients: 0, joins: 0 }, screen, identity: key });
+      }
+      return saved;
+    },
+    async finishCapture(entries: SavedTerminal[]) {
+      for (const entry of entries) {
+        if (!entry.info.service || entry.info.exit) continue;
+        const last = finished.get(entry.info.id);
+        if (!last?.info.exit) continue;
+        entry.info.exit = { ...last.info.exit, stopped: true };
+        entry.screen = await last.screen;
+      }
+    },
+    async restore(entries: SavedTerminal[]) {
+      for (const entry of entries) next = Math.max(next, entry.info.number);
+      for (const { info, screen, identity: key } of entries) {
+        const path = info.cwd ?? info.path;
+        const verify = async () => {
+          if (info.project !== null) await verifyProject(info.project);
+          if (await identity(path) !== key) throw new ProjectError('unavailable');
+        };
+        try {
+          if (info.install) {
+            await verify();
+            if (info.exit) finished.set(info.id, { info, screen: Promise.resolve(screen) });
+          } else await this.start(info.project, path, verify, info.name, { info, screen });
+        } catch (error) {
+          // A removed or replaced directory must not redirect a restored shell to another path.
+          if (!(error instanceof ProjectError) && !['ENOENT', 'ENOTDIR', 'EACCES'].includes((error as NodeJS.ErrnoException).code ?? '')) throw error;
+        }
+      }
+    },
     async start(project: number | null, path: string, verify: () => Promise<void>, name?: string,
       previous?: Pick<SavedTerminal, 'info' | 'screen'>) {
       await verify();
