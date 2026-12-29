@@ -56,7 +56,7 @@ export function Pane({ label, tabs, value, onChange, iconsOnly, tools, order, re
               </IconButton>
             </Tabs.Trigger>
           ) : (
-            <Tabs.Trigger key={id} value={id} className="pane-tab"
+            <Tabs.Trigger key={id} value={id} className="pane-tab" aria-label={label}
               data-drop={target === id || undefined}
               onMouseDown={e => { if (reorder) e.preventDefault(); }}
               onPointerDown={e => {
@@ -103,7 +103,7 @@ export function Pane({ label, tabs, value, onChange, iconsOnly, tools, order, re
                   move(id, index + (e.key === 'ArrowLeft' ? -1 : 1));
                 }
               }}>
-              <Icon size={15} aria-hidden />{label}
+              <Icon size={15} aria-hidden /><span>{label}</span>
             </Tabs.Trigger>
           ))}
         </Tabs.List>
