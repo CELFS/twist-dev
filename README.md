@@ -137,7 +137,9 @@ Checks can reference groups, individual sites, or both. Each project is selected
 
 #### Project notes
 
-Select a project and open **Notes** in the right sidebar. Type or paste text, paste or drop images, or insert tasks. Changes save automatically. Use **Next** or Command/Ctrl+Enter to start another note. Clearing a saved note keeps its card. The copy icon copies the full note even when the preview is collapsed. Use the note menu to edit the title, journal date and links, archive the note or permanently delete it with **Remove**.
+Open **Notes** in the right sidebar. The selected sidebar tab stays the same across projects. Choose **Current project** or **All projects** to scope the list and its count. Use the pencil to edit a card in place, or click the body to open it in an editor tab. Editing a note keeps it in its original project.
+
+Write a new note for the selected project at the bottom. Type or paste text, paste or drop images, insert tasks or use **{}** to insert a code block. Changes save automatically. Use **Next** or Command/Ctrl+Enter to start another note. Clearing a saved note keeps its card. The copy icon copies the full note even when the preview is collapsed. Use the note menu to edit the title, journal date and links, archive the note or permanently delete it with **Remove**.
 
 Search by content or group by **Created** or **Updated**. An older journal date can be edited and does not establish when a note was created. The sidebar menu opens archived notes, image notes, workflows and the weekly report. Choose **Collect notes** to copy or download selected notes or blocks as Markdown in selection order. Images are embedded. Private notes stay out of this selection and the weekly report.
 

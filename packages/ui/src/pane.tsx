@@ -7,6 +7,7 @@ interface PaneTab {
   id: string;
   label: string;
   icon: LucideIcon;
+  count?: number;
   content: ReactNode;
 }
 
@@ -43,7 +44,7 @@ export function Pane({ label, tabs, value, onChange, iconsOnly, tools, order, re
     <Tabs.Root className="pane" defaultValue={tabs[0].id} value={value} onValueChange={onChange}>
       <div className="pane-header">
         <Tabs.List className="pane-tabs custom-scrollbar" aria-label={label}>
-          {sorted.map(({ id, label, icon: Icon }, index) => iconsOnly ? (
+          {sorted.map(({ id, label, icon: Icon, count }, index) => iconsOnly ? (
             <Tabs.Trigger key={id} value={id} asChild>
               <IconButton label={label} className="pane-tab justify-center w-7"
                 onMouseDownCapture={event => {
@@ -104,6 +105,7 @@ export function Pane({ label, tabs, value, onChange, iconsOnly, tools, order, re
                 }
               }}>
               <Icon size={15} aria-hidden /><span>{label}</span>
+              {count !== undefined && <small className="change-group-count">{count}</small>}
             </Tabs.Trigger>
           ))}
         </Tabs.List>

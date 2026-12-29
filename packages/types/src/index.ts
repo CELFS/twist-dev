@@ -82,7 +82,9 @@ export type Language = 'en' | 'zh';
 
 export type Panel = 'left' | 'right' | 'bottom';
 export type RightTab = 'details' | 'review' | 'files' | 'records';
-export type Layout = Record<Panel, number> & Record<`${Panel}Open`, boolean> & { leftTab?: 'files' | 'search' | 'git'; rightOrder?: RightTab[] };
+export type Layout = Record<Panel, number> & Record<`${Panel}Open`, boolean> & {
+  leftTab?: 'files' | 'search' | 'git'; rightTab?: RightTab; rightOrder?: RightTab[]; allNotes?: boolean;
+};
 
 export type TerminalConfirmation = 'idleShell' | 'serviceTerminal';
 export interface Preferences {
@@ -406,7 +408,7 @@ export type ConsoleFrame =
   | { type: 'output'; text: string }
   | { type: 'logs'; text: string; offset: number; reset: boolean; source: string; previous?: string };
 
-export type NoteBlock = { kind: 'text' | 'mark' | 'image' | 'task' | 'checked'; value: string };
+export type NoteBlock = { kind: 'text' | 'mark' | 'image' | 'task' | 'checked' | 'code'; value: string };
 export interface WorkflowStep {
   title: string; file: string; instruction: string; check: string; evidence: number; done: boolean;
 }

@@ -241,6 +241,8 @@ export async function createService(database: string, dev: boolean, clientsChang
             properties: {
               left: panelSize, right: panelSize, bottom: panelSize,
               leftTab: { enum: ['files', 'search', 'git'] },
+              rightTab: { enum: ['details', 'review', 'files', 'records'] },
+              allNotes: { type: 'boolean' },
               rightOrder: { type: 'array', uniqueItems: true, minItems: 3, maxItems: 4,
                 items: { enum: ['details', 'review', 'files', 'records'] } },
               leftOpen: { type: 'boolean' }, rightOpen: { type: 'boolean' }, bottomOpen: { type: 'boolean' },

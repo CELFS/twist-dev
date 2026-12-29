@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.58
+
+- Keep the selected sidebar tab across projects and switch between current and all project notes with counts and search.
+- Write at the bottom, edit a note in place or open it in an editor tab. Save status stays in a fixed footer.
+- Insert code blocks and preserve indentation when copying notes or exporting Markdown.
+
 ## 0.1.57
 
 - Add projects and worktrees to Focus from their service rows without changing groups or order.

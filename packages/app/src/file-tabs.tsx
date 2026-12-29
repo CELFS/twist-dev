@@ -90,6 +90,7 @@ export function fileLists(tabs: FileTab[], setTabs: (change: (all: FileTab[]) =>
 }
 
 interface TabProps {
+  records?: React.ReactNode[]; noteActive?: boolean;
   group: string;
   closeOthers: (item: FileTab) => void;
   locate: (item: FileTab) => void;
@@ -106,7 +107,7 @@ interface TabProps {
 export function FileTabs(props: TabProps) {
   const { lists, sidebar, reopen, saving } = props;
   const { t } = useLocale();
-  const home = !props.path && !props.graph?.active && (!props.comparison || !!props.comparison.show);
+  const home = !props.noteActive && !props.path && !props.graph?.active && (!props.comparison || !!props.comparison.show);
   const focused = useRef<HTMLElement | null>(null);
   const strip = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -123,7 +124,7 @@ export function FileTabs(props: TabProps) {
       aria-pressed={home} title={t('projectList')} aria-label={t('projectList')}>
       <Folder size={15} aria-hidden />
     </button>
-    {(reopen || !!lists.strip.length || props.graph || props.comparison) && <FileGroup key={props.group} {...props} list="strip" />}
+    {(!!props.records?.length || reopen || !!lists.strip.length || props.graph || props.comparison) && <FileGroup key={props.group} {...props} list="strip" />}
   </div>;
   return <>
     {reopen && <button type="button" className="action" disabled={saving} onClick={reopen}>
@@ -135,7 +136,7 @@ export function FileTabs(props: TabProps) {
   </>;
 }
 
-function FileGroup({ lists, list, path, graph, comparison, sidebar, saving, open, pin, close, closeUnpinned, closeOthers, reopen, locate }: TabProps & { list: List }) {
+function FileGroup({ lists, list, records, path, graph, comparison, sidebar, saving, open, pin, close, closeUnpinned, closeOthers, reopen, locate }: TabProps & { list: List }) {
   const { t } = useLocale();
   const visible = lists[list];
   const menu = useContextMenu<Pick<FileTab, 'path' | 'project'> & { comparison?: boolean }>('tab');
@@ -161,7 +162,7 @@ function FileGroup({ lists, list, path, graph, comparison, sidebar, saving, open
   const marker = comparison?.side === 'changes' ? t('unstagedChanges') :
     comparison?.side === 'staged' ? t('stagedChanges') : undefined;
   const source = comparison && [t('readOnly'), comparison.path, marker ?? comparison.label].join(' · ');
-  if (!visible.length && !graph && !comparison && !reopen) return null;
+  if (!records?.length && !visible.length && !graph && !comparison && !reopen) return null;
   const heading = t(list === 'pinned' ? 'pinnedFiles' : 'openFiles');
   function middleClose(run: () => void) {
     return sidebar ? {} : {
@@ -182,6 +183,7 @@ function FileGroup({ lists, list, path, graph, comparison, sidebar, saving, open
     </button>;
   }
   return <div {...drag.zone} className={sidebar ? 'open-files' : 'open-files file-content-tabs custom-scrollbar'} role="group" aria-label={heading}>
+    {!sidebar && records}
     {sidebar && <h3>{heading}</h3>}
     {menu.popup(item => {
       if (item.comparison) return comparison && comparison.project === item.project && comparison.path === item.path ? {

@@ -12,6 +12,7 @@ export function richContent(blocks: NoteBlock[]) {
   const escape = (s: string) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('\n', '<br>');
   return {
     html: blocks.map(({ kind, value }) => {
+      if (kind === 'code') return '<pre><code>' + escape(value).replaceAll('<br>', '\n') + '</code></pre>';
       if (kind === 'image') {
         if (!/^data:image\/png;base64,[a-zA-Z0-9+/=]+$/.test(value)) throw new Error('invalidRequest');
         return '<p><img src="' + value + '"></p>';
@@ -130,7 +131,7 @@ export function NoteBlocks({ blocks, change, loading }: {
       <div className="review-options">
         <label><input type="checkbox" checked={selected.includes(i)}
           onChange={e => select(e.target.checked ? [...selected, i] : selected.filter(n => n !== i))} />
-          {i + 1} · {t(block.kind === 'image' ? 'noteImage' : block.kind === 'mark' ? 'noteMark' : 'noteText')}</label>
+          {i + 1} · {t(block.kind === 'image' ? 'noteImage' : block.kind === 'code' ? 'recordCode' : block.kind === 'mark' ? 'noteMark' : 'noteText')}</label>
         {(block.kind === 'task' || block.kind === 'checked') && <label><input type="checkbox" checked={block.kind === 'checked'}
           onChange={e => replace(blocks.map((b,n) => n === i ? { ...b, kind: e.target.checked ? 'checked' : 'task' } : b))} />{t('todoDone')}</label>}
         <IconButton label={t('noteUp')} disabled={!i} onClick={() => move(i, -1)}><ArrowUp size={14} /></IconButton>
@@ -138,7 +139,7 @@ export function NoteBlocks({ blocks, change, loading }: {
         <IconButton label={t('noteRemove')} onClick={() => replace(blocks.filter((_, n) => n !== i))}><X size={14} /></IconButton>
       </div>
       {block.kind === 'image' ? <Screenshot value={block.value} /> :
-        <textarea aria-label={t(block.kind === 'mark' ? 'noteMark' : 'noteText')} className="review-path custom-scrollbar"
+        <textarea aria-label={t(block.kind === 'code' ? 'recordCode' : block.kind === 'mark' ? 'noteMark' : 'noteText')} data-kind={block.kind} className="review-path custom-scrollbar"
           rows={block.kind === 'mark' ? 1 : 3} maxLength={32000} value={block.value}
           onChange={e => replace(blocks.map((b,n) => n === i ? { ...b, value: e.target.value } : b))} />}
     </div>)}

@@ -8,6 +8,8 @@ import { defaultLayout, projectHomepage } from '@twist/core';
 import { consoleAction, acknowledgeBranch, useProjectAction } from '@twist/client';
 import { useLocale } from '@twist/i18n';
 import type { ClientKind, FileMatch, Layout, Panel, ProjectView, WorkspaceSnapshot, WorkspaceView } from '@twist/types';
+import { RecordDocument, useRecordTabs } from './record-tabs';
+import { useRecordPending } from './record-draft';
 import { ClientSwitch } from './client-switch';
 import { BranchStatus } from './branch-status';
 import { UpdateButton } from './update-button';
@@ -151,7 +153,12 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
       active: install || !!task && task.state !== 'failed' }];
   });
   const running = tasks.filter(task => task.active);
-  const [right, setRight] = useState('details');
+  const right = shared.rightTab ?? 'details';
+  function setRight(id: string) {
+    if (id !== right && (id === 'details' || id === 'files' || id === 'records' || id === 'review')) saveShared({ rightTab: id });
+  }
+  const records = useRecordTabs(projects, state?.noteRevision ?? 0, current, !!shared.allNotes, right === 'records',
+    show => navigate(undefined, selected, show));
   const review = useReview(state, () => {
     setRight('review');
     if (!layout.rightOpen) save({ rightOpen: true });
@@ -195,7 +202,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
     return { right, bottom: output.panel, expanded, filter };
   }
   function restorePanels(view?: WorkspacePanels) {
-    setRight(view?.right ?? 'details');
+    records.back();
     output.setPanel(view?.bottom ?? 'terminal');
     setExpanded(view?.expanded ?? []);
     setFilter(view?.filter ?? '');
@@ -255,7 +262,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
   const [managing, setManaging] = useState(false);
   const saving = fileSaving || replacing || managing;
   const [reviewDraft, reportReview] = useState(false);
-  const [recordPending, reportRecord] = useState(false);
+  const recordPending = useRecordPending();
   const dirty = recordPending || reviewDraft || tabs.some(item => item.draft.current);
   const report = useCallback((dirty: boolean, saving: boolean) => {
     setSaving(saving);
@@ -368,7 +375,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
       setExpandedFolders(new Set(view.expandedFolders));
       setFilter(view.filter);
       setExpanded(view.expanded);
-      setRight(view.right);
+      records.back();
       setWrapped(view.wrapped);
       output.restore(view);
       if (view.review.revision === state?.review.revision) review.restore(view.review);
@@ -406,6 +413,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
   function navigate(next?: Source, project: number | null | undefined = selected, after?: () => void,
     permanent = false, edit = false, direction?: Direction) {
     if (saving || pending || transferring) return;
+    records.back();
     const id = next?.kind === 'history' ? next.project : project ?? undefined;
     if (id && next?.kind === 'file') setTabs(all => openTab(all, id, next.path, permanent, edit));
     if (id !== selected) {
@@ -419,7 +427,6 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
         setFilter(target.view.filter);
         setExpanded(target.view.expanded);
       }
-      if (!reviewDraft) setRight(target?.view?.right ?? 'details');
       output.switchProject(target?.view);
     }
     setJump(undefined);
@@ -790,7 +797,9 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
         </aside>
         <div className="center" style={{ minWidth: sizes.centerMinWidth }}>
           <main className="custom-scrollbar">
-            <FileTabs {...fileTabs} comparison={comparison} />
+            <FileTabs {...fileTabs} comparison={comparison} noteActive={!!records.entry} records={records.strip} />
+            {records.entry && records.owner && <RecordDocument key={records.entry.id} row={records.entry} owner={records.owner}
+              center close={records.close} back={records.back} bottom={() => save({ bottomOpen: !layout.bottomOpen })} />}
             {(source?.kind === 'diff' || graphActive) && !git.status && !git.error && <Loading label={t('loading')} />}
             {(source?.kind === 'diff' || graphActive) && !git.status && git.error && <p role="alert" className="error">
               {t(git.error)} <button type="button" className="action" onClick={git.refresh}>{t('refresh')}</button>
@@ -825,7 +834,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
               </ul>}
               <button disabled={saving || disabled} className="action" onClick={pending.run}>{t('discardDraft')}</button>
             </Modal>}
-            <div ref={overview} className="overview custom-scrollbar" hidden={!!source}
+            <div ref={overview} className="overview custom-scrollbar" hidden={!!source || !!records.entry}
               onScroll={event => { if (!source) memory.listTop = Math.max(0, event.currentTarget.scrollTop); }}>
               <ProjectList key={space?.name} notify={notices.notify} drafts={blocked} groups={state?.groups} organize={space ? groups => setSpace(old => old && ({ ...old, groups })) : undefined}
                 added={space ? setAwaiting : undefined} deselect={() => navigate(undefined, null)} mutation={projectAction} projects={projects} selected={selected} select={select} connected={!disabled}
@@ -864,10 +873,12 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
               blocked={fileTabs.saving || !!check || git.progress?.action === 'switchBranch' || git.progress?.action === 'undoCommit'}
               client={client} homepage={current && state && projectHomepage(current, projects, state.review)} /> },
             { id: 'review', label: t('review'), icon: ClipboardCheck, content: <ReviewDraft.Provider value={reportReview}>{review.panel}</ReviewDraft.Provider> },
-            { id: 'records', label: t('records'), icon: NotebookPen, content: current && state ?
+            { id: 'records', label: t('records'), icon: NotebookPen, count: records.count, content: state && (current || projects.length) ?
               <Suspense fallback={<Loading compact label={t('loading')} />}>
-                <ReviewDraft.Provider value={reportReview}><Records key={JSON.stringify([current.id, current.path])} project={current} revision={state.noteRevision}
-                  settings={state.review.revision} archive={state.archiveRevision} choice={review.choice} pending={reportRecord} /></ReviewDraft.Provider>
+                <ReviewDraft.Provider value={reportReview}><Records key={JSON.stringify([current?.id, current?.path])} project={current} projects={projects}
+                  all={!!shared.allNotes} scope={allNotes => saveShared({ allNotes })} list={records}
+                  open={records.open}
+                  settings={state.review.revision} archive={state.archiveRevision} choice={review.choice} /></ReviewDraft.Provider>
               </Suspense> : empty(t('recordProject')) },
             { id: 'files', label: t('files'), icon: Files, content: <FileTabs key={graphKey} {...fileTabs} sidebar /> },
           ]} />

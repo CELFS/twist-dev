@@ -22,6 +22,11 @@ export const literal = (s: string) => s.replace(/[&<>]/g, c => '&#' + c.charCode
   .replace(/[\\`*_{}[\]()#+.!|~-]/g, '\\$&');
 
 export function markdownBlock(block: Note['blocks'][number]) {
+  if (block.kind === 'code') {
+    const runs = block.value.match(/`+/g) ?? [];
+    const fence = '`'.repeat(runs.reduce((n, run) => Math.max(n, run.length + 1), 3));
+    return fence + '\n' + block.value + '\n' + fence;
+  }
   const text = literal(block.value);
   if (block.kind === 'image') return '![](' + block.value + ')';
   if (block.kind === 'mark') return '**' + text + '**';

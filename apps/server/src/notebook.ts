@@ -115,16 +115,18 @@ export function notebookRoutes(app: FastifyInstance, storage: () => ReturnType<t
       done: { type: 'boolean' }, evidence: number, check: text,
     }) },
     day: { type: 'string', maxLength: 10 }, done: { type: 'boolean' }, kind: { enum: ['capture', 'work', 'todo', 'private', 'template', 'run'] }, blocks: { type: 'array', maxItems: 200, items: fields({
-      kind: { enum: ['image', 'mark', 'text', 'task', 'checked'] }, value: { type: 'string', maxLength: 8 * 1024 * 1024 },
+      kind: { enum: ['image', 'mark', 'text', 'task', 'checked', 'code'] }, value: { type: 'string', maxLength: 8 * 1024 * 1024 },
     }) },
   });
   type Action = { action: 'report'; from: string; to: string } | { action: 'list'; project: number } | { action: 'read'; project: number; id: number } |
+    { action: 'daily'; projects: number[]; count: boolean } |
     { action: 'delete'; project: number; id: number; revision: number } |
     { action: 'archive'; project: number; id: number; revision: number; archived: boolean } |
     { action: 'save'; note: Note } | { action: 'record'; note: Note; token: string };
   app.post<{ Body: Action }>(routes.notebook, { bodyLimit: 24 * 1024 * 1024, schema: { body: { oneOf: [
     fields({ action: { const: 'report' }, from: text, to: text }),
     fields({ action: { const: 'list' }, project: number }),
+    fields({ action: { const: 'daily' }, projects: { type: 'array', uniqueItems: true, items: number }, count: { type: 'boolean' } }),
     fields({ action: { const: 'read' }, project: number, id: number }),
     fields({ action: { const: 'delete' }, project: number, id: number, revision: number }),
     fields({ action: { const: 'save' }, note }),
@@ -134,6 +136,12 @@ export function notebookRoutes(app: FastifyInstance, storage: () => ReturnType<t
     if (!request.headers.origin || request.headers['x-twist-dev'] !== '1') return reply.code(403).send();
     const body = request.body;
     const store = storage();
+    if (body.action === 'daily') {
+      const ids = new Set(body.projects);
+      const rows = store.projects.entries().filter(entry => ids.has(entry.id))
+        .flatMap(entry => store.notes.list(entry.id).filter(row => dailyKinds.includes(row.kind)));
+      return body.count ? rows.filter(row => !row.archived).length : rows;
+    }
     if (body.action === 'report') {
       return store.projects.entries().flatMap(entry => store.notes.list(entry.id)
         .filter(n => !n.archived && (n.kind === 'work' || n.kind === 'todo') && n.day >= body.from && n.day <= body.to)

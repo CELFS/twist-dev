@@ -2,11 +2,12 @@ import type { Note, NoteIndex } from '@twist/types';
 import { notes } from './notebook';
 import { literal, markdownBlock } from './report';
 
-export type Picked = Map<number, { revision: number; blocks?: number[] }>;
+export type Picked = Map<number, { project: number; revision: number; blocks?: number[] }>;
 
-export async function exportRecords(project: number, chosen: Picked, heading: string, download: boolean, signal: AbortSignal) {
+export async function exportRecords(chosen: Picked, heading: string, download: boolean, signal: AbortSignal) {
   let content = '# ' + literal(heading);
   for (const [id, selection] of chosen) {
+    const { project } = selection;
     const note = await notes<Note>({ action: 'read', project, id }, signal);
     if (note.id !== id || note.project !== project || note.revision !== selection.revision ||
         (note.kind !== 'work' && note.kind !== 'todo')) throw new Error('recordConflict');
@@ -20,10 +21,11 @@ export async function exportRecords(project: number, chosen: Picked, heading: st
     }
   }
   // Recheck the entire selection after loading attachments, including changes to privacy.
-  const latest = await notes<NoteIndex[]>({ action: 'list', project }, signal);
+  const projects = [...new Set([...chosen.values()].map(row => row.project))];
+  const latest = await notes<NoteIndex[]>({ action: 'daily', projects, count: false }, signal);
   signal.throwIfAborted();
   for (const [id, selection] of chosen) {
-    if (!latest.some(row => row.id === id && row.revision === selection.revision &&
+    if (!latest.some(row => row.id === id && row.project === selection.project && row.revision === selection.revision &&
       (row.kind === 'work' || row.kind === 'todo'))) throw new Error('recordConflict');
   }
   if (!download) {
