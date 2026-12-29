@@ -110,12 +110,13 @@ const columns = [
   ['graphAuthor', 76, 48], ['graphDate', 136, 70],
 ] as const;
 
-export function GraphTable({ children }: { children: (graphWidth: number) => ReactNode }) {
+export function GraphTable({ children, sizes, resize }: {
+  sizes: Record<string, number>; resize: React.Dispatch<React.SetStateAction<Record<string, number>>>;
+  children: (graphWidth: number) => ReactNode }) {
   const { t } = useLocale();
   const id = useId();
   const outer = useRef<HTMLDivElement>(null);
   const [width, measure] = useState(0);
-  const [sizes, resize] = useState<Record<string, number>>({});
   const [preview, show] = useState<{ key: string; width: number }>();
   useLayoutEffect(() => {
     const observer = new ResizeObserver(([entry]) => measure(entry!.contentRect.width));

@@ -50,12 +50,13 @@ declare const TWIST_VERSION: string;
 const Records = lazy(() => import('./records').then(module => ({ default: module.Records })));
 const CommitGraph = lazy(() => import('./commit-graph').then(module => ({ default: module.CommitGraph })));
 const DiffView = lazy(() => import('./diff-view').then(module => ({ default: module.DiffView })));
-interface Scene {
+interface Scene extends Pick<ProjectView, 'search' | 'graphLayout'> {
   listTop: number; treeTop: number; treePath?: string; graph?: ProjectView['graph']; graphTop?: number;
   graphFile?: GraphFileState; view?: ProjectView; last?: Source;
 }
 function scene(view?: ProjectView): Scene {
   return { listTop: view?.listTop ?? 0, treeTop: view?.treeTop ?? 0, treePath: view?.treePath,
+    search: view?.search, graphLayout: view?.graphLayout,
     graph: view?.graph, graphTop: view?.graphTop, view, last: view?.last };
 }
 const icons = { left: PanelLeft, right: PanelRight, bottom: PanelBottom };
@@ -116,6 +117,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
   const [nav, setNav] = useState(() => navigation());
   const { selected, source, position } = nav.current;
   const scenes = useRef(new Map<number, Scene>());
+  const [handoff, switched] = useState(0);
   const [memory, setMemory] = useState(() => scene());
   const overview = useRef<HTMLDivElement>(null);
   const keepOverview = useRef(false);
@@ -331,6 +333,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
     return { ...panels(), project: selected ?? 0, expandedFolders: [...expandedFolders],
       last: source && 'path' in source && source.path === localEnvFile ? undefined : source,
       treePath: memory.treePath === localEnvFile ? undefined : memory.treePath,
+      search: memory.search, graphLayout: memory.graphLayout,
       treeTop: memory.treeTop, listTop: memory.listTop, graph: memory.graph, graphTop: memory.graphTop,
       graphFiles: files && { target: files.selection.target, tree: files.tree, height: files.height, closed: [...files.closed] },
       graphOpen: !!graph, terminalLayout: output.layout, terminal: output.selected, terminalSplit: output.splitIds };
@@ -338,6 +341,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
   function capture(): WorkspaceView {
     const snapshot = space && captureSpace(space.name, false);
     return {
+      terminalPositions: output.positions(),
       trail: trail(nav, localEnvFile),
       projectViews: [projectView(), ...[...scenes.current].flatMap(([id, { view }]) =>
         view && id !== (selected ?? 0) && (!id || projects.some(p => p.id === id)) ? [view] : [])],
@@ -369,6 +373,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
       scenes.current = new Map(views.map(v => [v.project, scene(v)]));
       const activeScene = scenes.current.get(view.selected ?? 0) ?? scene();
       if (view.source?.kind === 'file') activeScene.treePath = view.source.path;
+      switched(n => n + 1);
       setMemory(activeScene);
       const keys = new Map(available.map(p => [p.id, JSON.stringify([name || undefined, p.path])]));
       const changed = new Map(views.map(v => [keys.get(v.project), v.graphOpen]));
@@ -811,7 +816,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
           }} tabs={[
             { id: 'files', label: t('files'), icon: Files, content: <>{picker}{files.content || empty(t('noFiles'))}</> },
             { id: 'search', label: t('search'), icon: Search, content: <>{picker}
-              {showLeft && tab === 'search' && <FileSearch key={space?.name} {...search} />}</> },
+              {showLeft && tab === 'search' && <FileSearch key={graphKey + handoff} memory={memory} {...search} />}</> },
             { id: 'git', label: t('git'), icon: GitBranch, content: <>{picker}
               {current && (current.branch || current.commit) ? <GitPanel key={current.id} git={git} graph={showGraph} drafts={blocked(current.id)}
                 openRoot={rootProject ? () => select(rootProject.id, 'git') : undefined}
@@ -835,7 +840,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
               {t(git.error)} <button type="button" className="action" onClick={git.refresh}>{t('refresh')}</button>
             </p>}
             {graphActive && graph && current && git.status && <Suspense fallback={<Loading label={t('loading')} />}>
-              <CommitGraph key={graphKey} project={current}
+              <CommitGraph key={graphKey + handoff} project={current}
                 actions={{ git, projects, drafts: blocked(current.id), openGit: () => select(current.id, 'git'),
                   jump: search.disabled || replacing ? undefined : id => select(id, undefined, 'resume') }}
                 paused={git.busy || git.stale} history={git.status?.history}

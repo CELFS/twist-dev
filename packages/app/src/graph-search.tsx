@@ -37,12 +37,12 @@ export async function findCommit(id: number, version: string, scope: string, nee
   }
 }
 
-export function GraphSearch({ id, version, scope, revision, selection, disabled, remember, locate, close }: {
+export function GraphSearch({ text, edit, id, version, scope, revision, selection, disabled, remember, locate, close }: {
+  text: string; edit: (value: string) => void;
   id: number; version: string; scope: string; revision?: string; selection: object; disabled: boolean;
   remember: (page: Boundary, entries: GraphPage['entries']) => void; locate: (page: Boundary, oid: string) => void; close: () => void;
 }) {
   const { t } = useLocale();
-  const [text, edit] = useState('');
   const [next, advance] = useState<Cursor>();
   const [message, report] = useState('');
   const [pending, wait] = useState(false);

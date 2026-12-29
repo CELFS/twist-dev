@@ -3,7 +3,7 @@ import { Search } from 'lucide-react';
 import { workspaceRequest } from '@twist/client';
 import { routes } from '@twist/core';
 import { useLocale } from '@twist/i18n';
-import type { FileMatch, FileResults, Project } from '@twist/types';
+import type { FileMatch, FileResults, Project, ProjectView } from '@twist/types';
 import { Choice, Loading, Spinner } from '@twist/ui';
 import { type FileTab } from './file-tabs';
 import { defaults, MatchFlags, SearchTools } from './search-tools';
@@ -13,6 +13,7 @@ import { ChangeIcon } from './change-icon';
 
 type Match = FileMatch & { project: number };
 interface Props {
+  memory?: Pick<ProjectView, 'search'>;
   projects: Project[]; current?: number; disabled: boolean;
   open: (hit: Match, permanent: boolean) => void;
   tabs: FileTab[];
@@ -37,20 +38,21 @@ function revision(draft?: object) {
   return revisions.get(draft);
 }
 
-export function FileSearch({ projects, current, disabled, open, dismiss, tabs, busy }: Props) {
+export function FileSearch({ memory, projects, current, disabled, open, dismiss, tabs, busy }: Props) {
   const { t } = useLocale();
   const quick = !!dismiss;
   const menu = useContextMenu<Match>('search');
   const locations = useLocations();
-  const [mode, setMode] = useState<'names' | 'contents'>('names');
-  const [scope, setScope] = useState(current ? 'current' : 'all');
-  const [settings, change] = useState(defaults);
-  const [expanded, expand] = useState(false);
-  const [filter, setFilter] = useState('');
+  const saved = memory?.search;
+  const [mode, setMode] = useState<'names' | 'contents'>(saved?.mode ?? 'names');
+  const [scope, setScope] = useState(saved?.scope ?? (current ? 'current' : 'all'));
+  const [settings, change] = useState(saved?.settings ?? defaults);
+  const [expanded, expand] = useState(saved?.expanded ?? false);
+  const [filter, setFilter] = useState(saved?.filter ?? '');
   const [preview, show] = useState<{ request: string; hits: Match[] }>();
   const [retry, refresh] = useState(0);
-  const [input, setInput] = useState('');
-  const [selected, select] = useState(0);
+  const [input, setInput] = useState(saved?.input ?? '');
+  const [selected, select] = useState(saved?.selected ?? 0);
   const [recent] = useState(remembered);
   const [result, setResult] = useState<{ id: string; hits: Match[]; limited: boolean; error: string; busy: boolean }>();
   const list = useRef<HTMLDivElement>(null);
@@ -88,6 +90,11 @@ export function FileSearch({ projects, current, disabled, open, dismiss, tabs, b
   const opened = settings.opened ? tabs.filter(tab => !tab.closed && ids.includes(tab.project) && tab.path !== '.env.local') : [];
   const request = JSON.stringify([ids, roots, query, mode, settings, retry, opened.map(tab =>
     [tab.project, tab.path, contents && revision(tab.draft.current)])]);
+  const returning = useRef(saved && { request, top: saved.top });
+  useLayoutEffect(() => {
+    if (!memory) return;
+    memory.search = { mode, scope, input, settings, expanded, filter, selected, top: memory.search?.top ?? 0 };
+  }, [memory, mode, scope, input, settings, expanded, filter, selected]);
   const latest = useRef({ request, disabled });
   useLayoutEffect(() => {
     latest.current = { request, disabled };
@@ -101,7 +108,10 @@ export function FileSearch({ projects, current, disabled, open, dismiss, tabs, b
     return () => window.clearTimeout(timer.current);
   }, [quick]);
   useEffect(() => {
-    select(0);
+    if (returning.current?.request !== request) {
+      returning.current = undefined;
+      select(0);
+    }
     show(undefined);
     if (!active) { setResult(undefined); return; }
     const controller = new AbortController();
@@ -171,8 +181,14 @@ export function FileSearch({ projects, current, disabled, open, dismiss, tabs, b
     if (!quick) choose(options[next]!, false, false);
   }
   useEffect(() => {
+    if (returning.current) return;
     list.current?.querySelector('[data-active="true"]')?.scrollIntoView({ block: 'nearest' });
   }, [index]);
+  useEffect(() => {
+    if (!returning.current || !list.current || !data || data.busy) return;
+    list.current.scrollTop = returning.current.top;
+    returning.current = undefined;
+  }, [data]);
   function choose(hit: Match, permanent: boolean, mouse: boolean) {
     if (disabled) return;
     try {
@@ -234,7 +250,8 @@ export function FileSearch({ projects, current, disabled, open, dismiss, tabs, b
       contextOpenFile: !disabled && (() => choose(hit, true, false)),
       ...locations(hit.project, hit.path, !disabled),
     }))}
-    <div className="search-results custom-scrollbar" aria-busy={loading} ref={list}>
+    <div className="search-results custom-scrollbar" aria-busy={loading} ref={list}
+      onScroll={e => { if (memory?.search && !returning.current) memory.search.top = Math.max(0, e.currentTarget.scrollTop); }}>
       {!query && !!first.length && <h3>{t('recentModified')}</h3>}
       {rows(first, 0)}
       {!!previous.length && <h3>{t('recentSearches')}</h3>}

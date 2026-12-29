@@ -66,10 +66,23 @@ const view = fields({
     forward: { type: 'array', maxItems: 100, items: fields(location, []) },
     comparisons: { type: 'array', items: fields(location, ['selected', 'source']) },
   }),
+  terminalPositions: { type: 'array', items: fields({
+    session: terminalId, top: number, query: text, index: { type: 'integer', minimum: 0 },
+  }, ['session']) },
   projectViews: { type: 'array', items: fields({
     ...panels, project: { type: 'integer', minimum: 0 }, treeTop: number, listTop: number,
     last: location.source, treePath: text,
     filter: text, expanded: ids, graphOpen: flag, graphTop: number,
+    search: fields({
+      mode: { enum: ['names', 'contents'] }, scope: { enum: ['current', 'all'] }, input: text, filter: text,
+      expanded: flag, selected: { type: 'integer', minimum: 0 }, top: number,
+      settings: fields({ directory: text, include: text, exclude: text, opened: flag, caseSensitive: flag,
+        wholeWord: flag, regex: flag, replacement: text },
+        ['directory', 'include', 'exclude', 'opened', 'caseSensitive', 'wholeWord', 'regex']),
+    }),
+    graphLayout: fields({ tree: flag, treeWidth: number, compact: flag, search: text,
+      sizes: fields({ graphColumn: number, graphDescription: number, graphHash: number, graphAuthor: number, graphDate: number }, []),
+    }, ['tree', 'compact', 'sizes']),
     graphFiles: fields({ target: digest, tree: flag, height: number, closed: { type: 'array', items: text, uniqueItems: true } },
       ['target', 'tree', 'closed']),
     graph: fields({ ...boundary, scope: { type: 'string', pattern: '^[td][al](?:[0-9a-f]{64})?$' }, viewport: fields(boundary, ['page', 'lanes']), revision: digest, oid, base: digest,

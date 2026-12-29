@@ -1811,5 +1811,9 @@
   "checkIdleUsage": "Idle refresh and resource usage",
   "checkIdleUsageNote": "Open multiple folders, shells and project services.",
   "checkIdleUsageSteps": "Open and close the usage panel on both clients, modify a file and close the terminals.",
-  "checkIdleUsageExpected": "The bar keeps updating, open panels show live process trees, file changes appear and closed sessions disappear."
+  "checkIdleUsageExpected": "The bar keeps updating, open panels show live process trees, file changes appear and closed sessions disappear.",
+  "checkViewContinuity": "Resume reading across clients",
+  "checkViewContinuityNote": "Use two projects, a file search and split terminals.",
+  "checkViewContinuitySteps": "Filter matches, resize graph columns, scroll one terminal up and switch projects and clients.",
+  "checkViewContinuityExpected": "Returning restores the search and layout. Each terminal keeps its own search and reading position."
 }

@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Eraser, FolderOpen, House, Plus, List, Pencil, Search, Settings2, Square, Columns2, Trash2 } from 'lucide-react';
 import { consoleAction } from '@twist/client';
 import { useLocale } from '@twist/i18n';
-import type { ConsoleAction, Project, ProjectView, TerminalLayout, TerminalSession, WorkspaceSnapshot, WorkspaceView } from '@twist/types';
+import type { ConsoleAction, Project, ProjectView, TerminalLayout, TerminalSession, TerminalPosition, WorkspaceSnapshot, WorkspaceView } from '@twist/types';
 import { IconButton, Modal, SelectMenu } from '@twist/ui';
 import { useServiceStop } from './service-stop';
 import type { Notify } from './project-notices';
@@ -29,6 +29,7 @@ export function useConsole(state: WorkspaceSnapshot | undefined, current: Projec
   useEffect(() => {
     if (restore !== undefined) rememberTerminals(choices, layout, restore, owner);
   }, [choices, layout, restore, owner]);
+  const [positions, setPositions] = useState(() => new Map<string, TerminalPosition>());
   const controls = useRef<TerminalControls>(new Map());
   const [focus, setFocus] = useState<{ id: string; complete(): void }>();
   const [dialog, setDialog] = useState<Dialog>();
@@ -52,10 +53,11 @@ export function useConsole(state: WorkspaceSnapshot | undefined, current: Projec
   const inventory = state?.terminals.map(s => s.id).join(',');
   useEffect(() => {
     if (inventory === undefined) return;
+    for (const key of positions.keys()) if (!sessions.some(s => s.id === key)) positions.delete(key);
     setLayout(old => ({ ...old, order: old.order?.filter(id => sessions.some(s => s.id === id)),
       groups: old.groups?.filter(g => g.ids.every(id => sessions.some(s => s.id === id))) }));
     setChoices(old => Object.fromEntries(Object.entries(old).map(([id, entry]) => [id, resolveTerminals(entry, sessions)])));
-  }, [inventory]);
+  }, [inventory, positions]);
   useEffect(() => {
     if (!choice && active) setChoices(old => old[owner] ? old : { ...old, [owner]: { selected } });
     if (choice?.selected.startsWith('service:') && active && view) {
@@ -212,6 +214,7 @@ export function useConsole(state: WorkspaceSnapshot | undefined, current: Projec
 
   return {
     panel, setPanel, activate, modal, openTerminal, selected, busy,
+    positions: () => [...positions.values()],
     hasOutput: (p: Project) => !!outputSession(p, sessions),
     stopService, layout, splitIds: panes.length === 2 ? panes.map(s => s.id) : undefined,
     openService(p: Project) {
@@ -230,6 +233,7 @@ export function useConsole(state: WorkspaceSnapshot | undefined, current: Projec
       setPanel(view?.bottom ?? 'terminal');
     },
     restore(view: WorkspaceView) {
+      setPositions(new Map(view.terminalPositions?.map(p => [p.session, p])));
       const target = view.selected ?? 0;
       const resolved = resolveTerminals({ selected: view.terminal, split: view.terminalSplit }, sessions);
       setChoices(old => {
@@ -276,7 +280,7 @@ export function useConsole(state: WorkspaceSnapshot | undefined, current: Projec
     terminal: <div className="console-panel">
       {!dialog && error && <p className="error" role="alert">{t(error)}</p>}
       {service?.error && <p className="error" role="alert">{t(service.error)}</p>}
-      <TerminalPanes sessions={sessions} projects={registered} panes={panes} selected={selected}
+      <TerminalPanes positions={positions} sessions={sessions} projects={registered} panes={panes} selected={selected}
         focusRequest={focus && resolveTerminals({ selected: focus.id }, sessions).selected === selected ? focus : undefined}
         floating={floating} controls={controls} layout={layout} resize={resize} busy={busy} activate={activate} splitTerminal={splitTerminal} detach={detach} remove={remove}
         arrange={arrange} separate={separate} groups={groups} stacked={group ? group.stacked : layout.stacked}

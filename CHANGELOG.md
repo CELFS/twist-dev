@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.67
+
+- Keep file searches, commit graph layouts and terminal reading positions across project and client switches.
+
 ## 0.1.66
 
 - Sample terminal process trees on demand and share file refresh subscriptions across expanded folders.

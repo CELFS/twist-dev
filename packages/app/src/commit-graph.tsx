@@ -27,7 +27,7 @@ function ink(color: number) { return 'var(--graph-' + color + ')'; }
 
 export function CommitGraph({ memory, project, history, paused, open, saved, link, actions }: GraphFileView & {
   actions: GraphActionsProps;
-  memory: Pick<ProjectView, 'graph' | 'graphTop'>;
+  memory: Pick<ProjectView, 'graph' | 'graphTop' | 'graphLayout'>;
   project: Project; history?: string; paused: boolean;
 }) {
   const { t, i18n } = useLocale();
@@ -35,9 +35,11 @@ export function CommitGraph({ memory, project, history, paused, open, saved, lin
   const [anchor, move] = useState(() => ({ ...(memory.graph ?? read(sessionStorage, key, first)) }));
   const [scope, setScope] = useState(anchor.scope ?? 'ta');
   const suffix = scope === 'ta' ? '' : '@' + scope;
-  const [tree, showTree] = useState(true);
-  const [treeWidth, resizeTree] = useState<number>();
-  const [compact, condense] = useState(false);
+  const layout = memory.graphLayout;
+  const [tree, showTree] = useState(layout?.tree ?? true);
+  const [treeWidth, resizeTree] = useState(layout?.treeWidth);
+  const [compact, condense] = useState(layout?.compact ?? false);
+  const [sizes, resize] = useState<Record<string, number>>(layout?.sizes ?? {});
   const rowHeight = compact ? 22 : 28;
   const [jumping, setJumping] = useState(false);
   const scan = useRef<AbortController>(undefined);
@@ -59,7 +61,11 @@ export function CommitGraph({ memory, project, history, paused, open, saved, lin
   const [marks, save] = useState<Mark[]>(() => read(localStorage, key, []));
   const [group, choose] = useState('');
   const [name, rename] = useState('');
-  const [searching, search] = useState(false);
+  const [searching, search] = useState(layout?.search !== undefined);
+  const [text, edit] = useState(layout?.search ?? '');
+  useLayoutEffect(() => {
+    memory.graphLayout = { tree, treeWidth, compact, sizes, search: searching ? text : undefined };
+  }, [memory, tree, treeWidth, compact, sizes, searching, text]);
   const [bookmarks, toggle] = useState(false);
   const [error, setError] = useState('');
   const trailKey = key + ':pages';
@@ -274,7 +280,7 @@ export function CommitGraph({ memory, project, history, paused, open, saved, lin
     {scope[1] === 'a' && <div className="graph-freshness muted">
       <span>{t('graphScope')}</span><span>{t('graphSnapshot')} · {fetched}</span>
     </div>}
-    {searching && history && <GraphSearch key={history + scope} scope={scope} id={id} selection={anchor} version={history} revision={data?.revision}
+    {searching && history && <GraphSearch text={text} edit={edit} key={history + scope} scope={scope} id={id} selection={anchor} version={history} revision={data?.revision}
       disabled={paused || changed || !!query.error} remember={rememberPage} close={() => search(false)}
       locate={(boundary, oid) => {
         setError('');
@@ -309,7 +315,7 @@ export function CommitGraph({ memory, project, history, paused, open, saved, lin
     <div className="graph-browser">
       {tree && <BranchTree {...filter} jump={jumpTo} width={treeWidth} resize={resizeTree} />}
       <div className="graph-body">
-        <GraphTable>
+        <GraphTable sizes={sizes} resize={resize}>
           {graphWidth => query.error ? <HistoryError message={query.error.message} retry={() => query.refetch()} /> :
             !data || changed || !history ? <Loading label={t('loading')} /> :
             !data.entries.length ? <p className="empty">{t('noCommits')}</p> :

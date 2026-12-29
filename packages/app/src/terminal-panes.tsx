@@ -2,14 +2,15 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useTerminalDrag } from './terminal-drag';
 import { Columns2, Ungroup, Terminal, Trash2, X } from 'lucide-react';
 import { useLocale } from '@twist/i18n';
-import type { Project, TerminalLayout, TerminalSession } from '@twist/types';
+import type { Project, TerminalLayout, TerminalSession, TerminalPosition } from '@twist/types';
 import { IconButton, Loading, ResizeHandle } from '@twist/ui';
 
 const TerminalView = lazy(() => import('./terminal-view'));
 export type TerminalControls = Map<string, { focus(): void; clear(): void; search(): void; text(): string }>;
 
-export function TerminalPanes({ sessions, projects, panes, selected, floating, layout, resize, controls,
+export function TerminalPanes({ positions, sessions, projects, panes, selected, floating, layout, resize, controls,
   activate, splitTerminal, detach, remove, arrange, groups, separate, stacked: direction, start, busy, focusRequest }: {
+  positions: Map<string, TerminalPosition>;
   sessions: TerminalSession[]; projects: Project[]; panes: TerminalSession[]; selected: string;
   floating: boolean; layout: TerminalLayout; resize: (change: Partial<TerminalLayout>) => void;
   controls: React.RefObject<TerminalControls>; busy: boolean;
@@ -106,7 +107,7 @@ export function TerminalPanes({ sessions, projects, panes, selected, floating, l
             <IconButton label={t('detachTerminal') + ' #' + s.number} onClick={() => detach(s.id)}><X size={14} /></IconButton>
           </div>
           <Suspense fallback={<Loading label={t('loading')} />}>
-            <TerminalView key={s.service ? 'service' : 'shell'} session={s.id} exited={!!s.exit || !!s.install} floating={floating} selected={selected === s.id} controls={controls}
+            <TerminalView positions={positions} key={s.service ? 'service' : 'shell'} session={s.id} exited={!!s.exit || !!s.install} floating={floating} selected={selected === s.id} controls={controls}
               focusRequest={s.id === selected ? focusRequest : undefined}
               onFocus={() => { if (s.id !== selected) activate(s.id); }} />
           </Suspense>

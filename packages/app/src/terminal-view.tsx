@@ -7,6 +7,7 @@ import { ChevronDown, ChevronUp, X } from 'lucide-react';
 import { IconButton } from '@twist/ui';
 import { useTerminalMenu } from './terminal-menu';
 import { animatePrompt, terminalText, findOutput } from './terminal-output';
+import type { TerminalPosition } from '@twist/types';
 import type { TerminalControls } from './terminal-panes';
 import '@xterm/xterm/css/xterm.css';
 
@@ -24,14 +25,16 @@ export function clearViewport(terminal: Terminal) {
   terminal.write(move + '\x1b[3J');
 }
 
-export default function TerminalView({ session, exited, floating, selected, controls, onFocus, focusRequest }: {
+export default function TerminalView({ positions, session, exited, floating, selected, controls, onFocus, focusRequest }: {
+  positions: Map<string, TerminalPosition>;
   focusRequest?: { id: string; complete(): void };
   session: string; exited: boolean; floating: boolean; selected: boolean; controls: React.RefObject<TerminalControls>; onFocus: () => void;
 }) {
   const { t } = useLocale();
   const container = useRef<HTMLDivElement>(null);
   const [status, setStatus] = useState('connecting');
-  const [query, setQuery] = useState<string>();
+  const [query, setQuery] = useState(positions.get(session)?.query);
+  const position = useRef<TerminalPosition>({ session });
   const search = useRef<HTMLInputElement>(null);
   const screen = useRef<Terminal>(undefined);
   const menu = useTerminalMenu(screen, session, controls, selected, floating, exited);
@@ -40,9 +43,13 @@ export default function TerminalView({ session, exited, floating, selected, cont
   function find(value: string, index = 0) {
     setQuery(value);
     const count = screen.current ? findOutput(screen.current, value, index) : 0;
-    setMatch({ index: index < 0 ? Math.max(0, count - 1) : index >= count ? 0 : index, count });
+    const current = index < 0 ? Math.max(0, count - 1) : index >= count ? 0 : index;
+    position.current.query = value;
+    position.current.index = current;
+    setMatch({ index: current, count });
   }
   function closeSearch() {
+    position.current.query = position.current.index = undefined;
     setQuery(undefined);
     screen.current?.clearSelection();
     controls.current.get(session)?.focus();
@@ -55,6 +62,10 @@ export default function TerminalView({ session, exited, floating, selected, cont
     if (!floating) fitPanel.current?.();
   }, [floating]);
   useEffect(() => {
+    const saved = position.current = positions.get(session) ?? { session };
+    positions.set(session, saved);
+    setQuery(saved.query);
+    setMatch({ index: 0, count: 0 });
     const host = container.current!;
     const fit = new FitAddon();
     const terminal = new Terminal({
@@ -72,6 +83,11 @@ export default function TerminalView({ session, exited, floating, selected, cont
     let last = '';
     let ready = false;
     let ended = false;
+    let restoring = true;
+    const scroll = terminal.onScroll(() => {
+      const buffer = terminal.buffer.active;
+      if (!restoring && buffer.type === 'normal') saved.top = buffer.viewportY < buffer.baseY ? buffer.viewportY : undefined;
+    });
     let disposed = false;
     canPaste.current = () => ready && !!send && !ended && !disposed;
     function measure() {
@@ -103,13 +119,18 @@ export default function TerminalView({ session, exited, floating, selected, cont
           measure();
         });
       } else if (frame.type === 'screen') {
+        restoring = true;
         ready = false;
         terminal.reset();
         terminal.resize(frame.cols, frame.rows);
         send = transmit;
         last = '';
         terminal.write(frame.text, () => {
-          if (disposed || ended || send !== transmit) return;
+          if (disposed || send !== transmit) return;
+          if (saved.query !== undefined) find(saved.query, saved.index);
+          if (saved.top !== undefined && terminal.buffer.active.type === 'normal') terminal.scrollToLine(saved.top);
+          restoring = false;
+          if (ended) return;
           ready = true;
           measure();
         });
@@ -130,7 +151,7 @@ export default function TerminalView({ session, exited, floating, selected, cont
         if (!hasExited() && !ended) send?.(['clear']);
       },
       focus() { if (!disposed && !isFloating()) terminal.focus(); },
-      search() { setQuery(old => old ?? ''); search.current?.select(); },
+      search() { saved.query ??= ''; setQuery(saved.query); search.current?.select(); },
       text() { return terminalText(terminal); },
     });
     function write(data: string) {
@@ -171,11 +192,12 @@ export default function TerminalView({ session, exited, floating, selected, cont
       fitPanel.current = undefined;
       stop();
       observer.disconnect();
+      scroll.dispose();
       input.dispose();
       prompt?.disconnect();
       terminal.dispose();
     };
-  }, [session, controls]);
+  }, [session, controls, positions]);
   useEffect(() => {
     if (!focusRequest) return;
     focusRequest.complete();
@@ -187,7 +209,7 @@ export default function TerminalView({ session, exited, floating, selected, cont
     <div ref={container} className="shell-screen" {...menu.handlers} />
     {menu.popup}
     {query !== undefined && <div className="terminal-find find-tools console-tools">
-      <label><input type="search" autoFocus ref={search} aria-label={t('searchOutput')} placeholder={t('searchOutput')}
+      <label><input type="search" autoFocus={selected && !floating} ref={search} aria-label={t('searchOutput')} placeholder={t('searchOutput')}
         value={query} onChange={event => find(event.target.value)} onKeyDown={event => {
           if (event.nativeEvent.isComposing) return;
           if (event.key === 'Escape') { event.preventDefault(); closeSearch(); }
