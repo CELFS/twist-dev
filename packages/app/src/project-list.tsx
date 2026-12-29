@@ -304,8 +304,9 @@ function ProjectRow({ project: p, focusView, notify, gitWrites, drafts, deselect
   );
 }
 
-export function ProjectList({ notify, drafts, mutation, projects, selected, select, connected, hasShell, terminal, logs, openReview, review, openService, showOutput, stopService,
+export function ProjectList({ listRef, onScroll, notify, drafts, mutation, projects, selected, select, connected, hasShell, terminal, logs, openReview, review, openService, showOutput, stopService,
   deselect, organize, added, groups: stored, expanded, setExpanded, filter, setFilter }: OutputActions & {
+  listRef: React.RefObject<HTMLDivElement | null>; onScroll: (top: number) => void;
   deselect: () => void; groups?: ProjectGroup[]; organize?: (groups: ProjectGroup[]) => void; added?: (selection: { paths: string[]; group: string }) => void;
   expanded: number[]; setExpanded: (ids: number[]) => void; filter: string; setFilter: (value: string) => void;
   mutation: ProjectMutation; projects: Project[]; selected?: number; select: (id: number, tab?: 'files' | 'git') => void; connected: boolean;
@@ -313,14 +314,13 @@ export function ProjectList({ notify, drafts, mutation, projects, selected, sele
   const { t } = useLocale();
   const [moving, setMoving] = useState<ProjectGroup[]>();
   const [dialog, setDialog] = useState<DialogState>();
-  const list = useRef<HTMLElement>(null);
   const [focus, setFocus] = useState(() => {
     try { return localStorage.getItem('twist.focusView') === '1'; } catch { return false; }
   });
   const focused = projects.filter(project => project.focused);
   const positions = useRef([0, 0]);
   function switchView() {
-    const view = list.current?.parentElement;
+    const view = listRef.current;
     positions.current[Number(focus)] = view?.scrollTop ?? 0;
     setFocus(!focus);
     try { localStorage.setItem('twist.focusView', focus ? '0' : '1'); } catch {}
@@ -329,9 +329,9 @@ export function ProjectList({ notify, drafts, mutation, projects, selected, sele
   const [destination, setDestination] = useState<number>();
   useLayoutEffect(() => {
     if (!destination) return;
-    list.current?.querySelector('[data-project="' + destination + '"]')?.scrollIntoView({ block: 'nearest' });
+    listRef.current?.querySelector('[data-project="' + destination + '"]')?.scrollIntoView({ block: 'nearest' });
     setDestination(undefined);
-  }, [destination]);
+  }, [destination, listRef]);
   function locate(id: number) {
     const project = projects.find(item => item.id === id);
     if (!project) return;
@@ -395,7 +395,7 @@ export function ProjectList({ notify, drafts, mutation, projects, selected, sele
   }, [mutation.error, notify]);
   const common = { focusView: focus, notify, drafts, deselect, gitWrites, send, connected, disabled, edit, hasShell, terminal, logs, openReview, review, openService, showOutput, stopService };
   return (
-    <section ref={list} className="project-list" {...drop.handlers} data-dragging={drop.over && !dialog || undefined}>
+    <section className="project-list" {...drop.handlers} data-dragging={drop.over && !dialog || undefined}>
       {drop.over && !dialog && <span className="drop-hint">{t(typeof window !== 'undefined' && window.twistProjectDrop ? 'dropProject' : 'dropPickerOnly')}</span>}
       <div className="project-heading">
         <h1 className="flex items-center gap-1 text-base font-semibold">
@@ -422,42 +422,44 @@ export function ProjectList({ notify, drafts, mutation, projects, selected, sele
               run: () => { edit(); setMoving(sections); } }] : []),
           ]} />
       </div>
-      {!dialog && !moving && !organizer.modal && error && !(mutation.variables && 'id' in mutation.variables) && <p className="error mb-3 text-sm" role="alert">{error}</p>}
-      {organizer.modal}
-      {moving && <MoveProjects groups={moving} projects={projects} disabled={disabled} error={error}
-        close={() => { if (!mutation.isPending) { edit(); setMoving(undefined); } }}
-        move={(ids, name) => send({ action: 'organize', before: moving, groups: regroup(withGroup(moving, name), ids, name) }, () => {
-          if (activeFilter && activeFilter !== name) setFilter('');
-          setMoving(undefined);
-        })} />}
-      {focus ? focused.length ? <div className="project-rows focused-rows">
-        {focused.map(p => <div className="project-block" key={p.id}>
-          <ProjectRow project={p} selected={selected === p.id} select={tab => select(p.id, tab)} {...common} />
-        </div>)}
-      </div> : <div className="project-empty rounded-lg border">
-        {connected ? <button type="button" className="muted text-sm" onClick={switchView}>{t('focusEmpty')}</button> : <Loading label={t('connecting')} />}
-      </div> : !roots.length && !groups.length ? <div className="project-empty rounded-lg border">
-        <img src="/twist-dev.svg" width="30" height="30" alt="" />
-        {connected ? <p>{t('noProjects')}</p> : <Loading label={t('connecting')} />}
-      </div> : organizer.list(activeFilter, organize, connected ? projects : [], selected, locate, (id, onDrag) => {
-          const p = projects.find(p => p.id === id && !p.parent);
-          if (!p) return null;
-          const trees = projects.filter(child => child.parent === p.id);
-          const open = expanded.includes(p.id);
-          return (
-            <>
-              <ProjectRow project={p} selected={selected === p.id} select={tab => select(p.id, tab)} {...common} onDrag={onDrag}>
-                {trees.length > 0 && <button type="button" className="trees" aria-expanded={open}
-                  aria-label={t('worktrees') + ' · ' + p.name + ' · ' + trees.length} title={t('worktrees') + ' · ' + trees.length}
-                  onClick={() => setExpanded(open ? expanded.filter(id => id !== p.id) : [...expanded, p.id])}>
-                  <GitBranch size={13} aria-hidden />{trees.length}<ChevronDown size={11} aria-hidden />
-                </button>}
-              </ProjectRow>
-              {open && trees.map(child => <ProjectRow key={child.id} project={child} selected={selected === child.id}
-                select={tab => select(child.id, tab)} {...common} />)}
-            </>
-          );
-        })}
+      <div ref={listRef} className="project-scroll custom-scrollbar" onScroll={event => onScroll(event.currentTarget.scrollTop)}>
+        {!dialog && !moving && !organizer.modal && error && !(mutation.variables && 'id' in mutation.variables) && <p className="error mb-3 text-sm" role="alert">{error}</p>}
+        {organizer.modal}
+        {moving && <MoveProjects groups={moving} projects={projects} disabled={disabled} error={error}
+          close={() => { if (!mutation.isPending) { edit(); setMoving(undefined); } }}
+          move={(ids, name) => send({ action: 'organize', before: moving, groups: regroup(withGroup(moving, name), ids, name) }, () => {
+            if (activeFilter && activeFilter !== name) setFilter('');
+            setMoving(undefined);
+          })} />}
+        {focus ? focused.length ? <div className="project-rows focused-rows">
+          {focused.map(p => <div className="project-block" key={p.id}>
+            <ProjectRow project={p} selected={selected === p.id} select={tab => select(p.id, tab)} {...common} />
+          </div>)}
+        </div> : <div className="project-empty rounded-lg border">
+          {connected ? <button type="button" className="muted text-sm" onClick={switchView}>{t('focusEmpty')}</button> : <Loading label={t('connecting')} />}
+        </div> : !roots.length && !groups.length ? <div className="project-empty rounded-lg border">
+          <img src="/twist-dev.svg" width="30" height="30" alt="" />
+          {connected ? <p>{t('noProjects')}</p> : <Loading label={t('connecting')} />}
+        </div> : organizer.list(activeFilter, organize, connected ? projects : [], selected, locate, (id, onDrag) => {
+            const p = projects.find(p => p.id === id && !p.parent);
+            if (!p) return null;
+            const trees = projects.filter(child => child.parent === p.id);
+            const open = expanded.includes(p.id);
+            return (
+              <>
+                <ProjectRow project={p} selected={selected === p.id} select={tab => select(p.id, tab)} {...common} onDrag={onDrag}>
+                  {trees.length > 0 && <button type="button" className="trees" aria-expanded={open}
+                    aria-label={t('worktrees') + ' · ' + p.name + ' · ' + trees.length} title={t('worktrees') + ' · ' + trees.length}
+                    onClick={() => setExpanded(open ? expanded.filter(id => id !== p.id) : [...expanded, p.id])}>
+                    <GitBranch size={13} aria-hidden />{trees.length}<ChevronDown size={11} aria-hidden />
+                  </button>}
+                </ProjectRow>
+                {open && trees.map(child => <ProjectRow key={child.id} project={child} selected={selected === child.id}
+                  select={tab => select(child.id, tab)} {...common} />)}
+              </>
+            );
+          })}
+      </div>
       {dialog && <Suspense fallback={<Loading label={t('loading')} />}>
         <ProjectDialog dialog={dialog} projects={projects} groups={sections} filter={activeFilter} send={send} busy={disabled} error={error} dragging={drop.over}
           remove={project => edit({ kind: 'remove', project })}

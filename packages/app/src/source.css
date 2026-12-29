@@ -292,7 +292,7 @@
 .file-content-tabs > div { flex: none; max-width: min(210px, 100%); }
 .file-content-tabs > .diff-tab { height: 29px; gap: 5px; max-width: min(285px, 100%); }
 .file-strip button:focus-visible { outline-offset: -2px; }
-.file-strip ~ .overview { height: calc(100% - 34px); min-height: 0; overflow: auto; }
+.file-strip ~ .overview { height: calc(100% - 34px); min-height: 0; overflow: hidden; }
 .file-strip ~ .editor-panel { height: calc(100% - 34px); }
 
 .topbar { position: relative; }

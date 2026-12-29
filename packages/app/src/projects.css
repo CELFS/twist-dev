@@ -1,5 +1,9 @@
 .overview:has(.project-list):not([hidden]) { display: flex; flex-direction: column; }
-.project-list { container-type: inline-size; flex: 1; position: relative; }
+.project-list {
+  container-type: inline-size; flex: 1; position: relative;
+  display: flex; flex-direction: column; min-height: 0;
+}
+.project-scroll { flex: 1; min-height: 0; overflow: auto; margin: 0 -8px -8px; padding: 0 8px 8px; }
 .drop-hint {
   position: absolute; inset: 0 0 auto; padding: 8px; pointer-events: none;
   z-index: 3; background: var(--panel); color: var(--accent); font-size: 13px;
@@ -9,7 +13,7 @@
   align-items: center;
   gap: 6px;
 }
-.project-heading { margin-bottom: 8px; }
+.project-heading { flex: none; margin-bottom: 8px; }
 .project-heading h1 { margin-right: auto; min-width: 0; }
 .focus-view { display: flex; align-items: center; gap: 5px; padding: 4px; color: var(--muted); font-size: 13px; border-radius: 6px; }
 .focus-view[aria-pressed="true"] { color: var(--accent); background: var(--selected); }

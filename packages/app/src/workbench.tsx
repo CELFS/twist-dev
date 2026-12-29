@@ -838,9 +838,9 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
               </ul>}
               <button disabled={saving || disabled} className="action" onClick={pending.run}>{t('discardDraft')}</button>
             </Modal>}
-            <div ref={overview} className="overview custom-scrollbar" hidden={!!source || !!records.entry}
-              onScroll={event => { if (!source) memory.listTop = Math.max(0, event.currentTarget.scrollTop); }}>
-              <ProjectList key={space?.name} notify={notices.notify} drafts={blocked} groups={state?.groups} organize={space ? groups => setSpace(old => old && ({ ...old, groups })) : undefined}
+            <div className="overview" hidden={!!source || !!records.entry}>
+              <ProjectList key={space?.name} listRef={overview} onScroll={top => { if (!source) memory.listTop = Math.max(0, top); }}
+                notify={notices.notify} drafts={blocked} groups={state?.groups} organize={space ? groups => setSpace(old => old && ({ ...old, groups })) : undefined}
                 added={space ? setAwaiting : undefined} deselect={() => navigate(undefined, null)} mutation={projectAction} projects={projects} selected={selected} select={select} connected={!disabled}
                 expanded={expanded} setExpanded={setExpanded} filter={filter} setFilter={setFilter}
                 openReview={project => navigate(undefined, project.id, review.show)}
