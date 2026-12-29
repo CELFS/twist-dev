@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.55
+
+- Switching projects in the list keeps your scroll position, group filter and expanded worktrees.
+- See syntax highlighting in both hunks and full files when reviewing commit history, staged changes and unstaged changes.
+- Open **Keyboard shortcuts** in workspace preferences to see which keys work in each area on your platform.
+- The fixed project list tab now shows a pointer over the entire button, including its folder icon, whenever it is enabled.
+
 ## 0.1.54
 
 - Pull or push directly from the matching count and arrow in the Git sidebar, project list, history and status bar. Compare commits in the commit graph.

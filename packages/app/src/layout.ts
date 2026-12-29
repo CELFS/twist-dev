@@ -3,6 +3,9 @@ import type { Layout, Panel } from '@twist/types';
 
 export const panelKeys = ['left', 'bottom', 'right'] as const;
 export const shortcuts = { left: 'B', bottom: 'J', right: 'Alt+B' };
+export const panelHint = (panel: Panel, mac: boolean) =>
+  mac ? '⌘' + shortcuts[panel].replace('Alt+', '⌥') : 'Ctrl+' + shortcuts[panel];
+export const quickOpenHint = '⌘P';
 export const visibility = (panel: Panel) => `${panel}Open` as const;
 
 // Keep room for the editor. Fitting a smaller window never changes the stored sizes.

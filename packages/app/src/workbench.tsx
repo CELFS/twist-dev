@@ -12,7 +12,7 @@ import { ClientSwitch } from './client-switch';
 import { BranchStatus } from './branch-status';
 import { UpdateButton } from './update-button';
 import { IconButton, Loading, Modal, Pane, ResizeHandle, SelectMenu, ToggleMenu } from '@twist/ui';
-import { fitLayout, panelKeys, shortcutPanel, shortcuts, visibility } from './layout';
+import { fitLayout, panelHint, panelKeys, quickOpenHint, shortcutPanel, visibility } from './layout';
 import { useRetained } from './disclosure';
 import { usePanelPreview } from './panel-preview';
 import { useConsole } from './console-panel';
@@ -115,8 +115,13 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
   const scenes = useRef(new Map<number, Scene>());
   const [memory, setMemory] = useState(() => scene());
   const overview = useRef<HTMLDivElement>(null);
+  const keepOverview = useRef(false);
   useLayoutEffect(() => {
-    if (!source && overview.current) overview.current.scrollTop = memory.listTop;
+    if (!source && overview.current) {
+      if (keepOverview.current) memory.listTop = Math.max(0, overview.current.scrollTop);
+      else overview.current.scrollTop = memory.listTop;
+    }
+    keepOverview.current = false;
   }, [memory, source]);
   const current = projects.find(p => p.id === selected);
   const rootProject = current?.git?.scoped ? projects.find(p => p.path === current.git?.root &&
@@ -406,9 +411,11 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
     if (id !== selected) {
       scenes.current.set(selected ?? 0, { ...memory, view: projectView(), last: source });
       const target = scenes.current.get(id ?? 0);
+      // A selection in the visible list keeps its viewport, filter and expanded worktrees.
+      keepOverview.current = !source && !next && !direction;
       setMemory(target ?? { ...scene(), listTop: memory.listTop });
       setExpandedFolders(target?.view ? new Set(target.view.expandedFolders) : session?.folders.read(id) ?? new Set());
-      if (target?.view) {
+      if (target?.view && !keepOverview.current) {
         setFilter(target.view.filter);
         setExpanded(target.view.expanded);
       }
@@ -662,7 +669,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
 
   const items = panelKeys.map(panel => ({
     label: t(panel),
-    hint: mac ? '⌘' + shortcuts[panel].replace('Alt+', '⌥') : 'Ctrl+' + shortcuts[panel],
+    hint: panelHint(panel, mac),
     checked: layout[visibility(panel)],
     toggle: () => toggle(panel),
   }));
@@ -723,7 +730,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
         </div>
         <button type="button" className="quick-open" disabled={disabled} aria-expanded={quick}
           aria-controls={quick ? 'quick-files' : undefined} onClick={() => setQuick(!quick)}
-          aria-label={t('quickFiles')} title={t('quickFiles') + (native ? ' · ⌘P' : '')}>
+          aria-label={t('quickFiles')} title={t('quickFiles') + (native ? ' · ' + quickOpenHint : '')}>
           <Search size={14} aria-hidden /><span className="truncate">{current?.name || t('quickFiles')}</span>
         </button>
         {quick && <FileSearch key={space?.name} {...search} dismiss={() => setQuick(false)} />}

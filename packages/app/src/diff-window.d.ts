@@ -11,4 +11,5 @@ export function showDiff(
   labels: { emptyFile: string; noDiff: string; noNewline: string },
   navigate: (actions: DiffNavigation) => void,
   ready: (search: DiffSearch) => void,
+  path: string,
 ): Promise<void>;

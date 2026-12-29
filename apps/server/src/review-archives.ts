@@ -214,6 +214,9 @@ const included = [
   ['0.1.54', 'checkContextEditing', 'records'],
   ['0.1.54', 'checkContextTerminal', 'terminal'],
   ['0.1.54', 'checkContextLogs', 'logs'],
+  ['0.1.55', 'checkShortcutPanel', 'projects'],
+  ['0.1.55', 'checkShortcutScope', 'files'],
+  ['0.1.55', 'checkShortcutInput', 'terminal'],
 ] as const;
 
 export function archiveStore(db: DatabaseSync) {

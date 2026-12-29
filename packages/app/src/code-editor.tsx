@@ -48,7 +48,23 @@ globalThis.MonacoEnvironment = {
 registerLanguages(languages);
 editor.defineTheme('twist-dark', editorTheme(true));
 editor.defineTheme('twist-light', editorTheme(false));
-const languageFor = languageResolver(languages.getLanguages());
+export const languageFor = languageResolver(languages.getLanguages());
+
+export function watchEditorTheme() {
+  const media = matchMedia('(prefers-color-scheme: dark)');
+  const root = document.documentElement;
+  function theme() {
+    editor.setTheme(editorThemeName(root.dataset.theme, media.matches));
+  }
+  const observer = new MutationObserver(theme);
+  observer.observe(root, { attributes: true, attributeFilter: ['data-theme'] });
+  media.addEventListener('change', theme);
+  theme();
+  return () => {
+    observer.disconnect();
+    media.removeEventListener('change', theme);
+  };
+}
 editor.addKeybindingRule({
   keybinding: KeyMod.CtrlCmd | KeyMod.Shift | KeyCode.KeyP,
   command: 'editor.action.quickCommand', when: 'editorTextFocus',
@@ -89,14 +105,7 @@ export default function CodeEditor({ project, models, metrics, commands, path, j
     void view.getAction('editor.action.quickCommand')?.run();
   }, []);
   useEffect(() => {
-    const media = matchMedia('(prefers-color-scheme: dark)');
-    const root = document.documentElement;
-    function theme() {
-      editor.setTheme(editorThemeName(root.dataset.theme, media.matches));
-    }
-    const observer = new MutationObserver(theme);
-    observer.observe(root, { attributes: true, attributeFilter: ['data-theme'] });
-    media.addEventListener('change', theme);
+    const stopTheme = watchEditorTheme();
     const language = languageFor(path, text);
     const model = models.take(position, text, language) ?? editor.createModel(text, language);
     // Accepting the disk version replaces the comparison without a model flush.
@@ -108,7 +117,7 @@ export default function CodeEditor({ project, models, metrics, commands, path, j
     let maxColumn = columns(host.current!.clientWidth);
     const options: editor.IStandaloneEditorConstructionOptions = {
       automaticLayout: true, readOnly: !editable,
-      theme: editorThemeName(root.dataset.theme, media.matches), 'semanticHighlighting.enabled': true,
+      'semanticHighlighting.enabled': true,
       guides: { indentation: true, highlightActiveIndentation: true, bracketPairs: 'active' },
       bracketPairColorization: { enabled: true },
       minimap: { enabled: !comparing, size: 'fit', showSlider: 'always', maxColumn,
@@ -189,8 +198,7 @@ export default function CodeEditor({ project, models, metrics, commands, path, j
       rememberSelection();
       const ranges = view.getSelections();
       if (ranges) selections.set(position, ranges);
-      observer.disconnect();
-      media.removeEventListener('change', theme);
+      stopTheme();
       stopMetrics?.();
       resizeMap?.dispose();
       script?.dispose();

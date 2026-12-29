@@ -27,7 +27,7 @@ function rowLayout(total, height) {
   return { top, measure, rowAt };
 }
 
-export async function showDiff(output, signal, load, position, fail, wrapButton, labels, navigate, ready) {
+export async function showDiff(output, signal, load, position, fail, wrapButton, labels, navigate, ready, path) {
   const first = await load(0, '', signal);
   if (signal.aborted) return;
   const { total, pageSize, version } = first;
@@ -52,6 +52,16 @@ export async function showDiff(output, signal, load, position, fail, wrapButton,
   let wrappedPosition;
   let selected, selectedTop, previous, next;
   let highlight, revealMatch;
+  let paint;
+  if (output.dataset.diffMode) {
+    void import('./diff-syntax.js').then(({ diffSyntax }) => {
+      if (!signal.aborted) return diffSyntax(path, first, pages, signal, render => {
+        paint = render;
+        start = -1;
+        schedule();
+      });
+    }).catch(error => { if (!signal.aborted) console.error(error); });
+  }
   const content = data => data[0] === 'empty' ? labels.emptyFile :
     data[0] === 'no-newline' ? labels.noNewline : data[1];
   async function readPage(page, abort) {
@@ -178,6 +188,14 @@ export async function showDiff(output, signal, load, position, fail, wrapButton,
       span.className = data[0];
       span.textContent = content(data);
       highlight?.(span, i);
+      if (paint) {
+        try { paint(span, i); }
+        catch (error) {
+          // A grammar error must never prevent reading or searching the diff.
+          paint = undefined;
+          console.error(error);
+        }
+      }
       fragment.append(span);
     }
     box.replaceChildren(fragment);

@@ -5,6 +5,7 @@ import { languages, themes } from '@twist/core';
 import { i18n, useLocale } from '@twist/i18n';
 import type { ClientKind, Preferences } from '@twist/types';
 import { Choice, IconButton, Modal } from '@twist/ui';
+import { ShortcutPanel } from './shortcut-panel';
 
 const icons = { dark: Moon, light: Sun, system: Monitor };
 const row = 'preference flex flex-wrap items-center justify-between gap-3 border-t pt-2 mt-2';
@@ -81,6 +82,9 @@ export function useWorkspacePreferences(client: ClientKind, preferences: Prefere
           choices={[{ value: 'background', label: t('reviewBackground') }, { value: 'foreground', label: t('reviewForeground') }]}
           onChange={value => saveForeground(value === 'foreground')} />
       </div>}
+      <div className={row}>
+        <ShortcutPanel client={client} />
+      </div>
       {(update.isError || failed) && <p role="alert" className="error mt-4 text-sm">{t('saveFailed')}</p>}
     </Modal>
   );

@@ -125,7 +125,7 @@ export function DiffView({ id, file, side, history, name, close, wrapped, toggle
         setOldPath(result.oldPath);
       }
       return result;
-    }), position.current, fail, button.current!, { emptyFile, noDiff, noNewline }, navigate, setSearch)
+    }), position.current, fail, button.current!, { emptyFile, noDiff, noNewline }, navigate, setSearch, path)
       .then(() => { if (!controller.signal.aborted) setLoading(false); }, fail);
     return () => {
       controller.abort();
