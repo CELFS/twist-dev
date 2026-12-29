@@ -5,7 +5,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { routes } from '@twist/core';
 import { useLocale } from '@twist/i18n';
 import type { Project, ProjectGroup, ReviewArchive, ReviewTarget } from '@twist/types';
-import { pageTitle, ReviewInstructions, ReviewResults, ReviewState } from './review-results';
+import { pageTitle, ReviewInstructions, ReviewResults, ReviewState, statusKeys } from './review-results';
 import { ReviewGroups, Section } from './review-groups';
 import { OutputCopy } from './output-copy';
 import { IconButton, Loading, SelectMenu } from '@twist/ui';
@@ -24,6 +24,7 @@ interface Props {
   projects: Project[]; groups: ProjectGroup[]; revision: number; settings: number; current?: number; busy: boolean;
   choice: { scope?: string; release?: string };
   expandedGroups: Set<string>;
+  positions: Map<string, string>;
   choose: (change: { scope?: string; release?: string }) => void;
   visit: (scope: string, page: string, target?: ReviewTarget) => void;
   available: (scope: string, target?: ReviewTarget) => boolean;
@@ -114,11 +115,13 @@ function Archive(props: Props & { catalog: Catalog; scopes: string[] }) {
     }} />;
 }
 
-function Version({ project, projects, focus, pin, revision, previews, owners, version, versions, select, busy, visit, available, expandedGroups }: Props & {
+function Version({ project, projects, focus, pin, revision, previews, owners, version, versions, select, busy, visit, available, expandedGroups, positions }: Props & {
   focus: boolean; pin: (version?: string) => void;
   project?: Project; previews: string[]; owners: string[]; version: string; versions: string[]; select: (value: string) => void;
 }) {
   const { t } = useLocale();
+  const [filter, filterBy] = useState('all');
+  const position = JSON.stringify([project?.id, owners, version]);
   // Imported and built-in checks keep their original write keys, even in a shared version.
   const detail = useQuery<ReviewArchive[]>({
     placeholderData: previous => previous,
@@ -131,6 +134,7 @@ function Version({ project, projects, focus, pin, revision, previews, owners, ve
   });
   const items = useMemo(() => (detail.data ?? []).flatMap(a =>
     a.items.map(item => ({ ...item, scope: a.scope }))), [detail.data]);
+  const remember = useCallback((key: string) => positions.set(position, key), [positions, position]);
   // Keep idle rows stable across workspace updates, but always visit with the latest project bindings.
   const currentVisit = useRef(visit);
   useLayoutEffect(() => { currentVisit.current = visit; }, [visit]);
@@ -138,6 +142,7 @@ function Version({ project, projects, focus, pin, revision, previews, owners, ve
   if (detail.isError && !detail.data) return <button className="action" onClick={() => void detail.refetch()}>{t('refresh')}</button>;
   if (owners.length && !detail.data) return <Loading label={t('loading')} compact />;
   const summary = detail.data?.find(a => a.summary)?.summary;
+  const visible = items.filter(item => filter === 'all' || filter === item.status);
   const done = items.filter(i => i.status === 'passed').length;
   const runs = (detail.data ?? []).flatMap(a => a.runs);
   const label = (value: string) => previews.includes(value) ? t('reviewPreviewVersion', { version: value }) : value;
@@ -146,7 +151,12 @@ function Version({ project, projects, focus, pin, revision, previews, owners, ve
       {detail.isError && <button className="action" onClick={() => void detail.refetch()}>{t('refresh')}</button>}
       {versions.length > 1 ? <SelectMenu label={t('reviewVersion')} value={version} onChange={select}
         options={versions.map(value => ({ value, label: label(value) }))} /> : <strong>{label(version)}</strong>}
-      {items.length > 0 && <button className="action" onClick={() => pin(version)}>{t('reviewFocus')}</button>}
+      {items.length > 0 && <SelectMenu label={t('checkFilter')} value={filter} onChange={filterBy}
+        options={[{ value: 'all', label: t('allChecks') + ' · ' + items.length },
+          ...Object.entries(statusKeys).map(([value, key]) => ({
+            value, label: t(key) + ' · ' + items.filter(item => item.status === value).length,
+          }))]} />}
+      {items.length > 0 && <button className="action" disabled={!visible.length} onClick={() => pin(version)}>{t('reviewFocus')}</button>}
       {items.length > 0 && <span className="ml-auto muted tabular-nums" aria-label={t('releaseChecks', { done, count: items.length })}>
         {done} / {items.length}
       </span>}
@@ -157,16 +167,20 @@ function Version({ project, projects, focus, pin, revision, previews, owners, ve
     {runs.length > 0 && <ReviewResults runs={runs} version={version} />}
     {mark.isError && <p className="error" role="alert">{t('reviewChanged')}</p>}
     {focus && <Suspense fallback={<Loading compact label={t('loading')} />}>
-      <ReviewFocus archive={revision} runs={runs} items={items} projects={projects} version={version} project={project} busy={busy} visit={visit} available={available}
+      <ReviewFocus initial={visible.find(entry => entry.scope + '/' + entry.id === positions.get(position)) ?? visible[0]}
+        remember={remember} filter={filter} archive={revision} runs={runs} items={items} projects={projects} version={version} project={project} busy={busy} visit={visit} available={available}
         close={() => pin()} refresh={() => void detail.refetch()} />
     </Suspense>}
-    <ReviewGroups items={items} memory={{ project: project?.id, version, expanded: expandedGroups }}>{(item, index) => <CheckRow key={item.scope + '/' + item.id} item={item} version={version}
+    {!!items.length && !visible.length && <p className="muted">{t('noMatchingChecks')}</p>}
+    <ReviewGroups items={items} filter={filter === 'all' ? undefined : filter} memory={{ project: project?.id, version, expanded: expandedGroups }}>{(item, index) => <CheckRow key={item.scope + '/' + item.id} item={item} version={version}
+      remember={remember}
       index={index} digits={String(items.length).length} mark={mark.mutate} visit={openPage}
       disabled={mark.isPending || detail.isPlaceholderData || busy} canVisit={!busy && available(item.scope, item.pageInfo)} />}</ReviewGroups>
   </section>;
 }
 
-const CheckRow = memo(function CheckRow({ item, version, index, digits, mark, visit, disabled, canVisit }: {
+const CheckRow = memo(function CheckRow({ item, version, index, digits, mark, visit, disabled, canVisit, remember }: {
+  remember: (key: string) => void;
   item: ReviewArchive['items'][number] & { scope: string }; version: string; index: number; digits: number;
   mark: (data: object) => void; visit: Props['visit']; disabled: boolean; canVisit: boolean;
 }) {
@@ -177,11 +191,14 @@ const CheckRow = memo(function CheckRow({ item, version, index, digits, mark, vi
   const title = pageTitle(text(item.title), pageInfo);
   const path = scope === 'app' ? t(page) : page;
   const pageLabel = t('reviewPage') + ' · ' + path;
-  const openPage = () => visit(scope, page, pageInfo);
+  const openPage = () => { remember(scope + '/' + id); visit(scope, page, pageInfo); };
   return <div className="check-row">
     <ReviewState compact title={title} status={item.status} disabled={disabled}
       change={status => mark({ scope, version, id, revision, status })} />
-    <details onToggle={event => expand(event.currentTarget.open)}>
+    <details onToggle={event => {
+      expand(event.currentTarget.open);
+      if (event.currentTarget.open) remember(scope + '/' + id);
+    }}>
       <summary title={title}>
         <span className="truncate">{title}</span>
         <span className="check-number muted tabular-nums" style={{ width: digits + 'ch' }}>{index + 1}</span>
@@ -189,15 +206,11 @@ const CheckRow = memo(function CheckRow({ item, version, index, digits, mark, vi
       </summary>
       {useRetained(open) && <div className="review-section">
         <div className="check-title">
-          <strong className="accent">{title}</strong>
+          <span className="muted break-all">{pageLabel}</span>
           <OutputCopy label="copyReviewCheck" read={() => [title, text(item.note), path,
             t('reviewSteps') + ' · ' + text(item.steps), t('reviewExpected') + ' · ' + text(item.expected)].join('\n')} />
         </div>
-        <ReviewInstructions item={item} pageLink={
-          <button type="button" className="action" disabled={!canVisit} onClick={openPage}>
-            <ExternalLink size={14} aria-hidden /><span className="min-w-0">{pageLabel}</span>
-          </button>
-        } />
+        <ReviewInstructions item={item} />
       </div>}
     </details>
     <IconButton label={pageLabel} disabled={!canVisit} onClick={openPage}>

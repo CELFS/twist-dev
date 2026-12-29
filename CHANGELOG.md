@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.69
+
+- Show checklist group progress, filter by status and resume focused reviews with guarded navigation.
+
 ## 0.1.68
 
 - Simplify graph labels, copy commit information and jump between both sides of partially staged files.

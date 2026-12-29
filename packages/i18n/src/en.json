@@ -1826,5 +1826,22 @@
   "checkGitReading": "Read commits and partial changes",
   "checkGitReadingNote": "Use a commit with several labels and a partially staged file.",
   "checkGitReadingSteps": "Hover the branch, right-click the commit, copy its hash and subject, then click the partial badge on both sides.",
-  "checkGitReadingExpected": "The graph retains its selection. The badge opens the matching diff without changing the index."
+  "checkGitReadingExpected": "The graph retains its selection. The badge opens the matching diff without changing the index.",
+  "checkFilter": "Filter checks by status",
+  "allChecks": "All checks",
+  "noMatchingChecks": "No checks with this status",
+  "previousCheck": "Previous",
+  "nextCheck": "Next",
+  "nextUnfinished": "Next unfinished",
+  "checkReviewNavigation": "Review progress and navigation",
+  "checkReviewNavigationNote": "Open a grouped checklist with mixed statuses.",
+  "checkReviewNavigationSteps": "Filter by status, expand a long title and enter focus mode. Navigate with an unsaved edit, reopen focus and check batch preview reasons.",
+  "checkReviewNavigationExpected": "Numbers and group totals remain stable. Navigation protects drafts, remembers the item and does not change status.",
+  "releaseSummary63": "Expand resource usage to see CPU and memory by application process, local service, project service and terminal.",
+  "releaseSummary64": "Windows x64 installation includes the desktop app, local service and terminal runtime.",
+  "releaseSummary65": "Project rows align branch names, omit zero counts and explain service, output and preview actions on hover.",
+  "releaseSummary66": "The usage panel requests terminal process details when open. Expanded folders in a project share refresh subscriptions.",
+  "releaseSummary67": "File search, commit graph layout and terminal reading positions follow you between projects and clients.",
+  "releaseSummary68": "Copy commit hashes and subjects from the graph. Use the partial badge to switch between staged and unstaged changes.",
+  "releaseSummary69": "Filter checks by status, see progress by group and resume focused reviews at the last selected check."
 }

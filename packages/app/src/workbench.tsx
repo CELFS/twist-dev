@@ -347,7 +347,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
         view && id !== (selected ?? 0) && (!id || projects.some(p => p.id === id)) ? [view] : [])],
       workspaceProfile: snapshot && { ids: snapshot.ids!, profile: JSON.stringify(snapshot.profile) },
       workspace: space?.name, selected, tab, right, expandedFolders: [...expandedFolders], filter, expanded,
-      source: path === localEnvFile ? undefined : source, wrapped, review: review.choice,
+      source: path === localEnvFile ? undefined : source, wrapped, review: review.capture(),
       bottom: output.panel, terminal: output.selected, terminalSplit: output.splitIds, terminalLayout: output.layout,
       tabs: tabs.map(snapshotTab),
       diff: source?.kind === 'diff' || historical ? position.current : undefined,

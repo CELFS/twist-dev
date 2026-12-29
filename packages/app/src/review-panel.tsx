@@ -19,6 +19,7 @@ export function useReview(state: WorkspaceSnapshot | undefined, show: () => void
   const roots = projects.filter(p => !p.parent && p.port && p.state !== 'missing');
   const mutation = useProjectAction();
   const [editing, edit] = useState(false);
+  const [positions, setPositions] = useState(() => new Map<string, string>());
   const [expandedGroups] = useState(() => new Set<string>());
   const defaults = {
     revision, scope: undefined as string | undefined, release: undefined as string | undefined, language: config.defaultLanguage, page: config.defaultPage || 'home',
@@ -91,14 +92,19 @@ export function useReview(state: WorkspaceSnapshot | undefined, show: () => void
   }
   const error = mutation.error?.message;
   return {
-    tasks, show, busy, ready, previewReason, choice, restore: (view: WorkspaceView['review']) => setDraft({ ...defaults, ...view }),
+    tasks, show, busy, ready, previewReason, choice,
+    capture: () => ({ ...choice, positions: [...positions].map(([group, item]) => ({ group, item })) }),
+    restore: ({ positions, ...view }: WorkspaceView['review']) => {
+      setPositions(new Map(positions?.map(({ group, item }) => [group, item])));
+      setDraft({ ...defaults, ...view });
+    },
     open: (project: Project) => run('preview', [project]),
     dialog: editing && <Suspense fallback={<Loading label={t('loading')} />}>
       <ReviewDialog settings={settings} projects={projects} connected={!!state} close={() => edit(false)} />
     </Suspense>,
     panel: <div className="review-panel">
       {state && <ReviewChecklist revision={state.archiveRevision} settings={revision} current={current} projects={projects} groups={state.groups}
-        choice={choice} choose={update} expandedGroups={expandedGroups} busy={busy} visit={openPage}
+        choice={choice} choose={update} positions={positions} expandedGroups={expandedGroups} busy={busy} visit={openPage}
         available={(scope, target) => scope === 'app' || !!recommendations(scope, target).length} />}
       {error && <p className="error" role="alert">{t(error)}</p>}
       <details className="review-batch">
@@ -137,9 +143,8 @@ export function useReview(state: WorkspaceSnapshot | undefined, show: () => void
             <button className="action primary" disabled={busy || !path || !selected.some(ready)}
               onClick={() => run('preview', selected.filter(ready))}><ExternalLink size={14} />
               {t('openSelected', { count: selected.filter(ready).length })}</button>
-            {selected.some(p => !ready(p)) && <p className="muted">{t('reviewSkipped', {
-              names: selected.filter(p => !ready(p)).map(p => p.name).join(', '),
-            })}</p>}
+            {selected.filter(p => !ready(p) && !pending(p)).map(p =>
+              <p key={p.id} className="muted">{p.name} · {previewReason(p)}</p>)}
             <div className="review-options">
               <button className="action" disabled={busy || !starters.length}
                 onClick={() => run('startSelected', starters)}><Play size={13} />{t('startSelected')}</button>

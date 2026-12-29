@@ -45,6 +45,7 @@
 .check-row summary { font-weight: 500; }
 .check-number { margin-left: auto; flex: none; text-align: right; }
 .check-row > details > summary > .truncate { min-width: 0; }
+.check-row > details[open] > summary > .truncate { white-space: normal; overflow-wrap: anywhere; }
 .check-title { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 6px; }
 .check-title .icon-button { width: 22px; height: 22px; }
 .check-row .action { white-space: normal; overflow-wrap: anywhere; text-align: left; }

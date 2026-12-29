@@ -94,6 +94,7 @@ const view = fields({
   file, editor,
   commit: fields({ draft: text, message: text }),
   review: fields({ revision: number, language: text, page: text, custom: text, ids,
+    positions: { type: 'array', items: fields({ group: text, item: text }) },
     done: { type: 'array', items: text }, scope: text, release: text },
     ['revision', 'language', 'page', 'custom', 'ids', 'done']),
 }, ['tab', 'right', 'bottom', 'terminal', 'expandedFolders', 'filter', 'expanded', 'wrapped', 'review']);

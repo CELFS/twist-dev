@@ -1826,5 +1826,22 @@
   "checkGitReading": "提交和部分暂存阅读",
   "checkGitReadingNote": "准备带多个标签的提交及部分暂存文件。",
   "checkGitReadingSteps": "悬停分支、右键提交、复制哈希和标题，然后在两侧点击部分暂存标记。",
-  "checkGitReadingExpected": "提交图保留选中项，点击标记定位对应差异且不改动暂存区。"
+  "checkGitReadingExpected": "提交图保留选中项，点击标记定位对应差异且不改动暂存区。",
+  "checkFilter": "按状态筛选验收项",
+  "allChecks": "全部验收项",
+  "noMatchingChecks": "该状态下暂无验收项",
+  "previousCheck": "上一项",
+  "nextCheck": "下一项",
+  "nextUnfinished": "下一未完成项",
+  "checkReviewNavigation": "验收进度与定位",
+  "checkReviewNavigationNote": "打开包含多种状态的分组验收清单。",
+  "checkReviewNavigationSteps": "筛选状态，展开长标题并进入专注验收。带未保存编辑切换条目，重新进入专注验收并查看批量预览原因。",
+  "checkReviewNavigationExpected": "原编号和整组总数保持不变。切换保护草稿，记住条目，不自动修改验收状态。",
+  "releaseSummary63": "展开资源占用面板，可按应用进程、本地服务、项目服务和终端查看 CPU 与内存占用。",
+  "releaseSummary64": "Windows x64 安装包包含桌面应用、本地服务和终端运行环境。",
+  "releaseSummary65": "项目单行布局对齐分支名称，省略零值计数。悬停可查看服务状态、输出和预览操作说明。",
+  "releaseSummary66": "展开性能面板时采集终端进程明细。同一项目的已展开目录共用刷新订阅。",
+  "releaseSummary67": "切换项目或在桌面端与网页端之间交接时，保留文件搜索条件、提交图布局和终端阅读位置。",
+  "releaseSummary68": "在提交图右键复制哈希或标题。点击部分暂存标记，可在同一文件的已暂存与未暂存差异之间切换。",
+  "releaseSummary69": "按状态筛选验收项，查看各组进度。专注验收可从上次查看的条目继续，也可跳到下一未完成项。"
 }

@@ -81,7 +81,7 @@ export interface WorkspaceView extends WorkbenchLocation {
   file?: FileDraft;
   editor?: EditorPosition;
   commit?: { draft: string; message: string };
-  review: { scope?: string; release?: string; revision: number; language: string; page: string; custom: string; ids: number[]; done: string[] };
+  review: { positions?: { group: string; item: string }[]; scope?: string; release?: string; revision: number; language: string; page: string; custom: string; ids: number[]; done: string[] };
 }
 export type Theme = 'system' | 'dark' | 'light';
 export type Language = 'en' | 'zh';

@@ -16,6 +16,7 @@ const Notebook = lazy(() => import('./notebook').then(m => ({ default: m.Noteboo
 const Diff = lazy(() => import('./diff-view').then(m => ({ default: m.DiffView })));
 type Item = ReviewArchive['items'][number] & { scope: string };
 type Props = {
+  initial?: Item; filter: string; remember: (key: string) => void;
   archive: number; runs: ReviewRun[]; items: Item[]; version: string; project?: Project; projects: Project[]; busy: boolean;
   visit: (scope: string, page: string, target?: ReviewTarget) => void; available: (scope: string, target?: ReviewTarget) => boolean;
   close: () => void; refresh: () => void;
@@ -24,18 +25,32 @@ const historyKeys = { ...statusKeys, rework: 'reviewRework', retest: 'reviewRete
 type Decision = Omit<ReviewFeedback, 'status'> & { status: ReviewStatus };
 const key = (item: Item) => item.scope + '/' + item.id;
 
+function reveal(button: HTMLButtonElement | null) {
+  button?.scrollIntoView({ block: 'nearest' });
+}
+
 export function ReviewFocus(props: Props) {
   // A remote replacement must not silently discard an open draft or capture.
-  const [selection, select] = useState(props.items[0]);
+  const [selection, select] = useState(props.initial);
   const current = props.items.find(i => selection && key(i) === key(selection));
-  useLayoutEffect(() => { if (current) select(current); }, [current]);
+  useLayoutEffect(() => {
+    if (current) { select(current); props.remember(key(current)); }
+  }, [current, props.remember]);
   const item = current ?? selection;
   if (!item) return null;
   const project = item.pageInfo ? props.projects.find(p => p.id === item.pageInfo?.project) : props.project;
   return <ReviewCase key={key(item)} {...props} project={project} item={item} removed={!current} select={select} />;
 }
 
-function ReviewCase({ archive, runs, items, item, removed, version, project, busy, visit, available, close, refresh, select }: Props & {
+export function reviewNeighbors(items: Item[], item: Item, filter: string) {
+  const index = items.indexOf(item);
+  const included = (entry: Item) => filter === 'all' || entry.status === filter;
+  const after = items.slice(index + 1).filter(included);
+  return { previous: items.slice(0, index).findLast(included), next: after[0],
+    unfinished: after.find(entry => entry.status !== 'passed') };
+}
+
+function ReviewCase({ filter, archive, runs, items, item, removed, version, project, busy, visit, available, close, refresh, select }: Props & {
   item: Item; removed: boolean; select: (item: Item) => void;
 }) {
   const { t } = useLocale();
@@ -62,12 +77,17 @@ function ReviewCase({ archive, runs, items, item, removed, version, project, bus
   const { leave, prompt } = useReviewDraft(!!draft, save.isPending);
   useLayoutEffect(() => {
     if (!removed || draft || capture || save.isPending) return;
-    if (items[0]) select(items[0]);
+    const first = items.find(entry => filter === 'all' || filter === entry.status);
+    if (first) select(first);
     else close();
-  }, [removed, draft, capture, save.isPending, items, select, close]);
+  }, [removed, draft, capture, save.isPending, items, filter, select, close]);
   function update(change: Partial<Decision>) {
     notify('');
     edit({ revision: draft?.revision ?? item.revision, value: { ...feedback, ...change } });
+  }
+  const { previous, next, unfinished } = reviewNeighbors(items, item, filter);
+  function move(entry?: Item) {
+    if (entry && entry !== item) leave(() => select(entry));
   }
   const name = project?.name ?? item.scope;
   async function copy() {
@@ -85,13 +105,18 @@ function ReviewCase({ archive, runs, items, item, removed, version, project, bus
   </Suspense>;
   return <Modal title={t('reviewFocus')} description={name + ' · ' + version} closeLabel={t('reviewExit')} onDismiss={() => leave(close)}>
     <div className="review-focus focused-check">
-      <nav className="custom-scrollbar"><ReviewGroups items={items} current={items.indexOf(item)}>{(entry, index) =>
+      <nav className="custom-scrollbar"><ReviewGroups items={items} filter={filter === 'all' ? undefined : filter} current={items.indexOf(item)}>{(entry, index) =>
         <button key={key(entry)} type="button" aria-current={entry === item}
-          onClick={() => { if (entry !== item) leave(() => select(entry)); }}>
+          ref={entry === item ? reveal : undefined} onClick={() => move(entry)}>
           <span>{index + 1}. {pageTitle(entry.localized ? t(entry.title) : entry.title, entry.pageInfo)}</span>
           <small><StatusDot status={entry.status} />{t(statusKeys[entry.status])}</small>
         </button>}</ReviewGroups></nav>
       <section className="review-panel custom-scrollbar">
+        <div className="review-options">
+          <button className="action" disabled={removed || !previous} onClick={() => move(previous)}>{t('previousCheck')}</button>
+          <button className="action" disabled={removed || !next} onClick={() => move(next)}>{t('nextCheck')}</button>
+          <button className="action" disabled={removed || !unfinished} onClick={() => move(unfinished)}>{t('nextUnfinished')}</button>
+        </div>
         <div className="review-options">
           <strong>{title}</strong>
           <button className="action" disabled={removed || busy || !available(item.scope, item.pageInfo)}
