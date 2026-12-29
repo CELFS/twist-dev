@@ -318,6 +318,7 @@ export function GitPanel({ git, openRoot, selected, open, openFile, editingPaths
   const fetched = target?.fetchedAt ? t('remoteFetched', { time: new Date(target.fetchedAt).toLocaleString(i18n.language) }) : t('graphFetchUnknown');
   const canPull = !stale && !drafts && !status.files.length && !!pull?.behind && !pull.ahead;
   const canPush = !stale && !conflict && !!destination && !!push?.ahead && !push.behind;
+  const canPublish = !stale && !conflict && !!target?.publish && !!target.version;
   const pending = pull && (pull.ahead || pull.behind) ? pull : undefined;
   const sameTarget = comparable && target === upstream && destination === upstreamName &&
     pull?.ahead === push?.ahead && pull?.behind === push?.behind;
@@ -339,8 +340,9 @@ export function GitPanel({ git, openRoot, selected, open, openFile, editingPaths
       setConfirm({ ...next, branch: status.head, destination });
     } else run(next);
   }
-  const canConfirm = request && !stale && !conflict && request.remote === target?.name &&
-    request.version === target.version && (request.action === 'pushBranch' ? canPush : target.publish);
+  const publish = () => { if (canPublish) runRemote('publishBranch'); };
+  const canConfirm = request && request.remote === target?.name &&
+    request.version === target.version && (request.action === 'pushBranch' ? canPush : canPublish);
   const input = useCommitMessage(history, git.message, git.edit);
   const canCommit = !stale && !input.composing && !input.loading && status?.commit && input.value.trim();
   return <div className="source-panel git-changes custom-scrollbar">
@@ -374,7 +376,7 @@ export function GitPanel({ git, openRoot, selected, open, openFile, editingPaths
           aria-disabled={stale || !target.version} loading={remoteWrite?.action === 'fetchRemote' && remoteWrite.remote === target.name}
           onClick={() => runRemote('fetchRemote')}><RefreshCw size={15} aria-hidden /></IconButton>
         {target.publish ? <IconButton tipClassName="git-tip" label={t('publishTo', { branch: status.head, remote: target.name })}
-          aria-disabled={stale || conflict} onClick={() => !conflict && runRemote('publishBranch')}><CloudUpload size={15} aria-hidden /></IconButton> :
+          aria-disabled={!canPublish} onClick={publish}><CloudUpload size={15} aria-hidden /></IconButton> :
           <>
             <span className="git-counts">
               <DirectionButton action="pullBranch" count={comparable && target === upstream ? pull?.behind || undefined : undefined}
@@ -404,6 +406,10 @@ export function GitPanel({ git, openRoot, selected, open, openFile, editingPaths
         {progress ?
           <button type="button" className="action primary" disabled aria-busy="true">
             <Spinner size={14} />{t(progressLabels[progress.action])}
+          </button> :
+          target?.publish && !status.files.length ?
+          <button type="button" className="action primary" disabled={!canPublish} onClick={publish}>
+            <CloudUpload size={14} aria-hidden />{t('publishBranch')}
           </button> :
           pending && !status.files.length ?
           <button type="button" className="action primary" disabled={!syncAction}
