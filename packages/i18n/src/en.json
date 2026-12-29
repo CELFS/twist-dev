@@ -1626,7 +1626,7 @@
   "checkRestartClientsNote": "Connect the desktop app and a browser to the same workspace.",
   "checkRestartClientsSteps": "Try restarting with unsaved edits in each window in turn. Save the edits, close the desktop window normally, reopen it and trigger restart twice in quick succession.",
   "checkRestartClientsExpected": "Unsaved edits stay intact. Closing a shared window keeps the workspace available. A single restart completes and the browser reconnects.",
-  "releaseSummary60": "A green terminal icon marks projects with active terminals. Hovering over it no longer adds a background. Imported and generated checks support nested groups. Review remembers expanded and collapsed groups when you switch projects or versions. New terminals show a gradient zsh prompt. A slim accent marks the active pane, and the session list offers a split button. In Projects, the Focus icon accompanies the plus and minus signs. The minus button stays visible for projects in Focus.",
+  "releaseSummary60": "A green terminal icon marks projects with active terminals. Hovering over it no longer adds a background. Imported and generated checks support nested groups. Review remembers expanded and collapsed groups when you switch projects or versions. Copy the instructions for an individual check from its expanded view. New terminals show a gradient zsh prompt. A slim accent marks the active pane, and the session list offers a split button. In Projects, the Focus icon accompanies the plus and minus signs. The minus button stays visible for projects in Focus.",
   "checkProjectTerminals": "Terminal status by project",
   "checkProjectTerminalsNote": "Use two projects with no open terminals. Run a service only in the first project.",
   "checkProjectTerminalsSteps": "Open two terminals in the second project and one in the first. Switch between projects. Close the second project’s terminals one at a time, then close the first project’s terminal.",
@@ -1658,5 +1658,10 @@
   "checkTerminalPanes": "Terminal pane titles and split controls",
   "checkTerminalPanesNote": "Open two sessions with long names and paths on desktop and in the browser.",
   "checkTerminalPanesSteps": "Narrow the panel. Hover over the selected session, open the split dialog and cancel. Tab to the other session’s split button and press Enter. Switch panes, close one and check the removal prompt for a busy session.",
-  "checkTerminalPanesExpected": "A slim accent marks the active pane. The project name stands out and the end of the path stays visible. Session names truncate before the controls. The selected row opens the toolbar’s split dialog. The other row displays that session alongside the current one. Closing a pane keeps its session, and ending a busy session still requires confirmation."
+  "checkTerminalPanesExpected": "A slim accent marks the active pane. The project name stands out and the end of the path stays visible. Session names truncate before the controls. The selected row opens the toolbar’s split dialog. The other row displays that session alongside the current one. Closing a pane keeps its session, and ending a busy session still requires confirmation.",
+  "copyReviewCheck": "Copy check",
+  "checkReviewCopy": "Copy a single review check",
+  "checkReviewCopyNote": "Use a flat checklist and a nested one with long titles, multiline steps and saved feedback.",
+  "checkReviewCopySteps": "Narrow the Review panel on desktop and in the browser. Expand a check and copy it using the button beside the full title. Compare the pasted text in both languages. Try again with clipboard access denied.",
+  "checkReviewCopyExpected": "The title wraps beside the button. The copy includes only the full title, description, page path, steps and expected result in that order, preserving line breaks. Success and failure are indicated. The check stays open, its status stays unchanged and no page opens."
 }

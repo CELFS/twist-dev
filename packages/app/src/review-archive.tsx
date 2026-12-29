@@ -7,6 +7,7 @@ import { useLocale } from '@twist/i18n';
 import type { Project, ProjectGroup, ReviewArchive, ReviewTarget } from '@twist/types';
 import { pageTitle, ReviewInstructions, ReviewResults, ReviewState } from './review-results';
 import { ReviewGroups, Section } from './review-groups';
+import { OutputCopy } from './output-copy';
 import { IconButton, Loading, SelectMenu } from '@twist/ui';
 
 const ReviewFocus = lazy(() => import('./review-focus').then(m => ({ default: m.ReviewFocus })));
@@ -172,8 +173,10 @@ const CheckRow = memo(function CheckRow({ item, version, index, digits, mark, vi
   const { t } = useLocale();
   const [open, expand] = useState(false);
   const { scope, id, revision, page, pageInfo } = item;
-  const title = pageTitle(item.localized ? t(item.title) : item.title, pageInfo);
-  const pageLabel = t('reviewPage') + ' · ' + (scope === 'app' ? t(page) : page);
+  const text = (value: string) => item.localized ? t(value) : value;
+  const title = pageTitle(text(item.title), pageInfo);
+  const path = scope === 'app' ? t(page) : page;
+  const pageLabel = t('reviewPage') + ' · ' + path;
   const openPage = () => visit(scope, page, pageInfo);
   return <div className="check-row">
     <ReviewState compact title={title} status={item.status} disabled={disabled}
@@ -185,7 +188,11 @@ const CheckRow = memo(function CheckRow({ item, version, index, digits, mark, vi
         <ChevronDown size={14} />
       </summary>
       {useRetained(open) && <div className="review-section">
-        <strong className="accent">{title}</strong>
+        <div className="check-title">
+          <strong className="accent">{title}</strong>
+          <OutputCopy label="copyReviewCheck" read={() => [title, text(item.note), path,
+            t('reviewSteps') + ' · ' + text(item.steps), t('reviewExpected') + ' · ' + text(item.expected)].join('\n')} />
+        </div>
         <ReviewInstructions item={item} pageLink={
           <button type="button" className="action" disabled={!canVisit} onClick={openPage}>
             <ExternalLink size={14} aria-hidden /><span className="min-w-0">{pageLabel}</span>
