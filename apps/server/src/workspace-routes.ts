@@ -151,10 +151,12 @@ export function workspaceRoutes(app: FastifyInstance, registry: () => ReturnType
       } finally {
         if (write) {
           const rows = registry().snapshot();
-          const family = rows.find(p => p.id === id)?.parent ?? id;
+          const owner = rows.find(p => p.id === id);
+          const family = owner?.parent ?? id;
           const shared = git && ['fetchRemote', 'pullBranch', 'pushBranch', 'publishBranch', 'commitStaged', 'undoCommit', 'revertCommit', 'switchBranch'].includes(action);
           for (const p of rows) {
-            if (p.id !== id && !(shared && (p.parent ?? p.id) === family)) continue;
+            if (p.id !== id && !(shared && (p.parent ?? p.id) === family) &&
+                !(owner?.git && owner.git.root === p.git?.root)) continue;
             clearTimeout(pending.get(p.id));
             pending.delete(p.id);
             notify(p.id);

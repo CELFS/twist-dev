@@ -13,14 +13,16 @@ export function cachedPage(key, version, page) {
   return result(entry, page);
 }
 
-function result({ version, total, pages }, page) {
+function result({ version, total, pages, addedLines }, page) {
   const { data, changes, next } = pages.get(page);
-  return { version, total, pageSize, page, rows:JSON.parse(data.toString()),
+  const rows = JSON.parse(data.toString());
+  if (!page && addedLines) rows[0][1] = addedLines === 1 ? '+1' : '+1–' + addedLines;
+  return { version, total, pageSize, page, rows,
     changes:next.row === undefined ? changes : [...changes, next.row] };
 }
 
 // Keep hunk counters across stream chunks and page boundaries, including split long lines.
-function historyRows(mode, append) {
+function patchRows(mode, append) {
   let before = 0, after = 0, left = 0, right = 0, inside = false, continued;
   const range = (start, count) => count === 1 ? String(start) : count ? start + '–' + (start + count - 1) : start + ',0';
   const cards = mode === 'hunks';
@@ -109,9 +111,12 @@ export function diffPages(page, added, mode) {
     if (++total % pageSize === 0) flush();
   }
   // An unchanged blob contains only context rows, so it has no changes to index.
-  const history = mode && historyRows(mode, mode === 'blob' ? store : append);
+  const patch = mode && !added ? patchRows(mode, mode === 'blob' ? store : append) : undefined;
+  const addedCard = added && mode === 'hunks';
   function emit(text, more) {
-    if (history) return history.emit(text, more);
+    if (patch) return patch.emit(text, more);
+    // Untracked files arrive as raw text. Their single hunk's range is known only after the last chunk.
+    if (addedCard && !total) append(['hunk', '']);
     if (added && continuation === undefined) text = '+' + text;
     const kind = continuation ?? (text.startsWith('+') ? 'added' : text.startsWith('-') ? 'removed' :
       text.startsWith('@@') ? 'hunk' : '');
@@ -128,6 +133,7 @@ export function diffPages(page, added, mode) {
     if (source) targetLine++;
   }
   return {
+    hasRows: () => total > 0,
     write(chunk) {
       const text = pending + chunk;
       let start = 0;
@@ -149,7 +155,8 @@ export function diffPages(page, added, mode) {
     },
     finish(key, version) {
       if (pending) emit(pending, false);
-      history?.end();
+      patch?.end();
+      if (addedCard && total) append(['hunk-end', '']);
       if (!total && (added || mode === 'blob' || mode === 'full')) {
         rows.push(['empty', '']);
         total++;
@@ -157,7 +164,7 @@ export function diffPages(page, added, mode) {
       if (rows.length) flush();
       if (!total && !page) pages.set(0, { data:Buffer.from('[]'), changes, next });
       if (!pages.has(page)) throw Error();
-      const entry = { pages, version, total };
+      const entry = { pages, version, total, addedLines:addedCard ? targetLine - 1 : 0 };
       const drop = id => {
         clearTimeout(snapshots.get(id).timer);
         snapshots.delete(id);

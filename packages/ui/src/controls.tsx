@@ -16,9 +16,10 @@ export function Loading({ label, compact }: { label: string; compact?: boolean }
   </div>;
 }
 
-export function IconButton({ label, hint, children, loading, ...props }: ComponentProps<'button'> & {
+export function IconButton({ label, hint, children, loading, tipClassName, ...props }: ComponentProps<'button'> & {
   label: string;
   hint?: string;
+  tipClassName?: string;
   loading?: boolean;
 }) {
   return (
@@ -30,7 +31,7 @@ export function IconButton({ label, hint, children, loading, ...props }: Compone
         </button>
       </Tooltip.Trigger>
       <Tooltip.Portal>
-        <Tooltip.Content sideOffset={6} className="tip" collisionPadding={8}>
+        <Tooltip.Content sideOffset={6} className={tipClassName ? 'tip ' + tipClassName : 'tip'} collisionPadding={8}>
           {label}{hint && <kbd>{hint}</kbd>}
         </Tooltip.Content>
       </Tooltip.Portal>

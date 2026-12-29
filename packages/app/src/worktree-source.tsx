@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { FilePenLine } from 'lucide-react';
+import { FileSymlink } from 'lucide-react';
 import { workspaceRequest } from '@twist/client';
 import { routes } from '@twist/core';
 import { useLocale } from '@twist/i18n';
@@ -24,7 +24,7 @@ export function WorktreeSource({ link, id, path, history, available, point }: {
   useLayoutEffect(() => { latest.current = link; });
   useLayoutEffect(() => () => active.current?.abort(),
     [id, path, history?.file, history?.history, link.blocked, available]);
-  async function editSource() {
+  async function openSource() {
     if (link.blocked || !available || active.current) return;
     link.request.current?.abort();
     const controller = active.current = link.request.current = new AbortController();
@@ -51,11 +51,11 @@ export function WorktreeSource({ link, id, path, history, available, point }: {
       spin(false);
     }
   }
-  return <IconButton label={t(available ? 'editWorktreeFile' : 'sourceUnavailable')}
+  return <IconButton label={available ? t('openChangedFile', { path }) : t('sourceUnavailable')}
     disabled={!available || link.blocked} loading={opening} onClick={event => {
       event.stopPropagation();
-      void editSource();
+      void openSource();
     }}>
-    <FilePenLine size={16} aria-hidden />
+    <FileSymlink size={16} aria-hidden />
   </IconButton>;
 }

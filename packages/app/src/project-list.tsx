@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ChevronDown, Circle, CircleAlert, CircleCheck, CircleDashed, CircleStop, ClipboardCheck, Copy, ExternalLink, Folder, FolderOpen, GitBranch,
-  FolderPlus, GripVertical, LockKeyhole, Logs, Terminal, Play, Plus, RotateCw, Settings, Square,
+  FolderInput, FolderPlus, GripVertical, LockKeyhole, Logs, Terminal, Play, Plus, RotateCw, Settings, Square,
 } from 'lucide-react';
 import { workspaceRequest, type useProjectAction } from '@twist/client';
 import { routes } from '@twist/core';
@@ -15,7 +15,9 @@ import type { DialogState } from './project-dialog';
 import type { useServiceStop } from './service-stop';
 import type { Review } from './review-panel';
 import { takeProjects, useFileDrop } from './project-drop';
-import { regroup, useProjectGroups, withGroup } from './project-groups';
+import { MoveProjects } from './move-projects';
+import { regroup, withGroup } from './group-order';
+import { useProjectGroups } from './project-groups';
 import { ChangeCounts, visibleChanges } from './project-changes';
 import { localEnvFile } from './file-tabs';
 import './projects.css';
@@ -81,6 +83,7 @@ export function ProjectDetails({ project, mutation, client, homepage, open, open
   }
   const manifest = project.packageState === 'packageFound' || project.packageState === 'badPackage';
   const details: [string, ReactNode][] = [
+    [t(project.git?.linked ? 'linkedRoot' : 'gitRoot'), project.git?.root],
     [t('branch'), [project.branch, project.commit].filter(Boolean).join(' · ')],
     [t('service'), t(project.state)], [t('port'), project.port],
     [t('startScript'), project.script ? project.manager + ' run ' + project.script : project.automatic && project.port ? 'next dev' : null],
@@ -272,11 +275,12 @@ function ProjectRow({ project: p, notify, gitWrites, deselect, connected, select
 
 export function ProjectList({ notify, mutation, projects, selected, select, connected, terminal, logs, openReview, review, openService, showOutput, stopService,
   deselect, organize, added, groups: stored, expanded, setExpanded, filter, setFilter }: OutputActions & {
-  deselect: () => void; groups?: ProjectGroup[]; organize?: (groups: ProjectGroup[]) => void; added?: (paths: string[]) => void;
+  deselect: () => void; groups?: ProjectGroup[]; organize?: (groups: ProjectGroup[]) => void; added?: (selection: { paths: string[]; group: string }) => void;
   expanded: number[]; setExpanded: (ids: number[]) => void; filter: string; setFilter: (value: string) => void;
   mutation: ProjectMutation; projects: Project[]; selected?: number; select: (id: number, tab?: 'files' | 'git') => void; connected: boolean;
 }) {
   const { t } = useLocale();
+  const [moving, setMoving] = useState<ProjectGroup[]>();
   const [dialog, setDialog] = useState<DialogState>();
   const list = useRef<HTMLElement>(null);
   const [destination, setDestination] = useState<number>();
@@ -297,7 +301,7 @@ export function ProjectList({ notify, mutation, projects, selected, select, conn
   const activeFilter = groups.includes(filter) ? filter : '';
   const roots = projects.filter(p => !p.parent && (!activeFilter || p.group === activeFilter));
   const chosen = useRef<Selection | null>(null);
-  const drop = useFileDrop(connected && !mutation.isPending && (!dialog || dialog.kind === 'add'),
+  const drop = useFileDrop(connected && !moving && !mutation.isPending && (!dialog || dialog.kind === 'add'),
     dialog?.kind === 'add', takeProjects, initial => {
       chosen.current = initial;
       edit({ kind: 'add', initial });
@@ -319,10 +323,13 @@ export function ProjectList({ notify, mutation, projects, selected, select, conn
       } });
       return;
     }
-    mutation.mutate(action, { onSuccess: result => {
-      if (action.action === 'choose') chosen.current = result;
+    const request = organize && action.action === 'import' ? { ...action, group: undefined } : action;
+    mutation.mutate(request, { onSuccess: result => {
+      if (action.action === 'choose' && result?.folders.length) chosen.current = result;
       if (action.action === 'import' && chosen.current?.token === action.token) {
-        added?.(action.indexes.map(i => chosen.current!.folders[i]!.path));
+        added?.({ paths: action.indexes.map(i => chosen.current!.folders[i]!.path), group: action.group ?? '' });
+        if (activeFilter && activeFilter !== action.group) setFilter('');
+        chosen.current = null;
       }
       success?.(result);
     } });
@@ -362,10 +369,18 @@ export function ProjectList({ notify, mutation, projects, selected, select, conn
           items={[
             { label: t('addProject'), icon: <FolderPlus size={15} />, run: () => edit({ kind: 'add' }) },
             { label: t('createGroup'), icon: <Folder size={15} />, run: organizer.create },
+            ...(projects.some(p => !p.parent) ? [{ label: t('moveProjects'), icon: <FolderInput size={15} />,
+              run: () => { edit(); setMoving(sections); } }] : []),
           ]} />
       </div>
-      {!dialog && !organizer.modal && error && !(mutation.variables && 'id' in mutation.variables) && <p className="error mb-3 text-sm" role="alert">{error}</p>}
+      {!dialog && !moving && !organizer.modal && error && !(mutation.variables && 'id' in mutation.variables) && <p className="error mb-3 text-sm" role="alert">{error}</p>}
       {organizer.modal}
+      {moving && <MoveProjects groups={moving} projects={projects} disabled={disabled} error={error}
+        close={() => { if (!mutation.isPending) { edit(); setMoving(undefined); } }}
+        move={(ids, name) => send({ action: 'organize', before: moving, groups: regroup(withGroup(moving, name), ids, name) }, () => {
+          if (activeFilter && activeFilter !== name) setFilter('');
+          setMoving(undefined);
+        })} />}
       {!roots.length && !groups.length ? <div className="project-empty rounded-lg border">
         <img src="/twist-dev.svg" width="30" height="30" alt="" />
         {connected ? <p>{t('noProjects')}</p> : <Loading label={t('connecting')} />}
@@ -389,7 +404,7 @@ export function ProjectList({ notify, mutation, projects, selected, select, conn
           );
         })}
       {dialog && <Suspense fallback={<Loading label={t('loading')} />}>
-        <ProjectDialog dialog={dialog} projects={projects} groups={groups} send={send} busy={disabled} error={error} dragging={drop.over}
+        <ProjectDialog dialog={dialog} projects={projects} groups={sections} filter={activeFilter} send={send} busy={disabled} error={error} dragging={drop.over}
           remove={project => edit({ kind: 'remove', project })}
           close={() => { if (!mutation.isPending && !drop.busy) edit(); }} />
       </Suspense>}

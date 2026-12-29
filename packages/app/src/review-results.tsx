@@ -1,5 +1,5 @@
 import { useRetained } from './disclosure';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { useLocale } from '@twist/i18n';
 import type { ReviewArchive, ReviewPage, ReviewRun, ReviewStatus, ReviewTarget } from '@twist/types';
@@ -32,12 +32,13 @@ export function pageTitle(title: string, info?: ReviewPage) {
   return info ? [title, info.risk, targetName(info)].filter(Boolean).join(' · ') : title;
 }
 
-export function ReviewInstructions({ item }: { item: ReviewArchive['items'][number] }) {
+export function ReviewInstructions({ item, pageLink }: { item: ReviewArchive['items'][number]; pageLink?: ReactNode }) {
   const { t } = useLocale();
   const info = item.pageInfo;
   const text = (value: string) => item.localized ? t(value) : value || t('reviewGap');
   return <>
     <p className="muted">{text(item.note)}</p>
+    {pageLink}
     <p><strong>{t('reviewSteps')}</strong> · {text(item.steps)}</p>
     <p><strong>{t('reviewExpected')}</strong> · {text(item.expected)}</p>
     {info && <details>

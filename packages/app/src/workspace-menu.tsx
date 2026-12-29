@@ -53,7 +53,7 @@ function WorkspaceDialog({ registered, capture, apply, blocked, name, revision, 
   const [starting, setStarting] = useState(false);
   const [error, warn] = useState('');
   const [selection, offer] = useState<Awaited<ReturnType<typeof takeProjects>>>();
-  const [awaiting, waitFor] = useState<string[]>();
+  const [awaiting, waitFor] = useState<{ paths: string[]; group: string }>();
   const input = useRef<HTMLInputElement>(null);
   const mutation = useProjectAction();
   const locked = starting || mutation.isPending;
@@ -84,8 +84,8 @@ function WorkspaceDialog({ registered, capture, apply, blocked, name, revision, 
   const bindings = folders.flatMap(folder => folder.parent === null ?
     [folder, ...folders.filter(child => child.parent === folder.index)] : []);
   useEffect(() => {
-    if (!awaiting || !edit || !awaiting.every(path => registered.some(p => p.path === path))) return;
-    try { if (!binding) change(addFolders(edit, awaiting, registered)); }
+    if (!awaiting || !edit || !awaiting.paths.every(path => registered.some(p => p.path === path))) return;
+    try { if (!binding) change(addFolders(edit, awaiting.paths, registered, awaiting.group)); }
     catch { warn('workspaceInvalid'); }
     waitFor(undefined);
   }, [awaiting, edit, registered, binding]);
@@ -191,7 +191,7 @@ function WorkspaceDialog({ registered, capture, apply, blocked, name, revision, 
         </div>}
         {typeof window !== 'undefined' && window.twistProjectDrop && <p>{t('dropProject')}</p>}
         <div className="flex flex-wrap justify-center gap-2">
-          <button className="action" disabled={disabled} onClick={pick}><FolderPlus size={15} />{t('pickFolder')}</button>
+          <button className="action" disabled={disabled} onClick={pick}><FolderPlus size={15} />{t('pickProjectFolders')}</button>
           {!binding && (!edit ? <button className="action" disabled={disabled || !roots.length} onClick={() => add()}>
             <Folder size={15} />{t('chooseFolders')}
           </button> : <SelectMenu label={t('chooseFolders')} disabled={disabled || !available.length} value=""
@@ -202,10 +202,10 @@ function WorkspaceDialog({ registered, capture, apply, blocked, name, revision, 
       {selection && <div className="workspace-register">
         <strong>{t('addProject')}</strong>
         <p className="muted">{t('trustedOnly')}</p>
-        <ProjectCandidates key={selection.token} selection={selection} busy={busy} confirm={indexes => {
+        <ProjectCandidates key={selection.token} selection={selection} busy={busy} groups={binding ? undefined : edit?.profile.groups} confirm={(indexes, group) => {
           mutation.mutate({ action: 'import', indexes, token: selection.token }, {
             onSuccess: () => {
-              waitFor(indexes.map(i => selection.folders[i]!.path));
+              waitFor({ paths: indexes.map(i => selection.folders[i]!.path), group });
               offer(undefined);
               warn('');
             },

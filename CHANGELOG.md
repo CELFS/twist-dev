@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.1.53
+
+- Expand a review item to see its page link between the description and the steps.
+- Edit source files directly, scroll long paths horizontally and copy the relative path. Use ⌘F or Ctrl+F to find text across pages in read-only diffs.
+- Switch between hunks and the full file from the same toolbar in staged changes, unstaged changes and commit history.
+- Commit staged changes in one click. The index is checked again before committing, and unstaged edits stay in the working tree.
+- Unstage files from the changes list. The staged diff toolbar no longer includes an unstage button.
+- Restore the compact Git sidebar. Select a count to inspect changes, or use the separate fetch, fast-forward pull and push buttons. Push directly to the matching upstream. Sync Changes requires a clean working tree and one clear direction to the same target.
+- Preview multiple folders or a workspace file before importing. Check paths, Git roots and branches, skip duplicate or unavailable entries and choose a destination group.
+- Inspect changes and diffs in repository subfolders. Files and commands stay in the selected folder. Open the repository or worktree root for Git actions.
+- Move projects between groups in batches or choose Ungrouped. Worktrees follow their projects, and saved workspaces keep their own group order.
+
 ## 0.1.52
 
 - Open workspace preferences to change the theme and language, check or restore terminal removal prompts, and choose how desktop previews and review links open.

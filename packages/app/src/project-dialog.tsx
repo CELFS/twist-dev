@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { FileCode, FolderPlus, Trash2 } from 'lucide-react';
 import { useLocale } from '@twist/i18n';
-import type { Manager, Project, ProjectAction, Selection } from '@twist/types';
+import type { Manager, Project, ProjectAction, ProjectGroup, Selection } from '@twist/types';
 import { Choice, Modal, SelectMenu } from '@twist/ui';
 import { ProjectCandidates } from './project-candidates';
 
@@ -13,7 +13,8 @@ export type DialogState = { kind: 'add'; initial?: Selection & { workspace: bool
 interface Props {
   dialog: DialogState;
   projects: Project[];
-  groups: string[];
+  groups: ProjectGroup[];
+  filter: string;
   busy: boolean;
   dragging: boolean;
   error: string;
@@ -22,7 +23,7 @@ interface Props {
   send: (action: ProjectAction, success: (result: Selection | null) => void) => void;
 }
 
-function AddProjects({ busy, send, close, dialog, dragging }: Props) {
+function AddProjects({ busy, send, close, dialog, dragging, groups, filter }: Props) {
   const { t } = useLocale();
   const initial = dialog.kind === 'add' ? dialog.initial : undefined;
   const [selection, setSelection] = useState(initial);
@@ -36,14 +37,15 @@ function AddProjects({ busy, send, close, dialog, dragging }: Props) {
     <div className="add-projects">
       <div className="folder-drop" data-dragging={dragging || undefined}>
         <div className="flex flex-wrap justify-center gap-2">
-          <button className="action" disabled={busy} onClick={() => choose('folder')}><FolderPlus size={15} />{t('pickFolder')}</button>
+          <button className="action" disabled={busy} onClick={() => choose('folder')}><FolderPlus size={15} />{t('pickProjectFolders')}</button>
           <button className="action" disabled={busy} onClick={() => choose('workspace')}><FileCode size={15} />{t('pickWorkspace')}</button>
         </div>
         {typeof window !== 'undefined' && window.twistProjectDrop && <p>{t('dropProject')}</p>}
       </div>
       {selection &&
         <ProjectCandidates key={selection.token} selection={selection} busy={busy}
-          confirm={indexes => send({ action: 'import', indexes, token: selection.token }, close)} />}
+          groups={groups} initial={filter}
+          confirm={(indexes, group) => send({ action: 'import', indexes, group, token: selection.token }, close)} />}
     </div>
   );
 }
@@ -60,12 +62,13 @@ function ProjectSettings({ project, dialog, groups, busy, send, close, remove }:
   const { t } = useLocale();
   const [name, setName] = useState(project.name);
   const [mainReminder, remind] = useState(project.mainReminder);
+  const names = groups.map(item => item.name).filter(Boolean);
   const [selectedGroup, setSelectedGroup] = useState(project.group);
   const [newGroup, setNewGroup] = useState<string>();
   const creating = newGroup !== undefined;
   const group = newGroup?.trim() ?? selectedGroup;
-  const duplicate = creating && groups.includes(group);
-  const missing = !creating && !!group && !groups.includes(group);
+  const duplicate = creating && names.includes(group);
+  const missing = !creating && !!group && !names.includes(group);
   const validGroup = !!project.parent || (creating ? !!group && !duplicate : !missing);
   const portField = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -95,7 +98,7 @@ function ProjectSettings({ project, dialog, groups, busy, send, close, remove }:
           {creating ? <input className="min-w-0" aria-label={t('groupName')} autoFocus required maxLength={80}
             disabled={busy} value={newGroup} onChange={e => setNewGroup(e.target.value)} /> :
             <SelectMenu label={t('group')} value={selectedGroup} disabled={busy} onChange={setSelectedGroup}
-              options={[{ label: t('ungrouped'), value: '' }, ...groups.map(value => ({ label: value, value }))]} />}
+              options={[{ label: t('ungrouped'), value: '' }, ...names.map(value => ({ label: value, value }))]} />}
           <button type="button" className="action shrink-0" disabled={busy}
             onClick={() => setNewGroup(creating ? undefined : '')}>{t(creating ? 'cancel' : 'createGroup')}</button>
         </div>

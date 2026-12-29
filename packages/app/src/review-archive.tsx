@@ -179,6 +179,8 @@ const CheckRow = memo(function CheckRow({ item, version, index, digits, mark, vi
   const [open, expand] = useState(false);
   const { scope, id, revision, page, pageInfo } = item;
   const title = pageTitle(item.localized ? t(item.title) : item.title, pageInfo);
+  const pageLabel = t('reviewPage') + ' · ' + (scope === 'app' ? t(page) : page);
+  const openPage = () => visit(scope, page, pageInfo);
   return <div className="check-row">
     <ReviewState compact title={title} status={item.status} disabled={disabled}
       change={status => mark({ scope, version, id, revision, status })} />
@@ -190,11 +192,14 @@ const CheckRow = memo(function CheckRow({ item, version, index, digits, mark, vi
       </summary>
       {useRetained(open) && <div className="review-section">
         <strong className="accent">{title}</strong>
-        <ReviewInstructions item={item} />
+        <ReviewInstructions item={item} pageLink={
+          <button type="button" className="action" disabled={!canVisit} onClick={openPage}>
+            <ExternalLink size={14} aria-hidden /><span className="min-w-0">{pageLabel}</span>
+          </button>
+        } />
       </div>}
     </details>
-    <IconButton label={t('reviewPage') + ' · ' + (scope === 'app' ? t(page) : page)}
-      disabled={!canVisit} onClick={() => visit(scope, page, pageInfo)}>
+    <IconButton label={pageLabel} disabled={!canVisit} onClick={openPage}>
       <ExternalLink size={14} />
     </IconButton>
   </div>;

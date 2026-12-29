@@ -36,6 +36,7 @@ interface Cursor { version: string; draft: string; index: number; requested: num
 export function useCommitMessage(history: History, draft: string, edit: (value: string) => void) {
   const { query, version, entries, ready } = history;
   const input = useRef<HTMLTextAreaElement>(null);
+  const [composing, setComposing] = useState(false);
   const [cursor, setCursor] = useState<Cursor>();
   const current = cursor?.version === version && cursor?.draft === draft ? cursor : undefined;
   const index = current?.index ?? -1;
@@ -96,8 +97,10 @@ export function useCommitMessage(history: History, draft: string, edit: (value: 
   function cancelPending() {
     if (current && loading) setCursor({ ...current, requested: index });
   }
-  return { value, loading, props: {
+  return { value, loading, composing, props: {
     ref: input, value, onKeyDown, onChange, 'aria-busy': loading,
-    onBlur: cancelPending, onCompositionStart: cancelPending,
+    onBlur: () => { cancelPending(); setComposing(false); },
+    onCompositionStart: () => { cancelPending(); setComposing(true); },
+    onCompositionEnd: () => setComposing(false),
   } };
 }

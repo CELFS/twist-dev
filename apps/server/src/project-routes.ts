@@ -36,9 +36,10 @@ export function projectRoutes(app: FastifyInstance, projects: () => ReturnType<t
       }),
       command(['stopSelected'], { ids: { type: 'array', minItems: 1, uniqueItems: true, items: id } }),
       command(['choose'], { source: { enum: ['folder', 'workspace'] } }),
-      command(['import'], {
+      { ...command(['import'], {
+        group: { type: 'string', maxLength: 100, pattern: '^[^\\x00-\\x1f\\x7f]*$' },
         token: text, indexes: { type: 'array', uniqueItems: true, minItems: 1, items: { type: 'integer', minimum: 0 } },
-      }),
+      }), required: ['action', 'token', 'indexes'] },
       command(['stop', 'reveal', 'open'], { id }),
       command(['openHomepage'], { id, version, homepage: { type: 'string', maxLength: 262 } }),
       command(['start', 'remove', 'syncEnv', 'install'], { id, version }),

@@ -16,7 +16,10 @@
   .project-heading { gap: 3px; }
   .project-heading h1 > svg { display: none; }
 }
-.project-heading .select-menu { min-width: 42px; max-width: 36%; }
+.project-heading .select-menu {
+  min-width: 42px; max-width: 36%; padding: 4px 6px; gap: 4px;
+  background: transparent; border-color: transparent; font-size: 12px; color: var(--muted);
+}
 .action {
   border: 1px solid var(--line);
   border-radius: 6px;
@@ -184,7 +187,10 @@
 .add-projects .folder-drop { min-height: var(--drop-height); }
 .add-projects .candidates { max-height: clamp(80px, 92dvh - var(--drop-height) - 204px, 42dvh); }
 .add-projects > .action { margin-inline-start: auto; }
-.candidates label { display: flex; align-items: center; gap: 10px; }
+.candidates label { display: flex; align-items: center; gap: 10px; overflow-wrap: anywhere; }
+.candidates section label { margin-top: 6px; }
+.group-destination { margin-block: 10px; }
+.group-destination > div { grid-template-columns: auto minmax(0, 1fr); align-items: center; }
 .candidates input { accent-color: var(--accent); }
 @container (width < 930px) {
   .project-row { --primary: 32px; --service: 132px; }

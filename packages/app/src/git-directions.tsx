@@ -47,8 +47,8 @@ function TrackingView({ project, side }: { project: Project; side: Side }) {
   </Suspense>;
 }
 
-export function TrackingCounts({ project, disabled, zeros }: {
-  project: Project; disabled?: boolean; zeros?: boolean;
+export function TrackingCounts({ project, disabled, zeros, numberOnly }: {
+  project: Project; disabled?: boolean; zeros?: boolean; numberOnly?: Side;
 }) {
   const { t } = useLocale();
   const [side, show] = useState<Side>();
@@ -59,11 +59,11 @@ export function TrackingCounts({ project, disabled, zeros }: {
   return <span className="git-counts">
     {(['behind', 'ahead'] as const).map(key => {
       const count = tracking[key];
-      if (!count && !zeros) return null;
+      if ((numberOnly && numberOnly !== key) || (!count && !zeros)) return null;
       const Icon = key === 'behind' ? ArrowDown : ArrowUp;
-      return <IconButton key={key} className="icon-button git-direction" label={label(key) + ' · ' + title}
+      return <IconButton key={key} className="icon-button git-direction" tipClassName="git-tip" label={label(key) + ' · ' + title}
         disabled={disabled || !count} onClick={event => { event.stopPropagation(); show(key); }}>
-        <span>{count}</span><Icon size={14} aria-hidden />
+        <span>{count}</span>{!numberOnly && <Icon size={14} aria-hidden />}
       </IconButton>;
     })}
     {side && !!tracking[side] && <Modal title={label(side)} description={title} closeLabel={t('close')} onDismiss={() => show(undefined)}>

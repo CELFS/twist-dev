@@ -17,6 +17,7 @@ import { useRetained } from './disclosure';
 import { usePanelPreview } from './panel-preview';
 import { useConsole } from './console-panel';
 import { useProjectNotices } from './project-notices';
+import { regroup, withGroup } from './group-order';
 import { ProjectDetails, ProjectList } from './project-list';
 import { ChangeCounts, visibleChanges } from './project-changes';
 import { ReviewDraft } from './review-draft';
@@ -71,16 +72,16 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
   const [space, setSpace] = useState<(Resolved & { name: string })>();
   const home = useRef<WorkspacePanels | undefined>(undefined);
   const registered = original?.projects ?? [];
-  const [awaiting, setAwaiting] = useState<string[]>();
+  const [awaiting, setAwaiting] = useState<{ paths: string[]; group: string }>();
   useEffect(() => {
     if (!awaiting || !space || !original) return;
-    const roots = registered.filter(p => awaiting.includes(p.path));
-    if (roots.length !== awaiting.length) return;
+    const roots = registered.filter(p => awaiting.paths.includes(p.path));
+    if (roots.length !== awaiting.paths.length) return;
     const next = registered.filter(p => !space.projects.some(slot => slot.id === p.id) &&
       roots.some(root => root.id === p.id || root.id === p.parent));
     setAwaiting(undefined);
-    setSpace({ ...space, projects: [...space.projects, ...next], groups: space.groups.map(g =>
-      g.name ? g : { ...g, ids: [...g.ids, ...next.filter(p => !p.parent).map(p => p.id)] }) });
+    const groups = regroup(withGroup(space.groups, awaiting.group), next.filter(p => !p.parent).map(p => p.id), awaiting.group);
+    setSpace({ ...space, projects: [...space.projects, ...next], groups });
   }, [awaiting, space, original]);
   const layout = space?.layout ?? shared;
   function save(change: Partial<Layout>) {
@@ -115,6 +116,8 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
     if (!source && overview.current) overview.current.scrollTop = memory.listTop;
   }, [memory, source]);
   const current = projects.find(p => p.id === selected);
+  const rootProject = current?.git?.scoped ? projects.find(p => p.path === current.git?.root &&
+    p.git?.root === p.path && p.state !== 'missing') : undefined;
   const projectAction = useProjectAction();
   const notices = useProjectNotices(projects, !disabled);
   const output = useConsole(state, current, () => {
@@ -245,10 +248,10 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
   const [reviewDraft, reportReview] = useState(false);
   const [recordPending, reportRecord] = useState(false);
   const dirty = recordPending || reviewDraft || tabs.some(item => item.draft.current);
-  const report = useCallback((_dirty: boolean, saving: boolean, editing: boolean) => {
+  const report = useCallback((dirty: boolean, saving: boolean) => {
     setSaving(saving);
     // Re-render the dirty indicators after the editor has updated its own draft ref.
-    setTabs(all => all.map(item => item === active && editing && item.preview ? { ...item, preview: false } : item));
+    setTabs(all => all.map(item => item === active && dirty && item.preview ? { ...item, preview: false } : item));
   }, [active]);
   const git = useGit(current?.branch || current?.commit ? current : undefined, (leftVisible && tab === 'git') || source?.kind === 'diff', true);
   const editingPaths = local.filter(item => item.draft.current || (saving && active === item)).map(item => item.path);
@@ -257,10 +260,18 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
   const blocked = (id: number) => replacing || !!pending || transferring || git.draftFor(id) ||
     tabs.some(item => item.project === id && (item.draft.current || ((saving || fileComposing) && item === active)));
   const normalized = (path: string) => path.normalize().toLowerCase();
+  // The same file can be open through the checkout and one or more registered subfolders.
+  const checkedProject = check && registered.find(p => p.id === check.id);
+  const checkedRoot = checkedProject?.path;
+  const affected = (id: number) => !!check && (id === check.id ||
+    !!checkedProject?.git && registered.some(p => p.id === id && p.git?.root === checkedProject.git?.root));
   const guarded = !!check && (check.restorePaths
-    ? replacing || !!pending || transferring || tabs.some(item => item.project === check.id &&
-      (item.draft.current || ((fileSaving || fileComposing) && item === active)) && check.restorePaths!.some(path => normalized(path) === normalized(item.path)))
-    : blocked(check.id));
+    ? replacing || !!pending || transferring || tabs.some(item => {
+      if (!affected(item.project) || !(item.draft.current || ((fileSaving || fileComposing) && item === active))) return false;
+      const path = registered.find(p => p.id === item.project)?.path;
+      return !path || !checkedRoot || check.restorePaths!.some(file => normalized(checkedRoot + '/' + file) === normalized(path + '/' + item.path));
+    })
+    : blocked(check.id) || registered.some(p => affected(p.id) && blocked(p.id)));
   useEffect(() => {
     if (check) acknowledgeBranch(check.token, !guarded);
   }, [check?.token, guarded]);
@@ -269,10 +280,10 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
   const sourceRequest = useRef<AbortController | null>(null);
   useLayoutEffect(() => () => sourceRequest.current?.abort(), [source, selected, visit, tab, leftVisible]);
   const historical = source?.kind === 'history' ? source : undefined;
-  const owner = historical && projects.find(p => p.id === historical.project && p.state !== 'missing');
+  const owner = historical && projects.find(p => p.id === historical.project && !p.git?.scoped && p.state !== 'missing');
   useEffect(() => {
     if (!state) return;
-    if (source?.kind === 'graph' && (!current || current.state === 'missing' || (!current.branch && !current.commit))) {
+    if (source?.kind === 'graph' && (!current || current.git?.scoped || current.state === 'missing' || (!current.branch && !current.commit))) {
       setNav(old => removeLocations(old, (item, id) => id === selected && item?.kind === 'graph'));
     }
     if (historical && !owner) {
@@ -467,7 +478,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
     if (!graphs.includes(graphKey)) rememberGraph([...graphs, graphKey]);
     navigate({ kind: 'graph' });
   }
-  const graph = current && (current.branch || current.commit) && (graphActive || graphs.includes(graphKey)) ? {
+  const graph = current && !current.git?.scoped && (current.branch || current.commit) && (graphActive || graphs.includes(graphKey)) ? {
     active: graphActive, show: showGraph, close: () => {
       if (pending || saving || transferring) return;
       rememberGraph(graphs.filter(key => key !== graphKey));
@@ -544,7 +555,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
   };
   const rename = active && git.status?.files.find(item => item.path === active.path && item.old && !item.blocked);
   const logPath = rename?.old ?? active?.path ?? diff?.file.old ?? diff?.file.path;
-  const fileHistory = logPath && logPath !== localEnvFile && current?.commit && git.status &&
+  const fileHistory = logPath && logPath !== localEnvFile && current?.commit && !current.git?.scoped && git.status &&
     <FileHistory key={git.status.history} id={current.id} path={logPath} version={git.status.history}
       disabled={git.busy || git.stale || !!pending || saving || transferring || !!check || replacing}
       open={selection => navigate(selection, current.id)} />;
@@ -751,6 +762,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
               {showLeft && tab === 'search' && <FileSearch key={space?.name} {...search} />}</> },
             { id: 'git', label: t('git'), icon: GitBranch, content: <>{picker}
               {current && (current.branch || current.commit) ? <GitPanel key={current.id} git={git} graph={showGraph} drafts={blocked(current.id)}
+                openRoot={rootProject ? () => select(rootProject.id, 'git') : undefined}
                 editingPaths={editingPaths} confirmRestore={restore.confirmRestore}
                 openFile={path => navigate({ kind: 'file', path })}
                 selected={source?.kind === 'diff' ? source : undefined} open={next => navigate(next)} /> :
@@ -779,7 +791,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
               composing={fileComposing} setComposing={setFileComposing}
               jump={jump} trackText={leftVisible && tab === 'search'} draft={active.draft} position={active.position} editing={active.editing}
               id={active.project} path={active.path} connected={!!current && current.state !== 'missing'}
-              paused={!!pending || managing || replacing || check?.id === active.project || git.progress?.action === 'switchBranch' || git.progress?.action === 'undoCommit'} report={report} {...viewer} close={() => close(active)} />}
+              paused={!!pending || managing || replacing || affected(active.project) || git.progress?.action === 'switchBranch' || git.progress?.action === 'undoCommit'} report={report} {...viewer} close={() => close(active)} />}
             {diff && selected && <Suspense fallback={<Loading label={t('loading')} />}>
               <DiffView actions={{ run: git.run, restore: restore.confirmRestore, editingPaths,
                 disabled: git.stale || git.busy || !git.enabled, pending: git.operation?.action }}

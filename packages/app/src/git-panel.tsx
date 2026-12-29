@@ -1,7 +1,7 @@
 import { Disclosure } from './disclosure';
 import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useMutationState, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
-import { Check, ChevronDown, CloudDownload, CloudUpload, GitGraph, Minus, Plus, RefreshCw, Undo2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Check, ChevronDown, CloudUpload, GitGraph, Minus, Plus, RefreshCw, Undo2 } from 'lucide-react';
 import { workspaceRequest } from '@twist/client';
 import { routes } from '@twist/core';
 import { useLocale } from '@twist/i18n';
@@ -157,7 +157,7 @@ export function useGit(project: Project | undefined, visible: boolean, footer = 
     outcome: outcome?.id === id ? outcome : undefined,
     clearError: () => { if (id) setErrors(old => ({ ...old, [id]: '' })); },
     run: (action: GitAction) => {
-      if (!enabled || !family || !draft || query.isError || busy || writing()) return;
+      if (project?.git?.scoped || !enabled || !family || !draft || query.isError || busy || writing()) return;
       setErrors(old => ({ ...old, [id]: '' }));
       report(undefined);
       mutation.mutate({ id, family, draft, action });
@@ -168,8 +168,8 @@ export function useGit(project: Project | undefined, visible: boolean, footer = 
 export const sideLabel = { conflict: 'conflicts', staged: 'stagedChanges', changes: 'changes' } as const;
 export type Git = ReturnType<typeof useGit>;
 
-function Group({ side, status, selected, open, ...actions }: ChangeActions & {
-  side: ChangeSide; status: GitStatus; selected?: DiffSelection;
+function Group({ side, status, selected, open, readOnly, ...actions }: ChangeActions & {
+  side: ChangeSide; status: GitStatus; selected?: DiffSelection; readOnly?: boolean;
   open: (diff: DiffSelection) => void;
 }) {
   const { t } = useLocale();
@@ -186,10 +186,10 @@ function Group({ side, status, selected, open, ...actions }: ChangeActions & {
         onClick={() => expand(!expanded)}>
         <ChevronDown size={14} aria-hidden /><span className="truncate">{t(sideLabel[side])}</span>
       </button>
-      {stage && <IconButton label={t('restoreGroup')} loading={actions.pending?.action === 'restoreGroup'}
+      {!readOnly && stage && <IconButton label={t('restoreGroup')} loading={actions.pending?.action === 'restoreGroup'}
         disabled={disabled || !files.some(file => file.restorable)}
         onClick={() => actions.restore()}><Undo2 size={15} /></IconButton>}
-      {side !== 'conflict' && <IconButton label={t(stage ? 'stageAll' : 'unstageAll', { count })}
+      {!readOnly && side !== 'conflict' && <IconButton label={t(stage ? 'stageAll' : 'unstageAll', { count })}
         loading={actions.pending?.action === (stage ? 'stageGroup' : 'unstageGroup')}
         disabled={disabled || !count} onClick={() => run({
           action: stage ? 'stageGroup' : 'unstageGroup', side, version: status.version,
@@ -197,7 +197,7 @@ function Group({ side, status, selected, open, ...actions }: ChangeActions & {
       <span className="change-group-count" aria-hidden>{files.length}</span>
     </div>
     <Disclosure open={expanded} keep className={actions.tree && side !== 'conflict' ? 'change-tree' : undefined}>
-      <ChangeFiles {...actions} files={files} side={side} version={status.version}
+      <ChangeFiles {...actions} readOnly={readOnly} files={files} side={side} version={status.version}
         selected={selected?.side === side ? selected.path : undefined}
         open={path => open({ kind: 'diff', draft: status.draft, side, path })} />
     </Disclosure>
@@ -264,14 +264,16 @@ export function useRestoreChanges(git: Git, editingPaths: string[]) {
 }
 
 interface PanelProps {
+  openRoot?: () => void;
   confirmRestore: ChangeActions['restore'];
   git: Git; selected?: DiffSelection; open: (diff: DiffSelection) => void;
   drafts: boolean;
   graph: () => void; openFile: (path: string) => void; editingPaths?: string[];
 }
 
-export function GitPanel({ git, selected, open, openFile, editingPaths, graph, drafts, confirmRestore }: PanelProps) {
-  const history = useCommitHistory(git.project?.id, git.status?.history, git.enabled && !git.busy && !git.stale);
+export function GitPanel({ git, openRoot, selected, open, openFile, editingPaths, graph, drafts, confirmRestore }: PanelProps) {
+  const scope = git.project?.git;
+  const history = useCommitHistory(git.project?.id, git.status?.history, !scope?.scoped && git.enabled && !git.busy && !git.stale);
   const { t, i18n } = useLocale();
   const { setRemote } = git;
   const [request, setConfirm] = useState<RemoteAction & { destination?: string; branch: string }>();
@@ -280,7 +282,6 @@ export function GitPanel({ git, selected, open, openFile, editingPaths, graph, d
   const [expanded, expand] = useState(false);
   const progress = git.progress;
   const remoteWrite = progress && 'remote' in progress ? progress : undefined;
-  const [commit, review] = useState<{ version: string; message: string }>();
   const targets = status?.remote?.targets ?? [];
   const target = targets.find(item => item.name === git.remoteName) ?? targets.find(item => item.upstream) ??
     targets.find(item => item.preferred) ?? targets[0];
@@ -292,17 +293,41 @@ export function GitPanel({ git, selected, open, openFile, editingPaths, graph, d
   const pull = target?.counts, push = target?.pushCounts;
   const diverged = !!(pull?.ahead && pull.behind) || !!(push?.ahead && push.behind);
   const destination = target?.pushBranch && target.name + '/' + target.pushBranch;
+  const upstream = targets.find(item => item.upstream);
+  const upstreamName = upstream && upstream.name + '/' + upstream.upstream;
+  const pushTarget = targets.find(item => item.pushBranch);
+  const pushName = pushTarget && pushTarget.name + '/' + pushTarget.pushBranch;
+  const tracking = project?.tracking;
+  const comparable = tracking && upstream?.counts && upstreamName === tracking.upstream &&
+    tracking.ahead === upstream.counts.ahead && tracking.behind === upstream.counts.behind;
+  const fetched = target?.fetchedAt ? t('remoteFetched', { time: new Date(target.fetchedAt).toLocaleString(i18n.language) }) : t('graphFetchUnknown');
+  const canPull = !stale && !drafts && !status.files.length && !!pull?.behind && !pull.ahead;
   const canPush = !stale && !conflict && !!destination && !!push?.ahead && !push.behind;
+  const pending = pull && (pull.ahead || pull.behind) ? pull : undefined;
+  const sameTarget = comparable && target === upstream && destination === upstreamName &&
+    pull?.ahead === push?.ahead && pull?.behind === push?.behind;
+  const syncAction = !sameTarget || !pending || diverged || target?.missing ? undefined :
+    canPull ? 'pullBranch' : canPush ? 'pushBranch' : undefined;
+  const pullLabel = [t('pullBranch'), upstreamName || t('noUpstream'),
+    upstream && upstream !== target ? t('selectRemoteFor', { remote: upstream.name }) :
+      drafts ? t('branchDrafts') : !!status?.files.length && t('pullDirty')]
+    .filter(Boolean).join(' · ');
+  const pushLabel = [t('pushBranch'), pushName && pushTarget?.pushCounts ?
+    t('pushComparison', { destination: pushName, ...pushTarget.pushCounts }) : [pushName, t('pushTarget')].filter(Boolean).join(' · '),
+    pushTarget && pushTarget !== target && t('selectRemoteFor', { remote: pushTarget.name })].filter(Boolean).join(' · ');
+  const remoteIssue = target?.missing ? 'missingUpstream' : upstream && !upstream.counts ? 'noUpstream' :
+    diverged ? 'diverged' : target && !status?.remote?.unpublished && !pushTarget?.pushCounts ? 'pushTarget' : undefined;
   function runRemote(action: RemoteAction['action']) {
     if (!target?.version || stale) return;
     const next = { action, remote: target.name, version: target.version };
-    if (action === 'publishBranch' || action === 'pushBranch') setConfirm({ ...next, branch: status.head, destination });
-    else run(next);
+    if (action === 'publishBranch' || (action === 'pushBranch' && !sameTarget)) {
+      setConfirm({ ...next, branch: status.head, destination });
+    } else run(next);
   }
   const canConfirm = request && !stale && !conflict && request.remote === target?.name &&
     request.version === target.version && (request.action === 'pushBranch' ? canPush : target.publish);
   const input = useCommitMessage(history, git.message, git.edit);
-  const canCommit = !stale && !input.loading && status?.commit && input.value.trim();
+  const canCommit = !stale && !input.composing && !input.loading && status?.commit && input.value.trim();
   return <div className="source-panel git-changes custom-scrollbar">
     <div className="source-tools">
       <strong className="flex min-w-0 items-center gap-1">
@@ -310,49 +335,53 @@ export function GitPanel({ git, selected, open, openFile, editingPaths, graph, d
         <span className="truncate" title={status?.head}>{status?.head}</span>
       </strong>
       <small className="muted">{status?.hash}</small>
-      <IconButton label={t('refreshLocal')} onClick={() => git.refresh()} disabled={git.busy}><RefreshCw size={15} /></IconButton>
-      <IconButton label={t('commitGraph')} onClick={graph} disabled={!status?.history}>
+      {!scope?.scoped && <IconButton label={t('commitGraph')} onClick={graph} disabled={!status?.history}>
         <GitGraph size={15} />
-      </IconButton>
+      </IconButton>}
       <ChangeViewButton tree={git.tree} setTree={git.setTree} />
     </div>
+    {scope?.scoped && <div className="muted text-xs break-words">
+      <p>{t(scope.linked ? 'linkedRoot' : 'gitRoot')} · {scope.root}</p>
+      <p>{t('scopedChanges')} {t('gitRootRequired')}</p>
+      {openRoot ? <button type="button" className="action" onClick={openRoot}>{t('openGitRoot')}</button> :
+        <p>{t('addGitRoot')}</p>}
+    </div>}
     {error && <p role="alert" className="error">{t(error)}</p>}
     {git.outcome && <p className={git.outcome.incomplete ? 'error' : 'muted'} role="status">
       {t(git.outcome.incomplete ? 'restoreIncomplete' : 'restoreDone', { restored: git.outcome.restored, total: git.outcome.total })}
     </p>}
     {!status && !error && <Loading label={t('loading')} />}
     {status && <>
-      {target && <div className="remote-tools">
+      {!scope?.scoped && target && <div className="remote-tools">
         <SelectMenu label={t('remote')} value={target.name} disabled={disabled} onChange={setRemote}
           options={targets.map(r => ({ label: r.name, value: r.name }))} />
-        <IconButton label={t('fetchRemote') + ' · ' + target.name} disabled={stale || !target.version}
-          loading={remoteWrite?.action === 'fetchRemote' && remoteWrite.remote === target.name}
-          onClick={() => runRemote('fetchRemote')}><CloudDownload size={15} /></IconButton>
-        {target.publish && <IconButton label={t('publishTo', { branch: status.head, remote: target.name })}
-          disabled={stale || conflict} onClick={() => runRemote('publishBranch')}><CloudUpload size={15} /></IconButton>}
-        <small className="muted basis-full break-all">{target.name} · {target.fetchedAt ?
-          t('remoteFetched', { time: new Date(target.fetchedAt).toLocaleString(i18n.language) }) : t('graphFetchUnknown')}</small>
-        {target.upstream && <button type="button" className="action break-all"
-          disabled={stale || drafts || !!status.files.length || !pull?.behind || !!pull.ahead}
-          onClick={() => runRemote('pullBranch')}>{t('pullBranch')} · {target.name}/{target.upstream}</button>}
-        {destination && <button type="button" className="action break-all" disabled={!canPush}
-          onClick={() => runRemote('pushBranch')}>{t('pushBranch')} · {destination}</button>}
-        {destination && <small className="muted basis-full break-all">{push ?
-          t('pushComparison', { destination, ahead: push.ahead, behind: push.behind }) : t('pushTarget')}</small>}
-        {!status.remote?.unpublished && !targets.some(item => item.pushBranch) && <small>{t('pushTarget')}</small>}
-        {project?.tracking && !stale && target.upstream && <span className="flex min-w-0 items-center gap-1">
-          <span className="muted truncate">{project.tracking.upstream}</span>
-          <TrackingCounts project={project} zeros />
-        </span>}
+        <IconButton tipClassName="git-tip" label={[t('fetchRemote'), target.name, fetched].join(' · ')}
+          aria-disabled={stale || !target.version} loading={remoteWrite?.action === 'fetchRemote' && remoteWrite.remote === target.name}
+          onClick={() => runRemote('fetchRemote')}><RefreshCw size={15} aria-hidden /></IconButton>
+        {target.publish ? <IconButton tipClassName="git-tip" label={t('publishTo', { branch: status.head, remote: target.name })}
+          aria-disabled={stale || conflict} onClick={() => !conflict && runRemote('publishBranch')}><CloudUpload size={15} aria-hidden /></IconButton> :
+          <>
+            <span className="git-counts">
+              {project && comparable && target === upstream &&
+                <TrackingCounts project={project} disabled={stale} numberOnly="behind" />}
+              <IconButton className="icon-button git-direction" tipClassName="git-tip" label={pullLabel} aria-disabled={!canPull}
+                loading={remoteWrite?.action === 'pullBranch' && remoteWrite.remote === target.name}
+                onClick={() => canPull && runRemote('pullBranch')}><ArrowDown size={14} aria-hidden /></IconButton>
+            </span>
+            <span className="git-counts">
+              {project && sameTarget && <TrackingCounts project={project} disabled={stale} numberOnly="ahead" />}
+              <IconButton className="icon-button git-direction" tipClassName="git-tip" label={pushLabel} aria-disabled={!canPush}
+                loading={remoteWrite?.action === 'pushBranch' && remoteWrite.remote === target.name}
+                onClick={() => canPush && runRemote('pushBranch')}><ArrowUp size={14} aria-hidden /></IconButton>
+            </span>
+          </>}
       </div>}
       {status.files.some(file => file.conflict) && <p className="error" role="status">{t('gitConflictHint')}</p>}
-      {target?.missing && !error && <p className="error" role="status">{t('missingUpstream')}</p>}
-      {target?.upstream && !target.counts && !target.missing && !error && <p className="error" role="status">{t('noUpstream')}</p>}
-      {diverged && error !== 'diverged' && <p className="error" role="status">{t('diverged')}</p>}
-      {staged.some(file => file.blocked) && <p className="error" role="status">{t('protectedStaged')}</p>}
-      <form onSubmit={e => {
+      {!scope?.scoped && !error && remoteIssue && <p className="error" role="status">{t(remoteIssue)}</p>}
+      {!scope?.scoped && staged.some(file => file.blocked) && <p className="error" role="status">{t('protectedStaged')}</p>}
+      {!scope?.scoped && <form onSubmit={e => {
         e.preventDefault();
-        if (canCommit) review({ message: input.value, version: status.commit! });
+        if (canCommit) run({ action: 'commitStaged', message: input.value, version: status.commit! });
       }}>
         <div className="commit-field">
           <textarea className="custom-scrollbar" aria-label={t('commitMessage')} placeholder={t('commitMessage')}
@@ -366,27 +395,23 @@ export function GitPanel({ git, selected, open, openFile, editingPaths, graph, d
           <button type="button" className="action primary" disabled aria-busy="true">
             <Spinner size={14} />{t(progressLabels[progress.action])}
           </button> :
+          pending && !status.files.length ?
+          <button type="button" className="action primary" disabled={!syncAction}
+            title={syncAction === 'pullBranch' ? pullLabel : syncAction === 'pushBranch' ? pushLabel : undefined}
+            onClick={() => syncAction && runRemote(syncAction)}>
+            <RefreshCw size={14} aria-hidden />
+            {t('syncChanges', { changes: [
+              pending.behind && t('incomingCommits', { count: pending.behind }),
+              pending.ahead && t('outgoingCommits', { count: pending.ahead }),
+            ].filter(Boolean).join(' ') })}
+          </button> :
           <button type="submit" className="action primary" disabled={!canCommit}>
-            <Check size={14} />{t('commitScope', { count: staged.length })}
+            <Check size={14} />{t('commitStaged')}
           </button>}
-      </form>
-      {(['conflict', 'staged', 'changes'] as const).map(side => <Group key={side} side={side}
+      </form>}
+      {(['conflict', 'staged', 'changes'] as const).map(side => <Group key={side} side={side} readOnly={scope?.scoped}
         tree={git.tree} editingPaths={editingPaths} openFile={openFile} restore={confirmRestore} pending={action}
         status={status} disabled={disabled} selected={selected} open={open} run={run} />)}
-      {commit && <Modal title={t('commitScope', { count: staged.length })} description={t('indexOnly')}
-        closeLabel={t('close')} onDismiss={() => review(undefined)}>
-        <p className="mb-2 break-all text-sm">{project?.path} · {status.head}</p>
-        <ul className="custom-scrollbar mb-3 max-h-[35dvh] overflow-auto break-all text-sm">
-          {staged.map(file => <li key={file.id}>{file.xy[0]} · {file.old && file.old + ' → '}{file.path}
-            {file.partial && ' · ' + t('partialIndex')}</li>)}
-        </ul>
-        {status.commit !== commit.version && <p className="error">{t('staleIndex')}</p>}
-        <div className="flex justify-end gap-2">
-          <button type="button" className="action" onClick={() => review(undefined)}>{t('cancel')}</button>
-          <button type="button" className="action primary" disabled={!canCommit || status.commit !== commit.version || input.value !== commit.message}
-            onClick={() => { review(undefined); run({ action: 'commitStaged', ...commit }); }}>{t('commitStaged')}</button>
-        </div>
-      </Modal>}
       {request && <PublishConfirmation branch={request.branch} remote={request.remote} project={project} allowed={!!canConfirm}
         destination={request.action === 'pushBranch' ? request.destination : undefined}
         dismiss={() => setConfirm(undefined)} publish={() => run({ action: request.action, version: request.version, remote: request.remote })} />}

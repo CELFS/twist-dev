@@ -4,7 +4,7 @@ import { access, constants, copyFile, link, lstat, mkdir, mkdtemp, open, rename,
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { remoteActions, remoteState, runRemote, undoRemotes, TargetError } from './remote.mjs';
-import { repository, noLinks } from '../directories.ts';
+import { locateRepository, repository, noLinks } from '../directories.ts';
 import { graphCounts } from './graph-relations.mjs';
 import { cachedPage, diffPages, streamDiff } from './diff.mjs';
 
@@ -58,10 +58,11 @@ export async function worktree(project, signal) {
   signal?.throwIfAborted();
   await project.verify();
   const cwd = project.path;
-  const repo = await repository(cwd);
+  const repo = project.git?.scoped ? await locateRepository(cwd) : await repository(cwd);
+  if (project.git) check(project.gitKey === repo.key && project.git.root === repo.root);
   signal?.throwIfAborted();
   const key = digest(project.id, cwd, repo.key, repo.gitDir, repo.common);
-  return { ...repo, cwd, key, repoKey:repo.key };
+  return { ...repo, cwd, key, repoKey:repo.key, prefix:scopePrefix(cwd, repo.root) };
 }
 
 // 各工作树的索引独立，但远端引用和部分钩子共用同一个 Git 目录。
@@ -80,7 +81,11 @@ export function sensitive(path) {
   return /(^|\/)(\.env($|[.-])|\.npmrc$|\.netrc$|\.pypirc$|\.ssh\/|\.aws\/|\.gnupg\/|id_(rsa|ed25519|ecdsa)|[^/]*(secret|credential|private[-_]?key|access[-_]?token)|[^/]+\.(pem|key|p12|pfx|jks)$)/i.test(path);
 }
 
-function parseStatus(raw, key) {
+function scopePrefix(cwd, root) {
+  return cwd === root ? '' : cwd.slice(root.length + 1) + '/';
+}
+
+function parseStatus(raw, key, prefix = '') {
   const records = raw.split('\0');
   check(records.pop() === '');
   const head = records.find(r => r.startsWith('# branch.head '))?.slice(14);
@@ -103,15 +108,18 @@ function parseStatus(raw, key) {
     const fields = record.split(' ');
     const offset = { '1':8, '2':9, 'u':10, '?':1 }[type];
     check(offset && fields.length > offset);
-    const path = fields.slice(offset).join(' ');
+    const full = fields.slice(offset).join(' ');
     const old = type === '2' ? records[++i] : undefined;
+    // Porcelain paths start at the checkout root even with a project pathspec.
+    if (prefix && (!full.startsWith(prefix) || old !== undefined)) continue;
+    const path = full.slice(prefix.length);
     const xy = type === '?' ? '.?' : fields[1];
     const conflict = type === 'u';
     const staged = !conflict && xy[0] !== '.';
     const changes = !conflict && xy[1] !== '.';
     const modes = type === '?' ? [] : fields.slice(3, conflict ? 7 : 6);
     const blobs = type === '?' ? [] : conflict ? fields.slice(7, 10) : fields.slice(6, 8);
-    const blocked = !safePath(path) || sensitive(path) || (type === '2' && (!safePath(old) || sensitive(old))) ||
+    const blocked = !safePath(full) || !safePath(path) || sensitive(full) || (type === '2' && (!safePath(old) || sensitive(old))) ||
       modes.some(mode => !['000000', '100644', '100755'].includes(mode));
     const file = { id:digest(key, head, oid, record, old), path, old, xy, staged, changes, conflict, blocked, blobs };
     if (staged && changes) file.partial = true;
@@ -128,9 +136,12 @@ function parseStatus(raw, key) {
 }
 
 export async function status(tree, signal, index, localOnly = false) {
-  const raw = await git(tree.cwd, ['status', '--porcelain=v2', '--branch', '--ahead-behind', '-z', '-uall', '--ignore-submodules=none'],
-    index, { timeout:signal ? 60000 : 5000, signal, localOnly });
-  const state = parseStatus(raw, tree.key);
+  // Split renames at the project boundary. Never follow the other side outside the selected folder.
+  const scope = tree.prefix ? ['--ignore-submodules=all', '--no-renames', '--', '.'] : ['--ignore-submodules=none'];
+  const raw = await git(tree.cwd, ['status', '--porcelain=v2', '--branch', '--ahead-behind', '-z', '-uall', ...scope],
+    index, { timeout:signal ? 60000 : 5000, signal, localOnly:localOnly || !!tree.prefix });
+  const state = parseStatus(raw, tree.key, tree.prefix);
+  if (tree.prefix) state.upstream = undefined;
   return state;
 }
 
@@ -146,8 +157,10 @@ function summary({ files, head, oid, upstream, counts }) {
   return { branch, commit, changeCounts, tracking };
 }
 
-export async function projectCounts(cwd) {
-  return summary(await status({ cwd, key:cwd }, undefined, undefined, true));
+export async function projectCounts(cwd, gitKey) {
+  const repo = await locateRepository(cwd);
+  check(repo.key === gitKey);
+  return summary(await status({ cwd, key:cwd, prefix:scopePrefix(cwd, repo.root) }, undefined, undefined, true));
 }
 
 function editable(file) {
@@ -213,11 +226,11 @@ async function restorePath(tree, file, create = false) {
 async function changeSnapshot(tree, state, signal) {
   const files = [];
   const conflicted = state.files.some(file => file.conflict);
-  const paths = state.head === '(detached)' ? [] : state.files.filter(editable).map(file => file.path);
+  const paths = tree.prefix || state.head === '(detached)' ? [] : state.files.filter(editable).map(file => file.path);
   const filtered = await filteredPaths(tree.cwd, paths, signal);
   for (const file of state.files) {
     const { blobs, ...item } = file;
-    const writable = state.head !== '(detached)' && editable(file) && !filtered.has(file.path);
+    const writable = !tree.prefix && state.head !== '(detached)' && editable(file) && !filtered.has(file.path);
     if (!file.blocked && (file.changes || file.conflict || (file.staged && !file.old))) {
       // 部分暂存、冲突和分离 HEAD 下的工作区差异也可能反复变化。
       const current = await fileVersion(tree, file, state.index).catch(() => null);
@@ -228,10 +241,10 @@ async function changeSnapshot(tree, state, signal) {
           if (!conflicted && ['.M', '.D', 'MM', 'MD', 'AM', 'AD'].includes(file.xy) && /^[0-9a-f]{40,64}$/.test(blobs[1]) &&
               !/^0+$/.test(blobs[1]) && await restorePath(tree, file).catch(() => false)) item.restorable = true;
         }
-      } else if (writable) item.blocked = true;
+      } else if (writable || tree.prefix) item.blocked = true;
     }
     // Restoring only the index needs no access to protected working files.
-    if (state.head !== '(detached)' && file.staged && safePath(file.path) && (!file.old || safePath(file.old))) {
+    if (!tree.prefix && state.head !== '(detached)' && file.staged && safePath(file.path) && (!file.old || safePath(file.old))) {
       item.unstage = item.version ?? digest(tree.key, state.index, file.id);
     }
     files.push(item);
@@ -246,7 +259,7 @@ async function changeSnapshot(tree, state, signal) {
 
 async function changeList(tree, state, previous, signal) {
   const list = await changeSnapshot(tree, state, signal);
-  if (state.head === '(detached)') return list.version === previous ? { version:previous } : list;
+  if (tree.prefix || state.head === '(detached)') return list.version === previous ? { version:previous } : list;
   const remote = await remoteState(tree, state, args => git(tree.cwd, args, undefined, { signal, localOnly:true })).catch(() => null);
   const revision = digest(list.version, remote);
   if (revision === previous) return { version:revision };
@@ -292,9 +305,18 @@ async function workingFile(cwd, file, signal, { pages, cached, hashOnly } = {}) 
   }
 }
 
+function patchCommand(args, mode, paths) {
+  const command = gitCommand(['-c', 'diff.suppressBlankEmpty=false', ...args,
+    ...(mode === 'full' ? ['--unified=1000000000'] : []), ...(paths ? ['--', ...paths] : [])]);
+  command.env.GIT_ALLOW_PROTOCOL = '';
+  command.env.GIT_NO_REPLACE_OBJECTS = '1';
+  command.env.LC_ALL = 'C';
+  return command;
+}
+
 async function preview(tree, file, request, signal) {
   check(!file.blocked, restricted);
-  const { side, stamp, version } = request;
+  const { side, stamp, version, mode } = request;
   check(['staged', 'changes', 'conflict'].includes(side) && file[side]);
   const { cwd } = tree;
   const page = Number(request.page);
@@ -302,12 +324,14 @@ async function preview(tree, file, request, signal) {
   const query = args => git(cwd, args, undefined, { signal, timeout:60000 });
   check(!(await filteredPaths(cwd, paths, signal)).size, restricted);
   const skipWorking = side === 'staged' && (file.partial || file.old);
-  const key = digest(file.id, side, stamp);
+  const key = digest(file.id, side, stamp, mode);
   const hit = version && (stamp || skipWorking) && cachedPage(key, version, page);
   const added = file.xy === '.?';
-  const pages = !hit ? diffPages(page, added) : null;
+  let pages = !hit ? diffPages(page, added, mode) : null;
   const current = skipWorking ? null : await workingFile(cwd, file, signal, { pages:added ? pages : null, cached:hit });
   const flags = side === 'staged' ? ['--cached'] : [];
+  if (tree.prefix) flags.push('--relative', '--no-renames');
+  else if (file.old && side === 'staged') flags.push('--find-renames');
   if (file.old || file.partial) {
     // 重命名或删除后原路径可能变成目录，拒绝把目录下其他文件带入预览。
     const names = await query(['diff', ...flags, '--name-only', '-z', '--no-renames', '--no-ext-diff', '--no-textconv', '--', ...paths]);
@@ -322,10 +346,16 @@ async function preview(tree, file, request, signal) {
   }
   const patch = createHash('sha256');
   if (!added) {
-    const command = gitCommand(['diff', ...flags, '--no-ext-diff', '--no-textconv', '--no-color', '--', ...paths]);
+    const command = patchCommand(['diff', ...flags, '--no-ext-diff', '--no-textconv', '--no-color'], mode, paths);
     await readPatch(cwd, command, signal, patch, pages);
+    // Renames and permission-only changes may have no hunk. Read the selected index blob, never the working copy.
+    const indexed = file.blobs[1];
+    if (mode === 'full' && !pages.hasRows() && indexed && !/^0+$/.test(indexed)) {
+      pages = diffPages(page, false, 'blob');
+      await readPatch(cwd, patchCommand(['cat-file', 'blob', indexed]), signal, patch, pages, true);
+    }
   }
-  const revision = digest(file.id, side, current, patch.digest('hex'));
+  const revision = digest(key, current, patch.digest('hex'));
   if (version) check(revision === version);
   return { version:revision, pages, key };
 }
@@ -995,11 +1025,8 @@ async function historyDetail(project, request, signal) {
   if (hit) return { ...hit, ...info };
   // Full context comes from the same commit range. Identical blobs (rename or mode only) have no patch.
   const blob = mode === 'full' && unchangedBlob;
-  const command = gitCommand(blob ? ['cat-file', 'blob', blob] : ['-c', 'diff.suppressBlankEmpty=false',
-    ...args, '-p', ...(mode === 'full' ? ['--unified=1000000000'] : []), ...range, '--', ...paths]);
-  command.env.GIT_ALLOW_PROTOCOL = '';
-  command.env.GIT_NO_REPLACE_OBJECTS = '1';
-  command.env.LC_ALL = 'C';
+  const command = blob ? patchCommand(['cat-file', 'blob', blob]) :
+    patchCommand([...args, '-p', ...range], mode, paths);
   const patch = createHash('sha256'), pages = diffPages(page, false, blob ? 'blob' : mode);
   await readPatch(tree.cwd, command, signal, patch, pages, !!blob);
   const version = digest(key, patch.digest('hex'));
@@ -1335,7 +1362,12 @@ export async function projectChanges(project, request, signal = new AbortControl
   try {
     const { action } = request;
     check(project && request.id === String(project.id) && changeActions.has(action), 'invalidProject');
+    if (project.git?.scoped) check(action === 'viewChanges' || action === 'viewDiff', 'gitRootRequired');
     const keys = ['id', 'action'];
+    if ((action === 'viewHistoryDiff' || action === 'viewDiff') && Object.hasOwn(request, 'mode')) {
+      keys.push('mode');
+      check(request.side !== 'conflict' && ['hunks', 'full'].includes(request.mode), 'invalidRequest');
+    }
     if (action === 'switchBranch' || action === 'viewBranches') {
       keys.push('version', 'projectVersion');
       check(request.projectVersion === project.version && /^[a-f0-9]{64}$/.test(request.version));
@@ -1385,10 +1417,6 @@ export async function projectChanges(project, request, signal = new AbortControl
       }
       if (action === 'viewHistoryDiff') {
         keys.push('file', 'version', 'page');
-        if (Object.hasOwn(request, 'mode')) {
-          keys.push('mode');
-          check(['hunks', 'full'].includes(request.mode), 'invalidRequest');
-        }
         check(/^[0-9a-f]{64}$/.test(request.file) && /^(0|[1-9]\d{0,8})$/.test(request.page) &&
           (request.version ? /^[0-9a-f]{64}$/.test(request.version) : request.page === '0'), 'invalidRequest');
       }
@@ -1458,7 +1486,7 @@ export async function projectChanges(project, request, signal = new AbortControl
       check(!writing.has(tree.common), 'repositoryBusy');
       await report(summary(state));
       if (!result.files) return result;
-      return { ...result, history:historyVersion(tree, state), hash:state.oid === '(initial)' ? '' : state.oid.slice(0, 7) };
+      return { ...result, history:tree.prefix ? '' : historyVersion(tree, state), hash:state.oid === '(initial)' ? '' : state.oid.slice(0, 7) };
     }
     if (restore) return await restoreChanges(project, tree, request, signal);
     await changeIndex(project, tree, request, signal);

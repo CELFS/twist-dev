@@ -34,30 +34,34 @@ Use the gear button to change the language or theme. Use the three panel buttons
 
 ## Projects and worktrees
 
-On macOS, choose **Add project** and select a local folder or a `.code-workspace` file. Review the paths and select the folders you trust. The importer reads local folder entries only. Adding a project leaves its services stopped.
+On macOS, choose **Add project** and select one or more local folders or a `.code-workspace` file. On desktop you can also drop folders and workspace files onto the project list. Review paths, Git roots and branches, select the folders you trust and choose a group. Duplicate and unavailable entries are disabled. The importer reads local folder entries only. Adding a project leaves its services stopped.
 
 - Select a project name to see its details. Use the folder button to reveal its directory in Finder or the copy button to copy the directory name.
 - Use project settings to change the display name, select an existing group, create a group or choose **Ungrouped**. Save the workspace to keep its group changes separate from other workspaces. Drag the handle to reorder a project and its worktrees together. The order and port assignments are stored independently.
-- Expand **Worktrees** to see other registered worktrees in sibling directories. Each has its own service settings. Switching branches preserves its assigned port.
+- Choose **Move projects** from the add menu to move projects from multiple groups together. Pick an existing group, create one or choose **Ungrouped**.
+- Expand **Worktrees** on a root project to see registered worktrees in sibling directories. Each has its own service settings. Switching branches preserves its assigned port.
 - Removing a project clears its registration and associated worktree settings. Stop managed processes first. Files and Git registrations stay on disk.
 
 ### Git and files
 
+When you add a subfolder, files, terminals and commands use that folder. Git shows only changes and diffs inside it. A rename across the folder boundary appears as an addition or deletion. Other worktrees are not added automatically. Choose **Open root project** or add the displayed root to view history, switch branches or write Git changes.
+
 Select the branch in a project row to open **Git**. The sidebar lists staged, unstaged, and conflicting files for that checkout. Use the status bar branch menu to switch branches in place or open the worktree using a branch. Compatible local edits follow the switch. Resolve conflicting edits and save drafts in other windows first. Project settings can highlight main in orange.
 
 - Use **+** to stage the current file and **−** to unstage it while keeping the working copy. A partially staged file appears in both groups. The buttons beside the group counts apply to all eligible entries in that group.
-- Select a file to view its diff. Toggle wrapping in the toolbar. The service streams the patch and returns pages of 128 display rows. The viewer renders the visible rows with a small margin.
-- The arrows compare local refs with the upstream. Select a nonzero count to inspect the commits and diffs on that side. Refresh reads local data. Fetch updates tracking information for the selected remote. Check the named push destination and its own counts before pushing.
+- Select a file to view its diff. Use the two-way arrow in the toolbar to switch between hunks and the full file in staged changes, unstaged changes or commit history. The file and pencil icon opens the current working copy. The service streams the patch and returns pages of 128 display rows. The viewer renders the visible rows with a small margin.
+- The arrows compare local refs with the upstream. Select a nonzero count to inspect the commits and diffs on that side. Refresh reads local data. Fetch updates tracking information for the selected remote. Hover or focus the remote actions to see the last fetch time, the pull target and the push destination with its own counts. When the working tree is clean, **Sync Changes** is available only for one unambiguous direction with matching upstream and push targets.
 - Discard restores the listed tracked files from the index. Untracked files and staged versions stay intact. Unstage protected paths before committing here.
-- Commit applies to the staged snapshot. Commit drafts stay in the current window, separately for each checkout and branch. Fetch, pull, push, and branch publication require explicit actions. Pull requires a clean checkout and a fast-forward. Undo checks all remotes before moving the latest unpublished commit back to the index. Revert commit in the history menu creates a separate commit.
-- Select the project name to browse **Files**. Text files open in preview mode. Choose **Edit** to change a file, then **Save** or press ⌘S or Ctrl+S. Auto save is optional. If another editor changes the file, compare the disk version with your draft before saving or discarding it.
+- Click **Commit** once to commit the staged snapshot. If the index changes before the commit, check the refreshed list and retry. Commit drafts stay in the current window, separately for each checkout and branch. Fetch, pull, push, and branch publication require explicit actions. Pushing to the matching upstream runs directly. Publishing a branch or pushing to a different target requires confirmation. Pull requires a clean checkout and a fast-forward. Undo checks all remotes before moving the latest unpublished commit back to the index. Revert commit in the history menu creates a separate commit.
+- Select the project name to browse **Files**. Type directly in a source file, then choose **Save** or press ⌘S or Ctrl+S. Auto save is optional. If another editor changes the file, compare the disk version with your draft before saving or discarding it.
+- Scroll a long path horizontally or copy its relative path from the toolbar. Use ⌘F or Ctrl+F to find text in the current diff view, including rows outside the visible area. Enter and Shift+Enter move between matches. Esc closes the search.
 - The editor and its workers load locally. File bodies and drafts are not stored in the workspace database. The file browser skips symbolic links and protected paths. A root `.env.local` is accessible only when Git ignores it and it is untracked.
 
 File system notifications trigger version checks in connected windows. Visible panels also recheck on focus and periodically. Closing the preview returns to the project list.
 
 ### Editor shortcuts
 
-Focus the editor and press F1 or use the keyboard button to search commands and see their shortcuts. Use the button if the browser or operating system takes a shortcut. Choose **Edit** before changing text.
+Focus the editor and press F1 or use the keyboard button to search commands and see their shortcuts. Use the button if the browser or operating system takes a shortcut.
 
 | Action | macOS | Windows |
 | --- | --- | --- |

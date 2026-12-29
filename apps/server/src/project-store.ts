@@ -50,8 +50,8 @@ export function projectStore(db: DatabaseSync) {
   const list = db.prepare(`SELECT projects.*, project IS NOT NULL AS mainReminder FROM projects
     LEFT JOIN main_reminders ON project=id ORDER BY position, id`);
   const insert = db.prepare(`INSERT INTO projects
-    (path,identity,parent,name,position,port,manager,script,signature)
-    VALUES (?,?,?,?,(SELECT coalesce(max(position),0)+1 FROM projects),?,?,?,?)`);
+    (path,identity,parent,name,category,position,port,manager,script,signature)
+    VALUES (?,?,?,?,?,(SELECT coalesce(max(position),0)+1 FROM projects),?,?,?,?)`);
   const update = db.prepare(`UPDATE projects SET name=?,category=?,port=?,manager=?,script=?,signature=? WHERE id=?`);
   const remove = db.prepare('DELETE FROM projects WHERE id=?');
   const order = db.prepare('UPDATE projects SET position=? WHERE id=?');
@@ -105,9 +105,10 @@ export function projectStore(db: DatabaseSync) {
       return true;
     },
     entries: () => list.all() as unknown as Entry[],
-    add(entries: Omit<Entry, 'id' | 'category'>[]) {
+    add(entries: Omit<Entry, 'id' | 'category'>[], group = '') {
       transaction(() => {
-        for (const e of entries) insert.run(e.path, e.identity, e.parent, e.name, e.port, e.manager, e.script, e.signature);
+        if (group) addGroup.run(group, 0);
+        for (const e of entries) insert.run(e.path, e.identity, e.parent, e.name, group, e.port, e.manager, e.script, e.signature);
       });
     },
     save(e: Entry) {

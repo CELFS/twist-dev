@@ -1,5 +1,6 @@
 import { defaultLayout } from '@twist/core';
 import type { Layout, OpenFile, Project, ProjectGroup, TerminalSession } from '@twist/types';
+import { withGroup } from './group-order';
 import type { FileTab } from './file-tabs';
 
 interface Folder { name: string; parent: number | null }
@@ -144,7 +145,7 @@ export function resolveProfile({ profile, roots, ids, revision }: BoundProfile, 
 }
 
 // A dropped path is only a candidate. Bind through the same registry as the folder picker.
-export function addFolders(row: BoundProfile, paths: string[], registered: Project[]) {
+export function addFolders(row: BoundProfile, paths: string[], registered: Project[], group = '') {
   const roots = [...row.roots];
   const folders = [...row.profile.folders];
   const ids: number[] = [];
@@ -163,7 +164,7 @@ export function addFolders(row: BoundProfile, paths: string[], registered: Proje
     }
   }
   check(folders.length <= 500);
-  const groups = row.profile.groups.map(g => g.name ? g : { ...g, ids: [...g.ids, ...ids] });
+  const groups = withGroup(row.profile.groups, group).map(g => g.name !== group ? g : { ...g, ids: [...g.ids, ...ids] });
   return { ...row, roots, ids: row.ids && roots.map((path, i) => row.ids![i] ?? registered.find(p => p.path === path)!.id),
     profile: { ...row.profile, folders, groups } };
 }

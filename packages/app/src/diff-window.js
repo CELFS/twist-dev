@@ -27,12 +27,13 @@ function rowLayout(total, height) {
   return { top, measure, rowAt };
 }
 
-export async function showDiff(output, signal, load, position, fail, wrapButton, labels, navigate) {
+export async function showDiff(output, signal, load, position, fail, wrapButton, labels, navigate, ready) {
   const first = await load(0, '', signal);
   if (signal.aborted) return;
   const { total, pageSize, version } = first;
   if (!total) {
     output.textContent = labels.noDiff;
+    ready({ async *scan() {}, highlight() {} });
     return;
   }
   const pages = new Map([[0, first]]);
@@ -48,6 +49,33 @@ export async function showDiff(output, signal, load, position, fail, wrapButton,
   let left = position.left || 0;
   let wrappedPosition;
   let selected, selectedTop, previous, next;
+  let highlight, revealMatch;
+  const content = data => data[0] === 'empty' ? labels.emptyFile :
+    data[0] === 'no-newline' ? labels.noNewline : data[1];
+  async function readPage(page, abort) {
+    const result = await load(page, version, abort);
+    if (result.version !== version || result.total !== total || result.page !== page) throw Error('staleGit');
+    return result;
+  }
+  ready({
+    async *scan(abort) {
+      for (let page = 0; page * pageSize < total; page++) {
+        const result = pages.get(page) ?? await readPage(page, abort);
+        if (signal.aborted || abort.aborted) return;
+        for (const row of result.rows) {
+          const continuation = ['added', 'removed', 'context'].includes(row[0]) && row.length === 2 && output.dataset.diffMode;
+          yield { text: content(row), continuation: !!continuation };
+        }
+      }
+    },
+    highlight(render, row) {
+      highlight = render;
+      revealMatch = row;
+      start = -1;
+      if (row !== undefined) jump(row);
+      else schedule();
+    },
+  });
   function jump(row) {
     if (signal.aborted || row === undefined) return;
     selected = row;
@@ -86,11 +114,8 @@ export async function showDiff(output, signal, load, position, fail, wrapButton,
     const controller = new AbortController();
     pending.set(page, controller);
     try {
-      const result = await load(page, version, controller.signal);
+      const result = await readPage(page, controller.signal);
       if (controller.signal.aborted) return;
-      if (result.version !== version || result.total !== total || result.page !== page) {
-        throw Error('staleGit');
-      }
       pages.set(page, result);
       start = -1;
       schedule();
@@ -145,13 +170,13 @@ export async function showDiff(output, signal, load, position, fail, wrapButton,
       span.dataset.row = i;
       if (i === selected) span.setAttribute('aria-current', 'true');
       if (data[2]) span.dataset.line = data[2];
-      if (output.dataset.history && ['context', 'added', 'removed'].includes(data[0])) {
+      if (output.dataset.diffMode && ['context', 'added', 'removed'].includes(data[0])) {
         const number = line => String(line ?? '').padStart(6);
         span.dataset.numbers = number(data[3]) + '  ' + number(data[2]);
       }
       span.className = data[0];
-      span.textContent = data[0] === 'empty' ? labels.emptyFile :
-        data[0] === 'no-newline' ? labels.noNewline : data[1];
+      span.textContent = content(data);
+      highlight?.(span, i);
       fragment.append(span);
     }
     box.replaceChildren(fragment);
@@ -184,6 +209,10 @@ export async function showDiff(output, signal, load, position, fail, wrapButton,
       left = 0;
     }
     if (!restore && Math.abs(output.scrollTop - top) > 1) schedule();
+    if (revealMatch !== undefined && pages.has(Math.floor(revealMatch / pageSize))) {
+      revealMatch = undefined;
+      box.querySelector('mark[aria-current]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
   }
   const observer = new ResizeObserver(schedule);
   observer.observe(output);

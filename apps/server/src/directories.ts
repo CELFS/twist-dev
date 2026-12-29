@@ -31,14 +31,27 @@ export async function plainFile(path: string, limit = Infinity) {
   }
 }
 
-export async function choose(source: 'folder' | 'workspace'): Promise<Candidate[]> {
+export async function choose(source: 'folder' | 'workspace', multiple = false): Promise<Candidate[]> {
   if (process.platform !== 'darwin') throw new ProjectError('pickerFailed');
   const picker = source === 'folder' ? 'choose folder' : 'choose file of type {"code-workspace"}';
-  const script = 'try\nreturn POSIX path of (' + picker + ')\non error number -128\nreturn ""\nend try';
-  const { stdout } = await run('/usr/bin/osascript', ['-e', script], { timeout: 120000 });
-  const path = stdout.replace(/\n$/, '');
-  if (!path) return [];
-  return candidates(path, source);
+  const many = source === 'folder' && multiple;
+  const selection = many ? [
+    'set picked to choose folder with multiple selections allowed',
+    'set output to ""',
+    'repeat with itemPath in picked',
+    'set dirPath to POSIX path of (contents of itemPath)',
+    'if (dirPath contains linefeed) or (dirPath contains return) then error number -50',
+    'set output to output & dirPath & linefeed',
+    'end repeat',
+    'return output',
+  ].join('\n') : 'return POSIX path of (' + picker + ')';
+  const script = 'try\n' + selection + '\non error number -128\nreturn ""\nend try';
+  const { stdout } = await run('/usr/bin/osascript', ['-e', script], { timeout: 120000 })
+    .catch(() => { throw new ProjectError('pickerFailed'); });
+  const picked = stdout.replace(/\n$/, '');
+  const paths = many ? picked.split('\n').filter(Boolean) : picked ? [picked] : [];
+  if (paths.length > 500) throw new ProjectError('invalidDrop');
+  return (await Promise.all(paths.map(path => candidates(path, source)))).flat();
 }
 
 async function candidates(path: string, source: 'folder' | 'workspace'): Promise<Candidate[]> {
@@ -47,12 +60,16 @@ async function candidates(path: string, source: 'folder' | 'workspace'): Promise
     return [{ path: dir, name: basename(dir) || dir, duplicate: false }];
   }
   const errors: ParseError[] = [];
-  const data = parse(await plainFile(path, 1048576), errors, { allowTrailingComma: true });
-  if (errors.length || !Array.isArray(data?.folders)) throw new ProjectError('badWorkspace');
+  const raw = await plainFile(path, 1048576).catch(() => { throw new ProjectError('badWorkspace'); });
+  const data = parse(raw, errors, { allowTrailingComma: true });
+  if (errors.length || !Array.isArray(data?.folders) || data.folders.length > 500) throw new ProjectError('badWorkspace');
   const result: Candidate[] = [];
   for (const folder of data.folders) {
     const dir = folder?.path;
-    if (typeof dir !== 'string' || !dir.trim() || /^[a-z][\w+.-]*:|^\/\/|^~|[\x00-\x1f]|\$\{/i.test(dir)) continue;
+    if (typeof dir !== 'string' || !dir.trim() || /^[a-z][\w+.-]*:|^\/\/|^~|[\x00-\x1f]|\$\{/i.test(dir)) {
+      result.push({ path: '', name: '', duplicate: false, invalid: true });
+      continue;
+    }
     const target = resolve(dirname(path), dir);
     const name = typeof folder.name === 'string' && folder.name.trim() || basename(target) || target;
     result.push({ path: target, name, duplicate: false });
@@ -61,50 +78,88 @@ async function candidates(path: string, source: 'folder' | 'workspace'): Promise
   return result;
 }
 
+async function selectedTree(path: string) {
+  const trees = await registered(path, undefined, true).catch(() => []);
+  return trees.find(tree => tree.path === path);
+}
+
 export function importer(pick = choose) {
   const pending = new Map<string, { folders: Candidate[]; expires: number }>();
-  const identities = new WeakMap<Candidate, string>();
-  function offer(folders: Candidate[], known: Set<string>): Selection {
+  const identities = new WeakMap<Candidate, { key: string; tree?: string }>();
+  async function offer(folders: Candidate[], known: Set<string>): Promise<Selection> {
+    const seen = new Set<string>();
     for (const folder of folders) {
-      folder.duplicate = known.has(folder.path);
-      known.add(folder.path);
+      if (folder.invalid || /[\x00-\x1f\x7f]/.test(folder.path) || folder.path.split('/').some(part => /^\.git$/i.test(part))) {
+        folder.invalid = true;
+        continue;
+      }
+      const canonical = await realpath(folder.path).catch(() => null);
+      const key = canonical && await identity(canonical).catch(() => null);
+      if (!canonical || !key) {
+        folder.invalid = true;
+        continue;
+      }
+      folder.duplicate = known.has(canonical) || known.has(key) || seen.has(key);
+      if (canonical !== folder.path) {
+        if (!folder.duplicate) folder.invalid = true;
+        continue;
+      }
+      seen.add(key);
+      identities.set(folder, { key });
+    }
+    const valid = folders.filter(f => !f.invalid && !f.duplicate);
+    for (let i = 0; i < valid.length; i += 4) {
+      await Promise.all(valid.slice(i, i + 4).map(async folder => {
+        const tree = await selectedTree(folder.path);
+        if (tree) {
+          identities.get(folder)!.tree = tree.key;
+          folder.git = tree.git;
+          folder.branch = tree.branch || tree.commit;
+        }
+      }));
     }
     const token = randomBytes(24).toString('hex');
     for (const [key, entry] of pending) if (entry.expires <= Date.now()) pending.delete(key);
-    if (folders.length) pending.set(token, { folders, expires: Date.now() + 600000 });
+    if (valid.length) {
+      if (pending.size >= 32) pending.delete(pending.keys().next().value!);
+      pending.set(token, { folders, expires: Date.now() + 600000 });
+    }
     return { token, folders };
   }
   return {
     async select(source: 'folder' | 'workspace', known: Set<string>) {
-      return offer(await pick(source), known);
+      return offer(await pick(source, true), known);
     },
     async selectDropped(paths: unknown, known: Set<string>) {
       if (!Array.isArray(paths) || !paths.length || paths.length > 32) throw new ProjectError('invalidDrop');
       const folders: Candidate[] = [];
       let workspace = false;
       for (const path of paths) {
-        if (typeof path !== 'string' || !isAbsolute(path) || resolve(path) !== path || /[\x00-\x1f\x7f]/.test(path) ||
-            await realpath(path) !== path) throw new ProjectError('invalidDrop');
-        const stat = await lstat(path);
-        if (!stat.isDirectory()) {
-          if (!stat.isFile() || !/\.code-workspace$/i.test(path)) throw new ProjectError('invalidDrop');
-          workspace = true;
+        if (typeof path !== 'string' || !isAbsolute(path) || resolve(path) !== path ||
+            /[\x00-\x1f\x7f]/.test(path)) throw new ProjectError('invalidDrop');
+        const stat = await lstat(path).catch(() => null);
+        const file = stat?.isFile() && /\.code-workspace$/i.test(path);
+        if (file) workspace = true;
+        if (!stat || (!file && !stat.isDirectory() && !stat.isSymbolicLink()) ||
+            (file && await realpath(path) !== path)) {
+          folders.push({ path, name: basename(path), duplicate: false, invalid: true });
+        } else {
+          try {
+            folders.push(...await candidates(path, file ? 'workspace' : 'folder'));
+          } catch (error) {
+            if (!(error instanceof ProjectError) || error.message !== 'badWorkspace') throw error;
+            folders.push({ path, name: basename(path), duplicate: false, invalid: true, badWorkspace: true });
+          }
         }
-        const found = await candidates(path, stat.isDirectory() ? 'folder' : 'workspace');
-        if (folders.length + found.length > 500) throw new ProjectError('invalidDrop');
-        for (const folder of found) {
-          const key = await identity(folder.path).catch(() => null);
-          if (!key) continue;
-          identities.set(folder, key);
-          folders.push(folder);
-        }
+        if (folders.length > 500) throw new ProjectError('invalidDrop');
       }
-      if (!folders.length) throw new ProjectError('invalidDrop');
-      return { ...offer(folders, known), workspace };
+      return { ...await offer(folders, known), workspace };
     },
-    verify(folder: Candidate, key: string) {
+    async verify(folder: Candidate, key: string) {
       const expected = identities.get(folder);
-      if (expected && expected !== key) throw new ProjectError('outdated');
+      if (!expected) return;
+      const repo = await selectedTree(folder.path);
+      if (expected.key !== key || expected.tree !== repo?.key || folder.git?.root !== repo?.root) throw new ProjectError('outdated');
     },
     take(token: string, indexes: number[]) {
       const selection = pending.get(token);
@@ -112,7 +167,7 @@ export function importer(pick = choose) {
       if (!selection || selection.expires <= Date.now()) throw new ProjectError('outdated');
       return indexes.map(index => {
         const folder = selection.folders[index];
-        if (!folder || folder.duplicate) throw new ProjectError('duplicate');
+        if (!folder || folder.invalid || folder.duplicate || !identities.has(folder)) throw new ProjectError('duplicate');
         return folder;
       });
     },
@@ -129,37 +184,47 @@ export async function git(cwd: string, ...args: string[]) {
 }
 
 export async function repository(path: string, expected?: string) {
-  const dot = join(path, '.git');
+  const repo = await locateRepository(path);
+  if (repo.root !== path || (expected && expected !== repo.common)) throw new ProjectError('unavailable');
+  return repo;
+}
+
+export async function locateRepository(path: string) {
+  const [top, gitDir, common, tail, ...rest] = (await git(path, 'rev-parse', '--show-toplevel', '--absolute-git-dir',
+    '--path-format=absolute', '--git-common-dir')).split('\n');
+  if (!top || !gitDir || !common || tail !== '' || rest.length || /[\x00-\x1f\x7f]/.test(top + gitDir + common) ||
+      (top !== path && !path.startsWith(top + '/')) || await realpath(top) !== top ||
+      await realpath(gitDir) !== gitDir || await realpath(common) !== common) throw new ProjectError('unavailable');
+  const dot = join(top, '.git');
   const marker = await lstat(dot);
   if (!marker.isDirectory() && !marker.isFile()) throw new ProjectError('unavailable');
-  const [top, gitDir, common] = (await git(path, 'rev-parse', '--show-toplevel', '--absolute-git-dir',
-    '--path-format=absolute', '--git-common-dir')).split('\n');
-  if (!gitDir || !common || top !== path || (expected && expected !== common) ||
-      await realpath(gitDir) !== gitDir || await realpath(common) !== common) throw new ProjectError('unavailable');
   if (marker.isDirectory()) {
     if (dot !== gitDir || common !== gitDir) throw new ProjectError('unavailable');
   } else if (dirname(gitDir) !== join(common, 'worktrees') ||
-    (await plainFile(join(gitDir, 'gitdir'))).trimEnd() !== dot) throw new ProjectError('unavailable');
-  return { common, gitDir, key: await identity(gitDir) };
+    resolve(gitDir, (await plainFile(join(gitDir, 'gitdir'))).trimEnd()) !== dot) throw new ProjectError('unavailable');
+  return { root: top, common, gitDir, key: await identity(gitDir) };
 }
 
-export async function registered(path: string, unverified = new Set<string>()) {
-  const repo = await repository(path);
+export async function registered(path: string, unverified = new Set<string>(), ownOnly = false) {
+  const repo = await locateRepository(path);
+  const scoped = repo.root !== path;
   const raw = await git(path, 'worktree', 'list', '--porcelain', '-z');
   const trees = [];
   for (const record of raw.split('\0\0')) {
     const [line, ...fields] = record.split('\0');
     if (!line?.startsWith('worktree ') || fields.some(f => /^(bare|prunable)( |$)/.test(f))) continue;
     const dir = line.slice(9);
-    if (dir !== path && (dirname(dir) !== dirname(path) || /[\x00-\x1f]/.test(dir))) continue;
-    const info = dir === path ? repo : await repository(dir, repo.common).catch(() => null);
+    if ((scoped || ownOnly) && dir !== repo.root) continue;
+    if (dir !== repo.root && (dirname(dir) !== dirname(path) || /[\x00-\x1f]/.test(dir))) continue;
+    const info = dir === repo.root ? repo : await repository(dir, repo.common).catch(() => null);
     if (!info) {
       unverified.add(dir);
       continue;
     }
     const branch = fields.find(f => f.startsWith('branch refs/heads/'))?.slice(18) ?? '';
     const commit = fields.find(f => f.startsWith('HEAD '))?.slice(5, 12) ?? '';
-    trees.push({ path: dir, ...info, branch, commit: commit === '0000000' ? '' : commit });
+    const git = { root: dir, scoped, linked: info.gitDir !== info.common };
+    trees.push({ path: scoped ? path : dir, ...info, git, branch, commit: commit === '0000000' ? '' : commit });
   }
   return trees;
 }

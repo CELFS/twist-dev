@@ -23,7 +23,7 @@ export function HistoryTree({ currentId, projects, drafts, ...props }: TreeProps
   const [allProjects, setAllProjects] = useState(false);
   const all = allProjects || currentId === undefined;
   const [hidden, hide] = useState<number[]>([]);
-  const repos = projects.filter(p => p.state !== 'missing' && (p.branch || p.commit));
+  const repos = projects.filter(p => !p.git?.scoped && p.state !== 'missing' && (p.branch || p.commit));
   const included = (p: Project) => all ? !hidden.includes(p.id) : p.id === currentId;
   const count = repos.filter(included).length;
   const total = count === repos.length ? count : count + '/' + repos.length;

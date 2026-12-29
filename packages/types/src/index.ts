@@ -163,7 +163,13 @@ export type PreferenceChange = { resetConfirmations: true } | { theme: Theme } |
 
 export type Manager = 'npm' | 'pnpm' | 'yarn';
 export type ServiceState = 'off' | 'stopped' | 'starting' | 'running' | 'stopping' | 'external' | 'occupied' | 'failed' | 'missing' | 'installing';
+export interface ProjectGit {
+  root: string;
+  linked: boolean;
+  scoped: boolean;
+}
 export interface Project {
+  git?: ProjectGit;
   id: number;
   parent: number | null;
   name: string;
@@ -201,7 +207,10 @@ export interface Project {
 export interface ToolUsage { cpu?: number; bytes: number }
 export interface ServerUsage extends ToolUsage { pid: number; at: number }
 export type ServiceSample = Pick<Project, 'id' | 'state' | 'managed' | 'pid' | 'memory' | 'url' | 'task'>;
-export interface Candidate { path: string; name: string; duplicate: boolean }
+export interface Candidate {
+  path: string; name: string; duplicate: boolean;
+  invalid?: boolean; badWorkspace?: boolean; git?: ProjectGit; branch?: string;
+}
 interface Named { id: string; name: string }
 export interface ReviewConfig {
   sites: (Named & { dir: string })[];
@@ -235,7 +244,7 @@ export type ProjectAction =
   | { action: 'openHomepage'; id: number; version: string; homepage: string }
   | ReviewAction
   | { action: 'choose'; source: 'folder' | 'workspace' }
-  | { action: 'import'; token: string; indexes: number[] }
+  | { action: 'import'; token: string; indexes: number[]; group?: string }
   | { action: 'organize'; before: ProjectGroup[]; groups: ProjectGroup[] }
   | { action: 'move'; id: number; target: number; after: boolean }
   | { action: 'save'; id: number; version: string; mainReminder: boolean; name: string; group: string | null; port: number | null; manager: Manager; script: string }

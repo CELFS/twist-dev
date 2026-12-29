@@ -21,7 +21,7 @@ export function BranchStatus({ git, drafts, openGit, graph, projects, jump }: {
   const { id, version: projectVersion, branch, commit, tracking } = project;
   const version = status?.history;
   const matches = status && status.head === (branch || '(detached)') && status.hash === commit;
-  const ready = !!matches && !!version && !!commit && !busy && !stale && git.enabled;
+  const ready = !project.git?.scoped && !!matches && !!version && !!commit && !busy && !stale && git.enabled;
   const identity = JSON.stringify([id, projectVersion, branch, commit, version]);
   const open = ready && picker === identity;
   useLayoutEffect(() => {
@@ -31,6 +31,13 @@ export function BranchStatus({ git, drafts, openGit, graph, projects, jump }: {
   }, [picker, open, dismiss]);
   const conflict = git.error === 'branchUnsafe';
   const title = [project.name, branch || commit, tracking?.upstream].filter(Boolean).join(' · ');
+  const reminder = project.mainReminder && branch === 'main' && <AlertCircle size={16} className="main-reminder"
+    aria-label={t('mainReminder')} role="img" />;
+  if (project.git?.scoped) return <div className="branch-status">
+    <button type="button" className="status-action min-w-0" title={t('scopedChanges') + ' · ' + project.git.root} onClick={openGit}>
+      <GitBranch size={14} aria-hidden /><span className="truncate">{branch || commit}</span>{reminder}
+    </button>
+  </div>;
   return <div className="branch-status">
     <button ref={trigger} type="button" className="status-action min-w-0" title={title} disabled={!ready}
       aria-label={t('switchBranch') + ' · ' + title} aria-haspopup="dialog" aria-expanded={open}
@@ -39,8 +46,7 @@ export function BranchStatus({ git, drafts, openGit, graph, projects, jump }: {
       }}>
       {progress?.action === 'switchBranch' ? <Spinner size={14} /> : <GitBranch size={14} aria-hidden />}
       <span className="truncate">{branch || commit}</span>
-      {project.mainReminder && branch === 'main' && <AlertCircle size={16} className="main-reminder"
-        aria-label={t('mainReminder')} role="img" />}
+      {reminder}
     </button>
     {open && <BranchPicker project={project} projects={projects} jump={jump} version={version} drafts={drafts} dirty={!!status.files.length}
       dismiss={dismiss} switchTo={target => git.run({ action: 'switchBranch', target, projectVersion, version })} />}

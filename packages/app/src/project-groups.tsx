@@ -3,6 +3,7 @@ import { ChevronDown, GripVertical, Pencil } from 'lucide-react';
 import { useLocale } from '@twist/i18n';
 import type { Project, ProjectGroup } from '@twist/types';
 import { IconButton, Modal } from '@twist/ui';
+import { regroup, withGroup } from './group-order';
 import { GroupDisclosure } from './group-disclosure';
 import { GroupChanges, visibleChanges } from './project-changes';
 
@@ -15,21 +16,6 @@ const GroupRows = memo(function GroupRows({ ids, row }: {
 }) {
   return <>{ids.map(row)}</>;
 });
-
-export function withGroup(groups: ProjectGroup[], name: string) {
-  if (groups.some(group => group.name === name)) return groups;
-  return [...groups.slice(0, -1), { name, collapsed: false, ids: [] }, groups.at(-1)!];
-}
-
-export function regroup(groups: ProjectGroup[], ids: number[], name: string, target?: number, after = false) {
-  return groups.map(group => {
-    const next = group.ids.filter(id => !ids.includes(id));
-    if (group.name !== name) return { ...group, ids: next };
-    const index = target === undefined ? next.length : next.indexOf(target) + Number(after);
-    next.splice(index, 0, ...ids);
-    return { ...group, ids: next, collapsed: false };
-  });
-}
 
 export function dropEdge(fraction: number): Edge {
   return fraction < .5 ? 'before' : 'after';

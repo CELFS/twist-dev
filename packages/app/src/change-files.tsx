@@ -107,15 +107,15 @@ export function ChangeButtons({ file, side, disabled, editingPaths, run, restore
   </>;
 }
 
-export function ChangeFiles({ files, tree, side, selected, disabled, editingPaths, open, openFile, restore, run, pending, version }: ChangeActions & {
-  files: Change[]; side: ChangeSide; selected?: string; open: (path: string) => void; version: string;
+export function ChangeFiles({ files, readOnly, tree, side, selected, disabled, editingPaths, open, openFile, restore, run, pending, version }: ChangeActions & {
+  readOnly?: boolean; files: Change[]; side: ChangeSide; selected?: string; open: (path: string) => void; version: string;
 }) {
   const { t } = useLocale();
   const dir = useMemo(() => organize(files, tree, side === 'staged'), [files, tree, side]);
   const stage = side === 'changes';
   const Icon = stage ? Plus : Minus;
   function directoryAction({ path, member }: Directory<Change>) {
-    if (side === 'conflict') return null;
+    if (readOnly || side === 'conflict') return null;
     const action = stage ? 'stageDirectory' : 'unstageDirectory';
     const depth = String(path.split('/').length);
     return <div className="change-actions">
