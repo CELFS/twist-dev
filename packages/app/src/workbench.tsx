@@ -724,7 +724,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
         <img src="/twist-dev.svg" width="24" height="24" alt="" className="shrink-0" />
         <strong className="whitespace-nowrap text-sm">Twist Dev</strong>
         <small className="build-version muted tabular-nums">{TWIST_VERSION}</small>
-        <div className="flex shrink-0">
+        <div className="toolbar-actions flex shrink-0">
           <IconButton label={t('navigateBack')} disabled={!nav.back.length || fileTabs.saving} onClick={() => travel('back')}><ArrowLeft size={14} /></IconButton>
           <IconButton label={t('navigateForward')} disabled={!nav.forward.length || fileTabs.saving} onClick={() => travel('forward')}><ArrowRight size={14} /></IconButton>
         </div>

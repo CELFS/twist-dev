@@ -29,6 +29,7 @@ export function DirectionButton({ action, count, label, disabled, loading, run }
 }) {
   const Icon = action === 'pullBranch' ? ArrowDown : ArrowUp;
   return <IconButton className="icon-button git-direction" tipClassName="git-tip" label={label} aria-disabled={disabled} loading={loading}
+    data-pending={!!count || undefined}
     onClick={event => {
       event.stopPropagation();
       if (!disabled && !loading && event.detail <= 1) run();
@@ -44,7 +45,7 @@ export function TrackingCounts({ git, drafts, disabled, zeros }: {
   const { project, status, progress } = git;
   const tracking = project?.tracking;
   if (!project?.branch || project.git?.scoped || !tracking) return null;
-  return <span className="git-counts" data-ahead={tracking.ahead > 0 || undefined}>
+  return <span className="git-counts">
     {(['pullBranch', 'pushBranch'] as const).map(action => {
       const pull = action === 'pullBranch';
       const count = pull ? tracking.behind : tracking.ahead;

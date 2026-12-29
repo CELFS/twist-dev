@@ -48,8 +48,38 @@
 .history-repo .history-summary .muted { flex: 1 0 0; }
 .git-counts { display: inline-flex; align-items: center; flex: none; gap: 2px; }
 .git-counts .icon-button.git-direction {
-  display: inline-flex; align-items: center; justify-content: center; gap: 1px; padding: 0 3px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 1px; padding: 0 2px 0 4px;
   width: auto; min-width: 21px; height: 21px; font-size: 12px; font-variant-numeric: tabular-nums;
+}
+.git-counts .git-direction:not([data-pending]) { padding-inline: 3px; }
+@property --tracking-angle {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+@keyframes tracking-border {
+  to { --tracking-angle: 360deg; }
+}
+/* Only join the two directions when both have a count. */
+.git-counts:has(> [data-pending] + [data-pending]),
+.git-counts:not(:has(> [data-pending] + [data-pending])) > [data-pending] {
+  position: relative;
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0 -1px;
+    border-radius: 6px;
+    padding: 1px;
+    pointer-events: none;
+    --edge: color-mix(in srgb, var(--accent) 40%, transparent);
+    background: conic-gradient(from var(--tracking-angle), var(--edge) 0deg 230deg,
+      var(--accent) 285deg, light-dark(#0076a8, #b9faff) 320deg, var(--edge) 360deg);
+    mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+    mask-composite: exclude;
+    @media (prefers-reduced-motion: no-preference) {
+      animation: tracking-border 5s linear infinite;
+    }
+  }
 }
 .git-direction[aria-disabled="true"] { cursor: default; opacity: .5; }
 .git-direction:enabled:not([aria-disabled="true"]):is(:hover, :focus-visible) { color: var(--accent); background: var(--selected); }
@@ -87,7 +117,6 @@
 .remote-tools { flex-wrap: nowrap; margin: 5px 0 8px; gap: 4px; }
 .remote-tools .select-menu { flex: 1 1 56px; min-width: 0; font-size: 11px; padding: 4px 6px; }
 .remote-tools .icon-button[aria-disabled="true"] { cursor: default; opacity: .5; background: transparent; color: var(--muted); }
-.remote-tools .git-counts { gap: 4px; }
 .remote-tools .git-counts:empty { display: none; }
 .tip.git-tip { max-width: min(420px, var(--radix-tooltip-content-available-width)); overflow-wrap: anywhere; }
 .source-panel form { display: grid; gap: 6px; margin: 8px 0 10px; }

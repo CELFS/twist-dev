@@ -102,31 +102,6 @@
 .project-meta, .directory, .trees, .setup { color: var(--muted); font-size: 12px; }
 .project-meta svg { flex-shrink: 0; }
 .project-tracking { display: flex; align-items: center; gap: 4px; min-width: 0; }
-@property --push-angle {
-  syntax: "<angle>";
-  inherits: false;
-  initial-value: 0deg;
-}
-.project-tracking .git-counts[data-ahead] { position: relative; }
-.project-tracking .git-counts[data-ahead]::after {
-  content: "";
-  position: absolute;
-  inset: -1px;
-  border-radius: 6px;
-  padding: 1px;
-  pointer-events: none;
-  --edge: color-mix(in srgb, var(--accent) 40%, transparent);
-  background: conic-gradient(from var(--push-angle), var(--edge) 0deg 230deg,
-    var(--accent) 285deg, light-dark(#0076a8, #b9faff) 320deg, var(--edge) 360deg);
-  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-  mask-composite: exclude;
-}
-@keyframes push-border {
-  to { --push-angle: 360deg; }
-}
-@media (prefers-reduced-motion: no-preference) {
-  .project-tracking .git-counts[data-ahead]::after { animation: push-border 5s linear infinite; }
-}
 /* Only the branch name can shrink. Reserve the actual width of arrows and badges before sharing spare space. */
 .project-meta .branch-link {
   display: grid;
