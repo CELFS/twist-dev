@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.62
+
+- Restore open terminals, working directories and output after quitting or restarting. Stopped services leave an interactive prompt in the same tab. Each launch gets a new tab. Turn restoration off in workspace preferences.
+- Drag pane titles to split vertically or horizontally. Reorder sessions in the list, see connected pairs and separate panes without ending sessions.
+- View service and installation output in Terminal. Open the commit graph from project rows and copy directory names on desktop.
+
 ## 0.1.61
 
 - Open Commit, Pull, Push, Fetch, Branch, Merge and Stash from the commit graph toolbar. Only the selected commit has an outer ring.

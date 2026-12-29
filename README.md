@@ -24,7 +24,7 @@ Hover over a project or worktree and choose **+** next to its service status to 
 
 Choose **Keyboard shortcuts** in workspace preferences to browse the keys for your platform and client. The list groups shortcuts by where they work, including the editor, read-only Git diffs and the terminal. Press Esc to return to preferences.
 
-The top bar switches clients without closing the original window. It carries the current project or worktree, open folder, file or Git diff, panel tabs, selected terminal, log view and review selection. Both clients attach to the same running processes. You can still navigate each window independently.
+The top bar switches clients without closing the original window. It carries the current project or worktree, open folder, file or Git diff, panel tabs, selected terminal and review selection. Both clients attach to the same running processes. You can still navigate each window independently.
 
 Switching copies the current file draft and commit message through the local service. The receiving editor starts with auto save off for an unsaved draft. A different unsaved file draft requires confirmation, and a nonempty commit message in the destination takes priority. Drafts do not merge as you type. The handoff expires after 30 seconds or the first successful claim. The browser URL carries only a one-time ticket.
 
@@ -197,17 +197,18 @@ For automatic Next.js worktrees, review the target and branch before confirming 
 - **Copy .env.local** creates a missing file from the main checkout. Both paths must be ignored and untracked. Only copy into a trusted worktree, since its code can read the file.
 - **Install dependencies** runs `pnpm install --frozen-lockfile` when Next.js is missing and the worktree specifies an exact pnpm version and a single pnpm lockfile. This may run lifecycle scripts. Installation status appears in **Tasks**.
 
-### Terminals and logs
+### Terminals
 
 Choose **Standalone terminal** or the terminal button on a project or worktree. Check the starting directory before launching a shell. Standalone sessions start in your home folder unless you choose a different default in terminal settings. A changed default applies to new sessions only.
 
 - Select a terminal tab to join its live session from the browser or desktop. Both windows can type into the same shell. The shared screen fits the smaller viewport. Use **+** to create another session and choose its starting directory.
-- The eraser and **Clear terminal view** remove earlier output from the current view, including scrollback. The current input line stays in place. Other windows and the shared session history are unchanged.
+- The eraser and **Clear terminal view** remove earlier output from the current view, including scrollback. The current input line stays in place. Other live windows keep their output. Cleared shell history is excluded from the next restart.
 - Switching tabs, hiding the panel, or disconnecting a window leaves the shell running. Reconnecting restores the screen and up to 2,000 lines of scrollback. **End session** stops the shell for all connected windows. Stopping the local service ends all sessions.
-- Split the current terminal directly in its working directory when available. Use the split button on another session to show it alongside the current one.
+- Split the current terminal directly in its working directory when available. Use the split button on another session to show it alongside the current one. Drag a pane title to an edge to arrange panes vertically or horizontally. A line connects grouped sessions in the list. Drag to reorder or choose **Remove from split group** to separate them.
 - Removing a session takes effect immediately in all connected windows. It stops the shell or service and discards pending input. Closing a pane leaves its session running.
 - The terminal runs interactive zsh as the local user with a minimal environment and without user startup files. Only connect trusted clients.
-- Open **Logs** to watch standard output and errors from managed services and dependency installations. Search filters lines. Scroll up to pause automatic scrolling, then use **Follow output** to resume. **Clear this view** affects only the current window. Recent output remains available until the next run, project removal, or service shutdown.
+- **Run tasks** opens the corresponding service or installation output in **Terminal**. When a service stops, its tab shows the final output and status, then accepts shell commands. Starting the service again opens a new tab. The commit graph button in each Git project row opens its history.
+- **Restore open terminals and output on startup** is on by default in **Workspace preferences**. After a normal quit or restart, open shells start in their last working directory with previous output above a new prompt. Commands are never replayed. Service output also ends with a fresh shell prompt. Services stay stopped until you start them again. Removing a session deletes its history.
 
 ## Requirements
 
@@ -319,6 +320,6 @@ The service listens on `127.0.0.1:4311`. During development, Vite forwards API r
 
 Language, theme, layout, project paths, groups, display order, service settings, and the default terminal directory are stored in `local/twist.sqlite`. A new workspace starts in English with the dark theme. Git ignores the `local/` directory.
 
-Terminal screens and logs stay in service memory. Connected windows receive the session list. Only attached clients receive terminal output or logs.
+With terminal restoration enabled, the local database stores terminal screens between shutdown and the next connection. Output may contain sensitive information. Session order and split layout are stored in each client. Only attached clients receive terminal output.
 
 See the [changelog](CHANGELOG.md) for updates.
