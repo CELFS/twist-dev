@@ -19,7 +19,7 @@ function match(site: ReviewConfig['sites'][number], projects: Project[], initial
   if (initial.config.sites.some(s => s.id === site.id && s.dir === site.dir)) {
     return initial.bindings[site.id];
   }
-  const candidates = projects.filter(p => p.path.split('/').at(-1) === site.dir);
+  const candidates = projects.filter(p => p.path.split(/[\\/]/).at(-1) === site.dir);
   return candidates.length === 1 ? candidates[0]!.id : undefined;
 }
 

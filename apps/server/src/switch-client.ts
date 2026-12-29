@@ -6,6 +6,7 @@ import type { WebSocket } from 'ws';
 import { clients, routes, serviceOrigin, webOrigin } from '@twist/core';
 import type { ClientKind, WorkspaceView } from '@twist/types';
 import { packaged, root } from './control.ts';
+import { openTarget, windows } from './platform.ts';
 import { run } from './directories.ts';
 import { safePath } from './git/changes.mjs';
 
@@ -86,6 +87,13 @@ const view = fields({
 
 async function launch(target: ClientKind, ticket: string, dev: boolean) {
   // Only the local workspace and this installation can be opened. No caller-supplied URLs or paths.
+  if (windows) {
+    if (target === 'web') await openTarget((dev ? webOrigin : serviceOrigin) + '/#switch=' + ticket, { timeout: 8000 });
+    else if (packaged) await openTarget(resolve(root, '../../Twist Dev.exe'), { timeout: 8000 });
+    else await run(join(root, 'apps/desktop/node_modules/electron/dist/electron.exe'),
+      [join(root, 'apps/desktop/dist/main.cjs'), ...(dev ? ['--dev'] : [])], { timeout: 8000 });
+    return;
+  }
   const args = target === 'web' ? [(dev ? webOrigin : serviceOrigin) + '/#switch=' + ticket]
     : packaged ? [resolve(root, '../../..')]
     : ['-n', '-a', join(root, 'apps/desktop/node_modules/electron/dist/Electron.app'),

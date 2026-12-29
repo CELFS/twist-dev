@@ -4,7 +4,8 @@ import { constants } from 'node:fs';
 import { lstat, open, realpath } from 'node:fs/promises';
 import { extname, join } from 'node:path';
 import { loopback } from '@twist/core';
-import { noLinks, ProjectError, run } from './directories.ts';
+import { noLinks, ProjectError } from './directories.ts';
+import { openTarget } from './platform.ts';
 import { safePath, sensitive, type Checkout } from './git/changes.mjs';
 
 const types = new Map(Object.entries({
@@ -99,7 +100,7 @@ export function htmlPreviews() {
         host = loopback + ':' + address.port;
         const timer = setTimeout(() => server.close(), 15 * 60 * 1000).unref();
         server.once('close', () => { clearTimeout(timer); openPages.delete(server); });
-        await run('/usr/bin/open', ['http://' + host + prefix + page.split('/').map(encodeURIComponent).join('/')]);
+        await openTarget('http://' + host + prefix + page.split('/').map(encodeURIComponent).join('/'));
         return {};
       } catch (error) {
         openPages.delete(server);

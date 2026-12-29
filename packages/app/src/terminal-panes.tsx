@@ -67,7 +67,7 @@ export function TerminalPanes({ sessions, projects, panes, selected, floating, l
   }
   function label(s: TerminalSession) {
     const project = s.project === null ? t('standaloneTerminal') :
-      projects.find(p => p.id === s.project)?.name ?? s.path.split('/').at(-1);
+      projects.find(p => p.id === s.project)?.name ?? s.path.split(/[\\/]/).at(-1);
     return [s.name || project, s.install ? t('install') : s.service && !s.exit && t('service')].filter(Boolean).join(' · ');
   }
   function directory(s: TerminalSession) {

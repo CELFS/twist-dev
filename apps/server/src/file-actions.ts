@@ -2,7 +2,8 @@ import { constants, fstatSync, linkSync, lstatSync, realpathSync, unlinkSync, ty
 import { open, type FileHandle } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import type { FileMutation } from '@twist/types';
-import { noLinks, ProjectError, run } from './directories.ts';
+import { noLinks, ProjectError } from './directories.ts';
+import { openTarget } from './platform.ts';
 import { revision } from './files.ts';
 import { safePath, sensitive, type Checkout } from './git/changes.mjs';
 
@@ -26,7 +27,7 @@ export async function inspectEntry(project: Checkout, path: string, reveal: bool
   const stat = lstatSync(target, { bigint: true });
   if (!reveal) return { version: revision(target, stat) };
   if (!stat.isDirectory()) revision(target, stat);
-  await run('/usr/bin/open', ['-R', target], { timeout: 5000 });
+  await openTarget(target, { timeout: 5000, reveal: true });
   return {};
 }
 

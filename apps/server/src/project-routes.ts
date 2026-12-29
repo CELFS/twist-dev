@@ -1,7 +1,8 @@
 import type { FastifyInstance } from 'fastify';
 import { projectHomepage, routes } from '@twist/core';
 import type { ProjectAction } from '@twist/types';
-import { ProjectError, run } from './directories.ts';
+import { ProjectError } from './directories.ts';
+import { openTarget } from './platform.ts';
 import type { createProjects } from './projects.ts';
 import type { openPreferences } from './preferences.ts';
 import { saveReview } from './previews.ts';
@@ -61,7 +62,7 @@ export function projectRoutes(app: FastifyInstance, projects: () => ReturnType<t
         const project = rows.find(p => p.id === action.id && p.version === action.version);
         const homepage = project && projectHomepage(project, rows, storage().review());
         if (!homepage || homepage !== action.homepage) throw new ProjectError('outdated');
-        await run('/usr/bin/open', [homepage], { timeout: 8000 });
+        await openTarget(homepage, { timeout: 8000 });
         return reply.code(204).send();
       }
       if (action.action === 'saveReview') {

@@ -113,8 +113,10 @@ export function captureProfile(name: string, projects: Project[], groups: Projec
     if (s.service || s.install || !s.project) return [];
     const project = slot(s.project);
     const root = projects[project]?.path;
-    if (!root || (s.path !== root && !s.path.startsWith(root + '/'))) return [];
-    const relative = s.path.slice(root.length + 1);
+    if (!root) return [];
+    const separator = root.includes('\\') ? '\\' : '/';
+    if (s.path !== root && !s.path.startsWith(root + separator)) return [];
+    const relative = s.path.slice(root.length + 1).split(separator).join('/');
     return environment.test(relative) ? [] : [{ project, name: s.name ?? '', relative }];
   });
   return { roots: projects.map(p => p.path), ids: projects.map(p => p.id), profile: parseProfile(JSON.stringify({

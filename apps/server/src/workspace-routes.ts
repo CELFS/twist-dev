@@ -138,7 +138,7 @@ export function workspaceRoutes(app: FastifyInstance, registry: () => ReturnType
               { ...data, id: raw }, controller.signal);
           }
           if (git) return projectChanges(project, { ...data, id: raw }, controller.signal, repo => {
-            observe(id, project.path, process.platform === 'darwin');
+            observe(id, project.path, process.platform === 'darwin' || process.platform === 'win32');
             observe(id, repo.gitDir);
             if (repo.common !== repo.gitDir) observe(id, repo.common);
           });

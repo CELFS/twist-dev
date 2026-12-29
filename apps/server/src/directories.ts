@@ -2,11 +2,12 @@ import { execFile } from 'node:child_process';
 import { hash, randomBytes } from 'node:crypto';
 import { constants } from 'node:fs';
 import { lstat, open, readdir, realpath } from 'node:fs/promises';
-import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
+import { basename, dirname, isAbsolute, join, resolve, sep, normalize } from 'node:path';
 import { promisify } from 'node:util';
 import { parse, type ParseError } from 'jsonc-parser';
 import { siteRoot } from '@twist/core';
 import type { Candidate, Manager, Selection } from '@twist/types';
+import { pickWindows, windows } from './platform.ts';
 import { root } from './control.ts';
 
 export const run = promisify(execFile);
@@ -21,6 +22,7 @@ export async function identity(path: string) {
 }
 
 export async function plainFile(path: string, limit = Infinity) {
+  if (windows && await realpath(path) !== path) throw new ProjectError('unavailable');
   const file = await open(path, constants.O_RDONLY | constants.O_NONBLOCK | noLinks);
   try {
     const stat = await file.stat();
@@ -32,6 +34,10 @@ export async function plainFile(path: string, limit = Infinity) {
 }
 
 export async function choose(source: 'folder' | 'workspace', multiple = false): Promise<Candidate[]> {
+  if (windows) {
+    const selected = await pickWindows(source === 'folder').catch(() => { throw new ProjectError('pickerFailed'); });
+    return selected ? candidates(selected, source) : [];
+  }
   if (process.platform !== 'darwin') throw new ProjectError('pickerFailed');
   const picker = source === 'folder' ? 'choose folder' : 'choose file of type {"code-workspace"}';
   const many = source === 'folder' && multiple;
@@ -66,7 +72,9 @@ async function candidates(path: string, source: 'folder' | 'workspace'): Promise
   const result: Candidate[] = [];
   for (const folder of data.folders) {
     const dir = folder?.path;
-    if (typeof dir !== 'string' || !dir.trim() || /^[a-z][\w+.-]*:|^\/\/|^~|[\x00-\x1f]|\$\{/i.test(dir)) {
+    if (typeof dir !== 'string' || !dir.trim() ||
+        (/^[a-z][\w+.-]*:/i.test(dir) && !(windows && /^[a-z]:[\\/]/i.test(dir))) ||
+        /^(?:\/\/|~)|[\x00-\x1f]|\$\{/.test(dir) || (windows && dir.startsWith('\\\\'))) {
       result.push({ path: '', name: '', duplicate: false, invalid: true });
       continue;
     }
@@ -89,7 +97,7 @@ export function importer(pick = choose) {
   async function offer(folders: Candidate[], known: Set<string>): Promise<Selection> {
     const seen = new Set<string>();
     for (const folder of folders) {
-      if (folder.invalid || /[\x00-\x1f\x7f]/.test(folder.path) || folder.path.split('/').some(part => /^\.git$/i.test(part))) {
+      if (folder.invalid || /[\x00-\x1f\x7f]/.test(folder.path) || folder.path.split(sep).some(part => /^\.git$/i.test(part))) {
         folder.invalid = true;
         continue;
       }
@@ -189,11 +197,15 @@ export async function repository(path: string, expected?: string) {
   return repo;
 }
 
+function gitPath(path: string) {
+  return windows && path ? normalize(path) : path;
+}
+
 export async function locateRepository(path: string) {
   const [top, gitDir, common, tail, ...rest] = (await git(path, 'rev-parse', '--show-toplevel', '--absolute-git-dir',
-    '--path-format=absolute', '--git-common-dir')).split('\n');
+    '--path-format=absolute', '--git-common-dir')).split('\n').map(gitPath);
   if (!top || !gitDir || !common || tail !== '' || rest.length || /[\x00-\x1f\x7f]/.test(top + gitDir + common) ||
-      (top !== path && !path.startsWith(top + '/')) || await realpath(top) !== top ||
+      (top !== path && !path.startsWith(top + sep)) || await realpath(top) !== top ||
       await realpath(gitDir) !== gitDir || await realpath(common) !== common) throw new ProjectError('unavailable');
   const dot = join(top, '.git');
   const marker = await lstat(dot);
@@ -213,7 +225,7 @@ export async function registered(path: string, unverified = new Set<string>(), o
   for (const record of raw.split('\0\0')) {
     const [line, ...fields] = record.split('\0');
     if (!line?.startsWith('worktree ') || fields.some(f => /^(bare|prunable)( |$)/.test(f))) continue;
-    const dir = line.slice(9);
+    const dir = gitPath(line.slice(9));
     if ((scoped || ownOnly) && dir !== repo.root) continue;
     if (dir !== repo.root && (dirname(dir) !== dirname(path) || /[\x00-\x1f]/.test(dir))) continue;
     const info = dir === repo.root ? repo : await repository(dir, repo.common).catch(() => null);

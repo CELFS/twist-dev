@@ -75,6 +75,8 @@ export function lockRepository({ common }) {
 }
 
 export function safePath(path) {
+  if (process.platform === 'win32' && path && path.split('/').some(part =>
+    /[:<>\"|?*]|[. ]$/.test(part) || /^(?:con|prn|aux|nul|com\d|lpt\d)(?:\.|$)/i.test(part))) return false;
   return path && !/[\\\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/.test(path) &&
     !path.split('/').some(part => !part || part === '.' || part === '..' || /^\.git$/i.test(part));
 }
@@ -84,7 +86,7 @@ export function sensitive(path) {
 }
 
 function scopePrefix(cwd, root) {
-  return cwd === root ? '' : cwd.slice(root.length + 1) + '/';
+  return cwd === root ? '' : cwd.slice(root.length + 1).replaceAll('\\', '/') + '/';
 }
 
 function parseStatus(raw, key, prefix = '') {

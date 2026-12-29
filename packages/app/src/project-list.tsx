@@ -195,7 +195,7 @@ function ProjectRow({ project: p, focusView, notify, gitWrites, drafts, deselect
   const { t } = useLocale();
   const menu = useContextMenu<null>('project');
   const request = useRef(0);
-  const dir = p.path.split('/').at(-1) || p.path;
+  const dir = p.path.split(/[\\/]/).at(-1) || p.path;
   async function copy() {
     const seq = ++request.current;
     try {

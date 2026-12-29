@@ -4,6 +4,7 @@ import { basename, join } from 'node:path';
 import { servicePort, webPort } from '@twist/core';
 import type { Candidate, Project, ProjectAction, ReviewAction, ServiceSample } from '@twist/types';
 import { createPreviews } from './previews.ts';
+import { windows, openTarget } from './platform.ts';
 import { root } from './control.ts';
 import { choose, digest, environments, identity, importer, manifest, ProjectError, registered, run } from './directories.ts';
 import type { createTerminals } from './terminals.ts';
@@ -356,13 +357,13 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
     if (project.state === 'missing') throw new ProjectError('unavailable');
     await verify(entry, project);
     if (action.action === 'reveal') {
-      await run('/usr/bin/open', [entry.path]);
+      await openTarget(entry.path);
       return;
     }
     if (action.action === 'open') {
       const { url } = await runner.status(entry);
       if (!url || url !== project.url) throw new ProjectError('outdated');
-      await run('/usr/bin/open', [url]);
+      await openTarget(url);
       return;
     }
     if (action.action === 'restart') {
@@ -418,6 +419,12 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
         const url = new URL(path, status.url);
         if (url.origin !== new URL(status.url).origin) throw new ProjectError('invalidPreview');
         await verify(entry, project);
+        if (current() && windows) {
+          const controller = new AbortController();
+          helpers.add(controller);
+          return { opened: openTarget(url.href, { background: mode !== 'previewForeground', signal: controller.signal,
+            timeout: mode === 'previewBackground' ? 10000 : undefined }).finally(() => helpers.delete(controller)) };
+        }
         if (current() && mode === 'previewBackground') {
           const helper = join(root, 'apps/server/dist/prebuilds', 'darwin-' + process.arch, 'preview-helper');
           // Start under the project lock, but wait for browser activation outside it.
