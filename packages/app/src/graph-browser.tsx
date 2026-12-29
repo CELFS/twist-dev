@@ -27,7 +27,24 @@ function branchTree(branches: GraphBranch[]) {
   return root;
 }
 
-export function BranchTree({ scope, branches, disabled, change }: Filter) {
+export function BranchTree({ scope, branches, disabled, change, jump, width, resize }: Filter & {
+  jump: (oid: string) => void; width?: number; resize: (width: number) => void;
+}) {
+  const id = useId();
+  const pane = useRef<HTMLDivElement>(null);
+  const [total, measure] = useState(0);
+  const [preview, show] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    const browser = pane.current!.parentElement!;
+    const update = () => measure(browser.clientWidth);
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(browser);
+    return () => observer.disconnect();
+  }, []);
+  const min = 126;
+  const max = Math.max(min, total - min);
+  const value = Math.min(max, preview ?? width ?? Math.max(min, Math.min(224, Math.round(total * 0.2))));
   const { t } = useLocale();
   const [local, remote] = useMemo(() => [branchTree(branches.filter(b => b.local)),
     branchTree(branches.filter(b => !b.local))] as const, [branches]);
@@ -38,21 +55,25 @@ export function BranchTree({ scope, branches, disabled, change }: Filter) {
         {items(folder)}
       </details>)}
       {group.refs.map(branch => <button type="button" key={branch.refId} disabled={disabled}
-        title={branch.name} aria-pressed={scope.slice(2) === branch.refId} data-current={branch.current}
-        onClick={() => change(scope.slice(0, 2) + branch.refId)}>
+        title={branch.name} data-current={branch.current}
+        onClick={() => jump(branch.oid)}>
         {branch.local ? <GitBranch size={13} /> : <Cloud size={13} />}
         <span className="truncate">{branch.name.split('/').at(-1)}</span>
-        {branch.sync?.ahead ? <small>↑{branch.sync.ahead}</small> : null}
-        {branch.sync?.behind ? <small>↓{branch.sync.behind}</small> : null}
+        {branch.sync?.ahead ? <small>{branch.sync.ahead}↑</small> : null}
+        {branch.sync?.behind ? <small>{branch.sync.behind}↓</small> : null}
       </button>)}
     </>;
   }
-  return <nav className="graph-tree custom-scrollbar" aria-label={t('graphTree')}>
-    <button type="button" aria-pressed={scope.length === 2} disabled={disabled}
-      onClick={() => change(scope.slice(0, 2))}>{t('graphAll')}</button>
-    <details open><summary><ChevronRight size={12} />{t('graphLocal')}</summary>{items(local)}</details>
-    {scope[1] === 'a' && <details open><summary><ChevronRight size={12} />{t('graphRemote')}</summary>{items(remote)}</details>}
-  </nav>;
+  return <div ref={pane} className="graph-tree-pane" style={{ width: value }}>
+    <ResizeHandle label={t('resize', { panel: t('graphTree') })} axis="x" reverse={false} target={id}
+      min={min} max={max} value={value} disabled={max === min} onPreview={show} onCommit={resize} />
+    <nav id={id} className="graph-tree custom-scrollbar" aria-label={t('graphTree')}>
+      <button type="button" aria-pressed={scope.length === 2} disabled={disabled}
+        onClick={() => change(scope.slice(0, 2))}>{t('graphAll')}</button>
+      <details open><summary><ChevronRight size={12} />{t('graphLocal')}</summary>{items(local)}</details>
+      {scope[1] === 'a' && <details open><summary><ChevronRight size={12} />{t('graphRemote')}</summary>{items(remote)}</details>}
+    </nav>
+  </div>;
 }
 
 export function GraphTools({ scope, branches, disabled, change, tags, tree, toggleTree, compact, toggleCompact, jump, pending }: Filter & {
@@ -89,7 +110,7 @@ const columns = [
   ['graphAuthor', 76, 48], ['graphDate', 136, 70],
 ] as const;
 
-export function GraphTable({ children }: { children: ReactNode }) {
+export function GraphTable({ children }: { children: (graphWidth: number) => ReactNode }) {
   const { t } = useLocale();
   const id = useId();
   const outer = useRef<HTMLDivElement>(null);
@@ -118,7 +139,7 @@ export function GraphTable({ children }: { children: ReactNode }) {
             onCommit={size => resize(values => ({ ...values, [key]: size }))} />
         </div>)}
       </div>
-      {children}
+      {children(widths[0]!)}
     </div>
   </div>;
 }

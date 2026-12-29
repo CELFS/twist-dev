@@ -39,6 +39,8 @@ export function useGitRemote(git: Git, drafts: boolean, remoteName = git.remoteN
     pushTarget && pushTarget !== target && t('selectRemoteFor', { remote: pushTarget.name })].filter(Boolean).join(' · ');
   const remoteIssue = target?.missing ? 'missingUpstream' : upstream && !upstream.counts ? 'noUpstream' :
     diverged ? 'diverged' : target && !status?.remote?.unpublished && !pushTarget?.pushCounts ? 'pushTarget' : undefined;
-  return { targets, target, disabled, stale, destination, upstream, comparable, fetched, canPull, canPush,
-    canPublish, pending, sameTarget, syncAction, pullLabel, pushLabel, remoteIssue, pull, push };
+  const pullCount = comparable && target === upstream ? pull?.behind || undefined : undefined;
+  const pushCount = sameTarget ? push?.ahead || undefined : undefined;
+  return { targets, target, disabled, stale, destination, pullCount, pushCount, fetched, canPull, canPush,
+    canPublish, pending, sameTarget, syncAction, pullLabel, pushLabel, remoteIssue };
 }

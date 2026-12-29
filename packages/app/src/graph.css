@@ -65,7 +65,11 @@
 .graph-tools .select-menu:last-child { margin-left: auto; }
 .graph-tools .icon-button { flex: none; }
 .graph-browser { display: flex; flex: 1; min-height: 0; border-top: 1px solid var(--line); }
-.graph-tree { width: clamp(126px, 20cqw, 224px); overflow: auto; border-right: 1px solid var(--line); padding: 4px; }
+.graph-tree-pane { position: relative; flex: none; }
+.graph-tree-pane > .resize-handle { right: -5px; }
+.graph-tree { height: 100%; overflow: auto; border-right: 1px solid var(--line); padding: 4px; }
+.graph-tree button small { flex: none; padding: 0 4px; border-radius: 4px; background: var(--hover); }
+.graph-tree button small:first-of-type { margin-left: auto; }
 .graph-tree :is(summary, button) {
   display: flex; align-items: center; gap: 4px; width: 100%; padding: 4px; text-align: left;
   border-radius: 4px; white-space: nowrap; cursor: pointer;
@@ -103,6 +107,13 @@
 .graph-actions {
   display: flex; align-items: center; flex: none; padding-right: 6px; margin-right: 4px;
   border-right: 1px solid var(--line);
+}
+.graph-actions .icon-button:has(.graph-action-count) {
+  display: inline-flex; justify-content: center; width: auto; padding-inline: 3px;
+}
+.graph-action-count {
+  align-self: flex-start; margin: 0 0 0 -3px; padding: 0 3px; min-width: 13px; border-radius: 4px;
+  color: var(--panel); background: var(--accent); font: 600 10px/13px system-ui; font-variant-numeric: tabular-nums;
 }
 .graph-actions > button:nth-child(2), .graph-actions > button:nth-child(5) { margin-left: 5px; }
 @container (max-width: 540px) {

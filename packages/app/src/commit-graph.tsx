@@ -23,7 +23,6 @@ function read<T>(storage: Storage, key: string, empty: T): T {
   try { return JSON.parse(storage.getItem(key) || 'null') ?? empty; }
   catch { return empty; }
 }
-function x(lane: number) { return lane * 14 + 9; }
 function ink(color: number) { return 'var(--graph-' + color + ')'; }
 
 export function CommitGraph({ memory, project, history, paused, open, saved, link, actions }: GraphFileView & {
@@ -37,6 +36,7 @@ export function CommitGraph({ memory, project, history, paused, open, saved, lin
   const [scope, setScope] = useState(anchor.scope ?? 'ta');
   const suffix = scope === 'ta' ? '' : '@' + scope;
   const [tree, showTree] = useState(true);
+  const [treeWidth, resizeTree] = useState<number>();
   const [compact, condense] = useState(false);
   const rowHeight = compact ? 22 : 28;
   const [jumping, setJumping] = useState(false);
@@ -307,10 +307,10 @@ export function CommitGraph({ memory, project, history, paused, open, saved, lin
     </div>}
     {error && <p role="alert" className="error">{t(error)}</p>}
     <div className="graph-browser">
-      {tree && <BranchTree {...filter} />}
+      {tree && <BranchTree {...filter} jump={jumpTo} width={treeWidth} resize={resizeTree} />}
       <div className="graph-body">
         <GraphTable>
-          {query.error ? <HistoryError message={query.error.message} retry={() => query.refetch()} /> :
+          {graphWidth => query.error ? <HistoryError message={query.error.message} retry={() => query.refetch()} /> :
             !data || changed || !history ? <Loading label={t('loading')} /> :
             !data.entries.length ? <p className="empty">{t('noCommits')}</p> :
             <GraphTimeline scope={scope} rowHeight={rowHeight} key={history + ':' + data.revision + ':' + jump} id={id} version={history} data={data}
@@ -322,9 +322,13 @@ export function CommitGraph({ memory, project, history, paused, open, saved, lin
                 const marked = marks.some(m => m.oid === entry.oid);
                 const time = new Date(entry.time);
                 const center = rowHeight / 2;
+                // Fit the lanes between the outer node margins without scaling circles or strokes.
+                const margin = 9;
+                const width = Math.min(graphWidth - 6, (graph.width - 1) * 14 + 2 * margin);
+                const spacing = (width - 2 * margin) / Math.max(1, graph.width - 1);
+                const x = (lane: number) => margin + lane * spacing;
                 return <>
-                  <svg aria-hidden width={graph.width * 14 + 4} height={rowHeight}
-                    viewBox={'0 0 ' + (graph.width * 14 + 4) + ' ' + rowHeight} preserveAspectRatio="none">
+                  <svg aria-hidden width={width} height={rowHeight}>
                     {continuing && <path d={'M' + x(lane) + ' 0v' + center} stroke={ink(color)} strokeWidth={1.5} />}
                     {edges.map(({ from, to, merge, color: stroke }, n) => {
                       const y = from === lane ? center : 0;

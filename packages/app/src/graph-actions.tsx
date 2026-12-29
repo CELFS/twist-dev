@@ -24,19 +24,30 @@ export function GraphActions(props: Props) {
   const { git, openGit } = props;
   const { status, project, progress } = git;
   const [panel, show] = useState<Panel>();
+  const { pullCount, pushCount } = useGitRemote(git, props.drafts);
   const ready = git.enabled && !!project && !project.git?.scoped && !git.busy && !git.stale &&
     !!status?.history && status.hash === project.commit && status.head === project.branch;
+  const counts: Partial<Record<Command, number>> = ready ? {
+    commitStaged: new Set(status.files.map(file => file.path)).size,
+    pullBranch: pullCount, pushBranch: pushCount,
+  } : {};
   return <div className="graph-actions" role="group" aria-label={t('git')}>
     {commands.map(([key, Icon]) => {
       const operation = key === 'branch' ? 'createBranch' : key === 'graphMerge' ? 'mergeBranch' :
         key === 'graphStash' ? 'stashChanges' : key;
-      return <IconButton key={key} label={t(key === 'branch' ? 'graphBranch' : key)} aria-haspopup={key === 'commitStaged' ? undefined : 'dialog'}
+      const count = counts[key];
+      const label = t(key === 'branch' ? 'graphBranch' : key);
+      return <IconButton key={key} label={count ? label + ' · ' + count : label}
+        aria-haspopup={key === 'commitStaged' ? undefined : 'dialog'}
         loading={progress?.action === operation} disabled={key === 'commitStaged' ? !git.enabled : !ready}
         onClick={event => {
           if (event.detail > 1) return;
           if (key === 'commitStaged') openGit();
           else if (ready) show(key);
-        }}><Icon size={15} aria-hidden /></IconButton>;
+        }}>
+        <Icon size={15} aria-hidden />
+        {!!count && <span className="graph-action-count" aria-hidden>{count}</span>}
+      </IconButton>;
     })}
     {panel && status && project && <OperationPanel {...props} project={project} status={status}
       panel={panel} ready={ready} show={show} />}

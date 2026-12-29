@@ -1722,12 +1722,12 @@
   "releaseSummary61": "The commit graph toolbar opens Git actions and only the selected commit has an outer ring. Filter the commit graph by branch, browse local and remote branch folders, change the order and jump to branches or tags. Resize five columns and switch to compact rows with shorter dates.",
   "checkGraphScope": "Browse branches in the commit graph",
   "checkGraphScopeNote": "Choose a repository with nested local and remote branches.",
-  "checkGraphScopeSteps": "Expand branch folders, select a branch, hide remote branches and change the order. Return to all branches and show remotes.",
-  "checkGraphScopeExpected": "The tree and filter agree. Hidden remote refs and remote-only history disappear. Neither filtering nor ordering changes the checked-out branch.",
+  "checkGraphScopeSteps": "With all branches visible, click local and remote branches in the tree, then filter by branch using the toolbar. Hide remotes and change the order. Return to all branches and show remotes.",
+  "checkGraphScopeExpected": "Clicking a branch in the tree selects its latest commit and keeps other branches visible. The dropdown controls the history filter. Hidden remote refs and remote-only history disappear. The checked-out branch stays the same.",
   "checkGraphColumns": "Resize the commit graph columns",
   "checkGraphColumnsNote": "Open a history with long messages, branch names and commits from different days.",
-  "checkGraphColumnsSteps": "Drag each column divider, scroll horizontally and vertically, toggle compact view and hover over a date.",
-  "checkGraphColumnsExpected": "Headers stay aligned with the rows. Branch labels leave room for the message. Today and yesterday show local time to the minute. Hover reveals the full timestamp.",
+  "checkGraphColumnsSteps": "Drag the divider between the branch tree and the graph, resize each column, scroll horizontally and vertically, toggle compact view and hover over a date.",
+  "checkGraphColumnsExpected": "The branch tree resizes independently. Commit nodes stay round and headers stay aligned with the rows. Branch labels leave room for the message. Today and yesterday show local time to the minute. Hover reveals the full timestamp.",
   "checkGraphJump": "Jump to a branch or tag",
   "checkGraphJumpNote": "Use a repository with multiple pages of history and a tag on an older commit.",
   "checkGraphJumpSteps": "Jump to an older tag, open a changed file and return. Change the order, jump to a branch tip and search by hash.",
@@ -1760,5 +1760,5 @@
   "checkGraphActions": "Use Git actions in the commit graph",
   "checkGraphActionsNote": "Use a disposable repository with local and tracking branches and a test remote.",
   "checkGraphActionsSteps": "Select a commit, then another. Open Commit, Pull, Push and Fetch. Check the current branch and remote. Create a branch, switch to it, and merge a different branch. Test Stash with staged and untracked files. Cancel each dialog before repeating the operation.",
-  "checkGraphActionsExpected": "Only the selected commit has an outer ring. The actions sit before the branch name. Commit opens the Git panel. Canceling leaves the repository unchanged. Other actions use the displayed source, destination and file options."
+  "checkGraphActionsExpected": "Only the selected commit has an outer ring. Actions appear before the branch name. Commit, Pull and Push badges show changed files, incoming commits and outgoing commits respectively when counts are positive. Commit opens the Git panel. Canceling leaves the repository unchanged. Other actions use the displayed source, destination and file options."
 }

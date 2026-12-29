@@ -303,8 +303,8 @@ export function GitPanel({ git, openRoot, selected, open, openFile, editingPaths
   const remoteWrite = progress && 'remote' in progress ? progress : undefined;
   const staged = status?.files.filter(file => file.staged) ?? [];
   const project = git.project;
-  const { targets, target, disabled, stale, destination, upstream, comparable, fetched, canPull, canPush,
-    canPublish, pending, sameTarget, syncAction, pullLabel, pushLabel, remoteIssue, pull, push } = useGitRemote(git, drafts);
+  const { targets, target, disabled, stale, destination, pullCount, pushCount, fetched, canPull, canPush,
+    canPublish, pending, sameTarget, syncAction, pullLabel, pushLabel, remoteIssue } = useGitRemote(git, drafts);
   function runRemote(action: RemoteAction['action']) {
     if (!target?.version || stale || !status) return;
     const next = { action, remote: target.name, version: target.version };
@@ -353,10 +353,10 @@ export function GitPanel({ git, openRoot, selected, open, openFile, editingPaths
           aria-disabled={!canPublish} onClick={publish}><CloudUpload size={15} aria-hidden /></IconButton> :
           <>
             <span className="git-counts">
-              <DirectionButton action="pullBranch" count={comparable && target === upstream ? pull?.behind || undefined : undefined}
+              <DirectionButton action="pullBranch" count={pullCount}
                 label={pullLabel} disabled={!canPull} loading={remoteWrite?.action === 'pullBranch' && remoteWrite.remote === target.name}
                 run={() => runRemote('pullBranch')} />
-              <DirectionButton action="pushBranch" count={sameTarget ? push?.ahead || undefined : undefined}
+              <DirectionButton action="pushBranch" count={pushCount}
                 label={pushLabel} disabled={!canPush} loading={remoteWrite?.action === 'pushBranch' && remoteWrite.remote === target.name}
                 run={() => runRemote('pushBranch')} />
             </span>
