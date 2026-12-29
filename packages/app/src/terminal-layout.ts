@@ -8,6 +8,12 @@ const valid = (id: unknown): id is string => typeof id === 'string' && /^[0-9a-f
 export function terminalLayout(value?: TerminalLayout): TerminalLayout {
   return {
     listed: value?.listed !== false,
+    order: Array.isArray(value?.order) ? [...new Set(value.order.filter(valid))] : undefined,
+    groups: Array.isArray(value?.groups) ? value.groups.filter(g => Array.isArray(g?.ids) &&
+      g.ids.length === 2 && g.ids.every(valid) && g.ids[0] !== g.ids[1]).map(g => ({
+        ids: g.ids, stacked: typeof g.stacked === 'boolean' ? g.stacked : undefined,
+      })) : undefined,
+    stacked: typeof value?.stacked === 'boolean' ? value.stacked : undefined,
     listWidth: value?.listWidth && Number.isSafeInteger(value.listWidth) && value.listWidth > 0 ? value.listWidth : undefined,
     ratio: value && Number.isFinite(value.ratio) && value.ratio > 0 && value.ratio < 1 ? value.ratio : 0.5,
   };

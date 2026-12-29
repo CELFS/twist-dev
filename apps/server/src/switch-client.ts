@@ -29,13 +29,16 @@ const boundary = { page: { type: 'integer', minimum: 0, maximum: 999999 },
     items: { type: 'integer', minimum: 0, maximum: 9 } } };
 const endpoint = fields({ slot: { type: 'string', pattern: '^(?:[hb]|0|[1-9][0-9]{0,5})$' },
   name: text, target: digest, local: flag, commit: flag }, ['slot', 'name', 'target', 'local']);
+const terminalId = { type: 'string', pattern: '^[0-9a-f]{48}$' };
+const pair = { type: 'array', minItems: 2, maxItems: 2, uniqueItems: true, items: terminalId };
 const panels = {
   right: { enum: ['details', 'review', 'files', 'records'] },
   bottom: { enum: ['terminal', 'logs', 'tasks'] }, terminal: { type: 'string', pattern: '^(|[0-9a-f]{48})$' }, log: id,
-  terminalLayout: fields({ listed: flag, listWidth: number,
+  terminalLayout: fields({ listed: flag, listWidth: number, stacked: flag,
+    order: { type: 'array', uniqueItems: true, items: terminalId },
+    groups: { type: 'array', items: fields({ ids: pair, stacked: flag }, ['ids']) },
     ratio: { type: 'number', exclusiveMinimum: 0, exclusiveMaximum: 1 } }, ['listed', 'ratio']),
-  terminalSplit: { type: 'array', minItems: 2, maxItems: 2, uniqueItems: true,
-    items: { type: 'string', pattern: '^[0-9a-f]{48}$' } },
+  terminalSplit: pair,
   expandedFolders: { type: 'array', items: text, uniqueItems: true },
 };
 const location = {

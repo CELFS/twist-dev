@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { Columns2, Terminal, Trash2, X } from 'lucide-react';
+import { useTerminalDrag } from './terminal-drag';
+import { Columns2, Ungroup, Terminal, Trash2, X } from 'lucide-react';
 import { useLocale } from '@twist/i18n';
 import type { Project, TerminalLayout, TerminalSession } from '@twist/types';
 import { IconButton, Loading, ResizeHandle } from '@twist/ui';
@@ -8,13 +9,14 @@ const TerminalView = lazy(() => import('./terminal-view'));
 export type TerminalControls = Map<string, { focus(): void; clear(): void; search(): void; text(): string }>;
 
 export function TerminalPanes({ sessions, projects, panes, selected, floating, layout, resize, controls,
-  activate, splitTerminal, detach, remove, start, busy, focusRequest }: {
+  activate, splitTerminal, detach, remove, arrange, groups, separate, stacked: direction, start, busy, focusRequest }: {
   sessions: TerminalSession[]; projects: Project[]; panes: TerminalSession[]; selected: string;
   floating: boolean; layout: TerminalLayout; resize: (change: Partial<TerminalLayout>) => void;
   controls: React.RefObject<TerminalControls>; busy: boolean;
   focusRequest?: { id: string; complete(): void };
   activate: (id: string, split?: boolean) => void; detach: (id: string) => void;
-  splitTerminal?: () => void;
+  splitTerminal?: () => void; arrange: (split: string[], stacked?: boolean) => void;
+  groups: NonNullable<TerminalLayout['groups']>; separate: (id: string) => void; stacked?: boolean;
   remove: (session: TerminalSession) => void; start: (project: Project) => void;
 }) {
   const { t } = useLocale();
@@ -46,7 +48,8 @@ export function TerminalPanes({ sessions, projects, panes, selected, floating, l
     if (selected && !floating && !document.activeElement?.closest('.terminal-find') && (document.activeElement === document.body ||
       document.activeElement?.closest('.terminal-workspace'))) controls.current.get(selected)?.focus();
   }, [selected, panes.length, controls]);
-  const stacked = size.width < 420;
+  const stacked = direction ?? size.width < 420;
+  const drag = useTerminalDrag(sessions, panes, groups, layout.order, order => resize({ order }), arrange);
   const total = Math.floor(stacked ? size.height : size.width);
   const min = Math.min(stacked ? 64 : 140, Math.floor(total / 2));
   const value = Math.max(min, Math.min(total - min, preview ?? Math.round(total * ratio)));
@@ -76,7 +79,7 @@ export function TerminalPanes({ sessions, projects, panes, selected, floating, l
     controls.current.get(id)?.focus();
   }
   return <div className="terminal-workspace" ref={workspace}>
-    <div ref={host} className="terminal-panes" data-stacked={stacked || undefined}>
+    <div ref={host} className="terminal-panes" {...drag.host} data-stacked={stacked || undefined}>
       {!panes.length && <p className="empty">{t(sessions.length ? 'selectTerminal' : 'noTerminal')}</p>}
       {panes.map((s, index) => {
         const source = sourceProject(s);
@@ -86,7 +89,7 @@ export function TerminalPanes({ sessions, projects, panes, selected, floating, l
         return <section key={s.id} className="terminal-pane" data-active={s.id === selected || undefined}
           id={'terminal-' + s.id} style={{ flex: index === 0 && panes.length === 2 ? '0 0 ' + value + 'px' : 1 }}>
           <div className="terminal-caption">
-            <button type="button" className="terminal-title" title={directory(s)} onClick={() => focus(s.id)}>
+            <button type="button" className="terminal-title" {...drag.drag(s.id, 'pane')} title={directory(s)} onClick={() => focus(s.id)}>
               #{s.number}<span className="terminal-name truncate">{title}</span>
               {!s.service && <span className="terminal-directory truncate" dir="rtl">
                 <bdi dir="ltr">{s.cwd || t('terminalPathUnknown')}</bdi>
@@ -117,14 +120,15 @@ export function TerminalPanes({ sessions, projects, panes, selected, floating, l
         onPreview={setListPreview} onCommit={listWidth => resize({ listWidth })} />
       <div id="terminal-list" className="session-list custom-scrollbar" ref={bar}
         role="group" aria-label={t('terminalList')}>
-        {sessions.map(s => {
+        {drag.rows.map(s => {
           const title = label(s);
           const running = s.service && !s.exit && sourceProject(s)?.state === 'running';
           const clients = t('terminalClients', { count: s.clients });
+          const row = drag.row(s.id);
           const split = selected === s.id ? splitTerminal :
             selected && !panes.some(p => p.id === s.id) ? () => activate(s.id, true) : undefined;
-          return <div className="session-item" key={s.id}>
-            <button type="button" className="session-select" onClick={() => focus(s.id)} aria-pressed={selected === s.id}
+          return <div className="session-item" key={s.id} {...row}>
+            <button type="button" className="session-select" {...drag.drag(s.id, 'list')} onClick={() => focus(s.id)} aria-pressed={selected === s.id}
               title={[[title, clients].join(' · '), directory(s)].join('\n')}>
               <span className="session-label">
                 {running && <span className="size-1.5 shrink-0 rounded-full bg-[var(--accent)]" role="img" aria-label={t('running')} />}
@@ -134,7 +138,8 @@ export function TerminalPanes({ sessions, projects, panes, selected, floating, l
               {s.clients > 1 && <span className="accent">{clients}</span>}
             </button>
             <div className="session-actions">
-              {split && <IconButton label={t('splitTerminal') + ' #' + s.number} disabled={selected === s.id && busy}
+              {row['data-group'] ? <IconButton label={t('separateTerminal') + ' #' + s.number}
+                onClick={() => separate(s.id)}><Ungroup size={14} /></IconButton> : split && <IconButton label={t('splitTerminal') + ' #' + s.number} disabled={selected === s.id && busy}
                 onClick={split}><Columns2 size={14} /></IconButton>}
               <IconButton disabled={busy} label={t(s.exit ? 'clearTerminal' : 'removeTerminal') + ' #' + s.number}
                 onClick={() => remove(s)}><Trash2 size={14} /></IconButton>

@@ -1772,5 +1772,6 @@
   "processTypeGPU": "GPU 进程",
   "processTypePepperPlugin": "Pepper 插件",
   "processTypePepperPluginBroker": "Pepper 插件代理",
-  "processTypeUnknown": "未知进程"
+  "processTypeUnknown": "未知进程",
+  "separateTerminal": "移出分屏组"
 }

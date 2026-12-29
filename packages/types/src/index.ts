@@ -29,6 +29,9 @@ export interface TerminalLayout {
   listed: boolean;
   listWidth?: number;
   ratio: number;
+  stacked?: boolean;
+  order?: string[];
+  groups?: { ids: string[]; stacked?: boolean }[];
 }
 export interface GraphEndpoint { slot: string; name: string; target: string; local: boolean; commit?: boolean }
 export interface GraphBoundary {

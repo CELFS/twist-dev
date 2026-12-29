@@ -41,13 +41,18 @@ export function useConsole(state: WorkspaceSnapshot | undefined, current: Projec
   const view = choice && resolveTerminals(choice, sessions);
   const active = view ? sessions.find(s => s.id === view.selected) :
     sessions.find(s => (s.project ?? 0) === owner && !s.exit) ?? sessions.find(s => (s.project ?? 0) === owner);
-  const panes = view?.split ? view.split.flatMap(id => sessions.filter(s => s.id === id)) : active ? [active] : [];
+  const groups = (layout.groups ?? []).filter(group => group.ids.every(id => sessions.some(s => s.id === id)));
+  const group = groups.find(g => g.ids.includes(active?.id ?? ''));
+  const pair = group?.ids ?? view?.split;
+  const panes = pair ? pair.flatMap(id => sessions.filter(s => s.id === id)) : active ? [active] : [];
   const listed = layout.listed || !active;
   const service = active?.service && active.project !== null && !active.exit ? stopService(active.project, active.id) : undefined;
   const selected = active?.id ?? '';
   const inventory = state?.terminals.map(s => s.id).join(',');
   useEffect(() => {
     if (inventory === undefined) return;
+    setLayout(old => ({ ...old, order: old.order?.filter(id => sessions.some(s => s.id === id)),
+      groups: old.groups?.filter(g => g.ids.every(id => sessions.some(s => s.id === id))) }));
     setChoices(old => Object.fromEntries(Object.entries(old).map(([id, entry]) => [id, resolveTerminals(entry, sessions)])));
   }, [inventory]);
   useEffect(() => {
@@ -75,18 +80,51 @@ export function useConsole(state: WorkspaceSnapshot | undefined, current: Projec
     void run(active.cwd ? { action: 'split', session: active.id, cwd: active.cwd } :
       { action: 'start', project: target?.id ?? null, version: target?.version ?? folder.version }, { beside: true });
   } : undefined;
+  function arrange(split: string[], stacked?: boolean) {
+    const rest = groups.filter(g => !g.ids.some(id => split.includes(id)));
+    if (!split.includes(selected)) {
+      resize({ groups: [...rest, { ids: split, stacked }] });
+      return;
+    }
+    resize({ groups: [...rest, { ids: split, stacked }], stacked });
+    setChoices(old => ({ ...old, [owner]: { selected, split } }));
+  }
+  function separate(id: string) {
+    resize({ groups: groups.filter(g => !g.ids.includes(id)) });
+    setChoices(old => {
+      const next = { ...old };
+      for (const [key, entry] of Object.entries(old)) {
+        if (entry.split?.includes(id)) next[Number(key)] = { selected: entry.selected };
+      }
+      if (pair?.includes(id)) next[owner] = { selected: id };
+      return next;
+    });
+  }
   function detach(id: string) {
+    if (pair) separate(id);
     const other = panes.find(s => s.id !== id);
     setChoices(old => ({ ...old, [owner]: { selected: other?.id ?? '' } }));
     if (!other) resize({ listed: true });
   }
   function activate(id: string, beside = false, project = sessions.find(s => s.id === id)?.project) {
-    const replace = !panes.some(p => p.id === id);
-    const slot = id.startsWith('service:') ? panes.find(p => p.service && p.project === project)?.id ?? selected : selected;
+    const restarting = id.startsWith('service:') && panes.find(p => p.service && p.project === project);
     const split = beside && selected && selected !== id ? [selected, id] :
-      panes.length !== 2 ? undefined : panes.map(s => s.id === slot && replace ? id : s.id);
+      restarting ? pair?.map(key => key === restarting.id ? id : key) :
+      pair?.includes(id) ? pair : groups.find(g => g.ids.includes(id))?.ids;
+    if (split && beside) {
+      resize({ groups: [...groups.filter(g => !g.ids.some(key => split.includes(key))), { ids: split }], stacked: undefined });
+    } else if (pair && !group && !pair.includes(id) && !restarting) {
+      resize({ groups: [...groups, { ids: pair, stacked: layout.stacked }] });
+    }
     setChoices(old => {
       const next = { ...old, [owner]: { selected: id, split } };
+      if (beside && split) {
+        for (const [key, entry] of Object.entries(old)) {
+          if (Number(key) !== owner && entry.split?.some(item => split.includes(item))) {
+            next[Number(key)] = { selected: entry.selected };
+          }
+        }
+      }
       const target = project ?? 0;
       if (project !== undefined && target !== owner && !old[target]?.split) next[target] = { selected: id };
       return next;
@@ -192,7 +230,8 @@ export function useConsole(state: WorkspaceSnapshot | undefined, current: Projec
       else openLogs(p);
     },
     switchProject(view?: ProjectView) {
-      setLayout(terminalLayout(view?.terminalLayout ?? initial.layout));
+      const target = terminalLayout(view?.terminalLayout ?? initial.layout);
+      setLayout(old => ({ ...target, groups: old.groups, order: old.order }));
       setPanel(view?.bottom ?? 'terminal');
       setLog(view?.log);
     },
@@ -252,6 +291,7 @@ export function useConsole(state: WorkspaceSnapshot | undefined, current: Projec
       <TerminalPanes sessions={sessions} projects={registered} panes={panes} selected={selected}
         focusRequest={focus && resolveTerminals({ selected: focus.id }, sessions).selected === selected ? focus : undefined}
         floating={floating} controls={controls} layout={layout} resize={resize} busy={busy} activate={activate} splitTerminal={splitTerminal} detach={detach} remove={remove}
+        arrange={arrange} separate={separate} groups={groups} stacked={group ? group.stacked : layout.stacked}
         start={p => void run({ action: 'start', project: p.id, version: p.version })} />
     </div>,
     logs: logs.content,

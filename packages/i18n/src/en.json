@@ -1772,5 +1772,6 @@
   "processTypeGPU": "GPU",
   "processTypePepperPlugin": "Pepper plugin",
   "processTypePepperPluginBroker": "Pepper plugin broker",
-  "processTypeUnknown": "Unknown process"
+  "processTypeUnknown": "Unknown process",
+  "separateTerminal": "Remove from split group"
 }
