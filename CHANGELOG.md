@@ -8,7 +8,7 @@
 - Undo the latest unpublished single-parent commit after checking all configured remotes. Keep changes staged and restore the commit message. Revert commit remains a separate action that creates a new commit.
 - Show commit details below or above the hovered row so the Undo and Revert buttons stay accessible.
 - Give icon tooltips rounder corners and more space around their labels.
-- Keep right sidebar icons visible and show labels on selection, hover or keyboard focus.
+- Group right sidebar tabs on the left and show labels on selection, hover or keyboard focus.
 - Identify the running macOS build by its eight-character signature hash in About.
 - Check remotes automatically when undoing a local commit and shorten Git warnings.
 - Use the desktop browser preference for project links, batch previews and review links.
