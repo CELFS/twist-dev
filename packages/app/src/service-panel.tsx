@@ -1,3 +1,4 @@
+import { outputSession } from './output-session';
 import { ToolMeter } from './tool-usage';
 import { useId, useRef } from 'react';
 import { summary } from './service-summary';
@@ -41,7 +42,7 @@ export function ServicePanel({ client, state, status, showOutput }: {
             <span className="truncate">{p.name}</span>
             <span className="ml-auto muted shrink-0">{p.port && ':' + (p.url ? new URL(p.url).port || p.port : p.port)}</span>
             <button type="button" className={'status-action ' + (p.state === 'running' || p.state === 'external' ? 'accent' : 'muted')}
-              title={t('showOutput')} onClick={() => { overview.current?.hidePopover(); showOutput(p); }}>{t(p.state)}</button>
+              disabled={!outputSession(p, state!.terminals)} title={outputSession(p, state!.terminals) ? t('showOutput') : undefined} onClick={() => { overview.current?.hidePopover(); showOutput(p); }}>{t(p.state)}</button>
           </div>)}
         </section>
       </div>

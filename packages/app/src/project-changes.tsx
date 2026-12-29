@@ -1,3 +1,4 @@
+import { InlineTip } from './inline-tip';
 import { useEffect, useRef, useState } from 'react';
 import { useLocale } from '@twist/i18n';
 import type { Project } from '@twist/types';
@@ -9,11 +10,16 @@ export function visibleChanges(project: Project) {
   if (project.state !== 'missing' && (project.branch || project.commit) && counts && (counts.staged || counts.changes)) return counts;
 }
 
-export function ChangeCounts({ counts }: { counts: Counts }) {
+export function ChangeCounts({ counts, compact }: { counts: Counts; compact?: boolean }) {
   const { t } = useLocale();
   return <span className="inline-flex shrink-0 gap-1">
-    <span className="change-count" data-side="staged" title={t('stagedChanges')} aria-label={t('stagedChanges') + ' ' + counts.staged}>{counts.staged}</span>
-    <span className="change-count" title={t('changes')} aria-label={t('changes') + ' ' + counts.changes}>{counts.changes}</span>
+    {(['staged', 'changes'] as const).map(side => {
+      if (compact && !counts[side]) return null;
+      const label = t(side === 'staged' ? 'stagedChanges' : 'changes') + ' ' + counts[side];
+      return <InlineTip key={side} label={label}>
+        <span className="change-count" data-side={side} aria-label={label}>{counts[side]}</span>
+      </InlineTip>;
+    })}
   </span>;
 }
 

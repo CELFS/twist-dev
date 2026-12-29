@@ -1,3 +1,4 @@
+import { outputSession } from './output-session';
 import { useEffect, useRef, useState } from 'react';
 import { Eraser, FolderOpen, House, Plus, List, Pencil, Search, Settings2, Square, Columns2, Trash2 } from 'lucide-react';
 import { consoleAction } from '@twist/client';
@@ -211,17 +212,16 @@ export function useConsole(state: WorkspaceSnapshot | undefined, current: Projec
 
   return {
     panel, setPanel, activate, modal, openTerminal, selected, busy,
+    hasOutput: (p: Project) => !!outputSession(p, sessions),
     stopService, layout, splitIds: panes.length === 2 ? panes.map(s => s.id) : undefined,
     openService(p: Project) {
       const previous = sessions.find(s => s.project === p.id && s.service);
       activate('service:' + p.id + ':' + (previous?.id ?? ''), false, p.id);
     },
     showOutput(p: Project) {
-      const install = p.state === 'installing' || !!p.task;
-      const session = sessions.find(s => s.project === p.id && (install ? s.install : s.service)) ??
-        (!install && sessions.findLast(s => s.project === p.id && s.serviceOutput));
+      const session = outputSession(p, sessions);
       const error = state?.previews.find(task => task.id === p.id)?.error;
-      if (session && p.state !== 'external') activate(session.id);
+      if (session) activate(session.id);
       else notify(error ?? (p.state === 'external' ? 'externalOutput' : 'noRunOutput'), p.name, p.id);
     },
     switchProject(view?: ProjectView) {

@@ -1801,5 +1801,11 @@
   "checkWindows": "Windows 桌面安装与服务",
   "checkWindowsNote": "准备 Windows x64 环境和路径含空格的项目，确保 PATH 中有 Git 和项目所用的包管理器。",
   "checkWindowsSteps": "安装并打开应用。添加项目，查看 Git 历史，打开 PowerShell，启动、重启并停止服务。重新打开应用后卸载。",
-  "checkWindowsExpected": "桌面端与浏览器共用工作区。重启后仅新服务监听端口，停止后释放端口并回到命令提示符。重新打开时保留工作区，卸载后应用移除。"
+  "checkWindowsExpected": "桌面端与浏览器共用工作区。重启后仅新服务监听端口，停止后释放端口并回到命令提示符。重新打开时保留工作区，卸载后应用移除。",
+  "openWhenReady": "服务就绪后在浏览器中打开",
+  "startAndOpen": "启动服务并在浏览器中打开",
+  "checkProjectRow": "项目行和服务操作",
+  "checkProjectRowNote": "选择 Git 数字、服务状态不同的项目。",
+  "checkProjectRowSteps": "调整列表宽度，悬停查看名称和操作，在服务运行前后检查输出入口。",
+  "checkProjectRowExpected": "单行布局分支图标对齐，不显示零值徽标，仅有记录时可打开输出。"
 }

@@ -1,3 +1,4 @@
+import { InlineTip } from './inline-tip';
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { AlertCircle, GitBranch, GitGraph, RefreshCw } from 'lucide-react';
 import { useLocale } from '@twist/i18n';
@@ -35,12 +36,15 @@ export function BranchStatus({ git, drafts, openGit, graph, projects, jump }: {
   const reminder = project.mainReminder && branch === 'main' && <AlertCircle size={16} className="main-reminder"
     aria-label={t('mainReminder')} role="img" />;
   if (project.git?.scoped) return <div className="branch-status">
-    <button type="button" className="status-action min-w-0" title={t('scopedChanges') + ' · ' + project.git.root} onClick={openGit}>
+    <InlineTip label={t('scopedChanges') + '\n' + project.git.root}>
+    <button type="button" className="status-action min-w-0" onClick={openGit}>
       <GitBranch size={14} aria-hidden /><span className="truncate">{branch || commit}</span>{reminder}
     </button>
+    </InlineTip>
   </div>;
   return <div className="branch-status">
-    <button ref={trigger} type="button" className="status-action min-w-0" title={title} disabled={!ready}
+    <InlineTip label={details.join('\n')}>
+    <button ref={trigger} type="button" className="status-action min-w-0" disabled={!ready}
       aria-label={t('switchBranch') + ' · ' + title} aria-haspopup="dialog" aria-expanded={open}
       onClick={event => {
         if (ready && !open && event.detail <= 1) setPicker(identity);
@@ -49,6 +53,7 @@ export function BranchStatus({ git, drafts, openGit, graph, projects, jump }: {
       <span className="truncate">{branch || commit}</span>
       {reminder}
     </button>
+    </InlineTip>
     {open && <BranchPicker project={project} projects={projects} jump={jump} version={version} drafts={drafts} dirty={!!status.files.length}
       dismiss={dismiss} switchTo={target => git.run({ action: 'switchBranch', target, projectVersion, version })} />}
     <TrackingCounts git={git} drafts={drafts} disabled={open || !ready} zeros="arrow" />

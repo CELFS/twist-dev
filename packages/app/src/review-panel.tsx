@@ -42,6 +42,13 @@ export function useReview(state: WorkspaceSnapshot | undefined, show: () => void
   const stoppable = (p: Project) => (p.managed || pending(p)) && p.state !== 'installing' && p.state !== 'stopping';
   const startable = (p: Project) => !p.changed && !p.needsInstall && ['stopped', 'failed'].includes(p.state);
   const ready = (p: Project) => !pending(p) && (!!p.url || startable(p) || p.state === 'starting');
+  function previewReason(p: Project) {
+    if (ready(p)) return;
+    if (pending(p)) return t('previewBusyProject');
+    if (p.changed) return t('changedScript');
+    if (p.needsInstall) return t('needsInstall');
+    return t(p.state);
+  }
   const starters = selected.filter(p => startable(p) && !pending(p));
   const busy = !state || mutation.isPending;
   function run(action: 'preview' | 'startSelected', rows: Project[]) {
@@ -84,7 +91,7 @@ export function useReview(state: WorkspaceSnapshot | undefined, show: () => void
   }
   const error = mutation.error?.message;
   return {
-    tasks, show, busy, ready, choice, restore: (view: WorkspaceView['review']) => setDraft({ ...defaults, ...view }),
+    tasks, show, busy, ready, previewReason, choice, restore: (view: WorkspaceView['review']) => setDraft({ ...defaults, ...view }),
     open: (project: Project) => run('preview', [project]),
     dialog: editing && <Suspense fallback={<Loading label={t('loading')} />}>
       <ReviewDialog settings={settings} projects={projects} connected={!!state} close={() => edit(false)} />

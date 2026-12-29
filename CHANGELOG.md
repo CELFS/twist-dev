@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.65
+
+- Align project branches, compact inactive service states and counts, and explain available output and preview actions.
+
 ## 0.1.64
 
 - Add a Windows x64 installer with a bundled local runtime, PowerShell terminals and process tracking for project services.

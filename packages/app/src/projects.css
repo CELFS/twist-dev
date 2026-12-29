@@ -236,6 +236,13 @@
   .project-meta .change-count { padding-inline: 4px; }
   .project-meta .git-caption { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
 }
+/* Align the Git area across single-line rows. Badges stay with the branch. */
+@container (width >= 630px) {
+  .project-summary { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .project-identity:only-child, .project-identity:has(+ .project-meta:empty) { grid-column: 1 / -1; }
+  .project-identity { grid-template-columns: 16px minmax(0, 1fr); }
+  .project-tracking { overflow-x: auto; scrollbar-width: none; }
+}
 @container (width < 630px) {
   .project-row { grid-template-columns: minmax(0, 1fr) max-content; }
   .project-summary { grid-column: 1 / -1; }

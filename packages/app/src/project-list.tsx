@@ -1,3 +1,4 @@
+import { InlineTip } from './inline-tip';
 import { copyGesture } from './copy-gesture';
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import {
@@ -32,6 +33,7 @@ interface OutputActions {
   openReview: (project: Project) => void;
   review: Review;
   openService: (project: Project) => void;
+  hasOutput: (project: Project) => boolean;
   showOutput: (project: Project) => void;
   stopService: ReturnType<typeof useServiceStop>;
   hasShell: (id: number) => boolean;
@@ -130,9 +132,11 @@ function ProjectTitle({ project, disabled, send, copy, dir, select, selected, ch
   'project' | 'disabled' | 'send' | 'select' | 'selected' | 'children'> & { copy: () => void; dir: string }) {
   const { t } = useLocale();
   return (
-    <div className="project-title" title={project.path}>
-      <button className="project-name truncate" title={project.name + ' · ' + project.path}
+    <div className="project-title">
+      <InlineTip label={project.name + '\n' + project.path}>
+        <button className="project-name truncate"
         onClick={() => select()} aria-pressed={selected}>{project.name}</button>
+      </InlineTip>
       <IconButton label={t('openFolder')} disabled={disabled || project.state === 'missing'}
         onClick={() => send({ action: 'reveal', id: project.id })}>
         <Folder size={13} aria-hidden />
@@ -141,12 +145,12 @@ function ProjectTitle({ project, disabled, send, copy, dir, select, selected, ch
         <Copy size={13} />
       </IconButton>
       {children}
-      {dir !== project.name && <span className="directory truncate">{dir}</span>}
+      {dir !== project.name && <InlineTip label={project.path}><span className="directory truncate">{dir}</span></InlineTip>}
     </div>
   );
 }
 
-function ProjectService({ project, focusView, edit, disabled, task, showOutput, send }: Pick<RowProps, 'project' | 'focusView' | 'edit' | 'disabled' | 'showOutput' | 'send'> & {
+function ProjectService({ project, focusView, edit, disabled, task, hasOutput, showOutput, send }: Pick<RowProps, 'project' | 'focusView' | 'edit' | 'disabled' | 'hasOutput' | 'showOutput' | 'send'> & {
   task?: PreviewTask;
 }) {
   const { t } = useLocale();
@@ -156,22 +160,25 @@ function ProjectService({ project, focusView, edit, disabled, task, showOutput, 
   const pending = !!progress || state === 'starting' || state === 'stopping' || state === 'installing';
   const Icon = state === 'running' || state === 'external' ? CircleCheck :
     state === 'off' ? CircleDashed : state === 'stopped' ? CircleStop : pending ? Circle : CircleAlert;
-  const detail = [t(state), task?.error ? t(task.error) : progress, url, memory !== undefined && memory + ' MiB', pid && 'PID ' + pid].filter(Boolean).join(' · ');
+  const canView = !disabled && hasOutput(project);
+  const compact = !pending && !task?.error && ['stopped', 'running', 'off'].includes(state);
+  const detail = [canView && t('showOutput'), t(state), task?.error ? t(task.error) : progress, url, memory !== undefined && memory + ' MiB', pid && 'PID ' + pid].filter(Boolean).join('\n');
   const label = [t('port') + ' ' + actual, actual !== port && t('projectSettings') + ' · ' + port,
     project.managed ? t('busy') : state === 'missing' ? t(state) : actual === port && t('projectSettings')].filter(Boolean).join(' · ');
   return <div className="service-line" data-state={state}>
-    <button type="button" className="service-state" title={t('showOutput') + ' · ' + detail}
-      disabled={disabled || !project.managed && !port && !task} onClick={() => showOutput(project)}>
+    <InlineTip label={detail}>
+      <button type="button" className="service-state" aria-label={detail} disabled={!canView} onClick={() => showOutput(project)}>
       {task?.error ? <CircleAlert size={13} className="error" aria-hidden /> : pending ? <Spinner size={13} /> : <Icon size={13} aria-hidden />}
-      <span className="truncate" role="status">{progress || t(state)}</span>
-    </button>
-    {port && <button type="button" className="project-port" aria-label={label}
-      title={[url, label].filter(Boolean).join(' · ')} disabled={disabled || project.managed || state === 'missing'}
+      <span className={compact ? 'sr-only' : 'truncate'} role="status">{progress || t(state)}</span>
+      </button>
+    </InlineTip>
+    {port && <InlineTip label={[url, label].filter(Boolean).join('\n')}><button type="button" className="project-port" aria-label={label}
+      disabled={disabled || project.managed || state === 'missing'}
       onClick={event => {
         event.stopPropagation();
         edit({ kind: 'save', project, focusPort: true });
-      }}>:{actual}</button>}
-    {memory !== undefined && <span className="service-memory truncate" title={detail}>{memory} MiB</span>}
+      }}>:{actual}</button></InlineTip>}
+    {memory !== undefined && <InlineTip label={detail}><span className="service-memory truncate">{memory} MiB</span></InlineTip>}
     <span className="project-focus" data-pinned={!focusView && project.focused || undefined}>
       <IconButton label={t(project.focused ? 'removeFocus' : 'addFocus') + ' · ' + project.name}
         disabled={disabled} aria-pressed={!!project.focused}
@@ -188,10 +195,10 @@ function ProjectTracking({ project, notify, drafts, disabled }: Pick<RowProps, '
   useEffect(() => {
     if (git.error) notify(git.error, project.name, project.id);
   }, [git.error, notify, project.name, project.id]);
-  return <TrackingCounts git={git} drafts={drafts(project.id)} disabled={disabled} zeros />;
+  return <TrackingCounts git={git} drafts={drafts(project.id)} disabled={disabled} />;
 }
 
-function ProjectRow({ project: p, focusView, notify, gitWrites, drafts, deselect, connected, selected, select, disabled, send, edit, hasShell, terminal, openGraph, children, onDrag, openReview, review, openService, showOutput, stopService }: RowProps) {
+function ProjectRow({ project: p, focusView, notify, gitWrites, drafts, deselect, connected, selected, select, disabled, send, edit, hasShell, terminal, openGraph, children, onDrag, openReview, review, openService, hasOutput, showOutput, stopService }: RowProps) {
   const { t } = useLocale();
   const menu = useContextMenu<null>('project');
   const request = useRef(0);
@@ -216,6 +223,8 @@ function ProjectRow({ project: p, focusView, notify, gitWrites, drafts, deselect
   const task = review.tasks.find(item => item.id === p.id);
   // Opening an already running site also goes through the preview queue.
   const opening = !!p.url && (task?.state === 'queued' || task?.state === 'starting');
+  const openHint = !connected ? t('disconnected') : disabled || review.busy ? t('pendingWrite') :
+    review.previewReason(p) ?? (p.url ? t('openSiteHint') : p.state === 'starting' ? t('openWhenReady') : t('startAndOpen'));
   const previousError = useRef(task?.error);
   useEffect(() => {
     if (task?.error && previousError.current !== task.error) notify(task.error, p.name, p.id);
@@ -253,20 +262,22 @@ function ProjectRow({ project: p, focusView, notify, gitWrites, drafts, deselect
         </div>
         <div className="project-meta">
           {(p.branch || p.commit) && <div className="project-tracking">
-            <button title={p.branch || p.commit} className="branch-link custom-scrollbar" aria-busy={!!progress} onClick={() => select('git')} disabled={unavailable}>
-              {progress ? <Spinner size={13} /> : <GitBranch size={13} aria-hidden />}<span className="truncate">{p.branch || p.commit}</span>
+            <button className="branch-link custom-scrollbar" aria-busy={!!progress} onClick={() => select('git')} disabled={unavailable}>
+              {progress ? <Spinner size={13} /> : <GitBranch size={13} aria-hidden />}<InlineTip label={[p.branch || p.commit, p.tracking?.upstream].filter(Boolean).join('\n')}>
+                <span className="truncate">{p.branch || p.commit}</span>
+              </InlineTip>
               <span className="accent git-caption">{t('git')}</span>
-              {counts && <ChangeCounts counts={counts} />}
+              {counts && <ChangeCounts counts={counts} compact />}
             </button>
             {tracking && !!(tracking.ahead || tracking.behind) &&
               <ProjectTracking project={p} notify={notify} drafts={drafts} disabled={unavailable} />}
           </div>}
         </div>
       </div>
-      <ProjectService project={p} focusView={focusView} edit={edit} send={send} disabled={disabled} task={opening ? undefined : task} showOutput={showOutput} />
+      <ProjectService project={p} focusView={focusView} edit={edit} send={send} disabled={disabled} task={opening ? undefined : task} hasOutput={hasOutput} showOutput={showOutput} />
       <div className="project-notices">
         {p.changed && p.state !== 'missing' && <span className="error">{t('changedScript')}</span>}
-        {p.task && <button type="button" className="status-action" disabled={disabled} onClick={() => showOutput(p)}>{t(p.task)}</button>}
+        {p.task && <button type="button" className="status-action" disabled={disabled || !hasOutput(p)} onClick={() => showOutput(p)}>{t(p.task)}</button>}
       </div>
       <div className="row-tools">
         <IconButton label={t('review') + ' · ' + p.name} disabled={disabled || review.busy}
@@ -278,25 +289,25 @@ function ProjectRow({ project: p, focusView, notify, gitWrites, drafts, deselect
         {p.managed ? <>
           {p.state === 'running' && <IconButton label={t('restart')} disabled={disabled || service.busy || !canStart || !service.session}
             onClick={() => service.session && send({ action: 'restart', ...row, session: service.session }, () => openService(p))}><RotateCw size={15} /></IconButton>}
-          <button className="action error service-action" title={t('stop')} aria-label={t('stop')} disabled={disabled || service.busy || (!service.stop && p.state !== 'installing')}
+          <InlineTip label={t('stop')}><button className="action error service-action" aria-label={t('stop')} disabled={disabled || service.busy || (!service.stop && p.state !== 'installing')}
             onClick={p.state === 'installing' ? () => send({ action: 'stop', id: p.id }) : async () => {
               const error = await service.stop?.();
               if (error) notify(error, p.name, p.id);
               else showOutput(p);
             }}>
             {service.busy ? <Spinner size={13} /> : <Square size={13} />}<span>{t('stop')}</span>
-          </button>
+          </button></InlineTip>
         </> :
           <IconButton label={t('projectSettings')} disabled={disabled || (!!p.parent && p.state === 'missing')}
             onClick={() => edit({ kind: 'save', project: p })}><Settings size={16} /></IconButton>}
         {p.port && !p.managed && p.state !== 'external' &&
-          <button className="action primary service-action" title={t('start')} aria-label={t('start')} disabled={!canStart || p.state === 'occupied'}
-            onClick={() => send({ action: 'start', ...row }, () => openService(p))}><Play size={14} /><span>{t('start')}</span></button>}
-        {p.port && <button className={p.url ? 'action primary site-action' : 'action site-action'} title={t('openSiteHint')} aria-label={t('openSite')}
+          <InlineTip label={t('start')}><button className="action primary service-action" aria-label={t('start')} disabled={!canStart || p.state === 'occupied'}
+            onClick={() => send({ action: 'start', ...row }, () => openService(p))}><Play size={14} /><span>{t('start')}</span></button></InlineTip>}
+        {p.port && <InlineTip label={openHint}><button className={p.url ? 'action primary site-action' : 'action site-action'} aria-label={openHint}
           aria-busy={opening} disabled={disabled || review.busy || !review.ready(p)}
           onClick={() => review.open(p)}>
           {opening ? <Spinner size={14} /> : <ExternalLink size={14} />}<span>{t('openSite')}</span>
-        </button>}
+        </button></InlineTip>}
       </div>
       {!p.managed && p.state !== 'external' && (p.needsInstall || p.canCopyEnv) &&
         <div className="setup">
@@ -308,7 +319,7 @@ function ProjectRow({ project: p, focusView, notify, gitWrites, drafts, deselect
   );
 }
 
-export function ProjectList({ listRef, onScroll, notify, drafts, mutation, projects, selected, select, connected, hasShell, terminal, openGraph, openReview, review, openService, showOutput, stopService,
+export function ProjectList({ listRef, onScroll, notify, drafts, mutation, projects, selected, select, connected, hasShell, terminal, openGraph, openReview, review, openService, hasOutput, showOutput, stopService,
   deselect, organize, added, groups: stored, expanded, setExpanded, filter, setFilter }: OutputActions & {
   listRef: React.RefObject<HTMLDivElement | null>; onScroll: (top: number) => void;
   deselect: () => void; groups?: ProjectGroup[]; organize?: (groups: ProjectGroup[]) => void; added?: (selection: { paths: string[]; group: string }) => void;
@@ -397,7 +408,7 @@ export function ProjectList({ listRef, onScroll, notify, drafts, mutation, proje
     if (!action || !mutation.error || !('id' in action) || dialog || organizer.modal) return;
     notify(mutation.error.message, projects.find(p => p.id === action.id)?.name ?? '', action.id);
   }, [mutation.error, notify]);
-  const common = { focusView: focus, notify, drafts, deselect, gitWrites, send, connected, disabled, edit, hasShell, terminal, openGraph, openReview, review, openService, showOutput, stopService };
+  const common = { focusView: focus, notify, drafts, deselect, gitWrites, send, connected, disabled, edit, hasShell, terminal, openGraph, openReview, review, openService, hasOutput, showOutput, stopService };
   return (
     <section className="project-list" {...drop.handlers} data-dragging={drop.over && !dialog || undefined}>
       {drop.over && !dialog && <span className="drop-hint">{t(typeof window !== 'undefined' && window.twistProjectDrop ? 'dropProject' : 'dropPickerOnly')}</span>}
