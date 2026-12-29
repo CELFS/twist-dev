@@ -1555,5 +1555,20 @@
   "checkShortcutInputSteps": "After closing the panel, press Enter while composing in search. Search terminal output, use Enter and Shift+Enter, then Esc. Try Ctrl+C with and without a selection.",
   "checkShortcutInputExpected": "Composition does not open a file. Search steps through matches and returns focus to the terminal on exit. Copy and interrupt follow the platform guidance.",
   "shortcutDiff": "Read-only Git diffs",
-  "shortcutDiffClose": "Close search and return to the diff"
+  "shortcutDiffClose": "Close search and return to the diff",
+  "releaseSummary56": "Preview and update release checklists by project or group, trace feedback after merging checks and restore a checklist from a backup.",
+  "reviewMergedFrom": "Merged checks and feedback history",
+  "reviewCheckRemoved": "This check was removed from the current list. You can copy your draft before leaving, but you can no longer save feedback here.",
+  "checkChecklistReplace": "Shorten a release checklist",
+  "checkChecklistReplaceNote": "In an isolated workspace, open the same release with 110 imported checks on desktop and web.",
+  "checkChecklistReplaceSteps": "Complete two checks by hand. Preview a replacement that keeps only those two and changes one expected result. Apply it, reorder the checks and retry the same request.",
+  "checkChecklistReplaceExpected": "The preview leaves the list intact. Both clients show only the two retained checks in the same order. Only the unchanged check stays complete. Retrying adds no duplicate records.",
+  "checkChecklistMerge": "Merge and retest",
+  "checkChecklistMergeNote": "Choose a check with feedback, a screenshot and a recorded fix.",
+  "checkChecklistMergeSteps": "Merge it into a completed check. In Focus review, inspect the merged checks, feedback history and screenshots. Try to mark the result complete through the import interface.",
+  "checkChecklistMergeExpected": "The source leaves the active list. Its feedback, screenshot and fix remain available. The merged check requires retesting and only a person can complete it.",
+  "checkChecklistRestore": "Revision conflicts and recovery",
+  "checkChecklistRestoreNote": "Use matching check IDs in different projects, groups and versions in an isolated workspace.",
+  "checkChecklistRestoreSteps": "Preview a removal, save feedback on the other client and try to apply the removal. Read the latest revision and remove the check. Try restoring the backup in another project, then restore it in the original release.",
+  "checkChecklistRestoreExpected": "Stale updates and cross-project restores are rejected. Recovery restores the original checks and order while retaining the latest feedback. Other checklists and generated pages stay intact."
 }

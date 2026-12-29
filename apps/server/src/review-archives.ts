@@ -2,6 +2,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { FastifyInstance } from 'fastify';
 import { reviewTargetMatches, routes, validPreviewPath } from '@twist/core';
 import type { ReviewArchive, ReviewFeedback, ReviewItem, ReviewRound, ReviewRun, ReviewStatus, ReviewTarget } from '@twist/types';
+import { ChecklistError, checklistStore, reviewStatus, type ChecklistRequest } from './review-checklist.ts';
 import { mergePage, reviewRuns, type PageInput } from './review-pages.ts';
 import type { openPreferences } from './preferences.ts';
 import type { Entry } from './project-store.ts';
@@ -217,6 +218,9 @@ const included = [
   ['0.1.55', 'checkShortcutPanel', 'projects'],
   ['0.1.55', 'checkShortcutScope', 'files'],
   ['0.1.55', 'checkShortcutInput', 'terminal'],
+  ['0.1.56', 'checkChecklistReplace', 'review'],
+  ['0.1.56', 'checkChecklistMerge', 'review'],
+  ['0.1.56', 'checkChecklistRestore', 'review'],
 ] as const;
 
 export function archiveStore(db: DatabaseSync) {
@@ -232,12 +236,14 @@ export function archiveStore(db: DatabaseSync) {
     scope TEXT NOT NULL, version TEXT NOT NULL, id TEXT NOT NULL, revision INTEGER NOT NULL,
     payload TEXT NOT NULL CHECK(json_valid(payload)), PRIMARY KEY(scope,version,id,revision)
   ) STRICT`);
+  const checklist = checklistStore(db, (scope, item) => scope === 'app'
+    ? pages.includes(item.page) && !included.some(([, id]) => id === item.id) : validPreviewPath(item.page));
   const read = db.prepare(`SELECT i.*, (SELECT json_remove(f.payload, '$.event') FROM review_feedback f
     WHERE f.scope=i.scope AND f.version=i.version AND f.id=i.id ORDER BY f.revision DESC LIMIT 1) AS feedback
-    FROM review_items i WHERE i.scope=? AND i.version=? ORDER BY i.rowid`);
+    FROM active_review_items i WHERE i.scope=? AND i.version=? ORDER BY i.position,i.original`);
   const trail = db.prepare(`SELECT revision,payload FROM review_feedback
     WHERE scope=? AND version=? AND id=? AND revision<? ORDER BY revision DESC LIMIT ?`);
-  const context = db.prepare('SELECT payload,localized,revision FROM review_items WHERE scope=? AND version=? AND id=?');
+  const context = db.prepare('SELECT payload,localized,revision FROM active_review_items WHERE scope=? AND version=? AND id=?');
   const linked = db.prepare(`SELECT revision FROM review_feedback WHERE scope=? AND version=? AND id=?
     AND json_extract(payload, '$.taskId')=? AND json_extract(payload, '$.event.fix')=?`);
   const record = db.prepare('INSERT INTO review_feedback VALUES (?,?,?,?,?)');
@@ -253,11 +259,15 @@ export function archiveStore(db: DatabaseSync) {
   function save(scope: string, version: string, id: string, current: number, passed: boolean, feedback?: ReviewFeedback, fix?: string) {
     db.exec('BEGIN IMMEDIATE');
     try {
+      const item = context.get(scope, version, id);
+      if (!item) {
+        db.exec('ROLLBACK');
+        return false;
+      }
       const changed = fix ? !!appendFix.run(scope, version, id, current).changes :
         !!mark.run(Number(passed), scope, version, id, current).changes;
       if (changed && feedback) {
         // Keep the instructions seen in this round even if a later import changes the page.
-        const item = context.get(scope, version, id)!;
         const { steps, expected } = JSON.parse(String(item.payload));
         const { status, repro, actual, commits, taskId } = feedback;
         record.run(scope, version, id, current + 1, JSON.stringify({
@@ -311,8 +321,10 @@ export function archiveStore(db: DatabaseSync) {
       return { scope, version, runs: runs.read(scope, version), summary: scope === 'app' && included.some(([v]) => v === version)
         ? 'releaseSummary' + version.split('.').at(-1) : undefined, items: read.all(scope, version).map(row => {
           const feedback: ReviewFeedback | undefined = row.feedback ? JSON.parse(String(row.feedback)) : undefined;
-          const status: ReviewStatus = row.passed ? 'passed' : feedback && feedback.status !== 'open' ? 'processing' : 'open';
+          const status = reviewStatus(!!row.passed, feedback?.status);
+          if (!row.passed && feedback?.status === 'passed') feedback.status = 'retest';
           return { ...JSON.parse(String(row.payload)), feedback, status,
+            mergedFrom: row.sources ? JSON.parse(String(row.sources)) : undefined,
             localized: !!row.localized, passed: !!row.passed, revision: Number(row.revision) };
         }) };
     },
@@ -342,28 +354,14 @@ export function archiveStore(db: DatabaseSync) {
       if (value.status === 'rework' && (!value.actual.trim() || !value.repro.trim())) return false;
       return save(scope, version, id, current, value.status === 'passed', value);
     },
+    checklist(scope: string, version: string, data: ChecklistRequest) {
+      const result = checklist(scope, version, data);
+      if (data.action === 'apply' && result.backup && !result.replayed) revision++;
+      return result;
+    },
     import(scope: string, version: string, items: ReviewItem[]) {
-      if (!items.length || new Set(items.map(i => i.id)).size !== items.length ||
-        items.some(i => !i.title.trim() || !i.note.trim() || !i.steps.trim() || !i.expected.trim() ||
-          (scope === 'app' ? !pages.includes(i.page) || included.some(([, id]) => id === i.id) : !validPreviewPath(i.page)))) {
-        throw new Error('invalidReview');
-      }
-      db.exec('BEGIN IMMEDIATE');
-      let changed = 0;
-      try {
-        // Imports can refine recommendations, never the human verdict.
-        for (const { id, title, note, page, steps, expected } of items) {
-          const row = existing.get(scope, version, id);
-          if (row && JSON.parse(String(row.payload)).pageInfo) throw new Error('invalidReview');
-          const data = JSON.stringify({ id, title, note, page, steps, expected });
-          changed += Number(insert.run(scope, version, id, data, 0).changes ||
-            update.run(data, scope, version, id, data).changes);
-        }
-        db.exec('COMMIT');
-      } catch (error) {
-        db.exec('ROLLBACK');
-        throw error;
-      }
+      // Imports can refine recommendations, never the human verdict.
+      const changed = checklist(scope, version, { action: 'import', items }).changed!;
       if (changed) revision++;
       return changed;
     },
@@ -377,7 +375,7 @@ type Request = { action: 'list' } | ({ scope: string; version: string } & (
   { action: 'status'; id: string; revision: number; status: ReviewStatus } |
   { action: 'prepare'; target: ReviewTarget; identity: string; tree: string } |
   { action: 'generate'; run: ReviewRun; identity: string; tree: string; revision: number; items: PageInput[] } |
-  { action: 'read' } | { action: 'import'; items: ReviewItem[] } |
+  ChecklistRequest | { action: 'read' } | { action: 'import'; items: ReviewItem[] } |
   { action: 'mark'; id: string; revision: number; passed: boolean }
 ));
 
@@ -395,8 +393,24 @@ export function archiveRoutes(app: FastifyInstance, storage: () => ReturnType<ty
   const proof = fields({ category: { enum: ['upload', 'reference', 'hash', 'typecheck', 'build'] },
     result: { enum: ['passed', 'failed', 'unknown', 'skipped'] }, location: optional, evidence: optional,
     at: { type: 'integer', minimum: 1, maximum: Number.MAX_SAFE_INTEGER } });
+  const item = fields({ id, title: text, page: text, note: text, steps: text, expected: text });
+  const items = { type: 'array', minItems: 1, maxItems: 500, items: item };
+  const ids = { type: 'array', minItems: 1, maxItems: 500, items: id };
+  const token = { type: 'string', pattern: '^[a-f0-9]{64}$' };
+  const change = { oneOf: [
+    fields({ mode: { enum: ['upsert', 'replace'] }, items }),
+    fields({ mode: { enum: ['remove', 'reorder'] }, ids }),
+    fields({ mode: { const: 'merge' }, ids, item }),
+    fields({ mode: { const: 'restore' }, backup: token }),
+  ] };
   app.post<{ Body: Request }>(routes.archives, {
     bodyLimit: 512 * 1024,
+    schemaErrorFormatter(errors) {
+      const field = errors.filter(e => e.instancePath && e.instancePath !== '/action' &&
+        e.instancePath !== '/change/mode' && e.keyword !== 'oneOf').sort((a, b) =>
+          b.instancePath.split('/').length - a.instancePath.split('/').length)[0];
+      return new Error(field ? 'invalidReview ' + field.instancePath + ' ' + field.message : 'invalidReviewRequest');
+    },
     schema: { body: { oneOf: [
       fields({ action: { const: 'list' } }),
       fields({ action: { const: 'read' }, ...key }),
@@ -418,14 +432,21 @@ export function archiveRoutes(app: FastifyInstance, storage: () => ReturnType<ty
           actual: { type: 'string', maxLength: 4096 }, repro: { type: 'string', maxLength: 4096 },
         }, { taskId }) }),
       fields({ action: { const: 'mark' }, ...key, id, passed: { type: 'boolean' }, revision: { type: 'integer', minimum: 1 } }),
-      fields({ action: { const: 'import' }, ...key, items: { type: 'array', minItems: 1, maxItems: 100,
-        items: fields({ id, title: text, page: text, note: text, steps: text, expected: text }) } }),
+      fields({ action: { const: 'import' }, ...key, items }),
+      fields({ action: { const: 'query' }, ...key }, { backup: token }),
+      fields({ action: { const: 'backups' }, ...key }, { before: revision }),
+      fields({ action: { enum: ['preview', 'apply'] }, ...key, revision: token, requestId: id, change }),
     ] } },
   }, async (request, reply) => {
     const data = request.body;
+    const external = request.headers['x-twist-import'];
+    const site = request.headers['sec-fetch-site'];
+    const manual = ['mark', 'status', 'feedback'].includes(data.action);
+    const importer = ['import', 'prepare', 'generate', 'fix', 'query', 'backups', 'preview', 'apply'].includes(data.action);
     if (!request.headers.origin || request.headers['x-twist-dev'] !== '1' ||
-      (['import', 'prepare', 'generate', 'fix'].includes(data.action) && (request.headers['x-twist-import'] !== '1' || request.headers['sec-fetch-site']))) {
-      return reply.code(403).send();
+      (manual && (external !== undefined || site !== 'same-origin')) ||
+      (importer && (external !== '1' || site !== undefined))) {
+      return reply.code(403).send({ error: manual ? 'manualReviewOnly' : 'invalidReviewClient' });
     }
     const store = storage();
     const { archives } = store;
@@ -440,6 +461,19 @@ export function archiveRoutes(app: FastifyInstance, storage: () => ReturnType<ty
       scopes, appProject, archives: archives.list(), previewVersions: [],
     };
     const { scope, version } = data;
+    if (data.action === 'query' || data.action === 'backups' || data.action === 'preview' || data.action === 'apply') {
+      if (scope === 'app' || !scopes.some(item => item.scope === scope)) {
+        return reply.code(400).send({ error: 'invalidChecklistScope' });
+      }
+      try {
+        const result = archives.checklist(scope, version, data);
+        if (data.action === 'apply' && result.backup && !result.replayed) broadcast();
+        return result;
+      } catch (error) {
+        if (error instanceof ChecklistError) return reply.code(error.status).send({ error: error.message });
+        throw error;
+      }
+    }
     if (data.action === 'read') return archives.read(scope, version);
     if (data.action === 'trail') return archives.history(scope, version, data.id, 50, data.before);
     if (data.action === 'fix') {
@@ -495,6 +529,9 @@ export function archiveRoutes(app: FastifyInstance, storage: () => ReturnType<ty
       const changed = archives.import(scope, version, data.items);
       if (changed) broadcast();
       return { scope, version, changed };
-    } catch { return reply.code(400).send(); }
+    } catch (error) {
+      if (error instanceof ChecklistError) return reply.code(error.status).send({ error: error.message });
+      throw error;
+    }
   });
 }

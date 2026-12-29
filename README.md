@@ -170,6 +170,8 @@ Generation checks the upload list and exact URL references locally. Each run rep
 - Add `--run` only after reviewing the project, scripts, hooks and their permissions. This runs the configured scripts with the registered package manager. Scripts can change files or access the network. If the script signature changes, review and save the project settings again.
 - Add `--fetch` only to authorize requests to the configured public asset URLs found in the specified source files. Use direct HTTPS links without credentials, query strings or fragments. Requests do not follow redirects. Hash comparison reads up to 64 MiB per asset.
 
+See the [local review protocol](REVIEW_PROTOCOL.md) for CLI and HTTP examples, checklist updates and recovery.
+
 #### Feedback and retests
 
 In **Focus review**, open **Reproduction steps and links** and expand **Original task ID** to link a check to the task that introduced the change. Save the issue with its reproduction steps and actual result. Keep it in progress while work continues. Saving is local to this workspace. It does not send feedback or attachments, open a task or notify anyone.

@@ -1555,5 +1555,20 @@
   "checkShortcutInputSteps": "关闭面板后，在搜索框组字时按回车。在终端搜索输出，按回车和 Shift+Enter，再按 Esc。分别选中和不选中文字试用 Ctrl+C。",
   "checkShortcutInputExpected": "组字不打开文件。终端搜索只切换匹配，退出后焦点回到终端。复制和中断符合当前平台说明。",
   "shortcutDiff": "Git 只读差异",
-  "shortcutDiffClose": "关闭查找并返回差异"
+  "shortcutDiffClose": "关闭查找并返回差异",
+  "releaseSummary56": "按项目或分组预览和更新版本验收清单，合并条目后可追溯原始反馈，也可从备份恢复。",
+  "reviewMergedFrom": "合并来源与历史反馈",
+  "reviewCheckRemoved": "此项已从当前清单移除，无法再保存反馈。如有草稿，可先复制再离开。",
+  "checkChecklistReplace": "精简版本验收清单",
+  "checkChecklistReplaceNote": "在隔离工作区的桌面端和网页端打开同一版本的 110 条导入项。",
+  "checkChecklistReplaceSteps": "手动完成两项。预览一份仅保留这两项的替换清单，其中一项修改预期结果。应用后重排，再次提交同一请求。",
+  "checkChecklistReplaceExpected": "预览不改动清单。两端只显示保留的两项，顺序一致。仅未改动的一项保持完成，重试不重复写入。",
+  "checkChecklistMerge": "合并与复测",
+  "checkChecklistMergeNote": "准备带有反馈、截图和修复记录的验收项。",
+  "checkChecklistMergeSteps": "将该项合并到另一条已完成的验收项。打开专注验收，查看合并来源、历史反馈和截图，再尝试通过导入接口标记完成。",
+  "checkChecklistMergeExpected": "原条目退出当前清单，原反馈、截图与修复仍可查阅。合并后需要复测，只有人工确认才能完成。",
+  "checkChecklistRestore": "修订冲突与备份恢复",
+  "checkChecklistRestoreNote": "在隔离工作区的不同项目、分组和版本中准备同名验收项。",
+  "checkChecklistRestoreSteps": "预览移除操作，在另一端保存反馈后再应用。重新查询并移除条目，先跨项目尝试恢复，再在原版本恢复备份。",
+  "checkChecklistRestoreExpected": "过期修订和跨项目恢复均被拒绝。原版本恢复条目与顺序，保留最新反馈，其他清单和自动生成的页面不受影响。"
 }

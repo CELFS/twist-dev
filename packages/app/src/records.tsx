@@ -36,8 +36,8 @@ export function Records({ project, revision, settings, archive, choice, pending 
   const list = useQuery<NoteIndex[]>({ queryKey: ['records', project.id, revision], gcTime: 0, retry: false, networkMode: 'always',
     placeholderData: previous => previous,
     queryFn: ({ signal }) => notes<NoteIndex[]>({ action: 'list', project: project.id }, signal) });
-  const catalog = useQuery({ queryKey: ['recordCatalog', archive, settings, project.id], enabled: tool !== undefined && tool !== 'weekly',
-    gcTime: 0, retry: false, queryFn: ({ signal }) => request<Catalog>({ action: 'list' }, signal) });
+  const catalog = useQuery<Catalog>({ queryKey: ['recordCatalog', archive, settings, project.id], enabled: tool !== undefined && tool !== 'weekly',
+    gcTime: 0, retry: false, placeholderData: previous => previous, queryFn: ({ signal }) => request<Catalog>({ action: 'list' }, signal) });
   const scopes = ['project:' + project.id];
   if (catalog.data?.appProject === project.id) scopes.push('app');
   const latest = catalog.data?.archives.filter(a => scopes.includes(a.scope))
@@ -170,7 +170,7 @@ export function Records({ project, revision, settings, archive, choice, pending 
     </div>
     {tool === 'weekly' ? <Report close={() => show(undefined)} /> :
       tool !== undefined && (catalog.isError ? <button className="action" onClick={() => show(undefined)}>{t('noteError')}</button> :
-        catalog.data && <Notebook flow={tool === 'flow'} daily={typeof tool === 'number'} initial={typeof tool === 'number' ? tool : 0}
+        catalog.data && <Notebook archive={archive} flow={tool === 'flow'} daily={typeof tool === 'number'} initial={typeof tool === 'number' ? tool : 0}
           project={project} version={version ?? ''} scopes={scopes} close={() => show(undefined)} />)}
   </div>;
 }

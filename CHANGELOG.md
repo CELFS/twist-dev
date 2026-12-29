@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.56
+
+- Preview and apply checklist changes for a project or group from the local CLI or HTTP API. Replace a release checklist, update individual checks, reorder, merge or remove them.
+- Review merged checks alongside their original feedback, fixes and linked captures. Changes to completed checks require a retest.
+- Restore earlier checklists from local backups while keeping newer review decisions. Revision checks prevent stale updates, and retries return the original receipt.
+
 ## 0.1.55
 
 - A border highlights the pull and push counts in the project list when local commits are ahead of the upstream. It stays still when reduced motion is enabled.

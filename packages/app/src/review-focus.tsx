@@ -1,4 +1,4 @@
-import { lazy, Suspense, useRef, useState } from 'react';
+import { lazy, Suspense, useLayoutEffect, useRef, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { ChevronDown, ExternalLink } from 'lucide-react';
 import { useLocale } from '@twist/i18n';
@@ -15,7 +15,7 @@ const Notebook = lazy(() => import('./notebook').then(m => ({ default: m.Noteboo
 const Diff = lazy(() => import('./diff-view').then(m => ({ default: m.DiffView })));
 type Item = ReviewArchive['items'][number] & { scope: string };
 type Props = {
-  runs: ReviewRun[]; items: Item[]; version: string; project?: Project; projects: Project[]; busy: boolean;
+  archive: number; runs: ReviewRun[]; items: Item[]; version: string; project?: Project; projects: Project[]; busy: boolean;
   visit: (scope: string, page: string, target?: ReviewTarget) => void; available: (scope: string, target?: ReviewTarget) => boolean;
   close: () => void; refresh: () => void;
 };
@@ -24,14 +24,18 @@ type Decision = Omit<ReviewFeedback, 'status'> & { status: ReviewStatus };
 const key = (item: Item) => item.scope + '/' + item.id;
 
 export function ReviewFocus(props: Props) {
-  const [selection, select] = useState(key(props.items[0]!));
-  const item = props.items.find(i => key(i) === selection) ?? props.items[0]!;
+  // A remote replacement must not silently discard an open draft or capture.
+  const [selection, select] = useState(props.items[0]);
+  const current = props.items.find(i => selection && key(i) === key(selection));
+  useLayoutEffect(() => { if (current) select(current); }, [current]);
+  const item = current ?? selection;
+  if (!item) return null;
   const project = item.pageInfo ? props.projects.find(p => p.id === item.pageInfo?.project) : props.project;
-  return <ReviewCase key={key(item)} {...props} project={project} item={item} select={select} />;
+  return <ReviewCase key={key(item)} {...props} project={project} item={item} removed={!current} select={select} />;
 }
 
-function ReviewCase({ runs, items, item, version, project, busy, visit, available, close, refresh, select }: Props & {
-  item: Item; select: (key: string) => void;
+function ReviewCase({ archive, runs, items, item, removed, version, project, busy, visit, available, close, refresh, select }: Props & {
+  item: Item; removed: boolean; select: (item: Item) => void;
 }) {
   const { t } = useLocale();
   const text = (value: string) => item.localized ? t(value) : value;
@@ -40,6 +44,7 @@ function ReviewCase({ runs, items, item, version, project, busy, visit, availabl
   const [draft, edit] = useState<{ revision: number; value: Decision }>();
   const [copied, notify] = useState('');
   const [capture, showCapture] = useState(false);
+  const [sources, expandSources] = useState(false);
   const feedback: Decision = draft?.value ?? {
     commits: [], repro: '', actual: '', ...item.feedback, status: item.status,
   };
@@ -54,6 +59,11 @@ function ReviewCase({ runs, items, item, version, project, busy, visit, availabl
     retry: false, networkMode: 'always',
   });
   const { leave, prompt } = useReviewDraft(!!draft, save.isPending);
+  useLayoutEffect(() => {
+    if (!removed || draft || capture || save.isPending) return;
+    if (items[0]) select(items[0]);
+    else close();
+  }, [removed, draft, capture, save.isPending, items, select, close]);
   function update(change: Partial<Decision>) {
     notify('');
     edit({ revision: draft?.revision ?? item.revision, value: { ...feedback, ...change } });
@@ -68,21 +78,22 @@ function ReviewCase({ runs, items, item, version, project, busy, visit, availabl
     catch { notify('copyFailed'); }
   }
   if (capture && project) return <Suspense fallback={<Loading compact label={t('loading')} />}>
-    <Notebook project={project} version={version} scopes={[item.scope]} linked={{ check: key(item), title }}
+    <Notebook archive={archive} project={project} version={version} scopes={[item.scope]}
+      linked={{ check: key(item), title, sources: item.mergedFrom?.map(id => item.scope + '/' + id) }}
       flow={false} daily={false} close={() => showCapture(false)} />
   </Suspense>;
   return <Modal title={t('reviewFocus')} description={name + ' · ' + version} closeLabel={t('reviewExit')} onDismiss={() => leave(close)}>
     <div className="review-focus focused-check">
       <nav className="custom-scrollbar">{items.map((entry, index) =>
         <button key={key(entry)} type="button" aria-current={entry === item}
-          onClick={() => { if (entry !== item) leave(() => select(key(entry))); }}>
+          onClick={() => { if (entry !== item) leave(() => select(entry)); }}>
           <span>{index + 1}. {pageTitle(entry.localized ? t(entry.title) : entry.title, entry.pageInfo)}</span>
           <small><StatusDot status={entry.status} />{t(statusKeys[entry.status])}</small>
         </button>)}</nav>
       <section className="review-panel custom-scrollbar">
         <div className="review-options">
           <strong>{title}</strong>
-          <button className="action" disabled={busy || !available(item.scope, item.pageInfo)}
+          <button className="action" disabled={removed || busy || !available(item.scope, item.pageInfo)}
             onClick={() => item.scope === 'app' ? leave(() => { close(); visit(item.scope, item.page); }) : visit(item.scope, item.page, item.pageInfo)}>
             <ExternalLink size={14} />{t('reviewPage')} · {page}
           </button>
@@ -92,7 +103,8 @@ function ReviewCase({ runs, items, item, version, project, busy, visit, availabl
           <ReviewInstructions item={item} />
           {checks.length > 0 && <ReviewResults runs={checks} version={version} />}
         </details>
-        <fieldset disabled={save.isPending} className="review-section">
+        {removed && <p className="error" role="alert">{t('reviewCheckRemoved')}</p>}
+        <fieldset disabled={save.isPending || removed} className="review-section">
           <label>{t('reviewActual')}
             <textarea className="review-path custom-scrollbar" rows={3} value={feedback.actual} maxLength={4096}
               onChange={e => update({ actual: e.target.value, status: 'processing' })} />
@@ -124,11 +136,19 @@ function ReviewCase({ runs, items, item, version, project, busy, visit, availabl
               change={commits => update({ commits })} />}
             <div className="review-options">
               {project && <button className="action" disabled={!!draft} onClick={() => showCapture(true)}>{t('noteCapture')}</button>}
-              <button className="action" onClick={copy}>{t('reviewCopy')}</button>
+              {!removed && <button className="action" onClick={copy}>{t('reviewCopy')}</button>}
             </div>
           </details>
         </fieldset>
+        {removed && draft && <button className="action" onClick={copy}>{t('reviewCopy')}</button>}
         {item.feedback && <ReviewRounds identity={identity} revision={item.revision} outcome={status => t(historyKeys[status])} />}
+        {!!item.mergedFrom?.length && <details onToggle={event => expandSources(event.currentTarget.open)}>
+          <summary><ChevronDown size={14} />{t('reviewMergedFrom')}</summary>
+          {sources && item.mergedFrom.map(id => <div className="review-section" key={id}>
+            <code>{id}</code>
+            <ReviewRounds identity={{ ...identity, id }} outcome={status => t(historyKeys[status])} />
+          </div>)}
+        </details>}
       </section>
     </div>
     {prompt}

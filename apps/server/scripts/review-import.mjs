@@ -3,6 +3,8 @@
 // Input: {scope, version, items: [{id, title, note, page, steps, expected}]}. Reuse stable IDs on each revision.
 // Link a fix locally with: pnpm review:import --fix < fix.json
 // Input: {scope, version, id, revision, taskId, commit}. Use the reviewed revision and a full commit ID.
+// Read a scoped checklist or its backups: pnpm review:import --query < scope.json (or --backups)
+// Preview and apply the same JSON: pnpm review:import --preview < change.json, then --apply < change.json
 // Generate from a trusted local file: pnpm review:import --generate <config.json> [--run] [--fetch]
 // See README for the Markdown format and separate script and asset permissions.
 import { readFileSync } from 'node:fs';
@@ -18,7 +20,10 @@ async function post(body) {
     headers: { Origin: serviceOrigin, 'Content-Type': 'application/json', 'X-Twist-Dev': '1', 'X-Twist-Import': '1' },
     body: JSON.stringify(body),
   });
-  if (!response.ok) throw new Error('HTTP ' + response.status);
+  if (!response.ok) {
+    const detail = await response.json().catch(() => undefined);
+    throw new Error('HTTP ' + response.status + ' ' + (detail?.message ?? detail?.error ?? 'invalidReview'));
+  }
   return response.json();
 }
 
@@ -42,10 +47,23 @@ async function generate(filename, flags) {
   return { ...result, gaps, proofs };
 }
 
-const [, , action, filename, ...flags] = process.argv;
-if (action !== undefined && action !== '--generate' && (!['--list', '--fix'].includes(action) || filename !== undefined)) {
-  throw new Error('invalidReview');
+async function main() {
+  const [, , action, filename, ...flags] = process.argv;
+  if (action === '--generate') return generate(filename, flags);
+  if (filename !== undefined) throw new Error('invalidReviewArguments');
+  if (action === '--list') return post({ action: 'list' });
+  if (action !== undefined && !['--fix', '--query', '--backups', '--preview', '--apply'].includes(action)) {
+    throw new Error('invalidReviewArguments');
+  }
+  let input;
+  try { input = JSON.parse(readFileSync(0, 'utf8')); }
+  catch { throw new Error('invalidReviewJSON'); }
+  return post({ ...input, action: action?.slice(2) ?? 'import' });
 }
-const result = action === '--generate' ? await generate(filename, flags) :
-  await post(action === '--list' ? { action: 'list' } : { ...JSON.parse(readFileSync(0, 'utf8')), action: action === '--fix' ? 'fix' : 'import' });
-console.log(JSON.stringify(result, null, 2));
+
+try {
+  console.log(JSON.stringify(await main(), null, 2));
+} catch (error) {
+  console.error(error.message);
+  process.exitCode = 1;
+}

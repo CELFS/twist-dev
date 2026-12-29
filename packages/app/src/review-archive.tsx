@@ -161,8 +161,8 @@ function Version({ project, projects, focus, pin, revision, previews, owners, ve
     {items.length > 0 && summary && <Section name={t('releaseOverview')}><p className="muted">{t(summary)}</p></Section>}
     {runs.length > 0 && <ReviewResults runs={runs} version={version} />}
     {mark.isError && <p className="error" role="alert">{t('reviewChanged')}</p>}
-    {focus && items.length > 0 && <Suspense fallback={<Loading compact label={t('loading')} />}>
-      <ReviewFocus runs={runs} items={items} projects={projects} version={version} project={project} busy={busy} visit={visit} available={available}
+    {focus && <Suspense fallback={<Loading compact label={t('loading')} />}>
+      <ReviewFocus archive={revision} runs={runs} items={items} projects={projects} version={version} project={project} busy={busy} visit={visit} available={available}
         close={() => pin()} refresh={() => void detail.refetch()} />
     </Suspense>}
     {items.map((item, index) => <CheckRow key={item.scope + '/' + item.id} item={item} version={version}

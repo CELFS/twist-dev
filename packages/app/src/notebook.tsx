@@ -18,8 +18,8 @@ export async function notes<T>(body: object, signal?: AbortSignal): Promise<T> {
   return result.json();
 }
 
-export function Notebook({ flow, daily, project, version, scopes, close, linked, initial = 0 }: {
-  initial?: number; linked?: { check: string; title: string };
+export function Notebook({ archive, flow, daily, project, version, scopes, close, linked, initial = 0 }: {
+  archive: number; initial?: number; linked?: { check: string; title: string; sources?: string[] };
   flow: boolean; daily: boolean; project: Project; version: string; scopes: string[]; close: () => void;
 }) {
   const { t } = useLocale();
@@ -36,7 +36,7 @@ export function Notebook({ flow, daily, project, version, scopes, close, linked,
   const canSave = daily ? !!note.day && (!!note.id || !!note.title.trim() || note.blocks.some(b => b.value.trim())) :
     !!note.title.trim() && (flow ? note.steps.length > 0 && note.steps.every(s => s.title.trim()) :
       !!note.version.trim() && note.blocks.some(b => b.value.trim()));
-  const checks = useQuery({ queryKey: ['noteChecks', scopes, note.version], gcTime: 0,
+  const checks = useQuery({ queryKey: ['noteChecks', scopes, note.version, archive], gcTime: 0,
     enabled: /^\d+\.\d+\.\d+$/.test(note.version),
     queryFn: ({ signal }) => Promise.all(scopes.map(scope =>
       request<ReviewArchive>({ action: 'read', scope, version: note.version }, signal))) });
@@ -64,6 +64,7 @@ export function Notebook({ flow, daily, project, version, scopes, close, linked,
   const links = checks.data?.flatMap(a => a.items.map(i => ({
     value: a.scope + '/' + i.id, label: i.localized ? t(i.title) : i.title,
   }))) ?? [];
+  if (note.check && !links.some(link => link.value === note.check)) links.push({ value: note.check, label: note.check });
   const kinds = ['work', 'todo', 'private'] as const;
   return <Modal title={t(flow ? 'flows' : daily ? 'daily' : 'noteCapture')} description={project.name} closeLabel={t('close')} onDismiss={() => leave(close)}>
     <div className="review-focus">
@@ -71,7 +72,7 @@ export function Notebook({ flow, daily, project, version, scopes, close, linked,
         <button className="action" onClick={() => choose(0)}>+ {t('noteNew')}</button>
         <input className="review-path" aria-label={t('search')} value={filter} placeholder={t('search')} onChange={e => search(e.target.value)} />
         {list.isError && <p className="error">{t('noteError')}</p>}
-        {list.data?.filter(n => !n.archived && (!linked || n.version === version && n.check === linked.check) && (flow ? n.kind === 'template' || n.kind === 'run' : daily ? kinds.some(k => n.kind === k) : n.kind === 'capture') && [n.day, n.version, n.title, n.words].join(' ').toLowerCase().includes(filter.toLowerCase())).map(n =>
+        {list.data?.filter(n => !n.archived && (!linked || n.version === version && (n.check === linked.check || linked.sources?.includes(n.check))) && (flow ? n.kind === 'template' || n.kind === 'run' : daily ? kinds.some(k => n.kind === k) : n.kind === 'capture') && [n.day, n.version, n.title, n.words].join(' ').toLowerCase().includes(filter.toLowerCase())).map(n =>
           <button key={n.id} aria-current={id === n.id} onClick={() => choose(n.id)}>{flow && t(n.kind) + ' · ' + (n.kind === 'run' ? n.day + ' #' + n.id + ' · ' : '')}{daily && n.day + ' · ' + t(n.kind) + (n.done ? ' ✓ ' : ' ')}{n.version} · {n.title || n.words?.slice(0, 48) || (n.preview?.length === 0 ? '—' : t('noteImage'))}</button>)}
       </nav>
       {id && !current.data ? current.isError ? <p className="error">{t('noteError')}</p> : <Loading label={t('loading')} /> :

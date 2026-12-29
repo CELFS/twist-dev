@@ -135,7 +135,7 @@ export interface ReviewArchive {
   summary?: string;
   runs: ReviewRun[];
   scope: string; version: string; items: (ReviewItem & {
-    pageInfo?: ReviewPage; feedback?: ReviewFeedback; status: ReviewStatus; passed: boolean; localized: boolean; revision: number;
+    mergedFrom?: string[]; pageInfo?: ReviewPage; feedback?: ReviewFeedback; status: ReviewStatus; passed: boolean; localized: boolean; revision: number;
   })[];
 }
 export interface WorkspaceSnapshot {

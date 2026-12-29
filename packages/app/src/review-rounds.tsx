@@ -7,13 +7,13 @@ import { Loading } from '@twist/ui';
 import { request } from './review-archive';
 
 export function ReviewRounds({ identity, revision, outcome }: {
-  identity: { scope: string; version: string; id: string }; revision: number;
+  identity: { scope: string; version: string; id: string }; revision?: number;
   outcome: (status: ReviewRound['status']) => string;
 }) {
   const { t, i18n } = useLocale();
   const [expanded, expand] = useState(false);
   const trail = useInfiniteQuery({
-    queryKey: ['reviewTrail', identity, revision], initialPageParam: revision + 1,
+    queryKey: ['reviewTrail', identity, revision], initialPageParam: revision ? revision + 1 : Number.MAX_SAFE_INTEGER,
     enabled: expanded, gcTime: 0, retry: false, networkMode: 'always',
     queryFn: ({ pageParam, signal }) => request<ReviewRound[]>({ ...identity, action: 'trail', before: pageParam }, signal),
     getNextPageParam: page => page.length === 50 ? page.at(-1)?.revision : undefined,
