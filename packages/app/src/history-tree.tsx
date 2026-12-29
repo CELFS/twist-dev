@@ -7,7 +7,7 @@ import { routes } from '@twist/core';
 import { useLocale } from '@twist/i18n';
 import type { HistoryRefs, Project } from '@twist/types';
 import { IconButton, Loading, SelectMenu, Spinner, ToggleMenu } from '@twist/ui';
-import { PublishConfirmation, useGit, type Git } from './git-panel';
+import { useGit, type Git } from './git-panel';
 import { TrackingCounts } from './git-directions';
 import { ComparisonPicker, HistoryError, HistoryFiles, HistoryList, useCommitHistory, type HistoryView } from './git-history';
 
@@ -163,7 +163,6 @@ function BranchState({ project, git, refs, ready, compare, toggle, editing, ...v
   const { t } = useLocale();
   const [remote, choose] = useState('');
   const [comparison, compareWith] = useState('');
-  const [request, confirm] = useState<{ remote: string; version: string }>();
   const { head, hash, files, remote: config, history } = git.status!;
   const targets = config?.targets ?? [];
   const target = targets.find(item => item.upstream) ?? targets.find(item => item.name === remote) ??
@@ -177,7 +176,6 @@ function BranchState({ project, git, refs, ready, compare, toggle, editing, ...v
   const alreadyExists = target && Object.values(refs.labels).some(names => names.includes(target.name + '/' + head));
   const publish = !tracked && config?.unpublished && target?.publish && target.version && !alreadyExists &&
     project.branch === head && project.commit === hash && !project.tracking && !files.some(file => file.conflict);
-  const allowed = ready && publish && request && request.version === target.version && request.remote === target.name;
   const label = base && t('compareBranches', { branch: head === '(detached)' ? hash : head, base: base.name });
   const busy = git.progress?.action === 'publishBranch' && git.progress.remote === target?.name;
   if (!hash) return null;
@@ -185,8 +183,10 @@ function BranchState({ project, git, refs, ready, compare, toggle, editing, ...v
     {!tracked && config?.unpublished && targets.length > 1 && target &&
       <SelectMenu label={t('remote')} value={target.name} disabled={!ready} onChange={choose}
         options={targets.map(item => ({ label: item.name, value: item.name }))} />}
-    {publish && <button className="history-line history-publish" disabled={!ready} aria-busy={busy}
-      onClick={() => confirm({ remote: target.name, version: target.version! })}>
+    {publish && <button type="button" className="history-line history-publish" disabled={!ready || busy} aria-busy={busy}
+      onClick={event => {
+        if (event.detail <= 1 && target.version) git.run({ action: 'publishBranch', remote: target.name, version: target.version });
+      }}>
       {busy ? <Spinner size={14} /> : <CloudUpload size={15} className="accent" aria-hidden />}
       <span className="truncate">{t('publishTo', { branch: head, remote: target.name })}</span>
     </button>}
@@ -203,7 +203,5 @@ function BranchState({ project, git, refs, ready, compare, toggle, editing, ...v
       disabled={!ready} choose={compareWith} />}
     <Disclosure open={!!base && compare}>{base && <HistoryFiles {...view} id={project.id} history={history} enabled={ready}
       label={label!} target={base.target} logPage="" />}</Disclosure>
-    {request && <PublishConfirmation branch={head} remote={request.remote} project={project} allowed={!!allowed}
-      dismiss={() => confirm(undefined)} publish={() => git.run({ action: 'publishBranch', ...request })} />}
   </>;
 }

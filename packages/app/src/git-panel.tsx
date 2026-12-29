@@ -221,18 +221,18 @@ function Group({ side, project, status, selected, open, readOnly, ...actions }: 
 
 type RemoteAction = Extract<GitAction, { remote: string }>;
 
-export function PublishConfirmation({ branch, remote, project, allowed, dismiss, publish, destination }: {
-  destination?: string; branch: string; remote: string; project?: Project; allowed: boolean; dismiss: () => void; publish: () => void;
+function PushConfirmation({ branch, project, allowed, dismiss, push, destination }: {
+  destination: string; branch: string; project?: Project; allowed: boolean; dismiss: () => void; push: () => void;
 }) {
   const { t } = useLocale();
-  const label = t(destination ? 'pushBranch' : 'publishBranch');
-  return <Modal title={label} description={t('pushHint', { branch, remote: destination || remote + '/' + branch })}
+  const label = t('pushBranch');
+  return <Modal title={label} description={t('pushHint', { branch, remote: destination })}
     closeLabel={t('close')} onDismiss={dismiss}>
     {project && <p className="mb-3 break-words text-sm">{project.name} · {project.path}</p>}
     <button className="action primary" disabled={!allowed} onClick={() => {
       if (!allowed) return;
       dismiss();
-      publish();
+      push();
     }}>{label}</button>
   </Modal>;
 }
@@ -291,7 +291,7 @@ export function GitPanel({ git, openRoot, selected, open, openFile, editingPaths
   const history = useCommitHistory(git.project?.id, git.status?.history, !scope?.scoped && git.enabled && !git.busy && !git.stale);
   const { t, i18n } = useLocale();
   const { setRemote } = git;
-  const [request, setConfirm] = useState<RemoteAction & { destination?: string; branch: string }>();
+  const [request, setConfirm] = useState<{ remote: string; version: string; destination: string; branch: string }>();
   const { status, run, error, operation } = git;
   const action = operation?.action;
   const [expanded, expand] = useState(false);
@@ -336,13 +336,15 @@ export function GitPanel({ git, openRoot, selected, open, openFile, editingPaths
   function runRemote(action: RemoteAction['action']) {
     if (!target?.version || stale) return;
     const next = { action, remote: target.name, version: target.version };
-    if (action === 'publishBranch' || (action === 'pushBranch' && !sameTarget)) {
-      setConfirm({ ...next, branch: status.head, destination });
+    if (action === 'pushBranch' && !sameTarget) {
+      if (destination && canPush) setConfirm({ ...next, branch: status.head, destination });
     } else run(next);
   }
-  const publish = () => { if (canPublish) runRemote('publishBranch'); };
-  const canConfirm = request && request.remote === target?.name &&
-    request.version === target.version && (request.action === 'pushBranch' ? canPush : canPublish);
+  const publish = (event: React.MouseEvent<HTMLButtonElement>) => {
+    if (canPublish && event.detail <= 1) runRemote('publishBranch');
+  };
+  const canConfirm = request && canPush && request.remote === target?.name &&
+    request.version === target.version && request.destination === destination;
   const input = useCommitMessage(history, git.message, git.edit);
   const canCommit = !stale && !input.composing && !input.loading && status?.commit && input.value.trim();
   return <div className="source-panel git-changes custom-scrollbar">
@@ -428,9 +430,8 @@ export function GitPanel({ git, openRoot, selected, open, openFile, editingPaths
       {(['conflict', 'staged', 'changes'] as const).map(side => <Group project={git.project!.id} key={side} side={side} readOnly={scope?.scoped}
         tree={git.tree} editingPaths={editingPaths} openFile={openFile} restore={confirmRestore} pending={action}
         status={status} disabled={disabled} selected={selected} open={open} run={run} />)}
-      {request && <PublishConfirmation branch={request.branch} remote={request.remote} project={project} allowed={!!canConfirm}
-        destination={request.action === 'pushBranch' ? request.destination : undefined}
-        dismiss={() => setConfirm(undefined)} publish={() => run({ action: request.action, version: request.version, remote: request.remote })} />}
+      {request && <PushConfirmation branch={request.branch} destination={request.destination} project={project} allowed={!!canConfirm}
+        dismiss={() => setConfirm(undefined)} push={() => run({ action: 'pushBranch', version: request.version, remote: request.remote })} />}
     </>}
   </div>;
 }
