@@ -336,7 +336,8 @@ export function createTerminals(changed: () => void) {
         list.every(s => sessions.get(s.info.id) === s);
       childrenAlive();
       const waiting = [...new Set(children.values())];
-      const idle = () => valid() && list.every((s, i) => checks[i] && s.idleCandidate());
+      const idle = (includeServices = false) => valid() && list.every((s, i) =>
+        includeServices && s.info.service ? s.info.clients <= 1 : checks[i] && s.idleCandidate());
       return {
         ids: before, idle,
         items: [

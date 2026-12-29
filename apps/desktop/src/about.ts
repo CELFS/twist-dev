@@ -69,51 +69,46 @@ export function setupAbout(window: BrowserWindow, command: (action: 'prepare-upd
     const close = mode === 'close' || mode === 'complete';
     const message = t(mode === 'complete' ? 'quitCompletely' : close ? 'close' : mode === 'update' ? 'updateRestart' : 'restartApp');
     async function check(confirmed: boolean) {
-      window.setEnabled(false);
-      window.setProgressBar(2);
-      try {
-        if (contents.isCrashed()) return mode === 'close' ? 'shared' : 'offline';
-        if (!await checkRenderer()) return 'busy';
-        if (guard !== 'clear' && !(mode === 'close' && guard === 'offline')) return guard;
-        return await command(close ? confirmed ? 'confirm-close' : 'desktop-close' :
-          confirmed ? 'confirm-restart' : 'prepare-update');
-      } finally {
-        if (!window.isDestroyed()) {
-          window.setEnabled(true);
-          window.setProgressBar(-1);
-        }
+      if (contents.isCrashed()) return mode === 'close' ? 'shared' : 'offline';
+      if (!await checkRenderer()) return 'busy';
+      if (guard !== 'clear' && !(mode === 'close' && guard === 'offline')) return guard;
+      return command(close ? confirmed ? 'confirm-close' : 'desktop-close' :
+        confirmed ? 'confirm-restart' : 'prepare-update');
+    }
+    let result: string;
+    window.setEnabled(false);
+    window.setProgressBar(2);
+    try {
+      result = await check(false);
+      // Keep the renderer and server rechecks together while input is suspended.
+      if (result.startsWith('details:') && JSON.parse(result.slice(8)).idle) result = await check(true);
+    } finally {
+      if (!window.isDestroyed()) {
+        window.setEnabled(true);
+        window.setProgressBar(-1);
       }
     }
-    let result = await check(false);
-    for (let step = 0; step < 2 && result.startsWith('details:'); step++) {
-      const { idle, items }: { idle: boolean; items: StopItem[] } = JSON.parse(result.slice(8));
-      const lines = items.map(item => [
-        item.project || (item.number && t('standaloneTerminal')), item.service && t('service'),
-        item.name, item.number && '#' + item.number, t(item.status),
-      ].filter(Boolean).join(' · ').replace(/[\x00-\x1f\x7f]/g, ' '));
-      const target = items.find(item => item.id && item.status !== 'idleTerminal') ?? (idle ? items[0] : undefined);
-      const locate = !!target || items.some(item => !item.number && !item.id &&
-        ['queued', 'starting', 'stopping', 'installing'].includes(item.status));
-      const buttons = [t(locate ? 'restartCancel' : 'close')];
-      if (locate) buttons.push(t(target ? 'locateTerminal' : 'runTasks'));
-      if (idle && !step) buttons.push(t(close ? 'closeIdle' : 'restartEnd'));
-      const hint = idle ? (step ? 'outdated' : 'restartIdle') : (locate ? 'restartSessions' : 'waitForWork');
+    if (result.startsWith('details:')) {
+      const { items }: { items: StopItem[] } = JSON.parse(result.slice(8));
+      const target = items.find(item => !item.service && item.status !== 'idleTerminal' && item.id) ??
+        items.find(item => !item.id) ?? items.find(item => item.service);
+      const detail = target ? [target.project, target.number && '#' + target.number, t(target.status)]
+        .filter(Boolean).join(' · ').replace(/[\x00-\x1f\x7f]/g, ' ') : t('restartBusy');
+      const locate = target?.id || target && ['queued', 'starting', 'stopping', 'installing'].includes(target.status);
       const { response } = await dialog.showMessageBox(window, {
-        type: 'warning', message, detail: [...lines, '', t(hint)].join('\n'),
-        buttons, defaultId: 0, cancelId: 0,
+        type: 'warning', message, detail, defaultId: 0, cancelId: 0,
+        buttons: locate ? [t('restartCancel'), t(target?.id ? 'locateTerminal' : 'runTasks')] : [t('close')],
       });
       if (locate && response === 1) contents.send('locate-work', target?.id);
-      if (step || !idle || response !== 2) return mode === 'update' ? 'cancelled' : false;
-      result = await check(true);
+      return mode === 'update' ? 'cancelled' : false;
     }
     // Ordinary quit can leave a shared backend running. Complete quit needs a verified stop.
     if (result === 'stopped' || mode === 'close' && result === 'shared') return true;
     const warning = result === 'drafts' ? close ? 'branchDrafts' : 'updateDrafts' :
       result === 'clients' || result === 'shared' ? 'quitShared' :
-        result === 'offline' ? 'consoleFailed' : result.startsWith('details:') ? 'outdated' :
-          Object.hasOwn(blockers, result) ? blockers[result as keyof typeof blockers] : 'restartBusy';
+        result === 'offline' ? 'consoleFailed' : Object.hasOwn(blockers, result) ? blockers[result as keyof typeof blockers] : 'restartBusy';
     await dialog.showMessageBox(window, { type: 'warning', message, detail: t(warning), buttons: [t('close')] });
-    return false;
+    return mode === 'update' ? 'cancelled' : false;
   }
 
   async function closeWorkbench(complete = false) {

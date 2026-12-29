@@ -89,7 +89,8 @@ async function start() {
     // Only the process that owns the listening port initializes the database.
     openStorage();
     controller = await listenForControl(mode, shutdown, requestStop, managed ? activate : undefined,
-      managed ? async confirmed => launching ? 'busy' : prepareUpdate(confirmed, () => launching) : undefined,
+      managed ? async (confirmed, desktop) => launching || !desktop || (owned && desktop !== owner) ? 'busy' :
+        prepareUpdate(confirmed, () => launching, owned) : undefined,
       managed ? selectDropped : undefined,
       owned ? async (desktop, confirmed) => desktop === owner && !closing ? prepareClose(false, confirmed) : 'busy' : undefined);
     if (managed && buildId) activate(buildId);

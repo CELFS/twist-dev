@@ -107,7 +107,7 @@ function sendCommand(action: Command): Promise<Result> {
 export async function listenForControl(mode: RunMode, shutdown: () => Promise<void>,
   requestStop: () => Promise<boolean>,
   activate?: (build: string, desktop?: number) => 'reuse' | 'busy' | 'replace',
-  prepareUpdate?: (confirmed: boolean) => Promise<RestartResult | 'ready'>,
+  prepareUpdate?: (confirmed: boolean, desktop?: number) => Promise<RestartResult | 'ready'>,
   selectDropped?: (paths: unknown) => Promise<unknown>,
   closeDesktop?: (desktop: number, confirmed: boolean) => Promise<RestartResult | 'shared' | 'ready'>) {
   if (await hasControlSocket()) {
@@ -154,7 +154,7 @@ export async function listenForControl(mode: RunMode, shutdown: () => Promise<vo
       if (!buildId || req.headers['x-twist-build'] !== buildId) return res.end('busy');
       req.setTimeout(stopTimeout);
       res.setHeader('X-Twist-Pid', process.pid);
-      void prepareUpdate(req.url === '/confirm-restart').then(async result => {
+      void prepareUpdate(req.url === '/confirm-restart', desktop).then(async result => {
         if (result !== 'ready') return res.end(result);
         await shutdown();
         res.end('stopped');

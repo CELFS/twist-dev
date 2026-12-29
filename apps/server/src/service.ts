@@ -261,7 +261,7 @@ export async function createService(database: string, dev: boolean, clientsChang
   }
   let consent: { ids: string; until: number; client: WebSocket | string; close: boolean } | undefined;
   let checking = false;
-  async function prepareStop(close: boolean, orphan: boolean, confirmed: boolean, launching: () => boolean) {
+  async function prepareStop(close: boolean, orphan: boolean, confirmed: boolean, launching: () => boolean, owned: boolean) {
     if (checking || restarting || shuttingDown || launching()) return 'busy' as const;
     const client = connections.keys().next().value;
     const owner = client && viewers.get(client);
@@ -290,7 +290,7 @@ export async function createService(database: string, dev: boolean, clientsChang
       restarting = true;
       // Let accepted saves, Git commands, search workers and installs finish before any signals.
       for (let i = 0; i < 120 && requests; i++) await wait(50);
-      const inspection = await sessions.terminals.inspect();
+      let inspection = await sessions.terminals.inspect();
       const reason = blocker();
       if (reason) return reason;
       const names = new Map(projects?.snapshot().map(p => [p.id, p]));
@@ -304,7 +304,9 @@ export async function createService(database: string, dev: boolean, clientsChang
       }
       if (requests && !items.some(item => item.status === 'pendingWrite') ||
         projects?.busy() && !items.some(item => item.service || !item.id)) items.push({ status: 'pendingWrite' });
-      const idle = inspection.idle() && !requests && !projects?.busy();
+      // Only the owning desktop may retire managed previews and services on explicit exit.
+      const drain = owned && !orphan && !!projects?.busy() && !projects.writing();
+      const idle = inspection.idle(drain) && !requests && (drain || !projects?.busy());
       if (items.length) {
         if (!orphan && (!confirmed || !idle)) {
           if (idle && identity) consent = { ids: inspection.ids, client: identity, close, until: Date.now() + 60000 };
@@ -313,6 +315,12 @@ export async function createService(database: string, dev: boolean, clientsChang
         if (!idle) return 'sessions' as const;
         if (!orphan && (!identity || prior?.client !== identity || prior.close !== close ||
           prior.ids !== inspection.ids || prior.until < Date.now())) return 'busy' as const;
+        if (drain) {
+          try { await projects!.drain(); }
+          catch { return 'busy' as const; }
+          inspection = await sessions.terminals.inspect();
+          if (blocker() || projects?.busy() || requests || !inspection.idle()) return 'busy' as const;
+        }
         // Recheck the same sessions immediately before requesting a graceful exit.
         if (!await inspection.close()) {
           const live = new Set(sessions.terminals.list().filter(s => !s.exit).map(s => s.id));
@@ -329,12 +337,12 @@ export async function createService(database: string, dev: boolean, clientsChang
       checking = false;
     }
   }
-  async function prepareUpdate(confirmed: boolean, launching: () => boolean) {
-    const result = await prepareStop(false, false, confirmed, launching);
+  async function prepareUpdate(confirmed: boolean, launching: () => boolean, owned = false) {
+    const result = await prepareStop(false, false, confirmed, launching, owned);
     return result === 'shared' ? 'clients' : result;
   }
   function prepareClose(orphan: boolean, confirmed = false) {
-    return prepareStop(true, orphan, confirmed, () => false);
+    return prepareStop(true, orphan, confirmed, () => false, !orphan);
   }
 
   async function selectDropped(paths: unknown) {
