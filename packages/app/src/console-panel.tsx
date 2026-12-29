@@ -215,7 +215,8 @@ export function useConsole(state: WorkspaceSnapshot | undefined, current: Projec
     },
     showOutput(p: Project) {
       const install = p.state === 'installing' || !!p.task;
-      const session = sessions.find(s => s.project === p.id && (install ? s.install : s.service));
+      const session = sessions.find(s => s.project === p.id && (install ? s.install : s.service)) ??
+        (!install && sessions.findLast(s => s.project === p.id && s.serviceOutput));
       const error = state?.previews.find(task => task.id === p.id)?.error;
       if (session && p.state !== 'external') activate(session.id);
       else notify(error ?? (p.state === 'external' ? 'externalOutput' : 'noRunOutput'), p.name, p.id);

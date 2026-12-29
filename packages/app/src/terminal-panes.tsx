@@ -68,7 +68,7 @@ export function TerminalPanes({ sessions, projects, panes, selected, floating, l
   function label(s: TerminalSession) {
     const project = s.project === null ? t('standaloneTerminal') :
       projects.find(p => p.id === s.project)?.name ?? s.path.split('/').at(-1);
-    return [s.name || project, s.install ? t('install') : s.service && t('service')].filter(Boolean).join(' · ');
+    return [s.name || project, s.install ? t('install') : s.service && !s.exit && t('service')].filter(Boolean).join(' · ');
   }
   function directory(s: TerminalSession) {
     const start = t('terminalStartPath', { path: s.path });
@@ -84,7 +84,8 @@ export function TerminalPanes({ sessions, projects, panes, selected, floating, l
       {panes.map((s, index) => {
         const source = sourceProject(s);
         const title = label(s);
-        const exit = s.exit && [t('exitStatus', { code: s.exit.signal ?? s.exit.exitCode }), t('readOnly')].join(' · ');
+        const exit = s.exit && (s.service ? t('readOnly') :
+          [t('exitStatus', { code: s.exit.signal ?? s.exit.exitCode }), t('readOnly')].join(' · '));
         const launching = !exit && s.service && source?.state === 'starting' && source.port;
         return <section key={s.id} className="terminal-pane" data-active={s.id === selected || undefined}
           id={'terminal-' + s.id} style={{ flex: index === 0 && panes.length === 2 ? '0 0 ' + value + 'px' : 1 }}>
@@ -105,7 +106,7 @@ export function TerminalPanes({ sessions, projects, panes, selected, floating, l
             <IconButton label={t('detachTerminal') + ' #' + s.number} onClick={() => detach(s.id)}><X size={14} /></IconButton>
           </div>
           <Suspense fallback={<Loading label={t('loading')} />}>
-            <TerminalView session={s.id} exited={!!s.exit || !!s.install} floating={floating} selected={selected === s.id} controls={controls}
+            <TerminalView key={s.service ? 'service' : 'shell'} session={s.id} exited={!!s.exit || !!s.install} floating={floating} selected={selected === s.id} controls={controls}
               focusRequest={s.id === selected ? focusRequest : undefined}
               onFocus={() => { if (s.id !== selected) activate(s.id); }} />
           </Suspense>
@@ -123,7 +124,7 @@ export function TerminalPanes({ sessions, projects, panes, selected, floating, l
         role="group" aria-label={t('terminalList')}>
         {drag.rows.map(s => {
           const title = label(s);
-          const running = s.service && sourceProject(s)?.state === 'running';
+          const running = s.service && !s.exit && sourceProject(s)?.state === 'running';
           const clients = t('terminalClients', { count: s.clients });
           const row = drag.row(s.id);
           const split = selected === s.id ? splitTerminal :
@@ -135,8 +136,9 @@ export function TerminalPanes({ sessions, projects, panes, selected, floating, l
                 {running && <span className="size-1.5 shrink-0 rounded-full bg-[var(--accent)]" role="img" aria-label={t('running')} />}
                 #{s.number}<span className="truncate">{title}</span>
               </span>
-              {s.install && s.exit && <span className="muted">{t(s.exit.exitCode === 0 && !s.exit.signal ? 'installed' : 'installFailed')}</span>}
-              {!s.install && s.exit && <span className="muted">{t('failed')} · {s.exit.signal ?? s.exit.exitCode}</span>}
+              {s.install && s.exit && <span className="muted">
+                {t(s.exit.exitCode === 0 && !s.exit.signal ? 'installed' : 'installFailed')}
+              </span>}
               {s.clients > 1 && <span className="accent">{clients}</span>}
             </button>
             <div className="session-actions">

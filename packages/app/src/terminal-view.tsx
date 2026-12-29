@@ -58,7 +58,7 @@ export default function TerminalView({ session, exited, floating, selected, cont
     const host = container.current!;
     const fit = new FitAddon();
     const terminal = new Terminal({
-      cursorBlink: true, fontFamily: 'ui-monospace, monospace', fontSize: 13, scrollback: 2000,
+      cursorBlink: !hasExited(), disableStdin: hasExited(), fontFamily: 'ui-monospace, monospace', fontSize: 13, scrollback: 2000,
       allowProposedApi: false, allowTransparency: false,
       theme: { background: '#0d1015', foreground: '#e8edf4', cursor: '#6de3c3', selectionBackground: '#395571' },
     });
@@ -124,7 +124,11 @@ export default function TerminalView({ session, exited, floating, selected, cont
       setStatus(value);
     });
     controls.current.set(session, {
-      clear() { if (ready && !disposed) clearViewport(terminal); },
+      clear() {
+        if (!ready || disposed || terminal.buffer.active.type !== 'normal') return;
+        clearViewport(terminal);
+        if (!hasExited() && !ended) send?.(['clear']);
+      },
       focus() { if (!disposed && !isFloating()) terminal.focus(); },
       search() { setQuery(old => old ?? ''); search.current?.select(); },
       text() { return terminalText(terminal); },
@@ -182,7 +186,7 @@ export default function TerminalView({ session, exited, floating, selected, cont
   return <div className="shell-body" onFocus={onFocus}>
     <div ref={container} className="shell-screen" {...menu.handlers} />
     {menu.popup}
-    {query !== undefined && <div className="terminal-find log-tools console-tools">
+    {query !== undefined && <div className="terminal-find find-tools console-tools">
       <label><input type="search" autoFocus ref={search} aria-label={t('searchOutput')} placeholder={t('searchOutput')}
         value={query} onChange={event => find(event.target.value)} onKeyDown={event => {
           if (event.nativeEvent.isComposing) return;

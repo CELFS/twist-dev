@@ -389,7 +389,8 @@ export interface TerminalSession {
   install?: boolean;
   name?: string;
   service?: boolean;
-  exit?: { exitCode: number; signal?: string };
+  serviceOutput?: boolean;
+  exit?: { exitCode: number; signal?: string; stopped?: boolean };
   id: string;
   number: number;
   project: number | null;

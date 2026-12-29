@@ -64,6 +64,7 @@ interface Job {
   session?: string;
   install: boolean;
   stopping: boolean;
+  discard?: boolean;
   done: Promise<void>;
 }
 
@@ -136,7 +137,7 @@ export function processes(changed: () => void, terminals: ReturnType<typeof crea
         exit.dispose();
         finish(exitCode === 0);
       });
-      job.session = terminals.registerService(id, path, child);
+      job.session = terminals.registerService(id, path, child, () => job.stopping, () => !!job.discard);
     }
     tasks.delete(id);
     failed.delete(id);
@@ -157,11 +158,12 @@ export function processes(changed: () => void, terminals: ReturnType<typeof crea
     changed();
   }
 
-  async function stop(id: number, restart = false) {
+  async function stop(id: number, restart = false, discard = false) {
     const job = jobs.get(id);
     if (!job) throw new ProjectError('outdated');
     if (job.stopping) throw new ProjectError('busy');
     job.stopping = true;
+    job.discard = discard;
     changed();
     // Only signal the detached process group created by this service.
     const pid = job.pid;
@@ -182,6 +184,7 @@ export function processes(changed: () => void, terminals: ReturnType<typeof crea
     } finally {
       groupsAlive();
       job.stopping = false;
+      job.discard = false;
       changed();
     }
   }

@@ -8,10 +8,15 @@ import { installationOutput } from './installation-output.ts';
 import { terminalProcesses } from './terminal-processes.ts';
 import headless from '@xterm/headless';
 import serializer from '@xterm/addon-serialize';
-import type { ConsoleFrame, TerminalSession } from '@twist/types';
+import en from '../../../packages/i18n/src/en.json' with { type: 'json' };
+import zh from '../../../packages/i18n/src/zh.json' with { type: 'json' };
+import type { ConsoleFrame, Language, TerminalSession } from '@twist/types';
 import { identity, ProjectError, run } from './directories.ts';
 
 type Screen = Extract<ConsoleFrame, { type: 'screen' }>;
+export type SavedTerminal = { info: TerminalSession; screen: Screen; identity: string };
+const labels = { en, zh };
+type ServiceBinding = { child: IPty; stopping(): boolean; language(): Language };
 type Send = (frame: ConsoleFrame) => void;
 type Size = { cols: number; rows: number };
 
@@ -61,15 +66,36 @@ async function stopShell(shell: IPty, exited: () => boolean, children: Set<numbe
   if (!exited()) throw new ProjectError('terminalStillRunning');
 }
 
-function createSession(info: TerminalSession, changed: () => void, remove: (final?: Promise<Screen>) => void, service?: IPty) {
-  const size = { cols: 100, rows: 24 };
+function createSession(info: TerminalSession, changed: () => void, remove: (final?: Promise<Screen>) => void, service?: ServiceBinding, previous?: Screen) {
+  const size = previous ? { cols: previous.cols, rows: previous.rows } : { cols: 100, rows: 24 };
   const screen = new headless.Terminal({ ...size, scrollback: 2000, allowProposedApi: true });
   const snapshot = new serializer.SerializeAddon();
   screen.loadAddon(snapshot);
+  // Restore rendered cells only. The fresh shell receives no history or pending input.
+  if (previous?.text) screen.write(previous.text + '\x1b[0m\r\n');
+  let boundary: ReturnType<typeof screen.registerMarker>;
+  let prompt: ReturnType<typeof screen.registerMarker>;
+  function lineStart() {
+    const buffer = screen.buffer.normal;
+    let row = buffer.baseY + buffer.cursorY;
+    while (row > 0 && buffer.getLine(row)?.isWrapped) row--;
+    return row;
+  }
+  function mark() {
+    const buffer = screen.buffer.normal;
+    return screen.registerMarker(lineStart() - buffer.baseY - buffer.cursorY);
+  }
+  function history(): Screen {
+    const buffer = screen.buffer.normal;
+    const start = boundary && !boundary.isDisposed ? boundary.line : 0;
+    const end = lineOpen ? (prompt && !prompt.isDisposed ? prompt.line : lineStart()) - 1 : buffer.baseY + buffer.cursorY;
+    const text = end < start ? '' : snapshot.serialize({ range: { start, end }, excludeModes: true, excludeAltBuffer: true });
+    return { type: 'screen', text, cols: screen.cols, rows: screen.rows };
+  }
   const viewers = new Map<Send, { owner: string | Send; ready: boolean; size?: Size }>();
   const audience = () => new Set([...viewers.values()].map(view => view.owner)).size;
   const marker = randomBytes(16).toString('hex');
-  const shell = service ?? pty.spawn('/bin/zsh', ['-d', '-i'], {
+  const shell = service?.child ?? pty.spawn('/bin/zsh', ['-d', '-i'], {
     ...size, cwd: info.path, name: 'xterm-256color',
     env: { HOME: homedir(), PATH: process.env.PATH, LANG: 'en_US.UTF-8', SHELL: '/bin/zsh',
       ZDOTDIR: resolve(import.meta.dirname, '../shell'), TWIST_PTY_MARKER: marker },
@@ -100,6 +126,10 @@ function createSession(info: TerminalSession, changed: () => void, remove: (fina
         return true;
       }
       if (state !== 'idle' && state !== 'pending' && state !== 'busy') return false;
+      if (!lineOpen && state !== 'busy') {
+        prompt?.dispose();
+        prompt = mark();
+      }
       lineOpen = state === 'idle' || state === 'pending';
       editing = state === 'idle';
       revision++;
@@ -174,12 +204,18 @@ function createSession(info: TerminalSession, changed: () => void, remove: (fina
       remove();
       return;
     }
-    info.exit = { exitCode, signal: signal ? Object.entries(constants.signals).find(([, n]) => n === signal)?.[0] ?? String(signal) : undefined };
+    info.exit = { exitCode, stopped: service.stopping(), signal: signal ? Object.entries(constants.signals).find(([, n]) => n === signal)?.[0] ?? String(signal) : undefined };
     info.clients = 0;
     // Drain queued parser writes before capturing the last screen or detaching live viewers.
     remove(new Promise<Screen>(resolve => {
       screen.write('', () => {
-        resolve({ type: 'screen', text: snapshot.serialize(), cols: screen.cols, rows: screen.rows });
+        const words = labels[service.language()];
+        const status = info.exit!.stopped ? words.serviceStopped : signal || exitCode !== 0 ?
+          words.serviceExitReason.replace('{{code}}', info.exit!.signal ?? String(exitCode)) : words.serviceEnded;
+        const final = history();
+        const line = '\x1b[0m\r\n' + status;
+        resolve({ ...final, text: final.text + line });
+        emit({ type: 'output', text: line });
         emit({ type: 'exit' });
         viewers.clear();
         screen.dispose();
@@ -190,6 +226,7 @@ function createSession(info: TerminalSession, changed: () => void, remove: (fina
   return {
     info,
     pid: shell.pid,
+    history,
     idleCandidate,
     token: () => info.id + ':' + revision,
     status: () => ending ? 'stopping' : info.clients > 1 ? 'sharedTerminal' :
@@ -241,6 +278,11 @@ function createSession(info: TerminalSession, changed: () => void, remove: (fina
         send({ type: 'screen', text: snapshot.serialize(), cols: screen.cols, rows: screen.rows });
       });
       return {
+        clearHistory() {
+          if (!view.ready || detached || exited || screen.buffer.active.type !== 'normal') return;
+          boundary?.dispose();
+          boundary = mark();
+        },
         input(text: string) {
           if (view.ready && !detached && !ending && !exited) {
             revision++;
@@ -279,11 +321,13 @@ function createSession(info: TerminalSession, changed: () => void, remove: (fina
   };
 }
 
-export function createTerminals(changed: () => void) {
+export function createTerminals(changed: () => void, language: () => Language, verifyProject: (id: number) => Promise<void>) {
+  const continuing = new Set<Promise<void>>();
+  let draining = false;
   const processes = terminalProcesses();
   const snapshots = new Set<Promise<Screen>>();
   const sessions = new Map<string, ReturnType<typeof createSession>>();
-  // Retain only the latest service screen per project in memory. It owns no PTY or restart lock.
+  // Keep the tab visible while the final PTY bytes drain and the shell takes over.
   const finished = new Map<string, { info: TerminalSession; screen: Promise<Screen> }>();
   const installs = new Map<string, ReturnType<typeof installationOutput>>();
   const starting = new Set<ReturnType<typeof createSession>>();
@@ -299,7 +343,15 @@ export function createTerminals(changed: () => void) {
   function survivors() {
     return processes.remaining().filter(info => !sessions.has(info.id) && ![...starting].some(s => s.info === info));
   }
+  const retiring = new Map<string, Promise<void>>();
   async function force(target?: string) {
+    if (!target) return retire();
+    const removal = retire(target);
+    retiring.set(target, removal);
+    try { await removal; }
+    finally { retiring.delete(target); }
+  }
+  async function retire(target?: string) {
     const pending = () => (target ? sessions.has(target) : sessions.size || starting.size || childrenAlive()) ||
       processes.alive(target);
     // Do not write to a terminal during restart, even at an apparently empty prompt.
@@ -317,6 +369,13 @@ export function createTerminals(changed: () => void) {
   }
   return {
     force,
+    async drain(stop: () => Promise<void>) {
+      draining = true;
+      try {
+        await Promise.all(continuing);
+        await stop();
+      } finally { draining = false; }
+    },
     list: () => [...sessions.values(), ...finished.values(), ...installs.values()].map(s => s.info).sort((a, b) => a.number - b.number),
     retain(ids: Set<number>) {
       for (const [id, entry] of installs) if (!ids.has(entry.info.project!)) installs.delete(id);
@@ -347,11 +406,11 @@ export function createTerminals(changed: () => void) {
       installs.set(id, installationOutput(info, child, changed));
       changed();
     },
-    registerService(project: number, path: string, child: IPty) {
+    registerService(project: number, path: string, child: IPty, stopping: () => boolean, discarded: () => boolean) {
       for (const [key, item] of installs) if (item.info.project === project) installs.delete(key);
       const id = randomBytes(24).toString('hex');
-      for (const [key, entry] of finished) if (entry.info.project === project) finished.delete(key);
-      const info = { id, number: ++next, project, path, service: true, clients: 0, joins: 0 };
+      for (const [key, entry] of finished) if (entry.info.install && entry.info.project === project) finished.delete(key);
+      const info: TerminalSession = { id, number: ++next, project, path, service: true, clients: 0, joins: 0 };
       const session = createSession(info, changed, screen => {
         processes.retire(id);
         if (!sessions.delete(id)) return;
@@ -359,9 +418,25 @@ export function createTerminals(changed: () => void) {
           snapshots.add(screen);
           void screen.finally(() => snapshots.delete(screen));
           if (!closing) finished.set(id, { info, screen });
+          if (!closing && !draining && !discarded()) {
+            const resume = async () => {
+              const previous = await screen;
+              // A project restart verifies that the old process tree is gone before reusing the tab.
+              await retiring.get(id);
+              const verify = async () => {
+                if (closing || draining || finished.get(id)?.info !== info) throw new ProjectError('outdated');
+                await verifyProject(project);
+              };
+              await this.start(project, path, verify, info.name, { info, screen: previous });
+            };
+            const pending = resume().catch(error => {
+              if (!(error instanceof ProjectError)) console.error('Unable to resume terminal', error);
+            }).finally(() => continuing.delete(pending));
+            continuing.add(pending);
+          }
         }
         changed();
-      }, child);
+      }, { child, language, stopping: () => draining || stopping() });
       processes.register(info, child.pid);
       sessions.set(id, session);
       changed();
@@ -394,8 +469,9 @@ export function createTerminals(changed: () => void) {
       session.info.name = name.trim();
       changed();
     },
-    busy: () => sessions.size > 0 || starting.size > 0 || childrenAlive() || processes.alive(),
+    busy: () => continuing.size > 0 || sessions.size > 0 || starting.size > 0 || childrenAlive() || processes.alive(),
     async inspect() {
+      await Promise.all(continuing);
       const list = [...sessions.values()];
       const ids = () => list.map(s => s.token()).join(',');
       const tokens = list.map(s => s.token());
@@ -431,16 +507,19 @@ export function createTerminals(changed: () => void) {
       };
     },
     get,
-    async start(project: number | null, path: string, verify: () => Promise<void>, name?: string) {
+    async start(project: number | null, path: string, verify: () => Promise<void>, name?: string,
+      previous?: Pick<SavedTerminal, 'info' | 'screen'>) {
       await verify();
       const key = await identity(path);
       if (closing) throw new ProjectError('busy');
-      const id = randomBytes(24).toString('hex');
-      const session = createSession({ id, number: ++next, name: name || undefined, project, path, clients: 0, joins: 0 }, changed, () => {
+      const id = previous?.info.id ?? randomBytes(24).toString('hex');
+      const session = createSession({ id, number: previous?.info.number ?? ++next, name: name || undefined, project, path,
+        serviceOutput: previous?.info.service || previous?.info.serviceOutput, clients: 0,
+        joins: previous?.info.service ? previous.info.joins + 1 : 0 }, changed, () => {
         processes.retire(id);
         if (sessions.delete(id)) changed();
         starting.delete(session);
-      });
+      }, undefined, previous?.screen);
       processes.register(session.info, session.pid);
       starting.add(session);
       try {
@@ -448,6 +527,7 @@ export function createTerminals(changed: () => void) {
         await verify();
         if (key !== await identity(path) || closing || !starting.has(session)) throw new ProjectError('outdated');
         starting.delete(session);
+        finished.delete(id);
         sessions.set(id, session);
         changed();
         return { session: id };
@@ -459,6 +539,7 @@ export function createTerminals(changed: () => void) {
     },
     async close() {
       closing = true;
+      await Promise.all(continuing);
       finished.clear();
       installs.clear();
       await Promise.all(snapshots);

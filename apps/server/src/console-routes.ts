@@ -31,7 +31,7 @@ function sameOrigin(request: FastifyRequest) {
 export function consoleRoutes(app: FastifyInstance, storage: () => ReturnType<typeof openPreferences>,
   projects: () => ReturnType<typeof createProjects>, changed: () => void, draining: () => boolean,
   soleClient: (viewer: string) => boolean) {
-  const terminals = createTerminals(changed);
+  const terminals = createTerminals(changed, () => storage().read().language, id => projects().verifyTerminal(id));
   const grants = new Map<string, { target: StreamTarget; origin: string; expires: number }>();
   const streams = new Map<WebSocket, StreamTarget | undefined>();
   const viewers = new WeakMap<WebSocket, string>();
@@ -231,6 +231,7 @@ export function consoleRoutes(app: FastifyInstance, storage: () => ReturnType<ty
         const [type, a, b] = frame;
         if (type === 'input' && draining()) return;
         if (type === 'input' && frame.length === 2 && typeof a === 'string') terminal.input(a);
+        else if (type === 'clear' && frame.length === 1 && 'clearHistory' in terminal) terminal.clearHistory();
         else if (type === 'resize' && frame.length === 3 && Number.isInteger(a) && a >= 2 && a <= 600 &&
           Number.isInteger(b) && b >= 1 && b <= 300) terminal.fit(a, b);
         else if (type === 'ack' && frame.length === 2 && Number.isInteger(a) && a > 0 && a <= outstanding) outstanding -= a;

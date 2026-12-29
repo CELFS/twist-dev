@@ -300,13 +300,13 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
     refreshCounts(recount);
   }
 
-  async function verify(entry: Entry, project: Project) {
+  async function verify(entry: Entry, project?: Project) {
     const key = await identity(entry.path);
     if (entry.parent) {
       const root = store.entries().find(e => e.id === entry.parent);
       if (!root || await identity(root.path) !== root.identity) throw new ProjectError('outdated');
       const tree = (await registered(root.path)).find(t => t.path === entry.path);
-      if (!tree || tree.branch !== project.branch || entry.identity !== key + '/' + tree.key) throw new ProjectError('outdated');
+      if (!tree || (project && tree.branch !== project.branch) || entry.identity !== key + '/' + tree.key) throw new ProjectError('outdated');
     } else if (key !== entry.identity) throw new ProjectError('outdated');
     if (closing) throw new ProjectError('busy');
   }
@@ -481,9 +481,11 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
         // Drain any preview step already inside the project lock before retiring its PTY.
         await queue;
         if (!restart() || writing.size || runner.installingAny()) throw new ProjectError('busy');
-        await terminals.force();
       }
-      await runner.drain();
+      await terminals.drain(async () => {
+        if (restart) await terminals.force();
+        await runner.drain();
+      });
     },
     stopService(id: number, session: string, expected?: { clients: number; joins: number }, allowed?: () => boolean) {
       const key = id + '/' + session;
@@ -498,11 +500,16 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
           throw new ProjectError('outdated');
         }
         previews.cancel(id);
-        try { await runner.stop(id); }
+        try { await runner.stop(id, false, !!expected); }
         finally { await scan(); }
       }).finally(() => stopping.delete(key));
       stopping.set(key, result);
       return result;
+    },
+    async verifyTerminal(id: number) {
+      const entry = store.entries().find(e => e.id === id);
+      if (!entry) throw new ProjectError('unavailable');
+      await verify(entry);
     },
     async access<T>(id: number, write: boolean | 'git', task: (checkout: Checkout) => Promise<T>, progress?: Project['gitProgress']) {
       const entry = store.entries().find(e => e.id === id);

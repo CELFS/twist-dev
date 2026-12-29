@@ -282,6 +282,7 @@ function ProjectRow({ project: p, focusView, notify, gitWrites, drafts, deselect
             onClick={p.state === 'installing' ? () => send({ action: 'stop', id: p.id }) : async () => {
               const error = await service.stop?.();
               if (error) notify(error, p.name, p.id);
+              else showOutput(p);
             }}>
             {service.busy ? <Spinner size={13} /> : <Square size={13} />}<span>{t('stop')}</span>
           </button>
