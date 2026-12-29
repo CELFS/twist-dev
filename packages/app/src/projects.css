@@ -169,6 +169,7 @@
 .project-details span { margin-top: 14px; margin-bottom: 3px; }
 .project-form, .confirm-action, .candidates { display: grid; grid-template-columns: minmax(0, 1fr); gap: 9px; font-size: 13px; }
 .project-form > :is(label, div:not(.choice)) { display: grid; gap: 5px; }
+.project-group-field .select-menu { flex: 1; min-width: 0; }
 .project-form .action, .confirm-action .action { justify-self: end; }
 .project-form input {
   width: 100%;

@@ -16,6 +16,11 @@ const GroupRows = memo(function GroupRows({ ids, row }: {
   return <>{ids.map(row)}</>;
 });
 
+export function withGroup(groups: ProjectGroup[], name: string) {
+  if (groups.some(group => group.name === name)) return groups;
+  return [...groups.slice(0, -1), { name, collapsed: false, ids: [] }, groups.at(-1)!];
+}
+
 export function regroup(groups: ProjectGroup[], ids: number[], name: string, target?: number, after = false) {
   return groups.map(group => {
     const next = group.ids.filter(id => !ids.includes(id));
@@ -200,7 +205,7 @@ export function useProjectGroups(groups: ProjectGroup[], disabled: boolean, erro
         if (!valid || disabled) return;
         const before = editing.before;
         const next = editing.name ? before.map(g => g.name === editing.name ? { ...g, name } : g)
-          : [...before.slice(0, -1), { name, collapsed: false, ids: [] }, before.at(-1)!];
+          : withGroup(before, name);
         save(before, next, () => setEditing(undefined));
       }}>
         <input aria-label={t('groupName')} autoFocus value={value} maxLength={80} onChange={e => setValue(e.target.value)} />

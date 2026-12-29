@@ -15,7 +15,7 @@ import type { DialogState } from './project-dialog';
 import type { useServiceStop } from './service-stop';
 import type { Review } from './review-panel';
 import { takeProjects, useFileDrop } from './project-drop';
-import { regroup, useProjectGroups } from './project-groups';
+import { regroup, useProjectGroups, withGroup } from './project-groups';
 import { ChangeCounts, visibleChanges } from './project-changes';
 import { localEnvFile } from './file-tabs';
 import './projects.css';
@@ -294,8 +294,8 @@ export function ProjectList({ notify, mutation, projects, selected, select, conn
   }
   const sections = stored ?? [{ name: '', collapsed: false, ids: projects.filter(p => !p.parent).map(p => p.id) }];
   const groups = sections.map(g => g.name).filter(Boolean);
-  const group = groups.includes(filter) ? filter : '';
-  const roots = projects.filter(p => !p.parent && (!group || p.group === group));
+  const activeFilter = groups.includes(filter) ? filter : '';
+  const roots = projects.filter(p => !p.parent && (!activeFilter || p.group === activeFilter));
   const chosen = useRef<Selection | null>(null);
   const drop = useFileDrop(connected && !mutation.isPending && (!dialog || dialog.kind === 'add'),
     dialog?.kind === 'add', takeProjects, initial => {
@@ -313,9 +313,7 @@ export function ProjectList({ notify, mutation, projects, selected, select, conn
       const current = sections.find(g => g.ids.includes(action.id));
       mutation.mutate({ ...action, group: null }, { onSuccess: result => {
         if (current && name !== current.name) {
-          const next = sections.some(g => g.name === name) ? sections :
-            [...sections.slice(0, -1), { name, collapsed: false, ids: [] }, sections.at(-1)!];
-          organize(regroup(next, [action.id], name));
+          organize(regroup(withGroup(sections, name), [action.id], name));
         }
         success?.(result);
       } });
@@ -336,7 +334,7 @@ export function ProjectList({ notify, mutation, projects, selected, select, conn
   }
   const organizer = useProjectGroups(sections, disabled, error, (before, groups, done) =>
     send({ action: 'organize', before, groups }, () => {
-      if (group && !groups.some(g => g.name === group)) setFilter('');
+      if (activeFilter && !groups.some(g => g.name === activeFilter)) setFilter('');
       done?.();
     }));
   const gitWrites = useGitWrites();
@@ -354,7 +352,7 @@ export function ProjectList({ notify, mutation, projects, selected, select, conn
           <FolderOpen className="accent" size={19} aria-hidden /><span className="truncate">{t('projects')}</span>
           <span className="change-group-count">{roots.length}</span>
         </h1>
-        {groups.length > 0 && <SelectMenu label={t('group')} value={group} onChange={setFilter}
+        {groups.length > 0 && <SelectMenu label={t('groupFilter')} value={activeFilter} onChange={setFilter}
           options={[{ label: t('allGroups'), value: '' }, ...groups.map(value => ({ label: value, value }))]} />}
         <IconButton label={t('standaloneTerminal')} disabled={disabled} onClick={() => terminal()}>
           <Terminal size={15} aria-hidden />
@@ -371,7 +369,7 @@ export function ProjectList({ notify, mutation, projects, selected, select, conn
       {!roots.length && !groups.length ? <div className="project-empty rounded-lg border">
         <img src="/twist-dev.svg" width="30" height="30" alt="" />
         {connected ? <p>{t('noProjects')}</p> : <Loading label={t('connecting')} />}
-      </div> : organizer.list(group, organize, connected ? projects : [], selected, locate, (id, onDrag) => {
+      </div> : organizer.list(activeFilter, organize, connected ? projects : [], selected, locate, (id, onDrag) => {
           const p = projects.find(p => p.id === id && !p.parent);
           if (!p) return null;
           const trees = projects.filter(child => child.parent === p.id);
@@ -391,7 +389,7 @@ export function ProjectList({ notify, mutation, projects, selected, select, conn
           );
         })}
       {dialog && <Suspense fallback={<Loading label={t('loading')} />}>
-        <ProjectDialog dialog={dialog} projects={projects} send={send} busy={disabled} error={error} dragging={drop.over}
+        <ProjectDialog dialog={dialog} projects={projects} groups={groups} send={send} busy={disabled} error={error} dragging={drop.over}
           remove={project => edit({ kind: 'remove', project })}
           close={() => { if (!mutation.isPending && !drop.busy) edit(); }} />
       </Suspense>}

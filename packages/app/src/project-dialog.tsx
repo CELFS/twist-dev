@@ -13,6 +13,7 @@ export type DialogState = { kind: 'add'; initial?: Selection & { workspace: bool
 interface Props {
   dialog: DialogState;
   projects: Project[];
+  groups: string[];
   busy: boolean;
   dragging: boolean;
   error: string;
@@ -55,11 +56,17 @@ function RemoveProject({ project, busy, remove }: Pick<Props, 'busy' | 'remove'>
   </button>;
 }
 
-function ProjectSettings({ project, dialog, busy, send, close, remove }: Props & { project: Project }) {
+function ProjectSettings({ project, dialog, groups, busy, send, close, remove }: Props & { project: Project }) {
   const { t } = useLocale();
   const [name, setName] = useState(project.name);
   const [mainReminder, remind] = useState(project.mainReminder);
-  const [group, setGroup] = useState(project.group);
+  const [selectedGroup, setSelectedGroup] = useState(project.group);
+  const [newGroup, setNewGroup] = useState<string>();
+  const creating = newGroup !== undefined;
+  const group = newGroup?.trim() ?? selectedGroup;
+  const duplicate = creating && groups.includes(group);
+  const missing = !creating && !!group && !groups.includes(group);
+  const validGroup = !!project.parent || (creating ? !!group && !duplicate : !missing);
   const portField = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (dialog.kind === 'save' && dialog.focusPort) {
@@ -73,7 +80,7 @@ function ProjectSettings({ project, dialog, busy, send, close, remove }: Props &
   const options = [{ value: '', label: t('off') }];
   if (project.automatic) options.push({ value: '@auto', label: t('automatic') });
   options.push(...project.scripts.map(value => ({ value, label: value })));
-  const valid = options.some(o => o.value === script) && (!script || /^\d+$/.test(port) && +port > 0 && +port <= 65535);
+  const valid = validGroup && options.some(o => o.value === script) && (!script || /^\d+$/.test(port) && +port > 0 && +port <= 65535);
   return (
     <form className="project-form" onSubmit={e => {
       e.preventDefault();
@@ -82,7 +89,19 @@ function ProjectSettings({ project, dialog, busy, send, close, remove }: Props &
         port: script ? Number(port) : null, manager, script: script === '@auto' ? '' : script }, close);
     }}>
       <label>{t('projectName')}<input required value={name} onChange={e => setName(e.target.value)} /></label>
-      {!project.parent && <label>{t('group')}<input value={group} onChange={e => setGroup(e.target.value)} /></label>}
+      {!project.parent && <div>
+        {t(creating ? 'groupName' : 'group')}
+        <div className="project-group-field flex items-center gap-2 min-w-0">
+          {creating ? <input className="min-w-0" aria-label={t('groupName')} autoFocus required maxLength={80}
+            disabled={busy} value={newGroup} onChange={e => setNewGroup(e.target.value)} /> :
+            <SelectMenu label={t('group')} value={selectedGroup} disabled={busy} onChange={setSelectedGroup}
+              options={[{ label: t('ungrouped'), value: '' }, ...groups.map(value => ({ label: value, value }))]} />}
+          <button type="button" className="action shrink-0" disabled={busy}
+            onClick={() => setNewGroup(creating ? undefined : '')}>{t(creating ? 'cancel' : 'createGroup')}</button>
+        </div>
+        {duplicate && <p role="alert" className="error">{t('duplicateGroup')}</p>}
+        {missing && <p role="alert" className="error">{t('outdated')}</p>}
+      </div>}
       {options.length > 1 || project.port ? <>
         <div>{t('startScript')}<SelectMenu label={t('startScript')} value={script} options={options} onChange={setScript} /></div>
         {script && <>

@@ -18,6 +18,8 @@ While the service is running, you can also open [127.0.0.1:4311](http://127.0.0.
 
 The workspace shows the host, operating system, CPU architecture, Node.js version, and number of connected browser and desktop clients. Language, theme, panel sizes, and panel visibility sync across connected windows.
 
+Open **Workspace preferences** from the gear to change the theme and language or check and restore terminal removal prompts. On desktop, choose whether project previews, batch previews and external review links open in the background or switch to the browser.
+
 The top bar switches clients without closing the original window. It carries the current project or worktree, open folder, file or Git diff, panel tabs, selected terminal, log view and review selection. Both clients attach to the same running processes. You can still navigate each window independently.
 
 Switching copies the current file draft and commit message through the local service. The receiving editor starts with auto save off for an unsaved draft. A different unsaved file draft requires confirmation, and a nonempty commit message in the destination takes priority. Drafts do not merge as you type. The handoff expires after 30 seconds or the first successful claim. The browser URL carries only a one-time ticket.
@@ -35,7 +37,7 @@ Use the gear button to change the language or theme. Use the three panel buttons
 On macOS, choose **Add project** and select a local folder or a `.code-workspace` file. Review the paths and select the folders you trust. The importer reads local folder entries only. Adding a project leaves its services stopped.
 
 - Select a project name to see its details. Use the folder button to reveal its directory in Finder or the copy button to copy the directory name.
-- Use project settings to change the display name and group. Drag the handle to reorder a project and its worktrees together. The order and port assignments are stored independently.
+- Use project settings to change the display name, select an existing group, create a group or choose **Ungrouped**. Save the workspace to keep its group changes separate from other workspaces. Drag the handle to reorder a project and its worktrees together. The order and port assignments are stored independently.
 - Expand **Worktrees** to see other registered worktrees in sibling directories. Each has its own service settings. Switching branches preserves its assigned port.
 - Removing a project clears its registration and associated worktree settings. Stop managed processes first. Files and Git registrations stay on disk.
 

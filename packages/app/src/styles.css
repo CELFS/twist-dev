@@ -63,6 +63,7 @@ body:has([role="dialog"], [role="menu"]) .topbar[data-native] { -webkit-app-regi
 .indicator { width: 7px; height: 7px; border-radius: 50%; background: #dc992c; }
 .indicator[data-connected="true"] { background: var(--accent); }
 .choice { background: var(--surface); }
+.preference .choice { flex-wrap: wrap; }
 .choice button { cursor: pointer; color: var(--muted); }
 .choice button:hover:not(:disabled) { color: var(--ink); }
 .choice button[aria-pressed="true"] { color: var(--accent); background: var(--selected); }

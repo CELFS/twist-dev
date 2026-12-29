@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.52
+
+- Open workspace preferences to change the theme and language, check or restore terminal removal prompts, and choose how desktop previews and review links open.
+- Choose an existing group, create one or select Ungrouped in project settings. Projects move with their worktrees, and saved workspaces keep their own groups.
+
 ## 0.1.51
 
 - Open incoming and outgoing counts to inspect commits and diffs. Refresh local status, fetch a remote, push to a verified destination or pull by fast-forward only.
