@@ -13,7 +13,7 @@ import { useRecordPending } from './record-draft';
 import { ClientSwitch } from './client-switch';
 import { BranchStatus } from './branch-status';
 import { UpdateButton } from './update-button';
-import { IconButton, Loading, Modal, Pane, ResizeHandle, SelectMenu, ToggleMenu } from '@twist/ui';
+import { IconButton, Loading, Modal, Pane, ResizeHandle, SelectMenu, ToggleMenu, Tooltip } from '@twist/ui';
 import { fitLayout, panelHint, panelKeys, quickOpenHint, shortcutPanel, visibility } from './layout';
 import { useRetained } from './disclosure';
 import { usePanelPreview } from './panel-preview';
@@ -547,7 +547,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
     function reveal() {
       const change: Partial<Layout> = {};
       if (panel && tab !== panel) change.leftTab = panel;
-      if (mode === 'preview') peek.preview('left');
+      if (mode === 'preview') peek.previewProject();
       else if (!leftVisible) change.leftOpen = true;
       if (Object.keys(change).length) save(change);
     }
@@ -685,6 +685,16 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
     checked: layout[visibility(panel)],
     toggle: () => toggle(panel),
   }));
+  const [leftButton, ...rightButtons] = panelKeys.map((panel, i) => {
+    const Icon = icons[panel];
+    const item = items[i]!;
+    return (
+      <IconButton key={panel} label={item.label} hint={item.hint} aria-pressed={item.checked}
+        aria-controls={panel} {...peek.trigger(panel)} onClick={item.toggle} disabled={disabled}>
+        <Icon size={17} aria-hidden />
+      </IconButton>
+    );
+  });
   function captureSpace(name: string, includeSessions = true) {
     if (!state || (space && projects.length !== space.projects.length)) throw new Error('workspaceInvalid');
     const saved = captureProfile(name, projects, state.groups, tabs, layout, includeSessions ? state.terminals : [], selected, path, panels());
@@ -722,6 +732,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
     setJump(undefined);
     setVisit(v => v + 1);
   }
+  const product = 'Twist Dev ' + TWIST_VERSION;
   const empty = (message: string) => <p className="empty">{message}</p>;
   return (
     <CommandWorkspace value={{ projects, notify: notices.notify }}>
@@ -733,10 +744,16 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
       {output.modal}
       {review.dialog}
       <header className="topbar flex items-center gap-2" data-native={native || undefined}>
-        <img src="/twist-dev.svg" width="24" height="24" alt="" className="shrink-0" />
-        <strong className="whitespace-nowrap text-sm">Twist Dev</strong>
-        <small className="build-version muted tabular-nums">{TWIST_VERSION}</small>
+        <Tooltip.Root>
+          <Tooltip.Trigger asChild>
+            <img src="/twist-dev.svg" width="24" height="24" alt={product} className="shrink-0" tabIndex={0} />
+          </Tooltip.Trigger>
+          <Tooltip.Portal>
+            <Tooltip.Content side="bottom" sideOffset={6} collisionPadding={8} className="tip">{product}</Tooltip.Content>
+          </Tooltip.Portal>
+        </Tooltip.Root>
         <div className="toolbar-actions flex shrink-0">
+          {leftButton}
           <IconButton label={t('navigateBack')} disabled={!nav.back.length || fileTabs.saving} onClick={() => travel('back')}><ArrowLeft size={14} /></IconButton>
           <IconButton label={t('navigateForward')} disabled={!nav.forward.length || fileTabs.saving} onClick={() => travel('forward')}><ArrowRight size={14} /></IconButton>
         </div>
@@ -752,16 +769,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
             privateDraft={tabs.find(item => item.path === localEnvFile && item.draft.current)?.path}
             capture={capture} resume={resume} onBusy={setTransferring} />
           <div role="group" aria-label={t('layout')} className="flex items-center">
-            {panelKeys.map((panel, i) => {
-              const Icon = icons[panel];
-              const item = items[i]!;
-              return (
-                <IconButton key={panel} label={item.label} hint={item.hint} aria-pressed={item.checked}
-                  aria-controls={panel} {...peek.trigger(panel)} onClick={item.toggle} disabled={disabled}>
-                  <Icon size={17} aria-hidden />
-                </IconButton>
-              );
-            })}
+            {rightButtons}
             <ToggleMenu items={items} disabled={disabled} action={{ label: t('resetLayout'), run: () => save(defaultLayout) }}
               trigger={<IconButton label={t('layout')}><LayoutGrid size={16} aria-hidden /></IconButton>} />
           </div>

@@ -299,19 +299,14 @@
 .quick-open {
   display: flex; align-items: center; justify-content: center; gap: 6px;
   position: absolute; left: 50%; transform: translateX(-50%);
-  width: min(36vw, 420px, 100% - 604px); height: 26px;
+  width: min(36vw, 420px, 100% - 424px); height: 26px;
   padding-inline: 6px; color: var(--ink); font-size: 13px; border-radius: 6px; cursor: pointer;
 }
 .quick-open:hover { background: var(--hover); }
 .quick-open svg { flex-shrink: 0; }
-@media (max-width: 780px) {
-  .quick-open { position: static; transform: none; flex: 1; min-width: 24px; }
-}
-@media (max-width: 580px) {
-  .topbar[data-native] > strong { display: none; }
-}
 @media (max-width: 465px) {
-  .quick-open span, .topbar > img { display: none; }
+  .quick-open { position: static; transform: none; flex: 1; min-width: 24px; }
+  .quick-open span { display: none; }
   .topbar .icon-button:not(.client-switch) { width: 22px; }
   .topbar[data-native] { gap: 2px; }
   .topbar[data-native] .client-switch { padding-inline: 2px; }

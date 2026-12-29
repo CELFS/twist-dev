@@ -2,10 +2,11 @@
 
 ## 0.1.60
 
+- The left sidebar button now sits beside the logo. Hover over the logo to see the app name and version.
 - Add project shows the chosen folders in the drop area and marks duplicates. Add all available folders without selecting them again.
 - Hover near the left, right or bottom edge of the window to preview a collapsed panel without resizing the workspace.
 - Keep the Git diff toolbar at a stable height so scrolling past a change in a narrow panel no longer makes the view jump or flicker.
-- Select a project in Projects or Focus to preview the collapsed left sidebar without changing the layout.
+- Select a project in Projects or Focus to preview the collapsed left sidebar without changing the layout. The preview closes when you interact elsewhere or after 3 seconds if the pointer stays outside.
 - Split a terminal or remove a session without a confirmation dialog. Removing a live session stops it for all connected windows.
 - The terminal icon in each project row turns green while the project has an active terminal and returns to its usual color when the last one closes. Hovering over the icon no longer adds a background.
 - Group imported and generated checks under collapsible headings in Review and Focus review, with optional nesting. Review remembers expanded and collapsed groups separately for each project and version in the same window.

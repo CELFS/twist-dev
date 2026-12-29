@@ -33,7 +33,6 @@ input, textarea, [contenteditable]:not([contenteditable="false"]),
 #root :where(*:not(.monaco-host *)) { border-color: var(--line); }
 .panel { background: var(--panel); }
 .topbar { padding: calc(var(--panel-gap) - 3px) 0 0 var(--panel-gap); }
-.build-version { font-size: 11px; padding-right: 9px; border-right: 1px solid var(--line); }
 .topbar .icon-button { padding-block: 0; }
 .topbar .toolbar-settings { margin-left: 4px; padding-left: 4px; }
 .topbar .toolbar-settings .icon-button { justify-content: end; padding-right: var(--panel-gap); }
@@ -50,11 +49,9 @@ input, textarea, [contenteditable]:not([contenteditable="false"]),
   -webkit-app-region: drag;
 }
 :root[data-native-fullscreen] .topbar[data-native] { padding-left: var(--panel-gap); }
-.topbar[data-native] :is(button, [role="group"], .client-switch),
+.topbar[data-native] :is(img, button, [role="group"], .client-switch),
 body:has([role="dialog"], [role="menu"]) .topbar[data-native] { -webkit-app-region: no-drag; }
 @media (max-width: 510px) {
-  .topbar > strong { display: none; }
-  .build-version { padding-right: 3px; }
   .topbar .icon-button { width: 26px; }
 }
 .topbar .client-switch { flex-shrink: 0; width: auto; grid-auto-flow: column; gap: 2px; padding-inline: 5px; }

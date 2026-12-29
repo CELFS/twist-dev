@@ -6,22 +6,22 @@ const travelDelay = 550;
 const popup = () => document.querySelector('[role="dialog"], [role="menu"]');
 
 export function usePanelPreview(layout: Layout, disabled: boolean) {
-  const [active, setActive] = useState<Panel>();
+  const [active, setActive] = useState<{ panel: Panel; fromProject?: boolean }>();
   const edge = useRef<Panel>(undefined);
   const opening = useRef<number>(undefined);
   const closing = useRef<number>(undefined);
   const distance = useRef<number>(undefined);
-  const floating = active && !disabled && !layout[visibility(active)] ? active : undefined;
+  const floating = active && !disabled && !layout[visibility(active.panel)] ? active.panel : undefined;
 
   function cancel() {
     window.clearTimeout(opening.current);
     window.clearTimeout(closing.current);
     distance.current = undefined;
   }
-  function preview(panel: Panel) {
-    if (disabled || layout[visibility(panel)]) return;
+  function previewProject() {
+    if (disabled || layout.leftOpen) return;
     cancel();
-    setActive(panel);
+    setActive({ panel: 'left', fromProject: true });
   }
   function dismiss() {
     cancel();
@@ -76,6 +76,26 @@ export function usePanelPreview(layout: Layout, disabled: boolean) {
     };
   }, [floating]);
 
+  useEffect(() => {
+    if (!active?.fromProject || !floating) return;
+    leave(3000);
+    function outside(event: Event) {
+      if (event instanceof KeyboardEvent && (event.isComposing || event.key === 'Escape')) return;
+      if (event.target instanceof Element && event.target.closest('[data-floating], [role="dialog"], [role="menu"]')) return;
+      dismiss();
+    }
+    window.addEventListener('pointerdown', outside, true);
+    window.addEventListener('click', outside, true);
+    window.addEventListener('wheel', outside, { capture: true, passive: true });
+    window.addEventListener('keydown', outside, true);
+    return () => {
+      window.removeEventListener('pointerdown', outside, true);
+      window.removeEventListener('click', outside, true);
+      window.removeEventListener('wheel', outside, true);
+      window.removeEventListener('keydown', outside, true);
+    };
+  }, [active, floating]);
+
   function canPreview(panel: Panel, event: React.PointerEvent) {
     return event.pointerType !== 'touch' && !event.buttons && !disabled && !layout[visibility(panel)];
   }
@@ -86,7 +106,7 @@ export function usePanelPreview(layout: Layout, disabled: boolean) {
         if (floating === panel) return cancel();
         window.clearTimeout(opening.current);
         opening.current = window.setTimeout(() => {
-          if (!popup() && !editing()) setActive(panel);
+          if (!popup() && !editing()) setActive({ panel });
         }, 220);
       },
       onPointerLeave() {
@@ -134,5 +154,5 @@ export function usePanelPreview(layout: Layout, disabled: boolean) {
       onPointerLeave: floating === id ? () => leave(180) : undefined,
     };
   }
-  return { floating, trigger, edges, panel, preview, dismiss, cancelOpening: () => window.clearTimeout(opening.current) };
+  return { floating, trigger, edges, panel, previewProject, dismiss, cancelOpening: () => window.clearTimeout(opening.current) };
 }
