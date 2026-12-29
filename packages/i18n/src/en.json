@@ -1797,5 +1797,9 @@
   "checkUsageTree": "Process tree and memory share",
   "checkUsageTreeNote": "Use a project service and a separate terminal running a command.",
   "checkUsageTreeSteps": "Hover over CPU and memory on desktop and web. Expand and collapse groups, then stop the service and end the command.",
-  "checkUsageTreeExpected": "Each PID counts once. Groups show subtotals. The new shell appears under terminals. Exited commands disappear and the status bar keeps its original scope."
+  "checkUsageTreeExpected": "Each PID counts once. Groups show subtotals. The new shell appears under terminals. Exited commands disappear and the status bar keeps its original scope.",
+  "checkWindows": "Windows desktop installation and services",
+  "checkWindowsNote": "Use Windows x64 and a project with spaces in its path. Have Git and the project package manager on PATH.",
+  "checkWindowsSteps": "Install and open the app. Add the project, check Git history, open PowerShell and start the service. Restart it, stop it, reopen the app and uninstall.",
+  "checkWindowsExpected": "The desktop and browser share the workspace. After restart only the new service owns the port. Stopping releases it and returns a prompt. Reopening preserves the workspace and uninstall removes the app."
 }

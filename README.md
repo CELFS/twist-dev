@@ -14,6 +14,12 @@
 
 While the service is running, you can also open [127.0.0.1:4311](http://127.0.0.1:4311) directly. Closing the desktop window leaves active projects, terminals and other clients running. See [Package for macOS](#package-for-macos) for build and shutdown commands.
 
+## Open the workspace on Windows
+
+Run the x64 installer and open **Twist Dev**. The installer is unsigned. The app includes Node.js and uses Windows PowerShell for terminals. Add Git and your project's package manager to PATH. Choose **Add project** or drop folders and workspace files on the desktop app.
+
+Desktop and browser share the same local service. Workspace data lives in `%LOCALAPPDATA%\Twist Dev\workspace`. Use **Quit completely** before uninstalling from Windows Settings.
+
 ## Workbench
 
 The workspace shows the host, operating system, CPU architecture, Node.js version, and number of connected browser and desktop clients. Language, theme, panel sizes, and panel visibility sync across connected windows.
@@ -212,7 +218,7 @@ Choose **Standalone terminal** or the terminal button on a project or worktree. 
 
 ## Requirements
 
-- macOS for the system folder picker and interactive terminals
+- macOS for development and local desktop packaging
 - Node.js 24.22.1 or a newer 24.x release
 - pnpm 10.34.7
 
@@ -268,6 +274,16 @@ The desktop command starts the service in the background or reuses the running b
 Stop the background service before switching to development mode or replacing a running build. Open clients reconnect when the service returns. Reload the page to pick up a new web build.
 
 `pnpm build` checks TypeScript and builds the web app, local service, and Electron main process. Run `pnpm typecheck` for a type check alone.
+
+## Package for Windows x64
+
+On macOS, use the Node.js version in `.nvmrc`, Clang and a Rust toolchain with LLD.
+
+```sh
+pnpm package:win
+```
+
+The build verifies the Windows Node.js and Electron downloads, compiles the process helper and creates an unsigned per-user NSIS installer under `dist/<version>/`. Test installation, PowerShell, service restart and uninstall on Windows x64.
 
 ## Package for macOS
 

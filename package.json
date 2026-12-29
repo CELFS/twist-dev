@@ -1,6 +1,6 @@
 {
   "name": "twist-dev",
-  "version": "0.1.63",
+  "version": "0.1.64",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@10.34.7",
@@ -12,6 +12,7 @@
     "typecheck": "tsc --noEmit",
     "build": "pnpm typecheck && pnpm -r --if-present run build",
     "build:desktop": "pnpm --filter @twist/desktop build",
+    "package:win": "pnpm build && pnpm --filter @twist/desktop package:win",
     "package:mac": "pnpm build && pnpm --filter @twist/desktop package:mac",
     "start": "pnpm --filter @twist/server start",
     "start:desktop": "pnpm service:start && pnpm --filter @twist/desktop start",

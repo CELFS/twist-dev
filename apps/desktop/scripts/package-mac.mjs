@@ -4,17 +4,15 @@
 // TWIST_TEAM_ID=<team> TWIST_BUILD=<sequence> node apps/desktop/scripts/package-mac.mjs --release
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { access, copyFile, cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
-import { constants } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
-import { build as bundle } from 'esbuild';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { join, resolve } from 'node:path';
+import { prepare } from './prepare-runtime.mjs';
 import { bundleVersion, releaseBuild, releaseName } from '../../../packages/core/src/update.ts';
 import { publishLocal } from './local-build.mjs';
 
 if (process.platform !== 'darwin') throw new Error('Run the macOS build on macOS.');
 const desktop = resolve(import.meta.dirname, '..');
 const root = resolve(desktop, '../..');
-const server = join(root, 'apps/server');
 const dist = join(root, 'dist');
 const electron = join(desktop, 'node_modules/electron/dist');
 const metadata = JSON.parse(await readFile(join(desktop, 'package.json'), 'utf8'));
@@ -73,72 +71,13 @@ function releaseIdentity() {
 const release = distribution ? releaseIdentity() : undefined;
 if (release) execFileSync('pnpm', ['build'], { cwd: root, stdio: 'inherit' });
 
-async function prepare(app, runtime) {
-  // Stage only runtime files. The shell has no workspace dependencies after bundling.
-  await mkdir(app);
-  await copyFile(join(desktop, 'dist/main.cjs'), join(app, 'main.cjs'));
-  await copyFile(join(desktop, 'dist/preload.cjs'), join(app, 'preload.cjs'));
-  await writeFile(join(app, 'package.json'), JSON.stringify({
-    name: 'twist-dev', productName, version, main: 'main.cjs', private: true,
-    description: 'A local development workspace for browser and desktop.',
-  }));
-  const bin = join(runtime, 'bin');
-  await mkdir(bin, { recursive: true });
-  const node = join(bin, 'node');
-  await copyFile(process.execPath, node);
-  // Keep exported symbols for native modules. Only strip the staged executable.
-  execFileSync('/usr/bin/strip', ['-x', node]);
-  execFileSync('/usr/bin/codesign', ['--force', '--sign', '-', node]);
-  await copyFile(resolve(dirname(process.execPath), '../LICENSE'), join(runtime, 'LICENSE.node'));
-  await cp(join(root, 'apps/web/dist'), join(runtime, 'apps/web/dist'), { recursive: true });
-
-  const outdir = join(runtime, 'apps/server/dist');
-  await mkdir(join(runtime, 'apps/server/shell'), { recursive: true });
-  await copyFile(join(server, 'shell/.zshrc'), join(runtime, 'apps/server/shell/.zshrc'));
-  const parser = join(server, 'node_modules/jsonc-parser');
-  const { module } = JSON.parse(await readFile(join(parser, 'package.json'), 'utf8'));
-  await bundle({
-    absWorkingDir: root,
-    entryPoints: ['apps/server/src/main.ts', 'apps/server/src/cli.ts', 'apps/server/src/search-worker.ts'],
-    platform: 'node', target: 'node24', format: 'esm', outdir, bundle: true,
-    alias: { 'jsonc-parser': join(parser, module) },
-    define: { TWIST_PACKAGED: 'true' },
-    banner: {
-      js: "const require = process.getBuiltinModule('node:module').createRequire(import.meta.url), __dirname = import.meta.dirname, __filename = import.meta.filename;",
-    },
-  });
-  // The native binding and its launch helper must remain executable outside the ASAR.
-  const pty = join(server, 'node_modules/node-pty');
-  const native = 'prebuilds/darwin-' + arch;
-  await mkdir(join(outdir, native), { recursive: true });
-  await copyFile(join(server, 'dist/pty.cjs'), join(outdir, 'pty.cjs'));
-  for (const file of ['pty.node', 'spawn-helper', 'preview-helper']) {
-    await copyFile(join(server, 'dist', native, file), join(outdir, native, file));
-  }
-  await access(join(outdir, native, 'spawn-helper'), constants.X_OK);
-  await access(join(outdir, native, 'preview-helper'), constants.X_OK);
-  // esbuild inserts the banner outside its name resolution. Check the final entry points with the staged Node.
-  for (const entry of ['cli.js', 'main.js', 'search-worker.js', 'pty.cjs']) {
-    execFileSync(node, ['--check', join(outdir, entry)]);
-  }
-  await copyFile(join(pty, 'LICENSE'), join(runtime, 'LICENSE.node-pty'));
-
-  // Local rebuilds can share a version number while serving different user interfaces.
-  const hash = createHash('sha256').update(JSON.stringify([version, process.version, arch]));
-  const files = await readdir(join(runtime, 'apps'), { recursive: true, withFileTypes: true });
-  for (const file of files.filter(entry => entry.isFile()).map(entry => join(entry.parentPath, entry.name)).sort()) {
-    hash.update(file.slice(runtime.length)).update(await readFile(file));
-  }
-  await writeFile(join(runtime, 'package.json'), JSON.stringify({ type: 'module', build: hash.digest('hex'), release }));
-}
-
 await mkdir(dist, { recursive: true });
 const stage = await mkdtemp(join(dist, '.mac-'));
 const output = release ? dist : join(stage, 'product');
 try {
   const app = join(stage, 'shell');
   const runtime = join(stage, 'runtime');
-  await prepare(app, runtime);
+  await prepare({ app, runtime, version, arch, productName, release });
   process.env.TMPDIR = stage;
   if (!release) process.env.CSC_IDENTITY_AUTO_DISCOVERY = 'false';
   const { build, Platform, Arch } = await import('electron-builder');

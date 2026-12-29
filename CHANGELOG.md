@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.64
+
+- Add a Windows x64 installer with a bundled local runtime, PowerShell terminals and process tracking for project services.
+
 ## 0.1.63
 
 - Expand the CPU and memory panel to inspect the app, local service, managed project tasks and terminal processes. Each process contributes once to the total. The status bar keeps its original scope.
