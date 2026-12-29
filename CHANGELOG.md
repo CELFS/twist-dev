@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.60
+
+- The terminal icon in each project row turns green while the project has an active terminal and returns to its usual color when the last one closes. Hovering over the icon no longer adds a background.
+
 ## 0.1.59
 
 - Restart from the app menu, About or a ready update without confirming individual terminals. Unsubmitted lines are discarded and managed commands and services stop before the app reopens.

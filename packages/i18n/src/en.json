@@ -1625,5 +1625,14 @@
   "checkRestartClients": "Protect edits across windows",
   "checkRestartClientsNote": "Connect the desktop app and a browser to the same workspace.",
   "checkRestartClientsSteps": "Try restarting with unsaved edits in each window in turn. Save the edits, close the desktop window normally, reopen it and trigger restart twice in quick succession.",
-  "checkRestartClientsExpected": "Unsaved edits stay intact. Closing a shared window keeps the workspace available. A single restart completes and the browser reconnects."
+  "checkRestartClientsExpected": "Unsaved edits stay intact. Closing a shared window keeps the workspace available. A single restart completes and the browser reconnects.",
+  "releaseSummary60": "A green terminal icon marks projects with active terminals. Hovering over it no longer adds a background.",
+  "checkProjectTerminals": "Terminal status by project",
+  "checkProjectTerminalsNote": "Use two projects with no open terminals. Run a service only in the first project.",
+  "checkProjectTerminalsSteps": "Open two terminals in the second project and one in the first. Switch between projects. Close the second project’s terminals one at a time, then close the first project’s terminal.",
+  "checkProjectTerminalsExpected": "Only projects with active terminals show a green terminal icon. Each icon returns to its usual color when the last terminal closes, regardless of service status or project selection.",
+  "checkTerminalButton": "Terminal button hover and focus",
+  "checkTerminalButtonNote": "Find the terminal icon to the right of the logs button in a project row.",
+  "checkTerminalButtonSteps": "Move the pointer over the button and away again before and after opening a terminal. Click the edge of the icon, then use Tab to focus the button and press Enter.",
+  "checkTerminalButtonExpected": "The button has no background at rest or on hover. The tooltip appears on hover and keyboard focus is visible. Clicking and pressing Enter both open the project terminal."
 }
