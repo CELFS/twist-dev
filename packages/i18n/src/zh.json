@@ -645,8 +645,8 @@
   "checkProjectFilesExpected": "文件名和识别状态随选择更新，不显示环境变量值，也不运行脚本。",
   "checkToolUsage": "CPU 和内存占用",
   "checkToolUsageNote": "工具自身的资源统计不包含托管服务和终端命令。",
-  "checkToolUsageSteps": "等待两次采样后，对比桌面端和网页端的状态栏。悬停查看统计范围与单位。",
-  "checkToolUsageExpected": "桌面端包含应用和本地后台。网页端标明仅统计本地后台。过期数据不再显示。",
+  "checkToolUsageSteps": "等待两次采样后，分别在桌面端和网页端悬停底栏 CPU 和内存总数，再用 Tab 聚焦。",
+  "checkToolUsageExpected": "面板按常驻内存从高到低列出各进程、PID 和 CPU 占用。桌面端合计包含应用和本地后台，网页端仅显示本地后台。过期数据不再显示。",
   "checkServiceStop": "停止托管服务",
   "checkServiceStopNote": "项目行的红色停止按钮和服务终端控制同一个服务。",
   "checkServiceStopSteps": "从项目行停止服务，重新查看终端。再次启动服务后，从服务终端停止。",
@@ -1761,5 +1761,16 @@
   "checkGraphActionsNote": "使用含本地分支、跟踪分支和测试远端的临时仓库。",
   "checkGraphActionsSteps": "依次选中不同提交。打开提交、拉取、推送和抓取入口，核对当前分支和远端。新建分支并切换，选择其他分支合入。用已暂存和未跟踪文件测试贮藏。各面板先取消一次，再重新操作。",
   "checkGraphActionsExpected": "只有选中提交带外圈。操作图标位于分支名前。提交、拉取和推送角标分别显示变更文件数、待拉取和待推送的提交数，数量为零时不显示。提交按钮打开 Git 面板。取消不改变仓库，其他操作按面板显示的来源、目标和文件选项执行。",
-  "unpinSidebar": "取消固定侧栏"
+  "unpinSidebar": "取消固定侧栏",
+  "resourceUsage": "资源占用",
+  "usageProcess": "进程",
+  "processTypeBrowser": "主进程",
+  "processTypeTab": "渲染进程",
+  "processTypeUtility": "辅助进程",
+  "processTypeZygote": "进程孵化器",
+  "processTypeSandboxhelper": "沙箱辅助进程",
+  "processTypeGPU": "GPU 进程",
+  "processTypePepperPlugin": "Pepper 插件",
+  "processTypePepperPluginBroker": "Pepper 插件代理",
+  "processTypeUnknown": "未知进程"
 }

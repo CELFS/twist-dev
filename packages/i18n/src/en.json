@@ -645,8 +645,8 @@
   "checkProjectFilesExpected": "The matching filenames and manifest status update without exposing environment values or running scripts.",
   "checkToolUsage": "CPU and memory",
   "checkToolUsageNote": "Usage is sampled separately from managed services and terminal commands.",
-  "checkToolUsageSteps": "Compare the status bar on desktop and web after two samples. Hover for scope and units.",
-  "checkToolUsageExpected": "Desktop includes the app and local service. Web identifies the local service only. Stale values disappear.",
+  "checkToolUsageSteps": "After two samples, hover over the CPU and memory totals on desktop and web, then focus them with Tab.",
+  "checkToolUsageExpected": "The panel lists processes by resident memory, with PID and CPU usage. Desktop totals include the app and local service. Web shows only the local service. Stale values disappear.",
   "checkServiceStop": "Stop a managed service",
   "checkServiceStopNote": "The red Stop button and the service terminal stop the same service.",
   "checkServiceStopSteps": "Stop a service from its project row. Reopen the terminal, start the service again and stop it from the terminal.",
@@ -1761,5 +1761,16 @@
   "checkGraphActionsNote": "Use a disposable repository with local and tracking branches and a test remote.",
   "checkGraphActionsSteps": "Select a commit, then another. Open Commit, Pull, Push and Fetch. Check the current branch and remote. Create a branch, switch to it, and merge a different branch. Test Stash with staged and untracked files. Cancel each dialog before repeating the operation.",
   "checkGraphActionsExpected": "Only the selected commit has an outer ring. Actions appear before the branch name. Commit, Pull and Push badges show changed files, incoming commits and outgoing commits respectively when counts are positive. Commit opens the Git panel. Canceling leaves the repository unchanged. Other actions use the displayed source, destination and file options.",
-  "unpinSidebar": "Unpin sidebar"
+  "unpinSidebar": "Unpin sidebar",
+  "resourceUsage": "Resource usage",
+  "usageProcess": "Process",
+  "processTypeBrowser": "Main process",
+  "processTypeTab": "Renderer",
+  "processTypeUtility": "Utility",
+  "processTypeZygote": "Zygote",
+  "processTypeSandboxhelper": "Sandbox helper",
+  "processTypeGPU": "GPU",
+  "processTypePepperPlugin": "Pepper plugin",
+  "processTypePepperPluginBroker": "Pepper plugin broker",
+  "processTypeUnknown": "Unknown process"
 }

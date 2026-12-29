@@ -178,6 +178,14 @@ aside[data-floating] > .pane > .pane-header > .pane-tools { display: flex; flex:
 }
 #right .pane-tab[data-drop] { outline: 1px dashed var(--accent); outline-offset: -2px; cursor: grabbing; }
 .service-summary .popup.service-popover { bottom: 22px; max-height: min(50dvh, 420px); }
+.popup.service-popover.usage-popover { width: min(376px, calc(100vw - 24px)); white-space: normal; }
+.usage-popover table { width: 100%; margin-block: 8px; text-align: right; }
+.usage-popover :is(th, td) { padding: 5px 0 5px 8px; white-space: nowrap; }
+.usage-popover :is(th, td):first-child { padding-left: 0; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+.usage-popover th { font-weight: 500; color: var(--muted); }
+.usage-popover td { border-top: 1px solid var(--line); }
+.usage-popover .memory-track { margin-top: 2px; height: 3px; border-radius: 2px; background: var(--line); }
+.usage-popover .memory-share { height: 100%; border-radius: inherit; background: var(--accent); }
 .service-summary .service-popover > div + div { border-top: 1px solid var(--line); }
 .service-trigger { color: var(--muted); cursor: pointer; }
 .service-trigger [aria-current="true"] { color: var(--accent); }

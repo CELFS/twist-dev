@@ -3,7 +3,7 @@ export * from './review.ts';
 export * from './homepage.ts';
 export * from './update.ts';
 export * from './context-commands.ts';
-export type { ToolUsage } from '@twist/types';
+export type { DesktopUsage, ProcessUsage, ToolUsage } from '@twist/types';
 
 export const loopback = '127.0.0.1';
 export const servicePort = 4311;

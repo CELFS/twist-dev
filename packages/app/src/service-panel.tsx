@@ -1,20 +1,12 @@
 import { ToolMeter } from './tool-usage';
-import { useId, useRef, type ComponentProps, type RefObject } from 'react';
+import { useId, useRef } from 'react';
+import { summary } from './service-summary';
 import { AppWindow, Globe, Server } from 'lucide-react';
 import { clients, loopback } from '@twist/core';
 import { useLocale } from '@twist/i18n';
 import type { ClientKind, Project, WorkspaceSnapshot } from '@twist/types';
 
 const icons = { web: Globe, desktop: AppWindow };
-
-function summary(panel: RefObject<HTMLElement | null>): ComponentProps<'div'> {
-  return {
-    className: 'service-summary',
-    onPointerEnter: e => { if (e.pointerType === 'mouse') panel.current?.showPopover(); },
-    onPointerLeave: e => { if (e.pointerType === 'mouse' && !e.currentTarget.matches(':focus-within')) panel.current?.hidePopover(); },
-    onBlur: e => { if (!e.currentTarget.contains(e.relatedTarget)) panel.current?.hidePopover(); },
-  };
-}
 
 export function ServicePanel({ client, state, status, showOutput }: {
   client: ClientKind; state?: WorkspaceSnapshot; status: string; showOutput: (project: Project) => void;
