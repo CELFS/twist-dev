@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Archive, ArchiveRestore, Ellipsis, FilePenLine, Image, Pencil, SquareArrowOutUpRight, Trash2 } from 'lucide-react';
+import { Archive, ArchiveRestore, ChevronDown, Ellipsis, FilePenLine, Image, Pencil, SquareArrowOutUpRight, Trash2 } from 'lucide-react';
 import { ActionMenu, IconButton } from '@twist/ui';
 import { useLocale } from '@twist/i18n';
 import type { Note, NoteIndex } from '@twist/types';
@@ -102,7 +102,10 @@ export function RecordCard({ row, owner, open, active, disabled, picking, chosen
       </div>)}
     </div>
     {expanded && !full && <p role="status">{t(current.isFetching ? 'loading' : 'noteError')}</p>}
-    {(expanded || expandable) && <button className="record-link" onClick={() => expand(!expanded)}>{t(expanded ? 'recordLess' : 'recordMore')}</button>}
+    {(expanded || expandable) && <button type="button" className="record-disclosure" aria-expanded={expanded}
+      aria-label={t(expanded ? 'recordLess' : 'recordMore')} onClick={() => expand(!expanded)}>
+      <ChevronDown size={16} aria-hidden />
+    </button>}
   </article>;
 }
 

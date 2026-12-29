@@ -64,7 +64,18 @@
 .record-card > * { grid-column: 1; }
 .record-card > .record-bar { grid-column: 1 / -1; }
 .record-card .record-copy { grid-area: 2 / 2; align-self: start; margin-left: 4px; color: var(--muted); }
-.record-card > .record-link { margin-top: 5px; }
+.record-card > .record-disclosure {
+  grid-column: 1 / -1;
+  display: grid; place-items: center;
+  margin: 0 -6px -6px; min-height: 24px;
+  cursor: pointer; color: var(--muted);
+}
+.record-disclosure[aria-expanded="true"] svg { transform: rotate(180deg); }
+.record-body:has(+ .record-disclosure[aria-expanded="false"]) {
+  & > .record-preview:last-child, & > .record-line:last-child > .record-preview {
+    mask-image: linear-gradient(to bottom, #000 max(45%, calc(100% - 1.25lh)), transparent);
+  }
+}
 .record-link { color: var(--muted); font-size: 12px; }
 .records button:enabled:hover { color: var(--accent); }
 .record-preview { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
@@ -101,6 +112,7 @@
 .record-tools .icon-button { width: 23px; height: 24px; }
 .record-next { border-radius: 5px; padding: 4px 5px; }
 .record-next:enabled { background: var(--selected); }
+.record-entry + .record-tools .record-next:enabled { cursor: pointer; }
 .record-tools .select-menu { padding: 3px; font-size: 12px; }
 .record-line [data-kind="code"], textarea.review-path[data-kind="code"] {
   padding: 7px 8px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel);
