@@ -341,7 +341,7 @@ export type GitAction =
   | { action: 'stageGroup' | 'unstageGroup'; side: ChangeSide; version: string }
   | { action: 'stageDirectory' | 'unstageDirectory'; side: 'staged' | 'changes'; file: string; depth: string; version: string }
   | { action: 'commitStaged'; message: string; version: string }
-  | { action: 'undoCommit'; oid: string; version: string; projectVersion: string; proof: string; verifyRemotes: '1' }
+  | { action: 'undoCommit'; oid: string; version: string; projectVersion: string }
   | { action: 'revertCommit'; oid: string; page: string; version: string }
   | { action: 'fetchRemote' | 'pullBranch' | 'pushBranch' | 'publishBranch'; remote: string; version: string };
 export interface FileContent { text: string; version: string }

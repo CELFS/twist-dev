@@ -98,6 +98,13 @@ export function useGit(project: Project | undefined, visible: boolean, footer = 
         action = request;
       }
       if (!action) throw new Error('staleGit');
+      if (action.action === 'undoCommit') {
+        const { oid, version, projectVersion } = action;
+        const { proof } = await workspaceRequest<{ proof: string }>(routes.git, id, {
+          action: 'viewUndo', oid, version, projectVersion,
+        });
+        return workspaceRequest<{ message: string }>(routes.git, id, { ...action, proof, verifyRemotes: '1' });
+      }
       return workspaceRequest<{ message?: string }>(routes.git, id, sync ? { ...action, sync: '1' } : action);
     },
     onSuccess: (result, { action, draft, id }) => {

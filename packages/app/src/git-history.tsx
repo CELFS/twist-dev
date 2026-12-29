@@ -126,14 +126,6 @@ export function HistoryList({ history, project, git, refs, editing, ...view }: L
   const { status, run } = git;
   const pending = git.operation?.action;
   const [target, confirm] = useState<{ entry: HistoryEntry; page: number }>();
-  const [undo, preview] = useState<{ oid: string; version: string; projectVersion: string }>();
-  const snapshot = useQuery({
-    queryKey: ['undo', project.id, undo], enabled: !!undo, retry: false, gcTime: 0, staleTime: Infinity,
-    networkMode: 'always', refetchOnWindowFocus: false, refetchOnReconnect: false,
-    queryFn: ({ signal }) => workspaceRequest<{ proof: string }>(routes.git, project.id, {
-      action: 'viewUndo', ...undo!,
-    }, signal),
-  });
   const date = useMemo(() => new Intl.DateTimeFormat(i18n.language, {
     dateStyle: 'short', timeStyle: 'short',
   }), [i18n.language]);
@@ -144,9 +136,7 @@ export function HistoryList({ history, project, git, refs, editing, ...view }: L
   const reason = status.head === '(detached)' ? 'detached' :
     editing || status.files.length ? 'revertDirty' : inProgress ? 'operationPending' :
     !ready || query.isError ? 'staleGit' : undefined;
-  const undoError = editing ? 'branchDrafts' : status.files.length ? 'undoDirty' :
-    undo?.version !== status.history || undo?.projectVersion !== project.version || undo?.oid !== entries[0]?.oid ?
-      'staleGit' : reason ?? snapshot.error?.message;
+  const undoError = editing ? 'branchDrafts' : status.files.length ? 'undoDirty' : reason;
   const canRevert = target && !reason && target.entry.singleParent &&
     query.data?.pages[target.page]?.entries.some(entry => entry.oid === target.entry.oid);
   return <>
@@ -163,9 +153,9 @@ export function HistoryList({ history, project, git, refs, editing, ...view }: L
         <div className="history-row">
           <CommitLine entry={entry} labels={labels} time={date.format(entry.time)} outgoing={outgoing?.has(entry.oid)}
             action={<>
-              {!index && !pos && entry.singleParent && <IconButton label={t('undoCommit')} disabled={!ready}
+              {!index && !pos && entry.singleParent && <IconButton label={t(undoError ?? 'undoCommit')} disabled={!!undoError}
                 loading={pending?.action === 'undoCommit'}
-                onClick={() => preview({ oid: entry.oid, version: status.history, projectVersion: project.version })}>
+                onClick={() => run({ action: 'undoCommit', oid: entry.oid, version: status.history, projectVersion: project.version })}>
                 <Undo2 size={14} aria-hidden />
               </IconButton>}
               <IconButton label={t('revertTarget', { hash })} disabled={!!blocked}
@@ -186,20 +176,6 @@ export function HistoryList({ history, project, git, refs, editing, ...view }: L
       aria-busy={query.isFetching} onClick={() => query.fetchNextPage({ cancelRefetch: false })}>
       {query.isFetchingNextPage && <Spinner size={14} />}{t('loadMoreCommits')}
     </button>}
-    {undo && <Modal title={t('undoCommit')} closeLabel={t('close')} onDismiss={() => preview(undefined)}
-      description={t('undoHint', { project: project.name, branch: status.head, hash: undo.oid.slice(0, 7) })}>
-      <p className="mb-3 break-words text-sm">{entries[0]?.subject}</p>
-      {undoError ? <p role="alert" className="error mb-3 text-sm">{t(undoError)}</p> :
-        snapshot.isPending && <Loading compact label={t('loading')} />}
-      <div className="flex flex-wrap gap-2">
-        <button className="action" onClick={() => preview(undefined)}>{t('cancel')}</button>
-        <button className="action primary" disabled={!!undoError || !snapshot.data} onClick={() => {
-          if (undoError || !snapshot.data) return;
-          preview(undefined);
-          run({ action: 'undoCommit', ...undo, proof: snapshot.data.proof, verifyRemotes: '1' });
-        }}>{t('undoConfirm')}</button>
-      </div>
-    </Modal>}
     {target && <Modal title={t('revertTarget', { hash: target.entry.oid.slice(0, 7) })}
       description={t('revertHint', { project: project.name, branch: status.head })}
       closeLabel={t('close')} onDismiss={() => confirm(undefined)}>
