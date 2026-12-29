@@ -1626,7 +1626,7 @@
   "checkRestartClientsNote": "Connect the desktop app and a browser to the same workspace.",
   "checkRestartClientsSteps": "Try restarting with unsaved edits in each window in turn. Save the edits, close the desktop window normally, reopen it and trigger restart twice in quick succession.",
   "checkRestartClientsExpected": "Unsaved edits stay intact. Closing a shared window keeps the workspace available. A single restart completes and the browser reconnects.",
-  "releaseSummary60": "A green terminal icon marks projects with active terminals. Hovering over it no longer adds a background.",
+  "releaseSummary60": "A green terminal icon marks projects with active terminals. Hovering over it no longer adds a background. Imported and generated checks support nested groups.",
   "checkProjectTerminals": "Terminal status by project",
   "checkProjectTerminalsNote": "Use two projects with no open terminals. Run a service only in the first project.",
   "checkProjectTerminalsSteps": "Open two terminals in the second project and one in the first. Switch between projects. Close the second project’s terminals one at a time, then close the first project’s terminal.",
@@ -1634,5 +1634,13 @@
   "checkTerminalButton": "Terminal button hover and focus",
   "checkTerminalButtonNote": "Find the terminal icon to the right of the logs button in a project row.",
   "checkTerminalButtonSteps": "Move the pointer over the button and away again before and after opening a terminal. Click the edge of the icon, then use Tab to focus the button and press Enter.",
-  "checkTerminalButtonExpected": "The button has no background at rest or on hover. The tooltip appears on hover and keyboard focus is visible. Clicking and pressing Enter both open the project terminal."
+  "checkTerminalButtonExpected": "The button has no background at rest or on hover. The tooltip appears on hover and keyboard focus is visible. Clicking and pressing Enter both open the project terminal.",
+  "checkReviewGroups": "Nested review groups",
+  "checkReviewGroupsNote": "Prepare a checklist with ungrouped checks and two parent groups with identically named subgroups.",
+  "checkReviewGroupsSteps": "Import the checklist and generate page checks with the same group paths. Expand and collapse each level on desktop and in the browser. Enter Focus review and open a page.",
+  "checkReviewGroupsExpected": "The subgroups expand independently. Check order, numbering and page links stay correct. Collapsing a group leaves the total and completed counts unchanged.",
+  "checkReviewRegroup": "Move a check without losing progress",
+  "checkReviewRegroupNote": "Save feedback on a check and mark it completed.",
+  "checkReviewRegroupSteps": "Keep the ID and change only the group path. Preview and apply the edit, query the checklist and restore the previous backup.",
+  "checkReviewRegroupExpected": "The preview requires no retest. The path matches each checklist after the edit and restore. Completion and feedback stay intact."
 }

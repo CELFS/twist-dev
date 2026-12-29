@@ -154,9 +154,11 @@ With the local service running, use `pnpm review:import --list` from the source 
 | `scope`, `project`, `version` | The listed `project:<id>` or `group:<id>`, numeric project or worktree ID and three-part release number. |
 | `root`, `site`, `language` | Registered folder relative to the configuration file or absolute. Supply a bound site ID for groups. A worktree uses its parent's site. An optional configured language controls the preview prefix. |
 | `requirements`, `tasks`, `delivery` | Arrays of Markdown file names relative to the project root, read in this order. Use ordinary files without symbolic links. |
-| `base`, `pages` | Full ancestor commit ID and an array of page rules. Give each rule a local `page` path and optional `title`, `template`, `risk` and `files` array of exact project-relative paths. Changed files add matching pages and commit references. Without a base, only local changes since HEAD are matched. |
+| `base`, `pages` | Full ancestor commit ID and an array of page rules. Give each rule a local `page` path and optional `title`, `template`, `risk`, `groupPath` and `files` array of exact project-relative paths. Changed files add matching pages and commit references. Without a base, only local changes since HEAD are matched. |
 | `uploads`, `assets` | A project-relative JSON file listing uploaded URLs for the release and an array of assets. Each asset has a source `file`, an exact public HTTPS `url` and an optional expected lowercase `sha256`. |
 | `typecheck`, `build` | Names of reviewed package scripts for the two checks. |
+
+Add `"groupPath": ["Catalog", "Filters"]` to each related checklist item or page rule. **Review** and **Focus review** show adjacent checks under collapsible headings in the supplied order. Checks without a path can appear alongside grouped checks. Moving a check between groups preserves its progress and feedback.
 
 Use a Markdown heading with a relative page link, a quoted prerequisite and one action and observable result per bullet. Append ` | risk` to the heading to separate an independent scenario.
 

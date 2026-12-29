@@ -5,6 +5,7 @@ import { useLocale } from '@twist/i18n';
 import { Loading, Modal } from '@twist/ui';
 import type { DiffPosition, HistorySelection, Project, ReviewArchive, ReviewFeedback, ReviewRun, ReviewStatus, ReviewTarget } from '@twist/types';
 import { request } from './review-archive';
+import { ReviewGroups } from './review-groups';
 import { pageTitle, ReviewInstructions, ReviewResults, ReviewState, StatusDot, statusKeys } from './review-results';
 import { useReviewDraft } from './review-draft';
 import { ReviewRounds } from './review-rounds';
@@ -84,12 +85,12 @@ function ReviewCase({ archive, runs, items, item, removed, version, project, bus
   </Suspense>;
   return <Modal title={t('reviewFocus')} description={name + ' · ' + version} closeLabel={t('reviewExit')} onDismiss={() => leave(close)}>
     <div className="review-focus focused-check">
-      <nav className="custom-scrollbar">{items.map((entry, index) =>
+      <nav className="custom-scrollbar"><ReviewGroups items={items} current={items.indexOf(item)}>{(entry, index) =>
         <button key={key(entry)} type="button" aria-current={entry === item}
           onClick={() => { if (entry !== item) leave(() => select(entry)); }}>
           <span>{index + 1}. {pageTitle(entry.localized ? t(entry.title) : entry.title, entry.pageInfo)}</span>
           <small><StatusDot status={entry.status} />{t(statusKeys[entry.status])}</small>
-        </button>)}</nav>
+        </button>}</ReviewGroups></nav>
       <section className="review-panel custom-scrollbar">
         <div className="review-options">
           <strong>{title}</strong>

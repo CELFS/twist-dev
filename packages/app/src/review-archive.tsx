@@ -1,11 +1,12 @@
 import { useRetained } from './disclosure';
-import { lazy, memo, Suspense, useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { lazy, memo, Suspense, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, ExternalLink } from 'lucide-react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { routes } from '@twist/core';
 import { useLocale } from '@twist/i18n';
 import type { Project, ProjectGroup, ReviewArchive, ReviewTarget } from '@twist/types';
 import { pageTitle, ReviewInstructions, ReviewResults, ReviewState } from './review-results';
+import { ReviewGroups, Section } from './review-groups';
 import { IconButton, Loading, SelectMenu } from '@twist/ui';
 
 const ReviewFocus = lazy(() => import('./review-focus').then(m => ({ default: m.ReviewFocus })));
@@ -34,14 +35,6 @@ export async function request<T>(data: object, signal?: AbortSignal): Promise<T>
   });
   if (!result.ok) throw new Error(result.status === 409 ? 'reviewChanged' : 'reviewSaveFailed');
   return result.json();
-}
-
-function Section({ name, title, children }: { name: string; title?: string; children: ReactNode }) {
-  const [open, setOpen] = useState(false);
-  return <details className="check-section" onToggle={e => setOpen(e.currentTarget.open)}>
-    <summary title={title ?? name}><ChevronDown size={14} /><span className="truncate">{name}</span></summary>
-    {useRetained(open) && <div className="check-children">{children}</div>}
-  </details>;
 }
 
 export function ReviewChecklist(props: Props) {
@@ -165,9 +158,9 @@ function Version({ project, projects, focus, pin, revision, previews, owners, ve
       <ReviewFocus archive={revision} runs={runs} items={items} projects={projects} version={version} project={project} busy={busy} visit={visit} available={available}
         close={() => pin()} refresh={() => void detail.refetch()} />
     </Suspense>}
-    {items.map((item, index) => <CheckRow key={item.scope + '/' + item.id} item={item} version={version}
+    <ReviewGroups items={items}>{(item, index) => <CheckRow key={item.scope + '/' + item.id} item={item} version={version}
       index={index} digits={String(items.length).length} mark={mark.mutate} visit={openPage}
-      disabled={mark.isPending || detail.isPlaceholderData || busy} canVisit={!busy && available(item.scope, item.pageInfo)} />)}
+      disabled={mark.isPending || detail.isPlaceholderData || busy} canVisit={!busy && available(item.scope, item.pageInfo)} />}</ReviewGroups>
   </section>;
 }
 

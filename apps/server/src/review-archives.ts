@@ -232,6 +232,8 @@ const included = [
   ['0.1.59', 'checkRestartClients', 'files'],
   ['0.1.60', 'checkProjectTerminals', 'projects'],
   ['0.1.60', 'checkTerminalButton', 'projects'],
+  ['0.1.60', 'checkReviewGroups', 'review'],
+  ['0.1.60', 'checkReviewRegroup', 'review'],
 ] as const;
 
 export function archiveStore(db: DatabaseSync) {
@@ -404,7 +406,8 @@ export function archiveRoutes(app: FastifyInstance, storage: () => ReturnType<ty
   const proof = fields({ category: { enum: ['upload', 'reference', 'hash', 'typecheck', 'build'] },
     result: { enum: ['passed', 'failed', 'unknown', 'skipped'] }, location: optional, evidence: optional,
     at: { type: 'integer', minimum: 1, maximum: Number.MAX_SAFE_INTEGER } });
-  const item = fields({ id, title: text, page: text, note: text, steps: text, expected: text });
+  const groupPath = { type: 'array', minItems: 1, items: { ...text, pattern: '\\S' } };
+  const item = fields({ id, title: text, page: text, note: text, steps: text, expected: text }, { groupPath });
   const items = { type: 'array', minItems: 1, maxItems: 500, items: item };
   const ids = { type: 'array', minItems: 1, maxItems: 500, items: id };
   const token = { type: 'string', pattern: '^[a-f0-9]{64}$' };
@@ -435,7 +438,7 @@ export function archiveRoutes(app: FastifyInstance, storage: () => ReturnType<ty
           gaps: { type: 'array', maxItems: 200, items: text },
           proofs: { type: 'array', maxItems: 500, items: proof } }),
         items: { type: 'array', maxItems: 200, items: fields({ title: text, page: text, template: optional, risk: optional,
-          note: optional, steps: optional, expected: optional, sources: { type: 'array', minItems: 1, maxItems: 100, items: text } }) } }),
+          note: optional, steps: optional, expected: optional, sources: { type: 'array', minItems: 1, maxItems: 100, items: text } }, { groupPath }) } }),
       fields({ action: { const: 'feedback' }, ...key, id, revision: { type: 'integer', minimum: 1 },
         value: fields({
           commits: { type: 'array', maxItems: 40, uniqueItems: true, items: commit },

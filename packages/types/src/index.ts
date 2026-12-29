@@ -98,6 +98,7 @@ export interface Preferences {
 export interface ProjectGroup { name: string; collapsed: boolean; ids: number[] }
 export interface ReviewItem {
   id: string; title: string; note: string; page: string; steps: string; expected: string;
+  groupPath?: string[];
 }
 export type ReviewStatus = 'open' | 'processing' | 'passed';
 export interface ReviewTarget {

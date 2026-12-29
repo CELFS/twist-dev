@@ -6,8 +6,8 @@
   overflow-wrap: anywhere;
 }
 .review-panel { padding: 6px 8px 8px; gap: 7px; }
-.review-panel strong, .review-panel summary { font-weight: 600; }
-.review-panel summary {
+.review-panel strong, :is(.review-panel, .check-section) summary { font-weight: 600; }
+:is(.review-panel, .check-section) summary {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -15,10 +15,10 @@
   cursor: pointer;
   list-style: none;
 }
-.review-panel summary::-webkit-details-marker { display: none; }
-.review-panel summary > svg { flex-shrink: 0; color: var(--muted); }
-.review-panel details:not([open]) > summary > svg { transform: rotate(-90deg); }
-.review-panel summary:hover, .review-panel summary:focus-visible { color: var(--accent); }
+:is(.review-panel, .check-section) summary::-webkit-details-marker { display: none; }
+:is(.review-panel, .check-section) summary > svg { flex-shrink: 0; color: var(--muted); }
+.review-panel details:not([open]) > summary > svg, .check-section:not([open]) > summary > svg { transform: rotate(-90deg); }
+:is(.review-panel, .check-section) summary:is(:hover, :focus-visible) { color: var(--accent); }
 .check-empty { line-height: 34px; }
 .check-section, .check-empty, .check-row, .review-batch { border-top: 1px solid var(--line); }
 .check-section:first-child, .check-empty:first-child { border-top: 0; }

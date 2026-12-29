@@ -7,6 +7,7 @@ import type { PageInput } from './review-pages.ts';
 
 interface PageRule {
   page: string;
+  groupPath?: string[];
   title?: string;
   template?: string;
   risk?: string;
@@ -33,7 +34,7 @@ export async function sourceText(root: string, file: string) {
 function pageInput(rule: PageRule, source: string): PageInput {
   const { page, title = page, template = '', risk = '' } = rule;
   if (!validPreviewPath(page)) throw new Error('invalidPreview');
-  return { page, title, template, risk, note: '', steps: '', expected: '', sources: [source] };
+  return { page, title, template, risk, groupPath: rule.groupPath, note: '', steps: '', expected: '', sources: [source] };
 }
 
 // Only explicit local page links denote cases. Code fences, commands and other links are inert.

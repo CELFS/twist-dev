@@ -3,6 +3,7 @@
 ## 0.1.60
 
 - The terminal icon in each project row turns green while the project has an active terminal and returns to its usual color when the last one closes. Hovering over the icon no longer adds a background.
+- Organize imported and generated checks in nested groups. Expand or collapse each level in Review and Focus review without changing check order or progress.
 
 ## 0.1.59
 

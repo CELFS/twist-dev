@@ -1,6 +1,7 @@
 // List local review scopes with: pnpm review:import --list
 // Import a Bot checklist with: pnpm review:import < checklist.json
 // Input: {scope, version, items: [{id, title, note, page, steps, expected}]}. Reuse stable IDs on each revision.
+// Add groupPath: ["Catalog", "Filters"] to a check or a generation page rule for nested sections.
 // Link a fix locally with: pnpm review:import --fix < fix.json
 // Input: {scope, version, id, revision, taskId, commit}. Use the reviewed revision and a full commit ID.
 // Read a scoped checklist or its backups: pnpm review:import --query < scope.json (or --backups)

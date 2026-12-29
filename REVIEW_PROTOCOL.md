@@ -1,6 +1,6 @@
 # Local review protocol
 
-**Twist Dev 0.1.56** · Use the running local service on the same machine. Run the CLI from a matching source checkout with its dependencies available (Node 24.22.1 and pnpm). Keep input files and responses local. Only a person can approve checks in the review UI. Checklist edits never run scripts or follow links.
+**Twist Dev 0.1.60** · Use the running local service on the same machine. Run the CLI from a matching source checkout with its dependencies available (Node 24.22.1 and pnpm). Keep input files and responses local. Only a person can approve checks in the review UI. Checklist edits never run scripts or follow links.
 
 ## Choose a scope and transport
 
@@ -49,8 +49,8 @@ Save the following as `change.json`. Replace the zeroes with the revision you ju
   "change": {
     "mode": "upsert",
     "items": [
-      {"id":"search","title":"Search","page":"/search","note":"Use the sample catalog.","steps":"Enter blue.","expected":"Only blue entries appear."},
-      {"id":"clear","title":"Clear filters","page":"/search","note":"Apply a filter.","steps":"Select Clear.","expected":"All entries return."}
+      {"id":"search","title":"Search","page":"/search","note":"Use the sample catalog.","steps":"Enter blue.","expected":"Only blue entries appear.","groupPath":["Catalog","Filters"]},
+      {"id":"clear","title":"Clear filters","page":"/search","note":"Apply a filter.","steps":"Select Clear.","expected":"All entries return.","groupPath":["Catalog","Filters"]}
     ]
   }
 }
@@ -59,6 +59,18 @@ Save the following as `change.json`. Replace the zeroes with the revision you ju
 Run `pnpm review:import --preview < change.json` and inspect `diff`. It lists IDs in `added`, `updated`, `removed` and `retest`, a boolean `reordered` and the final `order`. Preview writes nothing. To commit the reviewed change, run `pnpm review:import --apply < change.json`. The update is atomic. `changed` counts affected checks. Both clients refresh.
 
 If the response is lost, retry exactly the same request. A replay returns the original receipt with `replayed: true` even if later edits exist. Query again before making another change.
+
+## Nested groups
+
+Use the optional `groupPath` array on each imported or updated item, including a merge destination. Supply one nonblank name per level, outermost first. Names are literal. Omit the field on a complete item to place it at the top level. This path is separate from the project or group `scope`.
+
+Adjacent checks share headings for the common part of their paths. A path that resumes after an unrelated row starts a new section so the row order and numbering stay intact. Only checks count toward progress. Changing only the path appears in `updated` and preserves feedback and completed status. Queries and backups include the path.
+
+For `--generate`, add the path to the matching `pages` rule. Match the Markdown page and risk exactly, or list the changed files for the rule. Keep the same path for samples merged into one template and risk. A partial generation without a path keeps the existing group.
+
+```json
+{"pages":[{"page":"/search","groupPath":["Catalog","Filters"]},{"page":"/filters","groupPath":["Catalog","Filters"]}]}
+```
 
 ## Change modes
 
@@ -87,17 +99,17 @@ Run `pnpm review:import --backups < scope.json` for the latest 50 backups. Add `
 
 Every checklist change, including a restore, backs up the previous content and order in the local workspace. No-op edits create no backup.
 
-Archived IDs stay reserved. Recover them by restoring a backup. Earlier rounds, fixes and captures retain their original keys. In **Focus review**, expand **Merged checks and feedback history** to inspect the sources. Linked captures include their screenshots. Edits to completed checks and changes to merge sources require retesting. Restore never writes a saved verdict over a newer human decision. An unchanged archived check keeps its own result.
+Archived IDs stay reserved. Recover them by restoring a backup. Earlier rounds, fixes and captures retain their original keys. In **Focus review**, expand **Merged checks and feedback history** to inspect the sources. Linked captures include their screenshots. Changes to the content of completed checks and changes to merge sources require retesting. Restore never writes a saved verdict over a newer human decision. An unchanged archived check keeps its own result.
 
 ## Fixes and page generation
 
 - **Record a fix** with `pnpm review:import --fix < fix.json`. Use the check ID and numeric item revision shown under **Original task ID** in **Focus review**, its saved `taskId` (1–256 characters) and the full lowercase Git commit ID (40 or 64 hex digits). The check must have an unresolved issue and a specific registered checkout. The commit must be reachable from its HEAD. A group check needs a known project target. Retrying the same fix returns the original revision receipt. A fix leaves the item pending human verification.
-- **Generate page reviews** with `pnpm review:import --generate config.json` using one trusted file per target. Include `scope`, `version`, a numeric `project` ID and `root` (registered folder, absolute or relative to the file). Add the bound `site` for groups and optional configured `language`. Supply project-relative Markdown file arrays in `requirements`, `tasks` and `delivery`. A heading such as `## [Search](/search)` starts a check. Use `> Setup` and `- Action => Result`. Optional `pages` rules map `page` to exact `files` with optional `title, template, risk`. Use `base` for a full ancestor commit ID. Generation merges up to 200 page inputs and reports missing sources in `gaps` and preflight results in `proofs`. Proofs do not approve checks.
+- **Generate page reviews** with `pnpm review:import --generate config.json` using one trusted file per target. Include `scope`, `version`, a numeric `project` ID and `root` (registered folder, absolute or relative to the file). Add the bound `site` for groups and optional configured `language`. Supply project-relative Markdown file arrays in `requirements`, `tasks` and `delivery`. A heading such as `## [Search](/search)` starts a check. Use `> Setup` and `- Action => Result`. Optional `pages` rules map `page` to exact `files` with optional `title, template, risk, groupPath`. Use `base` for a full ancestor commit ID. Generation merges up to 200 page inputs and reports missing sources in `gaps` and preflight results in `proofs`. Proofs do not approve checks.
 - **Separate permissions** apply only to generation. `--run` authorizes the configured `typecheck` and `build` package scripts, which may change files or use the network. `--fetch` authorizes direct requests to configured public HTTPS assets referenced in source files. Use `uploads` for a project-relative JSON URL list and `assets` for entries with `file, url` and optional lowercase `sha256`. Omit both flags for local inspection without script execution or asset requests.
 
 ## Limits and errors
 
-Requests accept up to 512 KiB of JSON. Checklist arrays accept 1–500 items or IDs. Each item requires exactly `id, title, page, note, steps, expected`. Text fields must be nonblank and at most 4,096 characters. Use a local page path beginning with one slash. Check and request IDs accept 1–96 ASCII letters, digits, dots, underscores or hyphens. IDs matching `page-` plus 64 lowercase hex digits are reserved. Checklist revisions and backup tokens are 64 lowercase hex digits. For failed edits, check the HTTP status and the JSON `error` or validation `message`.
+Requests accept up to 512 KiB of JSON. Checklist arrays accept 1–500 items or IDs. Each item requires `id, title, page, note, steps, expected` and optionally accepts a nonempty `groupPath` array. Text fields and group names must be nonblank and at most 4,096 characters. Use a local page path beginning with one slash. Check and request IDs accept 1–96 ASCII letters, digits, dots, underscores or hyphens. IDs matching `page-` plus 64 lowercase hex digits are reserved. Checklist revisions and backup tokens are 64 lowercase hex digits. For failed edits, check the HTTP status and the JSON `error` or validation `message`.
 
 | HTTP result | What to do |
 | --- | --- |

@@ -37,14 +37,19 @@ function unique(ids: string[]) {
   if (new Set(ids).size !== ids.length) throw new ChecklistError('duplicateId');
 }
 
+function sameCheck({ groupPath: _left, ...left }: ReviewItem, { groupPath: _right, ...right }: ReviewItem) {
+  return isDeepStrictEqual(left, right);
+}
+
 // A merge records the old keys. Feedback, fixes and captures stay on their original rows.
 function plan(rows: Row[], change: Change, snapshot: (backup: string) => Row[], valid: (item: ReviewItem) => boolean) {
   const current = new Map(rows.map(row => [row.item.id, row]));
   const next = new Map<string, Content>(current);
-  const put = ({ id, title, note, page, steps, expected }: ReviewItem, sources = current.get(id)?.sources ?? []) => {
+  const put = (item: ReviewItem, sources = current.get(item.id)?.sources ?? []) => {
+    const { id, title, note, steps, expected } = item;
     if (![title, note, steps, expected].every(value => value.trim())) throw new ChecklistError('emptyText');
-    if (!valid({ id, title, note, page, steps, expected })) throw new ChecklistError('invalidPage');
-    next.set(id, { item: { id, title, note, page, steps, expected }, sources });
+    if (!valid(item)) throw new ChecklistError('invalidPage');
+    next.set(id, { item, sources });
   };
   if (change.mode === 'restore') return snapshot(change.backup);
   if ('items' in change) {
@@ -157,14 +162,15 @@ export function checklistStore(db: DatabaseSync, valid: (scope: string, item: Re
     const added: string[] = [];
     const updated: string[] = [];
     const retest: string[] = [];
-    const writes = new Map<string, 'insert' | 'reset' | 'reactivate'>();
+    const writes = new Map<string, 'insert' | 'reset' | 'reactivate' | 'regroup'>();
     for (const { item, sources } of next) {
       const old = current.get(item.id);
       if (old) {
-        if (isDeepStrictEqual(item, old.item) && isDeepStrictEqual(sources, old.sources)) continue;
+        const unchanged = sameCheck(item, old.item) && isDeepStrictEqual(sources, old.sources);
+        if (unchanged && isDeepStrictEqual(item.groupPath, old.item.groupPath)) continue;
         updated.push(item.id);
-        writes.set(item.id, 'reset');
-        if (old.passed) retest.push(item.id);
+        writes.set(item.id, unchanged ? 'regroup' : 'reset');
+        if (!unchanged && old.passed) retest.push(item.id);
       } else {
         added.push(item.id);
         const row = find.get(...key, item.id);
@@ -175,7 +181,7 @@ export function checklistStore(db: DatabaseSync, valid: (scope: string, item: Re
         }
         if (change.mode !== 'restore' || row.position !== -1 || row.localized) throw new ChecklistError('reservedId');
         // Never write a verdict from a backup. Only an unchanged archived row keeps its own result.
-        const same = isDeepStrictEqual(item, JSON.parse(String(row.payload))) &&
+        const same = sameCheck(item, JSON.parse(String(row.payload))) &&
           isDeepStrictEqual(sources, JSON.parse(String(row.sources)));
         writes.set(item.id, same ? 'reactivate' : 'reset');
         if (!same && row.passed) retest.push(item.id);

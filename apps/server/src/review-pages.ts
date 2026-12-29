@@ -24,7 +24,8 @@ export function mergePage(target: ReviewTarget, input: PageInput, previous?: Rev
     sources: unique([...(previous?.pageInfo?.sources ?? []), ...sources]),
     samples: unique([...(previous?.pageInfo?.samples ?? []), page]) };
   return { id, title: previous?.title ?? input.title, page: previous?.page ?? page,
-    note: combine('note'), steps: combine('steps'), expected: combine('expected'), pageInfo };
+    note: combine('note'), steps: combine('steps'), expected: combine('expected'), pageInfo,
+    groupPath: input.groupPath ?? previous?.groupPath };
 }
 
 export function reviewRuns(db: DatabaseSync) {

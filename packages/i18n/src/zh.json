@@ -1626,7 +1626,7 @@
   "checkRestartClientsNote": "让桌面端和网页端连接同一个工作区。",
   "checkRestartClientsSteps": "分别在两端保留未保存的编辑并尝试重启。保存后正常关闭桌面窗口，再打开并快速连续触发两次重启。",
   "checkRestartClientsExpected": "未保存的编辑完整保留。正常关窗后共享工作区仍可用。连续触发只重启一次，网页端自动重连。",
-  "releaseSummary60": "项目行用绿色终端图标标出仍有终端打开的项目，悬停时不再显示底色。",
+  "releaseSummary60": "项目行用绿色终端图标标出仍有终端打开的项目，悬停时不再显示底色。导入和生成的验收清单支持多级分组。",
   "checkProjectTerminals": "各项目的终端状态",
   "checkProjectTerminalsNote": "准备两个没有打开终端的项目，只在第一个项目中运行服务。",
   "checkProjectTerminalsSteps": "在第二个项目中打开两个终端，在第一个项目中打开一个。切换选中的项目，逐个关闭第二个项目的终端，最后关闭第一个项目的终端。",
@@ -1634,5 +1634,13 @@
   "checkTerminalButton": "终端按钮的悬停与焦点",
   "checkTerminalButtonNote": "在项目列表中找到日志按钮右侧的终端图标。",
   "checkTerminalButtonSteps": "在打开终端前后，将指针移入和移出按钮。点击图标边缘，再用 Tab 键聚焦按钮并按回车。",
-  "checkTerminalButtonExpected": "按钮在常态和悬停时均无底色。悬停时显示提示，键盘焦点清晰可见。点击和按回车都能打开该项目的终端。"
+  "checkTerminalButtonExpected": "按钮在常态和悬停时均无底色。悬停时显示提示，键盘焦点清晰可见。点击和按回车都能打开该项目的终端。",
+  "checkReviewGroups": "多级验收分组",
+  "checkReviewGroupsNote": "准备一份含未分组条目的清单，在两个不同的父组下各放一个同名子组。",
+  "checkReviewGroupsSteps": "导入清单，再用相同的分组路径生成页面验收项。在桌面端和网页端逐层展开和折叠各组，进入专注验收并打开页面。",
+  "checkReviewGroupsExpected": "同名子组互不影响。条目顺序、编号和页面链接正确，折叠分组不改变总数和完成数。",
+  "checkReviewRegroup": "移动验收项并保留进度",
+  "checkReviewRegroupNote": "为一条验收项保存反馈并标记完成。",
+  "checkReviewRegroupSteps": "保留原 ID，只修改分组路径。预览并应用更新，查询清单，再恢复更新前的备份。",
+  "checkReviewRegroupExpected": "预览无需复测。更新和恢复后，路径与对应清单一致，完成状态和反馈均保留。"
 }
