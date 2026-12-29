@@ -48,7 +48,11 @@ export function FileTree({ path, ...tree }: {
     if (manual) setPending(n => n + 1);
     try {
       const next = await workspaceRequest<DirectoryItem[]>(routes.files, id, { action: 'list', path }, signal);
-      if (!signal.aborted) { setEntries(next); setError(''); }
+      if (!signal.aborted) {
+        setEntries(old => old?.length === next.length && old.every((entry, i) =>
+          entry.name === next[i]!.name && entry.directory === next[i]!.directory) ? old : next);
+        setError('');
+      }
     } catch (err) {
       if (!signal.aborted) setError((err as Error).message);
     } finally {

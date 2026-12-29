@@ -1,6 +1,36 @@
 import { useEffect, useEffectEvent } from 'react';
 import { watchProject } from '@twist/client';
 
+// One subscription and polling clock per project, regardless of expanded folder count.
+const readers = new Map<number, { all: Set<() => void>; polled: Set<() => void>; stop: () => void; interval?: number }>();
+function subscribe(id: number, refresh: () => void, poll: boolean) {
+  let group = readers.get(id);
+  if (!group) {
+    const all = new Set<() => void>();
+    const notify = () => all.forEach(read => read());
+    const off = watchProject(id, notify);
+    window.addEventListener('focus', notify);
+    document.addEventListener('visibilitychange', notify);
+    group = { all, polled: new Set(), stop() {
+      off();
+      window.removeEventListener('focus', notify);
+      document.removeEventListener('visibilitychange', notify);
+    } };
+    readers.set(id, group);
+  }
+  const { all, polled } = group;
+  all.add(refresh);
+  if (poll) {
+    if (!polled.size) group.interval = window.setInterval(() => polled.forEach(read => read()), 8000);
+    polled.add(refresh);
+  }
+  return () => {
+    all.delete(refresh);
+    if (polled.delete(refresh) && !polled.size) window.clearInterval(group.interval);
+    if (!all.size) { group.stop(); readers.delete(id); }
+  };
+}
+
 // Coalesce invalidations during a read, including focus and visibility changes.
 export function useLiveRead(id: number | undefined, key: string, read: (signal: AbortSignal) => Promise<void>, poll = true) {
   const load = useEffectEvent(read);
@@ -19,18 +49,12 @@ export function useLiveRead(id: number | undefined, key: string, read: (signal: 
         if (again) { again = false; void refresh(); }
       }
     }
-    const stop = watchProject(id, refresh);
-    const interval = poll ? window.setInterval(refresh, 8000) : undefined;
-    window.addEventListener('focus', refresh);
-    document.addEventListener('visibilitychange', refresh);
+    const stop = subscribe(id, refresh, poll);
     void refresh();
     return () => {
       closed = true;
       active?.abort();
       stop();
-      window.clearInterval(interval);
-      window.removeEventListener('focus', refresh);
-      document.removeEventListener('visibilitychange', refresh);
     };
   }, [id, key, poll]);
 }
