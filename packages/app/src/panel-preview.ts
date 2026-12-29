@@ -16,6 +16,11 @@ export function usePanelPreview(layout: Layout, disabled: boolean) {
     window.clearTimeout(closing.current);
     distance.current = undefined;
   }
+  function preview(panel: Panel) {
+    if (disabled || layout[visibility(panel)]) return;
+    cancel();
+    setActive(panel);
+  }
   function dismiss() {
     cancel();
     setActive(undefined);
@@ -96,5 +101,5 @@ export function usePanelPreview(layout: Layout, disabled: boolean) {
       onPointerLeave: floating === id ? () => leave(180) : undefined,
     };
   }
-  return { floating, trigger, panel, dismiss, cancelOpening: () => window.clearTimeout(opening.current) };
+  return { floating, trigger, panel, preview, dismiss, cancelOpening: () => window.clearTimeout(opening.current) };
 }

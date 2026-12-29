@@ -2,6 +2,8 @@
 
 ## 0.1.60
 
+- Select a project in Projects or Focus to preview the collapsed left sidebar without changing the layout.
+- Split a terminal or remove a session without a confirmation dialog. Removing a live session stops it for all connected windows.
 - The terminal icon in each project row turns green while the project has an active terminal and returns to its usual color when the last one closes. Hovering over the icon no longer adds a background.
 - Group imported and generated checks under collapsible headings in Review and Focus review, with optional nesting. Review remembers expanded and collapsed groups separately for each project and version in the same window.
 - Copy the title, description, page path, steps and expected result from an expanded check in Review.

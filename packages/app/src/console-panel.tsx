@@ -11,7 +11,7 @@ import { TerminalPanes, type TerminalControls } from './terminal-panes';
 import { rememberedTerminals, rememberTerminals, resolveTerminals, terminalLayout } from './terminal-layout';
 import './console.css';
 
-type Dialog = { kind: 'start'; project?: Project; split?: boolean; source?: TerminalSession } | { kind: 'settings' } | { kind: 'rename' | 'end'; session: TerminalSession; checked?: boolean };
+type Dialog = { kind: 'start'; project?: Project } | { kind: 'settings' } | { kind: 'rename'; session: TerminalSession };
 
 export function useConsole(state: WorkspaceSnapshot | undefined, current: Project | undefined, reveal: () => void, floating: boolean, registered: Project[]) {
   const { t } = useLocale();
@@ -30,7 +30,6 @@ export function useConsole(state: WorkspaceSnapshot | undefined, current: Projec
   const [visit, setVisit] = useState(0);
   const controls = useRef<TerminalControls>(new Map());
   const [focus, setFocus] = useState<{ id: string; complete(): void }>();
-  const [remember, setRemember] = useState(false);
   const [dialog, setDialog] = useState<Dialog>();
   const [busy, setBusy] = useState(false);
   const sending = useRef(false);
@@ -63,18 +62,19 @@ export function useConsole(state: WorkspaceSnapshot | undefined, current: Projec
   const logs = useLogPanel(extra ? [...projects, extra] : projects, log ?? current?.id, setLog, logPosition, visit, sessions, state?.previews);
   const folder = state?.terminalDirectory;
   const target = dialog?.kind === 'start' ? dialog.project : undefined;
-  const source = dialog?.kind === 'start' ? dialog.source : undefined;
-  const path = source?.cwd ?? target?.path ?? folder?.path;
-  const action = dialog?.kind === 'rename' ? 'renameTerminal' : dialog?.kind === 'end' ? 'removeTerminal' :
-    dialog?.kind === 'settings' ? 'terminalSettings' : 'newTerminal';
+  const path = target?.path ?? folder?.path;
+  const action = dialog?.kind === 'rename' ? 'renameTerminal' : dialog?.kind === 'settings' ? 'terminalSettings' : 'newTerminal';
 
   function show(next?: Dialog) {
     setError('');
-    setRemember(false);
     setDialog(next);
   }
-  const splitTerminal = active && panes.length < 2 ? () => show({ kind: 'start', split: true,
-    source: active.cwd ? active : undefined, project: projects.find(p => p.id === active.project && p.state !== 'missing') }) : undefined;
+  const splitTerminal = active && panes.length < 2 ? () => {
+    if (busy || !folder) return;
+    const target = projects.find(p => p.id === active.project && p.state !== 'missing');
+    void run(active.cwd ? { action: 'split', session: active.id, cwd: active.cwd } :
+      { action: 'start', project: target?.id ?? null, version: target?.version ?? folder.version }, { beside: true });
+  } : undefined;
   function detach(id: string) {
     const other = panes.find(s => s.id !== id);
     setChoices(old => ({ ...old, [owner]: { selected: other?.id ?? '' } }));
@@ -105,10 +105,10 @@ export function useConsole(state: WorkspaceSnapshot | undefined, current: Projec
     if (existing) activate(existing.id);
     else if (direct && project) {
       if (busy || !folder) return;
-      void run({ action: 'start', project: project.id, version: project.version }, () => {
+      void run({ action: 'start', project: project.id, version: project.version }, { onError() {
         setPanel('terminal');
         reveal();
-      });
+      } });
     } else show({ kind: 'start', project });
   }
   function openLogs(project: Project) {
@@ -121,7 +121,7 @@ export function useConsole(state: WorkspaceSnapshot | undefined, current: Projec
     else void run({ action: 'removeTerminal', session: session.id, clients: session.clients, joins: session.joins,
       exited: false, mode: 'try' });
   }
-  async function run(request: ConsoleAction, onError?: () => void) {
+  async function run(request: ConsoleAction, options?: { beside?: boolean; onError?: () => void }) {
     if (sending.current || !state) return;
     sending.current = true;
     setBusy(true);
@@ -129,33 +129,29 @@ export function useConsole(state: WorkspaceSnapshot | undefined, current: Projec
     try {
       const result = await consoleAction(request);
       if ((request.action === 'start' || request.action === 'split') && result.session) {
-        activate(result.session, dialog?.kind === 'start' && dialog.split, request.action === 'split' ? source?.project : request.project);
+        activate(result.session, options?.beside, request.action === 'split' ? active?.project : request.project);
         show();
-      } else if (request.action === 'removeTerminal' && result.confirm) {
-        const session = sessions.find(s => s.id === request.session);
-        if (session) show({ kind: 'end', session, checked: result.confirm === 'checked' });
       } else if (request.action === 'removeTerminal' || request.action === 'rename') {
+        if (request.action === 'removeTerminal' && result.confirm) {
+          await consoleAction({ ...request, mode: result.confirm === 'checked' ? 'checked' : undefined });
+        }
         show();
       }
     } catch (err) {
       setError((err as Error).message);
-      onError?.();
+      options?.onError?.();
     } finally { sending.current = false; setBusy(false); }
   }
 
-  const removing = dialog?.kind === 'end' ? sessions.find(s => s.id === dialog.session.id && !s.exit) : undefined;
-  const exclusive = !!state && state.clients.desktop + state.clients.web === 1;
-  const inspected = dialog && 'session' in dialog ? sessions.find(s => s.id === dialog.session.id) ?? dialog.session : undefined;
+  const inspected = dialog?.kind === 'rename' ? sessions.find(s => s.id === dialog.session.id) ?? dialog.session : undefined;
   const modal = dialog && <Modal title={t(action)} closeLabel={t('close')} onDismiss={() => { if (!busy) show(); }}
-    description={t(dialog.kind === 'rename' ? 'terminalName' : dialog.kind === 'end' ?
-      dialog.session.service ? 'removeServiceHint' : 'endTerminalHint' : dialog.kind === 'settings' ? 'terminalDirectoryHint' : 'terminalHint')}>
+    description={t(dialog.kind === 'rename' ? 'terminalName' : dialog.kind === 'settings' ? 'terminalDirectoryHint' : 'terminalHint')}>
     <div className="confirm-action">
       {dialog.kind === 'start' && <SelectMenu label={t('directory')} disabled={busy || !state}
-        options={[...(dialog.split && active?.cwd ? [{ value: 'cwd', label: t('splitHere', { number: active.number }) }] : []),
-          { value: 'home', label: t('standaloneTerminal') }, ...projects.filter(p => p.state !== 'missing')
+        options={[{ value: 'home', label: t('standaloneTerminal') }, ...projects.filter(p => p.state !== 'missing')
           .map(p => ({ value: String(p.id), label: [p.name, p.branch].filter(Boolean).join(' · ') }))]}
-        value={source ? 'cwd' : target ? String(target.id) : 'home'} onChange={id => {
-          show({ kind: 'start', split: dialog.split, source: id === 'cwd' ? active : undefined, project: projects.find(p => String(p.id) === id) });
+        value={target ? String(target.id) : 'home'} onChange={id => {
+          show({ kind: 'start', project: projects.find(p => String(p.id) === id) });
         }} />}
       <code>{inspected ? [inspected.name, '#' + inspected.number, inspected.service ? inspected.path :
         inspected.cwd || t('terminalPathUnknown')].filter(Boolean).join(' · ') : path}</code>
@@ -167,7 +163,7 @@ export function useConsole(state: WorkspaceSnapshot | undefined, current: Projec
           onChange={e => setName(e.target.value)} />
         <button className="action primary" disabled={busy || !name.trim() || !sessions.some(s => s.id === dialog.session.id && !s.exit)}>{t('save')}</button>
       </form>}
-      {!('session' in dialog) && !target && !source && <div className="flex flex-wrap gap-2">
+      {dialog.kind !== 'rename' && !target && <div className="flex flex-wrap gap-2">
         <button className="action" disabled={busy || !state} onClick={() => void run({ action: 'choose' })}>
           <FolderOpen size={14} />{t('chooseTerminalDirectory')}
         </button>
@@ -176,28 +172,10 @@ export function useConsole(state: WorkspaceSnapshot | undefined, current: Projec
         </button>
       </div>}
       {error && <p className="error" role="alert">{t(error)}</p>}
-      {dialog.kind === 'start' && <button className="action primary" disabled={busy || !folder || !!source && source.id !== active?.id}
-        onClick={() => void run(source ? { action: 'split', session: source.id, cwd: source.cwd! } :
-          { action: 'start', project: target?.id ?? null, version: target?.version ?? folder!.version })}>
+      {dialog.kind === 'start' && <button className="action primary" disabled={busy || !folder}
+        onClick={() => void run({ action: 'start', project: target?.id ?? null, version: target?.version ?? folder!.version })}>
         {t('newTerminal')}
       </button>}
-      {dialog.kind === 'end' && <>
-        {removing && dialog.checked && removing.joins === dialog.session.joins &&
-          removing.clients === dialog.session.clients && exclusive ?
-          <label className="flex items-center gap-2"><input type="checkbox" checked={remember} disabled={busy}
-            onChange={event => setRemember(event.target.checked)} />{t(removing.service ? 'skipService' : 'skipIdle')}</label> :
-          <p role="status">{removing ? t('terminalClients', { count: removing.clients }) : t('outdated')}</p>}
-        <div className="flex justify-end gap-2">
-          <button className="action" disabled={busy} onClick={() => show()}>{t('restartCancel')}</button>
-          {removing && (removing.joins !== dialog.session.joins || removing.clients !== dialog.session.clients) ?
-            <button className="action" disabled={busy} onClick={() => show({ kind: 'end', session: removing })}>
-              {t('reviewViewers')}
-            </button> :
-            <button className="action" disabled={busy || !removing}
-              onClick={() => removing && void run({ action: 'removeTerminal', session: removing.id, clients: removing.clients,
-                joins: removing.joins, exited: false, mode: dialog.checked && exclusive ? remember ? 'remember' : 'checked' : undefined })}>{t('removeTerminal')}</button>}
-        </div>
-      </>}
     </div>
   </Modal>;
 

@@ -542,16 +542,17 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
       const next = pinTab(tabs, item);
       setTabs(next);
     } };
-  function select(id: number, panel?: Layout['leftTab'], resumeContent = false) {
+  function select(id: number, panel?: Layout['leftTab'], mode?: 'preview' | 'resume') {
     if (saving || !state) return;
     function reveal() {
       const change: Partial<Layout> = {};
       if (panel && tab !== panel) change.leftTab = panel;
-      if (!leftVisible) change.leftOpen = true;
+      if (mode === 'preview') peek.preview('left');
+      else if (!leftVisible) change.leftOpen = true;
       if (Object.keys(change).length) save(change);
     }
     if (id === selected) return reveal();
-    const last = resumeContent ? scenes.current.get(id)?.last : undefined;
+    const last = mode === 'resume' ? scenes.current.get(id)?.last : undefined;
     navigate(last?.kind === 'file' && last.path === localEnvFile ? undefined : last, id, reveal);
   }
   const search = {
@@ -621,7 +622,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
         value: String(p.id), label: [p.name, p.branch || p.commit].filter(Boolean).join(' · '),
         trailing: counts && <ChangeCounts counts={counts} />,
       };
-    })} value={current ? String(current.id) : t('projects')} onChange={id => select(Number(id), undefined, true)} disabled={saving} />
+    })} value={current ? String(current.id) : t('projects')} onChange={id => select(Number(id), undefined, 'resume')} disabled={saving} />
   </div>;
 
   function toggle(panel: Panel) {
@@ -841,7 +842,8 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
             <div className="overview" hidden={!!source || !!records.entry}>
               <ProjectList key={space?.name} listRef={overview} onScroll={top => { if (!source) memory.listTop = Math.max(0, top); }}
                 notify={notices.notify} drafts={blocked} groups={state?.groups} organize={space ? groups => setSpace(old => old && ({ ...old, groups })) : undefined}
-                added={space ? setAwaiting : undefined} deselect={() => navigate(undefined, null)} mutation={projectAction} projects={projects} selected={selected} select={select} connected={!disabled}
+                added={space ? setAwaiting : undefined} deselect={() => navigate(undefined, null)} mutation={projectAction} projects={projects} selected={selected}
+                select={(id, tab) => select(id, tab, 'preview')} connected={!disabled}
                 expanded={expanded} setExpanded={setExpanded} filter={filter} setFilter={setFilter}
                 openReview={project => navigate(undefined, project.id, review.show)}
                 review={review} openService={output.openService} showOutput={output.showOutput} stopService={output.stopService}
@@ -891,7 +893,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
       {notices.banners}
       <footer className="statusbar flex items-center gap-2 text-xs">
         {git.project && <BranchStatus key={git.project.id} git={git} drafts={blocked(git.project.id)}
-          projects={projects} jump={search.disabled || replacing ? undefined : id => select(id, undefined, true)}
+          projects={projects} jump={search.disabled || replacing ? undefined : id => select(id, undefined, 'resume')}
           openGit={() => select(git.project!.id, 'git')} graph={fileTabs.saving || check ? undefined : showGraph} />}
         {shells.length > 0 && <button type="button" className="status-action shrink-0" aria-label={t('activeShells', { count: shells.length })}
           title={t('activeShells', { count: shells.length })} onClick={() => output.activate(

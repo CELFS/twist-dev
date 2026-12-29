@@ -203,7 +203,8 @@ Choose **Standalone terminal** or the terminal button on a project or worktree. 
 
 - Select a terminal tab to join its live session from the browser or desktop. Both windows can type into the same shell. The shared screen fits the smaller viewport. Use **+** to create another session and choose its starting directory.
 - Switching tabs, hiding the panel, or disconnecting a window leaves the shell running. Reconnecting restores the screen and up to 2,000 lines of scrollback. **End session** stops the shell for all connected windows. Stopping the local service ends all sessions.
-- When removing an idle shell or a service terminal, you can skip future prompts for that action. The two choices are independent and shared across clients. Restore both prompts in workspace preferences. Shared sessions and active shell commands still require confirmation.
+- Split the current terminal directly in its working directory when available. Use the split button on another session to show it alongside the current one.
+- Removing a session takes effect immediately in all connected windows. It stops the shell or service and discards pending input. Closing a pane leaves its session running.
 - The terminal runs interactive zsh as the local user with a minimal environment and without user startup files. Only connect trusted clients.
 - Open **Logs** to watch standard output and errors from managed services and dependency installations. Search filters lines. Scroll up to pause automatic scrolling, then use **Follow output** to resume. **Clear this view** affects only the current window. Recent output remains available until the next run, project removal, or service shutdown.
 

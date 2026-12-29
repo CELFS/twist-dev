@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useState } from 'react';
-import { Settings, ExternalLink, Monitor, Moon, Sun, SunMoon, Languages, Terminal, Save } from 'lucide-react';
+import { Settings, ExternalLink, Monitor, Moon, Sun, SunMoon, Languages, Save } from 'lucide-react';
 import type { useWorkspace } from '@twist/client';
 import { languages, themes } from '@twist/core';
 import { i18n, useLocale } from '@twist/i18n';
@@ -18,7 +18,7 @@ function reviewForeground() {
 export function useWorkspacePreferences(client: ClientKind, preferences: Preferences | undefined,
   update: ReturnType<typeof useWorkspace>['update'], connected: boolean) {
   const { t } = useLocale();
-  const { language = 'en', theme = 'dark', skippedConfirmations = [] } = preferences ?? {};
+  const { language = 'en', theme = 'dark' } = preferences ?? {};
   const disabled = !connected || update.isPending;
   const desktop = client === 'desktop';
 
@@ -70,17 +70,6 @@ export function useWorkspacePreferences(client: ClientKind, preferences: Prefere
         <input type="checkbox" className="size-4 accent-[var(--accent)]" checked={!!preferences?.autoSave} disabled={disabled}
           onChange={event => update.mutate({ autoSave: event.target.checked })} />
       </label>
-      <div className={row}>
-        <span className="flex items-center gap-3 text-sm"><Terminal size={17} aria-hidden />{t('terminalPrompts')}</span>
-        {!!skippedConfirmations.length && <button type="button" className="action" disabled={disabled}
-          onClick={() => update.mutate({ resetConfirmations: true })}>{t('resetTerminalConfirmations')}</button>}
-        <dl className="muted flex flex-wrap justify-between gap-2 w-full text-sm">
-          {(['idleShell', 'serviceTerminal'] as const).map(kind => <div key={kind} className="flex gap-2">
-            <dt>{t(kind)}</dt>
-            <dd>{t(skippedConfirmations.includes(kind) ? 'promptSkipped' : 'promptEnabled')}</dd>
-          </div>)}
-        </dl>
-      </div>
       {desktop && <div className={row}>
         <span className="flex items-center gap-3 text-sm"><ExternalLink size={17} aria-hidden />{t('reviewLinks')}</span>
         <Choice label={t('reviewLinks')} value={foreground ? 'foreground' : 'background'} disabled={disabled}
