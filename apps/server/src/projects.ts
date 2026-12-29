@@ -4,6 +4,7 @@ import { basename, join } from 'node:path';
 import { servicePort, webPort } from '@twist/core';
 import type { Candidate, Project, ProjectAction, ReviewAction, ServiceSample } from '@twist/types';
 import { createPreviews } from './previews.ts';
+import { root } from './control.ts';
 import { choose, digest, environments, identity, importer, manifest, ProjectError, registered, run } from './directories.ts';
 import type { createTerminals } from './terminals.ts';
 import { availablePort, listening, processes } from './processes.ts';
@@ -398,7 +399,7 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
     if (current()) runner.start(entry, false);
   }
 
-  const previews = createPreviews(() => snapshot, broadcast, (target, path, first, current, foreground) => serial(async () => {
+  const previews = createPreviews(() => snapshot, broadcast, (target, path, first, current, mode) => serial(async () => {
     if (!current()) return true;
     const entry = store.entries().find(e => e.id === target.id);
     const project = snapshot.find(p => p.id === target.id);
@@ -411,7 +412,12 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
         const url = new URL(path, status.url);
         if (url.origin !== new URL(status.url).origin) throw new ProjectError('invalidPreview');
         await verify(entry, project);
-        if (current()) await run('/usr/bin/open', foreground ? [url.href] : ['-g', url.href]);
+        if (current() && mode === 'previewBackground') {
+          const helper = join(root, 'apps/server/dist/prebuilds', 'darwin-' + process.arch, 'preview-helper');
+          // Start under the project lock, but wait for browser activation outside it.
+          return { opened: run(helper, [url.href], { timeout: 10000 }) };
+        }
+        if (current()) await run('/usr/bin/open', mode === 'previewForeground' ? [url.href] : ['-g', url.href]);
       }
       return true;
     }
@@ -420,6 +426,10 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
     if (!first || project.url || project.managed) throw new ProjectError('previewExited');
     await apply({ action: 'start', ...target }, current);
     return false;
+  }).then(async result => {
+    if (typeof result === 'boolean') return result;
+    await result.opened;
+    return true;
   }), id => serial(async () => {
     const entry = store.entries().find(p => p.id === id);
     if (!entry || !runner.active(id)) return;

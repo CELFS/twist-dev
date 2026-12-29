@@ -1,4 +1,4 @@
-// Build the macOS PTY runtime from the installed sources without changing node_modules.
+// Build the macOS PTY runtime and background preview helper without changing node_modules.
 // Run from the workspace root with: node apps/server/scripts/build-pty.mjs
 import { execFileSync } from 'node:child_process';
 import { hash } from 'node:crypto';
@@ -46,7 +46,9 @@ if (process.platform === 'darwin') {
     await copyFile(join(pty, native, 'spawn-helper'), join(stage, 'spawn-helper'));
     await build({ entryPoints: [join(pty, 'lib/index.js')], bundle: true, platform: 'node', format: 'cjs',
       target: 'node24', outfile: join(stage, 'pty.cjs') });
-    for (const file of ['pty.node', 'spawn-helper']) await rename(join(stage, file), join(dist, native, file));
+    execFileSync('/usr/bin/clang', ['-O2', '-fobjc-arc', '-framework', 'AppKit', '-framework', 'CoreGraphics',
+      join(import.meta.dirname, 'preview.m'), '-o', join(stage, 'preview-helper')], { env: { ...process.env, TMPDIR: stage } });
+    for (const file of ['pty.node', 'spawn-helper', 'preview-helper']) await rename(join(stage, file), join(dist, native, file));
     await rename(join(stage, 'pty.cjs'), join(dist, 'pty.cjs'));
   } finally {
     await rm(stage, { recursive: true, force: true });

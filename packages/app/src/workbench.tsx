@@ -155,7 +155,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
   const review = useReview(state, () => {
     setRight('review');
     if (!layout.rightOpen) save({ rightOpen: true });
-  }, selected, reviewForeground, page => {
+  }, selected, client !== 'desktop' ? 'preview' : reviewForeground ? 'previewForeground' : 'previewBackground', page => {
     if (page === 'projects') navigate();
     else if (page === 'review' || page === 'records') {
       setRight(page);

@@ -1,11 +1,12 @@
 import { setTimeout as wait } from 'node:timers/promises';
 import { parseReview, validPreviewPath } from '@twist/core';
-import type { PreviewTask, Project, ReviewAction } from '@twist/types';
+import type { PreviewAction, PreviewTask, Project, ReviewAction } from '@twist/types';
 import type { openPreferences } from './preferences.ts';
 import { ProjectError } from './directories.ts';
 
 type Target = Pick<Project, 'id' | 'version'>;
-type Step = (target: Target, path: string, first: boolean, current: () => boolean, foreground: boolean) => Promise<boolean>;
+type Mode = PreviewAction | 'startSelected';
+type Step = (target: Target, path: string, first: boolean, current: () => boolean, mode: Mode) => Promise<boolean>;
 
 export function saveReview(storage: ReturnType<typeof openPreferences>, action: Extract<ReviewAction, { action: 'saveReview' }>) {
   if (storage.review().revision !== action.revision) throw new ProjectError('reviewChanged');
@@ -23,7 +24,7 @@ export function saveReview(storage: ReturnType<typeof openPreferences>, action: 
 export function createPreviews(snapshot: () => Project[], broadcast: () => void, step: Step,
   stop: (id: number) => Promise<void>) {
   const tasks = new Map<number, PreviewTask>();
-  const waiting: { task: PreviewTask; target: Target; path: string; foreground: boolean }[] = [];
+  const waiting: { task: PreviewTask; target: Target; path: string; mode: Mode }[] = [];
   let active = 0;
   let closed = false;
   const lifetime = new AbortController();
@@ -37,7 +38,7 @@ export function createPreviews(snapshot: () => Project[], broadcast: () => void,
     broadcast();
   }
 
-  async function work({ task, target, path, foreground }: typeof waiting[number]) {
+  async function work({ task, target, path, mode }: typeof waiting[number]) {
     const current = () => tasks.get(task.id) === task;
     const deadline = Date.now() + 90000;
     let first = true;
@@ -45,7 +46,7 @@ export function createPreviews(snapshot: () => Project[], broadcast: () => void,
     broadcast();
     try {
       while (current()) {
-        if (await step(target, path, first, current, foreground)) break;
+        if (await step(target, path, first, current, mode)) break;
         first = false;
         if (Date.now() >= deadline) throw new ProjectError('previewTimeout');
         await wait(500, undefined, { signal: lifetime.signal });
@@ -102,7 +103,7 @@ export function createPreviews(snapshot: () => Project[], broadcast: () => void,
       for (const target of action.targets) {
         const task: PreviewTask = { id: target.id, state: 'queued' };
         tasks.set(task.id, task);
-        waiting.push({ task, target, path, foreground: action.action === 'previewForeground' });
+        waiting.push({ task, target, path, mode: action.action });
       }
       broadcast();
       pump();

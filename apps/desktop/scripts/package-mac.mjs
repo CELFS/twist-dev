@@ -112,10 +112,11 @@ async function prepare(app, runtime) {
   const native = 'prebuilds/darwin-' + arch;
   await mkdir(join(outdir, native), { recursive: true });
   await copyFile(join(server, 'dist/pty.cjs'), join(outdir, 'pty.cjs'));
-  for (const file of ['pty.node', 'spawn-helper']) {
+  for (const file of ['pty.node', 'spawn-helper', 'preview-helper']) {
     await copyFile(join(server, 'dist', native, file), join(outdir, native, file));
   }
   await access(join(outdir, native, 'spawn-helper'), constants.X_OK);
+  await access(join(outdir, native, 'preview-helper'), constants.X_OK);
   // esbuild inserts the banner outside its name resolution. Check the final entry points with the staged Node.
   for (const entry of ['cli.js', 'main.js', 'search-worker.js', 'pty.cjs']) {
     execFileSync(node, ['--check', join(outdir, entry)]);
@@ -162,7 +163,8 @@ try {
           bundleVersion: bundleVersion(release),
           extendInfo: { ElectronSquirrelPreventDowngrades: true },
           binaries: ['bin/node', 'apps/server/dist/prebuilds/darwin-' + arch + '/pty.node',
-            'apps/server/dist/prebuilds/darwin-' + arch + '/spawn-helper'].map(file => 'Contents/Resources/runtime/' + file),
+            'apps/server/dist/prebuilds/darwin-' + arch + '/spawn-helper',
+            'apps/server/dist/prebuilds/darwin-' + arch + '/preview-helper'].map(file => 'Contents/Resources/runtime/' + file),
         }),
       },
     },

@@ -235,9 +235,10 @@ export interface PreviewTask {
   state: 'queued' | 'starting' | 'stopping' | 'failed';
   error?: string;
 }
+export type PreviewAction = 'preview' | 'previewForeground' | 'previewBackground';
 export type ReviewAction =
   | ({ action: 'saveReview' } & ReviewSettings)
-  | { action: 'preview' | 'previewForeground' | 'startSelected'; revision: number; targets: Pick<Project, 'id' | 'version'>[]; path: string }
+  | { action: PreviewAction | 'startSelected'; revision: number; targets: Pick<Project, 'id' | 'version'>[]; path: string }
   | { action: 'stopSelected'; ids: number[] };
 export interface Selection { token: string; folders: Candidate[] }
 export type ProjectAction =

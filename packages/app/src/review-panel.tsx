@@ -3,14 +3,14 @@ import { ChevronDown, ExternalLink, Play, Settings2, Square } from 'lucide-react
 import { useProjectAction } from '@twist/client';
 import { emptyReview, previewPath, reviewTargetMatches, reviewTargets } from '@twist/core';
 import { useLocale } from '@twist/i18n';
-import type { Project, ReviewTarget, WorkspaceSnapshot, WorkspaceView } from '@twist/types';
+import type { PreviewAction, Project, ReviewTarget, WorkspaceSnapshot, WorkspaceView } from '@twist/types';
 import { IconButton, Loading, SelectMenu } from '@twist/ui';
 import { ReviewChecklist } from './review-archive';
 import './review.css';
 
 const ReviewDialog = lazy(() => import('./review-dialog').then(module => ({ default: module.ReviewDialog })));
 
-export function useReview(state: WorkspaceSnapshot | undefined, show: () => void, current: number | undefined, foreground: boolean, visit: (page: string) => void) {
+export function useReview(state: WorkspaceSnapshot | undefined, show: () => void, current: number | undefined, preview: PreviewAction, visit: (page: string) => void) {
   const { t } = useLocale();
   const settings = state?.review ?? emptyReview;
   const { revision, config, bindings } = settings;
@@ -43,7 +43,6 @@ export function useReview(state: WorkspaceSnapshot | undefined, show: () => void
   const ready = (p: Project) => !pending(p) && (!!p.url || startable(p) || p.state === 'starting');
   const starters = selected.filter(p => startable(p) && !pending(p));
   const busy = !state || mutation.isPending;
-  const preview = foreground ? 'previewForeground' : 'preview';
   function run(action: 'preview' | 'startSelected', rows: Project[]) {
     if (busy || !rows.length) return;
     if (action === 'preview' && !path) return show();

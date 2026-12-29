@@ -29,7 +29,7 @@ export function projectRoutes(app: FastifyInstance, projects: () => ReturnType<t
       command(['saveReview'], {
         revision, config: { type: 'object' }, bindings: { type: 'object', additionalProperties: id },
       }),
-      command(['preview', 'previewForeground', 'startSelected'], {
+      command(['preview', 'previewForeground', 'previewBackground', 'startSelected'], {
         revision, path: text, targets: { type: 'array', minItems: 1, items: {
           type: 'object', required: ['id', 'version'], additionalProperties: false, properties: { id, version },
         } },
