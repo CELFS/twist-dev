@@ -7,6 +7,7 @@ export const contextCommands = {
   tab: ['pinFile', 'unpinFile', 'locateFile', ...locations, 'close', 'closeOtherFiles', 'reopenFile', 'closeUnpinnedFiles'],
   search: ['contextOpenFile', ...locations],
   changes: ['contextOpenDiff', 'contextOpenFile', ...locations],
+  commit: ['copyFullHash', 'copyShortHash', 'copySubject', 'copyCommitLine'],
   history: ['contextOpenDiff', ...locations],
   editor: [...editing, ...locations, 'save', 'editorCommands', 'editorLastEdit'],
   text: editing,

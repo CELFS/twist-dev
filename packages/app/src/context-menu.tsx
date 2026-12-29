@@ -11,6 +11,7 @@ import { ActionMenu } from '@twist/ui';
 import type { Notify } from './project-notices';
 
 const icons = {
+  copyFullHash: Copy, copyShortHash: Copy, copySubject: TextCursorInput, copyCommitLine: Clipboard,
   newFile: FilePlus2, renameFile: Pencil, moveFile: FolderInput, copyFile: Copy, pinFile: Pin, unpinFile: PinOff,
   locateFile: FolderTree, closeOtherFiles: CopyX, reopenFile: History, closeUnpinnedFiles: CopyX,
   files: Files, git: GitBranch, projectTerminal: Terminal, commitGraph: GitGraph, projectSettings: Settings,

@@ -1815,5 +1815,10 @@
   "checkViewContinuity": "Resume reading across clients",
   "checkViewContinuityNote": "Use two projects, a file search and split terminals.",
   "checkViewContinuitySteps": "Filter matches, resize graph columns, scroll one terminal up and switch projects and clients.",
-  "checkViewContinuityExpected": "Returning restores the search and layout. Each terminal keeps its own search and reading position."
+  "checkViewContinuityExpected": "Returning restores the search and layout. Each terminal keeps its own search and reading position.",
+  "copyFullHash": "Copy full hash",
+  "copyShortHash": "Copy short hash",
+  "copySubject": "Copy commit subject",
+  "copyCommitLine": "Copy short hash and subject",
+  "jumpWithoutCheckout": "Jump to the latest commit without switching branches"
 }

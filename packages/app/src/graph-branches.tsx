@@ -1,3 +1,4 @@
+import { InlineTip } from './inline-tip';
 import { useLayoutEffect, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronLeft, ChevronRight, Cloud, GitBranch } from 'lucide-react';
@@ -38,16 +39,18 @@ interface BranchProps {
   branch: GraphBranch; head: string; disabled: boolean; choose: (selection: Comparison) => void;
 }
 
-export function GraphSync({ branch, choose, disabled }: Omit<BranchProps, 'head'>) {
+export function GraphSync({ branch, choose, disabled, compact }: Omit<BranchProps, 'head'> & { compact?: boolean }) {
   const { t } = useLocale();
   const { upstream, sync, target } = branch;
   const title = upstream && t('graphTracking', { branch: branch.name, upstream: upstream.name });
   if (!sync || sync.ahead === undefined || sync.behind === undefined) {
+    if (compact) return null;
     return <span className="muted" title={title || syncText(branch, t)}>{syncText(branch, t)}</span>;
   }
   return <span className="graph-counts" title={title}>
     {(['ahead', 'behind'] as const).map(side => {
       const count = sync[side]!;
+      if (!count && compact) return null;
       const text = t(side === 'ahead' ? 'historyAhead' : 'historyBehind', { count });
       const label = title + ' · ' + t(side === 'ahead' ? 'graphAhead' : 'graphBehind', { count });
       return <button type="button" key={side} disabled={disabled || !count} aria-label={label} title={label}
@@ -62,17 +65,18 @@ export function GraphRef({ branch, head, choose, disabled, selected, linked }: B
   const { t } = useLocale();
   const Icon = branch.local ? GitBranch : Cloud;
   const status = branch.current ? t('graphCurrent') : relationText(branch.relation, t);
-  const title = [branch.current ? branch.name : t('compareBranches', { branch: head, base: branch.name }), status,
-    branch.upstream && t('graphTracking', { branch: branch.name, upstream: branch.upstream.name })].filter(Boolean).join(' · ');
+  const title = [branch.current ? branch.name : t('compareBranches', { branch: head, base: branch.name }),
+    branch.current && status, branchSummary(branch, t),
+    branch.upstream && t('graphTracking', { branch: branch.name, upstream: branch.upstream.name })].filter(Boolean).join('\n');
   return <span className="graph-branch" data-kind={branch.current ? "current" : branch.local ? "local" : "remote"} data-linked={linked} data-selected={selected}>
-    <button type="button" className="graph-ref" disabled={disabled || !(branch.relation || branch.sync)}
-      title={title} aria-pressed={selected} onClick={() => choose({ base: branch.target, sync: branch.current ? branch.sync?.target : undefined })}>
+    <InlineTip label={title}><button type="button" className="graph-ref" disabled={disabled || !(branch.relation || branch.sync)}
+      aria-label={title} aria-pressed={selected} onClick={() => choose({ base: branch.target, sync: branch.current ? branch.sync?.target : undefined })}>
       <Icon size={12} aria-hidden /><span className="truncate">{branch.name}</span>
-    </button>
-    <button type="button" className="graph-relation" disabled={disabled || !branch.relation}
+    </button></InlineTip>
+    {!!branch.relation?.behind && <button type="button" className="graph-relation" disabled={disabled || !branch.relation}
       data-missing={!!branch.relation?.behind} title={title}
-      onClick={() => choose({ base: branch.target, side: branch.relation?.behind ? 'behind' : undefined })}>{status}</button>
-    {branch.local && <GraphSync branch={branch} choose={choose} disabled={disabled} />}
+      onClick={() => choose({ base: branch.target, side: branch.relation?.behind ? 'behind' : undefined })}>{status}</button>}
+    {branch.local && <GraphSync compact branch={branch} choose={choose} disabled={disabled} />}
   </span>;
 }
 

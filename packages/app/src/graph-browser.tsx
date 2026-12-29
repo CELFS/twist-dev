@@ -1,3 +1,4 @@
+import { InlineTip } from './inline-tip';
 import { useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AlignJustify, ChevronRight, Cloud, Folder, GitBranch, ListTree, Tag } from 'lucide-react';
 import { useLocale } from '@twist/i18n';
@@ -54,14 +55,14 @@ export function BranchTree({ scope, branches, disabled, change, jump, width, res
         <summary title={name}><ChevronRight size={12} /><Folder size={13} /><span className="truncate">{name}</span></summary>
         {items(folder)}
       </details>)}
-      {group.refs.map(branch => <button type="button" key={branch.refId} disabled={disabled}
-        title={branch.name} data-current={branch.current}
+      {group.refs.map(branch => <InlineTip key={branch.refId} label={branch.name + '\n' + t('jumpWithoutCheckout')}>
+        <button type="button" disabled={disabled} aria-label={branch.name + ' · ' + t('jumpWithoutCheckout')} data-current={branch.current}
         onClick={() => jump(branch.oid)}>
         {branch.local ? <GitBranch size={13} /> : <Cloud size={13} />}
         <span className="truncate">{branch.name.split('/').at(-1)}</span>
         {branch.sync?.ahead ? <small>{branch.sync.ahead}↑</small> : null}
         {branch.sync?.behind ? <small>{branch.sync.behind}↓</small> : null}
-      </button>)}
+      </button></InlineTip>)}
     </>;
   }
   return <div ref={pane} className="graph-tree-pane" style={{ width: value }}>

@@ -1,4 +1,6 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { CommandWorkspace, copyText, useContextMenu } from './context-menu';
+import { InlineTip } from './inline-tip';
+import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeftRight, Search, Bookmark, GitCompare, RefreshCw, Tag, X } from 'lucide-react';
 import { workspaceRequest, watchProject } from '@twist/client';
@@ -31,6 +33,8 @@ export function CommitGraph({ memory, project, history, paused, open, saved, lin
   project: Project; history?: string; paused: boolean;
 }) {
   const { t, i18n } = useLocale();
+  const menu = useContextMenu<GraphEntry>('commit');
+  const { notify } = useContext(CommandWorkspace)!;
   const key = 'twist.graph:' + project.path;
   const [anchor, move] = useState(() => ({ ...(memory.graph ?? read(sessionStorage, key, first)) }));
   const [scope, setScope] = useState(anchor.scope ?? 'ta');
@@ -246,6 +250,12 @@ export function CommitGraph({ memory, project, history, paused, open, saved, lin
   }
   const filter = { scope, branches: data?.branches ?? [], disabled: paused || !history || changed, change };
   return <section className="commit-graph">
+    {menu.popup(({ oid, subject }) => ({
+      copyFullHash: () => copyText(oid, notify, id),
+      copyShortHash: () => copyText(oid.slice(0, 8), notify, id),
+      copySubject: !!subject && (() => copyText(subject, notify, id)),
+      copyCommitLine: () => copyText([oid.slice(0, 8), subject].filter(Boolean).join(' '), notify, id),
+    }))}
     <div className="graph-heading graph-toolbar custom-scrollbar">
       <GraphActions {...actions} branches={filter.branches} />
       <strong className="truncate" title={head}>{head}</strong>
@@ -344,7 +354,7 @@ export function CommitGraph({ memory, project, history, paused, open, saved, lin
                     {entry.oid === oid && <circle cx={x(lane)} cy={center} r={6.5} fill="none" stroke={ink(color)} />}
                     <circle cx={x(lane)} cy={center} r={entry.head ? 5 : 3.5} fill={ink(color)} />
                   </svg>
-                  <div className="graph-description">
+                  <div className="graph-description" {...menu.bind(entry)}>
                     {outgoing?.has(entry.oid) && <OutgoingIcon />}
                     {!!entry.labels.length && <div className="graph-pills no-scrollbar">
                       {entry.labels.map(label => {
@@ -353,15 +363,16 @@ export function CommitGraph({ memory, project, history, paused, open, saved, lin
                         return branch ? <GraphRef key={key} branch={branch} head={head} choose={compare} disabled={paused}
                           selected={endpoints.has(branch)} linked={!endpoints.has(branch) && [...endpoints].some(item =>
                             item.upstream?.target === branch.target || branch.upstream?.target === item.target)} /> :
-                          <span key={key} className="graph-ref" title={label.name}><Tag size={12} /><span className="truncate">{label.name}</span></span>;
+                          <InlineTip key={key} label={label.name}><span className="graph-ref"><Tag size={12} /><span className="truncate">{label.name}</span></span></InlineTip>;
                       })}
                     </div>}
+                    <InlineTip label={[entry.subject, entry.labels.map(item => item.name).join(' · '),
+                      entry.author + ' · ' + dates.full.format(time), entry.oid].filter(Boolean).join('\n')}>
                     <button type="button" className="graph-node" disabled={paused}
-                      title={[entry.subject, entry.author, dates.full.format(time), entry.oid].join(' · ')}
                       onKeyDown={step}
                       onClick={() => select(boundary, entry.oid === oid ? undefined : entry)}>
                       <span className="truncate flex-1">{entry.subject || entry.oid.slice(0, 8)}</span>
-                    </button>
+                    </button></InlineTip>
                   </div>
                   <code className="muted truncate" title={entry.oid}>{entry.oid.slice(0, 8)}</code>
                   <span className="muted truncate" title={entry.author}>{entry.author}</span>

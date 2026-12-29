@@ -1815,5 +1815,10 @@
   "checkViewContinuity": "跨端继续阅读",
   "checkViewContinuityNote": "准备两个项目、文件搜索和分屏终端。",
   "checkViewContinuitySteps": "筛选搜索结果，调节提交图列宽，上滚一个终端，再切换项目和客户端。",
-  "checkViewContinuityExpected": "返回后保留搜索和布局，每个终端分别保留搜索与阅读位置。"
+  "checkViewContinuityExpected": "返回后保留搜索和布局，每个终端分别保留搜索与阅读位置。",
+  "copyFullHash": "复制完整哈希",
+  "copyShortHash": "复制短哈希",
+  "copySubject": "复制提交标题",
+  "copyCommitLine": "复制短哈希和标题",
+  "jumpWithoutCheckout": "定位到最新提交，不切换分支"
 }
