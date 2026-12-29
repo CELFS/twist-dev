@@ -78,6 +78,10 @@ body:has([role="dialog"], [role="menu"]) .topbar[data-native] { -webkit-app-regi
   grid-template-rows: calc(27px + var(--panel-gap)) minmax(0, 1fr) calc(24px + var(--status-pad));
   grid-template-columns: minmax(0, 1fr);
 }
+.work-area { --pane-motion: 150ms cubic-bezier(.2, .7, .3, 1); }
+@media (prefers-reduced-motion: reduce) {
+  .work-area { --pane-motion: 0ms linear; }
+}
 .work-area, .center { display: flex; min-width: 0; min-height: 0; position: relative; }
 .work-area {
   overflow: clip;
@@ -86,6 +90,9 @@ body:has([role="dialog"], [role="menu"]) .topbar[data-native] { -webkit-app-regi
   --handle-offset: calc(-1 * var(--handle-size));
 }
 .center { flex: 1; flex-direction: column; }
+.center > :is(main, #bottom) {
+  transition: margin-left var(--pane-motion), margin-right var(--pane-motion);
+}
 .center main { flex: 1; min-height: 0; overflow: auto; }
 .overview { margin: 0 auto; padding: 8px; max-width: 1080px; }
 .work-area > aside, .center > main, #bottom {
@@ -95,6 +102,17 @@ body:has([role="dialog"], [role="menu"]) .topbar[data-native] { -webkit-app-regi
   background: var(--panel);
 }
 .work-area > aside, #bottom { position: relative; flex-shrink: 0; }
+/* Slide the fixed-width pane out of the flex row. Resizing the open pane stays immediate. */
+.work-area > aside {
+  width: var(--side-size);
+  transition: margin-inline-start var(--pane-motion), margin-inline-end var(--pane-motion), opacity var(--pane-motion), visibility var(--pane-motion);
+}
+@layer base {
+  .work-area > aside[hidden] { display: block !important; }
+}
+.work-area > aside[hidden] { visibility: hidden; opacity: 0; pointer-events: none; }
+#left[hidden] { margin-left: calc(-1 * (var(--side-size) + var(--inner-gap))); }
+#right[hidden] { margin-right: calc(-1 * (var(--side-size) + var(--inner-gap))); }
 #left { margin-right: var(--inner-gap); }
 #right { margin-left: var(--inner-gap); }
 #bottom { margin-top: var(--inner-gap); }
@@ -102,13 +120,13 @@ body:has([role="dialog"], [role="menu"]) .topbar[data-native] { -webkit-app-regi
 .work-area:has(> #left:not([hidden], [data-floating])) .center > :is(main, #bottom) { margin-left: 0; }
 .work-area:has(> #right:not([hidden], [data-floating])) .center > :is(main, #bottom) { margin-right: 0; }
 .center:has(> #bottom:not([hidden], [data-floating])) > main { margin-bottom: 0; }
-#left[data-floating], #right[data-floating], #bottom[data-floating] {
+#left[data-preview], #right[data-preview], #bottom[data-floating] {
   position: absolute;
   z-index: 10;
   box-shadow: 0 6px 22px #0003;
 }
-#left[data-floating] { inset: 0 auto 0 0; }
-#right[data-floating] { inset: 0 0 0 auto; }
+#left[data-preview] { inset: 0 auto 0 0; }
+#right[data-preview] { inset: 0 0 0 auto; }
 #bottom[data-floating] { inset: auto 0 0; }
 #left .resize-handle { right: var(--handle-offset); }
 #right .resize-handle { left: var(--handle-offset); }
@@ -123,16 +141,36 @@ body:has([role="dialog"], [role="menu"]) .topbar[data-native] { -webkit-app-regi
   .statusbar { gap: 4px; }
 }
 .statusbar > .icon-button { width: 24px; height: 24px; color: var(--accent); }
+#left .disclosure, #right .disclosure, #right details::details-content {
+  interpolate-size: allow-keywords;
+  height: 0;
+  overflow: clip;
+  opacity: 0;
+  transition: height var(--pane-motion), opacity var(--pane-motion), margin-top var(--pane-motion), content-visibility var(--pane-motion) allow-discrete;
+}
+#left .disclosure[data-open="true"], #right .disclosure[data-open="true"], #right details[open]::details-content {
+  height: auto; opacity: 1;
+}
+#right details:not([open])::details-content { pointer-events: none; }
+#right summary > svg, #right .record-day svg, #left :is(.change-title, .change-folder, .commit-field) svg,
+#left .git-history [aria-expanded] > svg:first-child { transition: transform var(--pane-motion); }
+.main-reminder { color: light-dark(#c24f00, #ff9f43); stroke-width: 3; }
 #right .pane-header { container-type: inline-size; }
 #right .pane-tabs { padding-inline: 4px; gap: 2px; }
 #right .pane-tab {
-  padding-inline: 6px; gap: 4px;
+  padding-inline: 6px; gap: 0; --label-gap: 4px;
   touch-action: none; user-select: none;
 }
-#right .pane-tab > span { display: none; }
-#right .pane-tab:is([data-state="active"], :hover, :focus-visible) > span { display: inline; }
+#right .pane-tab > span {
+  interpolate-size: allow-keywords;
+  width: 0; opacity: 0; overflow: clip; white-space: nowrap;
+  transition: width var(--pane-motion), opacity var(--pane-motion), margin-inline-start var(--pane-motion);
+}
+#right .pane-tab:is([data-state="active"], :hover, :focus-visible) > span {
+  width: max-content; opacity: 1; margin-inline-start: var(--label-gap);
+}
 @container (max-width: 235px) {
-  #right .pane-tab { padding-inline: 3px; gap: 3px; }
+  #right .pane-tab { padding-inline: 3px; --label-gap: 3px; }
 }
 #right .pane-tab[data-drop] { outline: 1px dashed var(--accent); outline-offset: -2px; cursor: grabbing; }
 .service-summary .popup.service-popover { bottom: 22px; max-height: min(50dvh, 420px); }

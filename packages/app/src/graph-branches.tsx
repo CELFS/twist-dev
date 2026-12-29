@@ -8,6 +8,7 @@ import type { GraphAnchor, GraphBranch, GraphPair, GraphRange } from '@twist/typ
 import { IconButton, Loading } from '@twist/ui';
 import { GraphFiles, type GraphFileView } from './graph-files';
 import { HistoryError } from './git-history';
+import './graph.css';
 
 type Translate = ReturnType<typeof useLocale>['t'];
 export type Comparison = Pick<GraphAnchor, 'base' | 'sync' | 'side' | 'rangePage' | 'commit'>;
@@ -99,10 +100,11 @@ export function GraphComparison({ branch, head, selection, choose, id, history, 
   const details = entry ? {
     target: entry.target, logPage: 'r' + target + rangePage, label: entry.oid.slice(0, 8), title: entry.subject,
   } : { target, logPage: '', label, title: label };
+  const split = !!side && !!pair.ahead && !!pair.behind;
   const title = sync ? t('graphTracking', { branch: left, upstream: right }) :
     t('compareBranches', { branch: left, base: right }) + ' · ' + relationText(pair, t);
   return <>
-    <div className="graph-comparison custom-scrollbar" ref={panel}>
+    <div className="graph-comparison custom-scrollbar" data-range-only={split && !commit || undefined} ref={panel}>
       <div className="graph-heading">
         <strong className="truncate" title={title}>{title}</strong>
         {(['ahead', 'behind'] as const).map(direction => {
@@ -119,8 +121,8 @@ export function GraphComparison({ branch, head, selection, choose, id, history, 
         {range.error ? <HistoryError message={range.error.message} retry={() => range.refetch()} /> :
           !range.data ? <Loading compact label={t('loading')} /> : <>
             <div className="graph-heading">
-              <button className="graph-only truncate" disabled={disabled} aria-pressed={!entry} title={label}
-                onClick={() => choose({ ...selection, commit: undefined })}>{label}</button>
+              {!split && <button className="graph-only truncate" disabled={disabled} aria-pressed={!entry} title={label}
+                onClick={() => choose({ ...selection, commit: undefined })}>{label}</button>}
               {(rangePage > 0 || range.data.more) && <>
                 <IconButton label={t('graphPrev')} disabled={disabled || !rangePage}
                   onClick={() => choose({ ...selection, rangePage: rangePage - 1, commit: undefined })}><ChevronLeft size={14} /></IconButton>
@@ -137,7 +139,7 @@ export function GraphComparison({ branch, head, selection, choose, id, history, 
           </>}
       </>}
     </div>
-    {!(commit && range.isPending) && <GraphFiles key={details.target} id={id} history={history} {...details} enabled={!disabled} link={link} open={open}
+    {(!split || entry) && !(commit && range.isPending) && <GraphFiles key={details.target} id={id} history={history} {...details} enabled={!disabled} link={link} open={open}
       saved={saved?.selection.project === id && saved.selection.target === details.target && saved.selection.history === history ? saved : undefined} />}
   </>;
 }

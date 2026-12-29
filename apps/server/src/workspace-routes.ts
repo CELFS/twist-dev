@@ -114,8 +114,7 @@ export function workspaceRoutes(app: FastifyInstance, registry: () => ReturnType
         'viewFileHistory', 'viewHistoryFiles', 'viewHistoryDiff', 'viewHistorySource'].includes(action) : mutate || action === 'save';
       const remote = git && data.remote && (action === 'fetchRemote' || action === 'pullBranch' ||
         action === 'pushBranch' || action === 'publishBranch') ?
-        { action, remote: data.remote, sync: data.sync === '1' } as const : undefined;
-      if (remote?.sync && (action === 'pullBranch' || action === 'pushBranch')) delete data.sync;
+        { action, remote: data.remote } as const : undefined;
       const controller = new AbortController();
       if (!write) reply.raw.once('close', () => controller.abort());
       try {

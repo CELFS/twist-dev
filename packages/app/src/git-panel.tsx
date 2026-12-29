@@ -1,6 +1,7 @@
+import { Disclosure } from './disclosure';
 import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useMutationState, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
-import { Check, ChevronDown, CloudUpload, GitGraph, Minus, Plus, RefreshCw, Undo2 } from 'lucide-react';
+import { Check, ChevronDown, CloudDownload, CloudUpload, GitGraph, Minus, Plus, RefreshCw, Undo2 } from 'lucide-react';
 import { workspaceRequest } from '@twist/client';
 import { routes } from '@twist/core';
 import { useLocale } from '@twist/i18n';
@@ -10,7 +11,7 @@ import { useLiveRead } from './live';
 import { ChangeFiles, ChangeViewButton, type ChangeActions } from './change-files';
 import { useCommitHistory } from './git-history';
 import { useCommitMessage } from './commit-message';
-import { DirectionButton, trackedAction, type Direction } from './git-directions';
+import { TrackingCounts } from './git-directions';
 
 export interface DiffSelection { kind: 'diff'; draft: string; side: ChangeSide; path: string }
 
@@ -35,7 +36,7 @@ export const progressLabels = {
 function progressOf(write?: Write): Project['gitProgress'] {
   const action = write?.action;
   if (action?.action === 'commitStaged' || action?.action === 'switchBranch' || action?.action === 'undoCommit') return { action: action.action };
-  if (action && 'remote' in action) return { action: action.action, remote: action.remote, sync: !!write?.sync };
+  if (action && 'remote' in action) return { action: action.action, remote: action.remote };
 }
 
 export function useGitWrites() {
@@ -46,8 +47,7 @@ export function useGitWrites() {
   return new Map(pending.map(item => [item.id, progressOf(item)]));
 }
 interface Write {
-  id: number; family: number; action?: GitAction; draft: string; sync: boolean;
-  tracked?: { project: Project; direction: Direction };
+  id: number; family: number; action: GitAction; draft: string;
 }
 
 function gitQuery(client: QueryClient, id: number) {
@@ -57,7 +57,7 @@ function gitQuery(client: QueryClient, id: number) {
     queryFn: async ({ signal }: { signal: AbortSignal }) => {
       const previous = client.getQueryData<GitStatus>(queryKey);
       const request: Record<string, string> = { action: 'viewChanges' };
-      if (previous && previous.remote !== null) request.version = previous.version;
+      if (previous && previous.remote !== null) request.version = previous.revision ?? previous.version;
       const result = await workspaceRequest<GitStatus>(routes.git, id, request, signal);
       return previous && request.version === result.version ? previous : result;
     },
@@ -81,6 +81,7 @@ export function useGit(project: Project | undefined, visible: boolean, footer = 
   const busy = !!active || !!project?.gitBusy;
   const enabled = !!id && (visible || footer) && project?.state !== 'missing';
   const query = useQuery({ ...gitQuery(client, id!), enabled: false });
+  const [outcome, report] = useState<{ id: number; restored: number; total: number; incomplete?: boolean }>();
   const [errors, setErrors] = useState<Record<number, string>>({});
   function restore(key: string, message: string, owner?: number) {
     if (owner) setOwners(old => ({ ...old, [key]: owner }));
@@ -88,16 +89,8 @@ export function useGit(project: Project | undefined, visible: boolean, footer = 
   }
   const mutation = useMutation({
     mutationKey: writes, networkMode: 'always', retry: false, gcTime: 0,
-    mutationFn: async ({ id, action, sync, tracked }: Write) => {
+    mutationFn: async ({ id, action }: Write) => {
       await client.cancelQueries({ queryKey: gitKey(id) });
-      // Collapsed repositories and project rows only read the target on an explicit click.
-      if (tracked) {
-        const fresh = await client.fetchQuery(gitQuery(client, id));
-        const request = trackedAction(tracked.project, fresh, tracked.direction);
-        if (typeof request === 'string') throw new Error(request);
-        action = request;
-      }
-      if (!action) throw new Error('staleGit');
       if (action.action === 'undoCommit') {
         const { oid, version, projectVersion } = action;
         const { proof } = await workspaceRequest<{ proof: string }>(routes.git, id, {
@@ -105,9 +98,12 @@ export function useGit(project: Project | undefined, visible: boolean, footer = 
         });
         return workspaceRequest<{ message: string }>(routes.git, id, { ...action, proof, verifyRemotes: '1' });
       }
-      return workspaceRequest<{ message?: string }>(routes.git, id, sync ? { ...action, sync: '1' } : action);
+      return workspaceRequest<{ message?: string; restored?: number; total?: number; incomplete?: boolean }>(routes.git, id, action);
     },
     onSuccess: (result, { action, draft, id }) => {
+      if ('restored' in result && result.restored && result.total) {
+        report({ id, restored: result.restored, total: result.total, incomplete: result.incomplete });
+      }
       if (action?.action === 'undoCommit' && result?.message) {
         (restoreMessage ?? restore)(draft, result.message, id);
       }
@@ -158,21 +154,13 @@ export function useGit(project: Project | undefined, visible: boolean, footer = 
       if (owners[draft] !== id) setOwners(old => ({ ...old, [draft]: id }));
       setDrafts(old => ({ ...old, [draft]: message }));
     },
-    run: (action: GitAction, sync = false) => {
+    outcome: outcome?.id === id ? outcome : undefined,
+    clearError: () => { if (id) setErrors(old => ({ ...old, [id]: '' })); },
+    run: (action: GitAction) => {
       if (!enabled || !family || !draft || query.isError || busy || writing()) return;
       setErrors(old => ({ ...old, [id]: '' }));
-      mutation.mutate({ id, family, draft, action, sync });
-    },
-    runTracked(direction: Direction) {
-      if (!project || !id || !family || busy || writing() || project.state === 'missing') return;
-      setErrors(old => ({ ...old, [id]: '' }));
-      if (!enabled) {
-        mutation.mutate({ id, family, draft: '', sync: false, tracked: { project, direction } });
-        return;
-      }
-      if (!status || query.isError) return;
-      const action = trackedAction(project, status, direction);
-      if (typeof action !== 'string') mutation.mutate({ id, family, draft: status.draft, action, sync: false });
+      report(undefined);
+      mutation.mutate({ id, family, draft, action });
     },
   };
 }
@@ -188,15 +176,15 @@ function Group({ side, status, selected, open, ...actions }: ChangeActions & {
   const { disabled, run } = actions;
   const [expanded, expand] = useState(true);
   const files = useMemo(() => status.files.filter(f => f[side]), [status.files, side]);
-  const count = files.filter(f => f.version).length;
   const stage = side === 'changes';
+  const count = files.filter(f => stage ? f.version : f.unstage).length;
   const Icon = stage ? Plus : Minus;
   if (side === 'conflict' && !files.length) return null;
   return <section className="change-group">
     <div className="change-title">
-      <button type="button" aria-expanded={expanded} onClick={() => expand(!expanded)}>
+      <button type="button" aria-expanded={expanded} aria-label={t(sideLabel[side]) + ' · ' + files.length}
+        onClick={() => expand(!expanded)}>
         <ChevronDown size={14} aria-hidden /><span className="truncate">{t(sideLabel[side])}</span>
-        <span className="change-group-count">{files.length}</span>
       </button>
       {stage && <IconButton label={t('restoreGroup')} loading={actions.pending?.action === 'restoreGroup'}
         disabled={disabled || !files.some(file => file.restorable)}
@@ -206,53 +194,32 @@ function Group({ side, status, selected, open, ...actions }: ChangeActions & {
         disabled={disabled || !count} onClick={() => run({
           action: stage ? 'stageGroup' : 'unstageGroup', side, version: status.version,
         })}><Icon size={15} /></IconButton>}
+      <span className="change-group-count" aria-hidden>{files.length}</span>
     </div>
-    <div hidden={!expanded} className={actions.tree && side !== 'conflict' ? 'change-tree' : undefined}>
+    <Disclosure open={expanded} keep className={actions.tree && side !== 'conflict' ? 'change-tree' : undefined}>
       <ChangeFiles {...actions} files={files} side={side} version={status.version}
         selected={selected?.side === side ? selected.path : undefined}
         open={path => open({ kind: 'diff', draft: status.draft, side, path })} />
-    </div>
+    </Disclosure>
   </section>;
 }
 
 type RemoteAction = Extract<GitAction, { remote: string }>;
-const remoteIcons = { fetchRemote: RefreshCw, publishBranch: CloudUpload };
 
-export function PublishConfirmation({ branch, remote, project, allowed, dismiss, publish }: {
-  branch: string; remote: string; project?: Project; allowed: boolean; dismiss: () => void; publish: () => void;
+export function PublishConfirmation({ branch, remote, project, allowed, dismiss, publish, destination }: {
+  destination?: string; branch: string; remote: string; project?: Project; allowed: boolean; dismiss: () => void; publish: () => void;
 }) {
   const { t } = useLocale();
-  return <Modal title={t('publishBranch')} description={t('pushHint', { branch, remote })}
+  const label = t(destination ? 'pushBranch' : 'publishBranch');
+  return <Modal title={label} description={t('pushHint', { branch, remote: destination || remote + '/' + branch })}
     closeLabel={t('close')} onDismiss={dismiss}>
     {project && <p className="mb-3 break-words text-sm">{project.name} · {project.path}</p>}
     <button className="action primary" disabled={!allowed} onClick={() => {
       if (!allowed) return;
       dismiss();
       publish();
-    }}>{t('publishBranch')}</button>
+    }}>{label}</button>
   </Modal>;
-}
-
-export function remoteControls({ project, status, remoteName: remote, busy, stale }: Git, drafts: boolean) {
-  const targets = status?.remote?.targets ?? [];
-  const target = targets.find(r => r.name === remote) ?? targets.find(r => r.upstream) ?? targets[0];
-  const actions: RemoteAction['action'][] = !target?.version ? [] :
-    target.upstream ? ['fetchRemote', 'pullBranch', 'pushBranch'] :
-    status?.remote?.unpublished && target.publish ? ['publishBranch'] : ['fetchRemote'];
-  const counts = !stale && target?.upstream ? target.counts : undefined;
-  const pending = counts && (counts.ahead || counts.behind) ? counts : undefined;
-  const diverged = !!pending?.ahead && !!pending.behind;
-  const syncAction: 'pushBranch' | 'pullBranch' | undefined = !pending || diverged ? undefined : pending.ahead ? 'pushBranch' : 'pullBranch';
-  const disabled = busy || stale;
-  function blocked(action: RemoteAction['action']) {
-    if (disabled || !actions.includes(action) || !project || !status || !project.branch ||
-      project.branch !== status.head || project.commit !== status.hash) return true;
-    if (action === 'fetchRemote') return false;
-    if (action === 'publishBranch') return !!project.tracking || status.files.some(file => file.conflict);
-    const resolved = trackedAction(project, status, action);
-    return (action === 'pullBranch' && drafts) || typeof resolved === 'string' || resolved.remote !== target?.name;
-  }
-  return { targets, target, actions, counts, pending, diverged, syncAction, disabled, blocked };
 }
 
 export function useRestoreChanges(git: Git, editingPaths: string[]) {
@@ -305,27 +272,37 @@ interface PanelProps {
 
 export function GitPanel({ git, selected, open, openFile, editingPaths, graph, drafts, confirmRestore }: PanelProps) {
   const history = useCommitHistory(git.project?.id, git.status?.history, git.enabled && !git.busy && !git.stale);
-  const { t } = useLocale();
+  const { t, i18n } = useLocale();
   const { setRemote } = git;
-  const [request, setConfirm] = useState<RemoteAction>();
+  const [request, setConfirm] = useState<RemoteAction & { destination?: string; branch: string }>();
   const { status, run, error, operation } = git;
   const action = operation?.action;
   const [expanded, expand] = useState(false);
   const progress = git.progress;
   const remoteWrite = progress && 'remote' in progress ? progress : undefined;
-  const { targets, target, actions, counts, pending, diverged, syncAction, disabled, blocked } = remoteControls(git, drafts);
-  const incoming = pending && t('incomingCommits', { count: pending.behind });
-  const outgoing = pending && t('outgoingCommits', { count: pending.ahead });
-  function runRemote(action: RemoteAction['action'], sync = false) {
-    if (!target?.version || blocked(action)) return;
-    const request = { action, remote: target.name, version: target.version };
-    if (action === 'publishBranch') setConfirm(request);
-    else run(request, sync);
+  const [commit, review] = useState<{ version: string; message: string }>();
+  const targets = status?.remote?.targets ?? [];
+  const target = targets.find(item => item.name === git.remoteName) ?? targets.find(item => item.upstream) ??
+    targets.find(item => item.preferred) ?? targets[0];
+  const project = git.project;
+  const disabled = git.busy || git.stale;
+  const stale = disabled || !status || !project?.branch || project.branch !== status.head || project.commit !== status.hash;
+  const conflict = status?.files.some(file => file.conflict);
+  const staged = status?.files.filter(file => file.staged) ?? [];
+  const pull = target?.counts, push = target?.pushCounts;
+  const diverged = !!(pull?.ahead && pull.behind) || !!(push?.ahead && push.behind);
+  const destination = target?.pushBranch && target.name + '/' + target.pushBranch;
+  const canPush = !stale && !conflict && !!destination && !!push?.ahead && !push.behind;
+  function runRemote(action: RemoteAction['action']) {
+    if (!target?.version || stale) return;
+    const next = { action, remote: target.name, version: target.version };
+    if (action === 'publishBranch' || action === 'pushBranch') setConfirm({ ...next, branch: status.head, destination });
+    else run(next);
   }
-  const canConfirm = request && !blocked(request.action) && request.remote === target?.name &&
-    request.version === target.version;
+  const canConfirm = request && !stale && !conflict && request.remote === target?.name &&
+    request.version === target.version && (request.action === 'pushBranch' ? canPush : target.publish);
   const input = useCommitMessage(history, git.message, git.edit);
-  const canCommit = !disabled && !input.loading && status?.commit && input.value.trim();
+  const canCommit = !stale && !input.loading && status?.commit && input.value.trim();
   return <div className="source-panel git-changes custom-scrollbar">
     <div className="source-tools">
       <strong className="flex min-w-0 items-center gap-1">
@@ -333,36 +310,49 @@ export function GitPanel({ git, selected, open, openFile, editingPaths, graph, d
         <span className="truncate" title={status?.head}>{status?.head}</span>
       </strong>
       <small className="muted">{status?.hash}</small>
+      <IconButton label={t('refreshLocal')} onClick={() => git.refresh()} disabled={git.busy}><RefreshCw size={15} /></IconButton>
       <IconButton label={t('commitGraph')} onClick={graph} disabled={!status?.history}>
         <GitGraph size={15} />
       </IconButton>
       <ChangeViewButton tree={git.tree} setTree={git.setTree} />
     </div>
     {error && <p role="alert" className="error">{t(error)}</p>}
+    {git.outcome && <p className={git.outcome.incomplete ? 'error' : 'muted'} role="status">
+      {t(git.outcome.incomplete ? 'restoreIncomplete' : 'restoreDone', { restored: git.outcome.restored, total: git.outcome.total })}
+    </p>}
     {!status && !error && <Loading label={t('loading')} />}
     {status && <>
       {target && <div className="remote-tools">
         <SelectMenu label={t('remote')} value={target.name} disabled={disabled} onChange={setRemote}
           options={targets.map(r => ({ label: r.name, value: r.name }))} />
-        {actions.map(name => {
-          const count = name === 'pullBranch' ? counts?.behind : name === 'pushBranch' ? counts?.ahead : undefined;
-          const label = count === undefined ? t(name) : [t(name), count, target.name + '/' + target.upstream].join(' · ');
-          if (name === 'pullBranch' || name === 'pushBranch') return <DirectionButton key={name} action={name}
-            label={label} count={count || undefined} disabled={blocked(name)}
-            run={() => runRemote(name)} loading={remoteWrite?.action === name && remoteWrite.remote === target.name} />;
-          const Icon = remoteIcons[name];
-          return <IconButton key={name} label={label} disabled={blocked(name)} onClick={() => runRemote(name)}
-            loading={remoteWrite?.action === name && remoteWrite.remote === target.name}>
-            <Icon size={15} aria-hidden />
-          </IconButton>;
-        })}
+        <IconButton label={t('fetchRemote') + ' · ' + target.name} disabled={stale || !target.version}
+          loading={remoteWrite?.action === 'fetchRemote' && remoteWrite.remote === target.name}
+          onClick={() => runRemote('fetchRemote')}><CloudDownload size={15} /></IconButton>
+        {target.publish && <IconButton label={t('publishTo', { branch: status.head, remote: target.name })}
+          disabled={stale || conflict} onClick={() => runRemote('publishBranch')}><CloudUpload size={15} /></IconButton>}
+        <small className="muted basis-full break-all">{target.name} · {target.fetchedAt ?
+          t('remoteFetched', { time: new Date(target.fetchedAt).toLocaleString(i18n.language) }) : t('graphFetchUnknown')}</small>
+        {target.upstream && <button type="button" className="action break-all"
+          disabled={stale || drafts || !!status.files.length || !pull?.behind || !!pull.ahead}
+          onClick={() => runRemote('pullBranch')}>{t('pullBranch')} · {target.name}/{target.upstream}</button>}
+        {destination && <button type="button" className="action break-all" disabled={!canPush}
+          onClick={() => runRemote('pushBranch')}>{t('pushBranch')} · {destination}</button>}
+        {destination && <small className="muted basis-full break-all">{push ?
+          t('pushComparison', { destination, ahead: push.ahead, behind: push.behind }) : t('pushTarget')}</small>}
+        {!status.remote?.unpublished && !targets.some(item => item.pushBranch) && <small>{t('pushTarget')}</small>}
+        {project?.tracking && !stale && target.upstream && <span className="flex min-w-0 items-center gap-1">
+          <span className="muted truncate">{project.tracking.upstream}</span>
+          <TrackingCounts project={project} zeros />
+        </span>}
       </div>}
       {status.files.some(file => file.conflict) && <p className="error" role="status">{t('gitConflictHint')}</p>}
-      {target?.upstream && !target.counts && !error && <p className="error" role="status">{t('noUpstream')}</p>}
+      {target?.missing && !error && <p className="error" role="status">{t('missingUpstream')}</p>}
+      {target?.upstream && !target.counts && !target.missing && !error && <p className="error" role="status">{t('noUpstream')}</p>}
       {diverged && error !== 'diverged' && <p className="error" role="status">{t('diverged')}</p>}
+      {staged.some(file => file.blocked) && <p className="error" role="status">{t('protectedStaged')}</p>}
       <form onSubmit={e => {
         e.preventDefault();
-        if (canCommit) run({ action: 'commitStaged', message: input.value, version: status.commit! });
+        if (canCommit) review({ message: input.value, version: status.commit! });
       }}>
         <div className="commit-field">
           <textarea className="custom-scrollbar" aria-label={t('commitMessage')} placeholder={t('commitMessage')}
@@ -375,21 +365,31 @@ export function GitPanel({ git, selected, open, openFile, editingPaths, graph, d
         {progress ?
           <button type="button" className="action primary" disabled aria-busy="true">
             <Spinner size={14} />{t(progressLabels[progress.action])}
-          </button> : pending && !status.files.length ?
-          <button type="button" className="action primary" disabled={!syncAction || blocked(syncAction)}
-            onClick={() => syncAction && runRemote(syncAction, true)}>
-            <RefreshCw size={14} aria-hidden />
-            {t('syncChanges', { changes: [pending?.behind && incoming, pending?.ahead && outgoing].filter(Boolean).join(' ') })}
           </button> :
           <button type="submit" className="action primary" disabled={!canCommit}>
-            <Check size={14} />{t('commitStaged')}
+            <Check size={14} />{t('commitScope', { count: staged.length })}
           </button>}
       </form>
       {(['conflict', 'staged', 'changes'] as const).map(side => <Group key={side} side={side}
         tree={git.tree} editingPaths={editingPaths} openFile={openFile} restore={confirmRestore} pending={action}
         status={status} disabled={disabled} selected={selected} open={open} run={run} />)}
-      {request && <PublishConfirmation branch={status.head} remote={request.remote} allowed={!!canConfirm}
-        dismiss={() => setConfirm(undefined)} publish={() => run(request)} />}
+      {commit && <Modal title={t('commitScope', { count: staged.length })} description={t('indexOnly')}
+        closeLabel={t('close')} onDismiss={() => review(undefined)}>
+        <p className="mb-2 break-all text-sm">{project?.path} · {status.head}</p>
+        <ul className="custom-scrollbar mb-3 max-h-[35dvh] overflow-auto break-all text-sm">
+          {staged.map(file => <li key={file.id}>{file.xy[0]} · {file.old && file.old + ' → '}{file.path}
+            {file.partial && ' · ' + t('partialIndex')}</li>)}
+        </ul>
+        {status.commit !== commit.version && <p className="error">{t('staleIndex')}</p>}
+        <div className="flex justify-end gap-2">
+          <button type="button" className="action" onClick={() => review(undefined)}>{t('cancel')}</button>
+          <button type="button" className="action primary" disabled={!canCommit || status.commit !== commit.version || input.value !== commit.message}
+            onClick={() => { review(undefined); run({ action: 'commitStaged', ...commit }); }}>{t('commitStaged')}</button>
+        </div>
+      </Modal>}
+      {request && <PublishConfirmation branch={request.branch} remote={request.remote} project={project} allowed={!!canConfirm}
+        destination={request.action === 'pushBranch' ? request.destination : undefined}
+        dismiss={() => setConfirm(undefined)} publish={() => run({ action: request.action, version: request.version, remote: request.remote })} />}
     </>}
   </div>;
 }

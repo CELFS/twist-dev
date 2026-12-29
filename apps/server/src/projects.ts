@@ -259,7 +259,7 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
         ? await environmentSource(owner.path, path).catch(() => '') : '';
       if (source) sources.set(id, source);
       const status = live ? await runner.status(entry) : { state: 'missing' as const };
-      const version = digest([entry.identity, name, group, port, manager, script, info?.signature,
+      const version = digest([entry.identity, name, group, entry.mainReminder, port, manager, script, info?.signature,
         info?.installVersion, repo?.branch, repo?.key, source]);
       const prior = previous.get(id);
       const same = repo && prior?.version === version && prior.commit === repo.commit;
@@ -268,7 +268,7 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
         recount.push(id);
       }
       next.push({
-        id, name, path, parent, port, manager, script, group, version, automatic: !!info?.automatic, changed,
+        id, name, path, parent, port, manager, script, group, version, mainReminder: !!entry.mainReminder, automatic: !!info?.automatic, changed,
         changeCounts: same ? prior.changeCounts : undefined,
         tracking: same ? prior.tracking : undefined,
         fetchedAt: repo ? await lastFetch(repo) : undefined,
@@ -365,7 +365,7 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
       if (!action.name.trim() || (port && (script ? !info.names.includes(script) : !info.automatic))) throw new ProjectError('invalidSettings');
       if (port && (port === servicePort || port === webPort || entries.some(e => e.port === port && e.id !== id) ||
         (port !== entry.port && await listening(port)))) throw new ProjectError('portBusy');
-      store.save({ ...entry, name: action.name.trim(), category: entry.parent ? '' : action.group?.trim() ?? entry.category,
+      store.save({ ...entry, mainReminder: Number(action.mainReminder), name: action.name.trim(), category: entry.parent ? '' : action.group?.trim() ?? entry.category,
         port, manager, script: port ? script : '', signature: info.signature });
       return;
     }

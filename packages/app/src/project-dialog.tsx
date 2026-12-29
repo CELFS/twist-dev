@@ -58,6 +58,7 @@ function RemoveProject({ project, busy, remove }: Pick<Props, 'busy' | 'remove'>
 function ProjectSettings({ project, dialog, busy, send, close, remove }: Props & { project: Project }) {
   const { t } = useLocale();
   const [name, setName] = useState(project.name);
+  const [mainReminder, remind] = useState(project.mainReminder);
   const [group, setGroup] = useState(project.group);
   const portField = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -77,7 +78,7 @@ function ProjectSettings({ project, dialog, busy, send, close, remove }: Props &
     <form className="project-form" onSubmit={e => {
       e.preventDefault();
       if (!valid || busy || !name.trim()) return;
-      send({ action: 'save', id: project.id, version: project.version, name, group,
+      send({ action: 'save', id: project.id, version: project.version, name, group, mainReminder,
         port: script ? Number(port) : null, manager, script: script === '@auto' ? '' : script }, close);
     }}>
       <label>{t('projectName')}<input required value={name} onChange={e => setName(e.target.value)} /></label>
@@ -93,6 +94,11 @@ function ProjectSettings({ project, dialog, busy, send, close, remove }: Props &
           </>}
         </>}
       </> : null}
+      {(project.branch || project.commit) && <div>{t('mainReminder')}
+        <Choice label={t('mainReminder')} disabled={busy}
+          value={mainReminder ? 'on' : 'off'} onChange={value => remind(value === 'on')}
+          choices={[{ value: 'off', label: t('reminderOff') }, { value: 'on', label: t('reminderOn') }]} />
+      </div>}
       {project.changed && <p className="error">{t('changedScript')}</p>}
       <footer className="flex flex-wrap items-center gap-2">
         <RemoveProject project={project} busy={busy} remove={remove} />

@@ -1,6 +1,7 @@
+import { Disclosure } from './disclosure';
 import { Fragment, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import { ArrowUp, ChevronDown, CircleUserRound, Cloud, GitBranch, GitCommitHorizontal, GitCompare, RefreshCw, Undo2 } from 'lucide-react';
+import { ArrowUp, ChevronDown, CircleUserRound, Cloud, GitBranch, GitCommitHorizontal, GitCompare, MoreHorizontal, RefreshCw, Undo2 } from 'lucide-react';
 import { workspaceRequest } from '@twist/client';
 import { routes } from '@twist/core';
 import { useLocale } from '@twist/i18n';
@@ -158,9 +159,14 @@ export function HistoryList({ history, project, git, refs, editing, ...view }: L
                 onClick={() => run({ action: 'undoCommit', oid: entry.oid, version: status.history, projectVersion: project.version })}>
                 <Undo2 size={14} aria-hidden />
               </IconButton>}
-              <IconButton label={t('revertTarget', { hash })} disabled={!!blocked}
-                title={blocked && t(blocked)} loading={pending?.action === 'revertCommit' && pending.oid === entry.oid}
-                onClick={() => confirm({ entry, page: index })}><GitCommitHorizontal size={14} aria-hidden /></IconButton>
+              <SelectMenu label={t('commitMore')} value="" disabled={!!pending}
+                trigger={<button type="button" className="icon-button" aria-label={t('commitMore') + ' · ' + hash}>
+                  <MoreHorizontal size={14} aria-hidden />
+                </button>}
+                options={[{ value: 'revert', label: t('revertTarget', { hash }), disabled: !!blocked,
+                  leading: <GitCommitHorizontal size={14} aria-hidden /> }]}
+                message={blocked && <p className="muted p-2 text-xs">{t(blocked)}</p>}
+                onChange={() => { if (!blocked) confirm({ entry, page: index }); }} />
             </>}>
             {!entry.root && !entry.singleParent && <p className="history-note">{t('firstParentDiff')}</p>}
             <HistoryFiles {...view} id={project.id} history={status.history} target={entry.target}
@@ -222,6 +228,6 @@ function CommitLine({ entry, labels, time, outgoing, action, children }: {
       </Tooltip.Root>
       <span className="history-tools">{action}</span>
     </div>
-    {expanded && children}
+    <Disclosure open={expanded}>{children}</Disclosure>
   </>;
 }

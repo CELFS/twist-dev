@@ -28,7 +28,7 @@ export function BranchPicker({ project, version, drafts, dirty, dismiss, switchT
     [item.name, item.checkout].some(name => name?.toLowerCase().includes(needle)));
   const links = new Map(projects.filter(item => item.id !== id && item.state !== 'missing' &&
     (item.parent ?? item.id) === (project.parent ?? id)).map(item => [item.branch, item]));
-  const reason = drafts ? 'branchDrafts' : dirty ? 'branchDirty' : branches.error?.message;
+  const reason = drafts ? 'branchDrafts' : branches.error?.message;
   const target = pending && !reason ? items?.find(item =>
     item.target === pending.target && item.name === pending.name &&
     !item.current && !item.occupied && !item.unavailable && (item.checkout ?? item.name) !== branch) : undefined;
@@ -57,6 +57,7 @@ export function BranchPicker({ project, version, drafts, dirty, dismiss, switchT
       <input type="search" className="min-w-0 flex-1 rounded border border-[var(--line)] p-1 text-sm"
         aria-label={t('findBranch')} placeholder={t('findBranch')} value={filter} onChange={event => search(event.target.value)} />
     </div>
+    {dirty && !reason && <p className="my-2 text-sm">{t('carryChanges')}</p>}
     {reason && <p role="status" className="my-2 text-sm">{t(reason)}</p>}
     {!items ? !branches.error && <Loading label={t('loading')} compact /> :
       <BranchTree key={scope} items={items} current={items.find(item => item.current)?.name ?? branch}

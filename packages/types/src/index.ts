@@ -170,6 +170,7 @@ export interface Project {
   path: string;
   group: string;
   branch: string;
+  mainReminder: boolean;
   commit: string;
   port: number | null;
   manager: Manager;
@@ -180,7 +181,7 @@ export interface Project {
   changeCounts?: { staged: number; changes: number };
   fetchedAt?: number;
   gitBusy?: boolean;
-  gitProgress?: { action: 'commitStaged' | 'undoCommit' | 'switchBranch' } | { action: Extract<GitAction, { remote: string }>['action']; remote: string; sync: boolean };
+  gitProgress?: { action: 'commitStaged' | 'undoCommit' | 'switchBranch' } | { action: Extract<GitAction, { remote: string }>['action']; remote: string };
   tracking?: { upstream: string; ahead: number; behind: number };
   needsInstall: boolean;
   installVersion: string;
@@ -237,7 +238,7 @@ export type ProjectAction =
   | { action: 'import'; token: string; indexes: number[] }
   | { action: 'organize'; before: ProjectGroup[]; groups: ProjectGroup[] }
   | { action: 'move'; id: number; target: number; after: boolean }
-  | { action: 'save'; id: number; version: string; name: string; group: string | null; port: number | null; manager: Manager; script: string }
+  | { action: 'save'; id: number; version: string; mainReminder: boolean; name: string; group: string | null; port: number | null; manager: Manager; script: string }
   | { action: 'remove' | 'start' | 'install' | 'syncEnv'; id: number; version: string }
   | { action: 'restart'; id: number; version: string; session: string }
   | { action: 'stop' | 'reveal' | 'open'; id: number };
@@ -254,10 +255,12 @@ export interface Change {
   partial?: boolean;
   blocked?: boolean;
   restorable?: boolean;
+  unstage?: string;
   version?: string;
   stamp?: string;
 }
 export interface GitStatus {
+  revision?: string;
   version: string;
   history: string;
   head: string;
@@ -268,7 +271,8 @@ export interface GitStatus {
   remote?: {
     unpublished: boolean;
     targets: {
-      name: string; version?: string; upstream?: string; push?: boolean; publish?: boolean;
+      name: string; version?: string; upstream?: string; pushBranch?: string; publish?: boolean; preferred?: boolean; missing?: boolean;
+      pushCounts?: { ahead: number; behind: number }; fetchedAt?: number;
       counts?: { ahead: number; behind: number };
     }[];
   } | null;

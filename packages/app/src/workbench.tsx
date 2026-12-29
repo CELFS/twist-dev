@@ -13,6 +13,7 @@ import { BranchStatus } from './branch-status';
 import { UpdateButton } from './update-button';
 import { IconButton, Loading, Modal, Pane, ResizeHandle, SelectMenu, ToggleMenu } from '@twist/ui';
 import { fitLayout, panelKeys, shortcutPanel, shortcuts, visibility } from './layout';
+import { useRetained } from './disclosure';
 import { usePanelPreview } from './panel-preview';
 import { useConsole } from './console-panel';
 import { useProjectNotices } from './project-notices';
@@ -101,6 +102,9 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
   const leftVisible = layout.leftOpen || peek.floating === 'left';
   const bottomVisible = layout.bottomOpen || peek.floating === 'bottom';
   const rightVisible = layout.rightOpen || peek.floating === 'right';
+  const showLeft = useRetained(leftVisible);
+  const peekLeft = useRetained(peek.floating === 'left');
+  const peekRight = useRetained(peek.floating === 'right');
   const projects = state?.projects ?? [];
   const [nav, setNav] = useState(() => navigation());
   const { selected, source, position } = nav.current;
@@ -737,13 +741,14 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
         </div>
       </header>
       <div className="work-area custom-scrollbar">
-        <aside id="left" {...peek.panel('left')} style={{ width: sizes.left.value }} aria-label={t('left')}>
+        <aside id="left" {...peek.panel('left')} inert={!leftVisible} data-preview={!layout.leftOpen && peekLeft || undefined}
+          style={{ '--side-size': sizes.left.value + 'px' } as React.CSSProperties} aria-label={t('left')}>
           <Pane iconsOnly label={t('left')} value={tab} tools={files.tools} onChange={value => {
             if (state && !saving && value !== tab && (value === 'files' || value === 'search' || value === 'git')) save({ leftTab: value });
           }} tabs={[
             { id: 'files', label: t('files'), icon: Files, content: <>{picker}{files.content || empty(t('noFiles'))}</> },
             { id: 'search', label: t('search'), icon: Search, content: <>{picker}
-              {leftVisible && tab === 'search' && <FileSearch key={space?.name} {...search} />}</> },
+              {showLeft && tab === 'search' && <FileSearch key={space?.name} {...search} />}</> },
             { id: 'git', label: t('git'), icon: GitBranch, content: <>{picker}
               {current && (current.branch || current.commit) ? <GitPanel key={current.id} git={git} graph={showGraph} drafts={blocked(current.id)}
                 editingPaths={editingPaths} confirmRestore={restore.confirmRestore}
@@ -764,7 +769,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
               {t(git.error)} <button type="button" className="action" onClick={git.refresh}>{t('refresh')}</button>
             </p>}
             {graphActive && graph && current && git.status && <Suspense fallback={<Loading label={t('loading')} />}>
-              <CommitGraph key={graphKey} project={current} git={git} drafts={blocked(current.id)} paused={git.busy || git.stale} history={git.status?.history}
+              <CommitGraph key={graphKey} project={current} paused={git.busy || git.stale} history={git.status?.history}
                 link={sourceLink} memory={memory} saved={memory.graphFile} open={next => {
                   memory.graphFile = next;
                   navigate(next.selection, current.id);
@@ -795,7 +800,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
             </Modal>}
             <div ref={overview} className="overview custom-scrollbar" hidden={!!source}
               onScroll={event => { if (!source) memory.listTop = Math.max(0, event.currentTarget.scrollTop); }}>
-              <ProjectList key={space?.name} notify={notices.notify} drafts={blocked} groups={state?.groups} organize={space ? groups => setSpace(old => old && ({ ...old, groups })) : undefined}
+              <ProjectList key={space?.name} notify={notices.notify} groups={state?.groups} organize={space ? groups => setSpace(old => old && ({ ...old, groups })) : undefined}
                 added={space ? setAwaiting : undefined} deselect={() => navigate(undefined, null)} mutation={projectAction} projects={projects} selected={selected} select={select} connected={!disabled}
                 expanded={expanded} setExpanded={setExpanded} filter={filter} setFilter={setFilter}
                 openReview={project => navigate(undefined, project.id, review.show)}
@@ -822,7 +827,8 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
             ]} />
           </section>
         </div>
-        <aside id="right" {...peek.panel('right')} style={{ width: sizes.right.value }} aria-label={t('right')}>
+        <aside id="right" {...peek.panel('right')} inert={!rightVisible} data-preview={!layout.rightOpen && peekRight || undefined}
+          style={{ '--side-size': sizes.right.value + 'px' } as React.CSSProperties} aria-label={t('right')}>
           {handle('right')}
           <Pane label={t('right')} value={right} onChange={setRight} order={layout.rightOrder && !layout.rightOrder.includes('records') ? [...layout.rightOrder, 'records'] : layout.rightOrder}
             reorder={disabled ? undefined : ids => save({ rightOrder: ids as Layout['rightOrder'] })} tabs={[

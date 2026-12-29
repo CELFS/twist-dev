@@ -1,3 +1,4 @@
+import { Disclosure } from './disclosure';
 import { useEffect, useId, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronDown, Cloud, CloudUpload, Database, Filter, FolderGit2, GitCompare, Minus, RefreshCw } from 'lucide-react';
@@ -45,7 +46,7 @@ export function HistoryTree({ currentId, projects, drafts, ...props }: TreeProps
           toggle: () => hide(ids => ids.includes(p.id) ? ids.filter(id => id !== p.id) : [...ids, p.id]),
         }))} action={{ label: t('allRepositories'), run: showAll }} />}
     </div>
-    {expanded && <>
+    <Disclosure open={expanded} className="history-content">
       <div className="search-scope history-scope" role="radiogroup" aria-label={t('commitHistory')}>
         <label>
           <input className="sr-only" type="radio" name={scope} checked={!all} disabled={currentId === undefined}
@@ -64,7 +65,7 @@ export function HistoryTree({ currentId, projects, drafts, ...props }: TreeProps
           select={() => select(project.id)}
           isolate={all ? () => hide(repos.filter(p => p !== project).map(p => p.id)) : undefined} />)}
       </div>
-    </>}
+    </Disclosure>
   </section>;
 }
 
@@ -125,7 +126,7 @@ function RepositoryRow({ project, hidden, active, select, isolate, visible, curr
         <span className="history-name truncate">{name}</span>
         {fetched && <span className="muted truncate">{fetched}</span>}
       </button>
-      {!!pending && <TrackingCounts git={git} drafts={editing} disabled={!visible} />}
+      {!!pending && <TrackingCounts project={project} disabled={!visible} />}
       <span className="history-tools">
         {isolate && <IconButton label={t('onlyRepository', { name })} onClick={isolate}><Filter size={14} /></IconButton>}
         <IconButton label={t('refreshHistory')} loading={refreshing} disabled={git.busy}
@@ -135,7 +136,7 @@ function RepositoryRow({ project, hidden, active, select, isolate, visible, curr
       </span>
     </div>
     {!expanded && git.error && <HistoryError message={git.error} retry={refresh} />}
-    {expanded && <div className="history-children" key={status?.history}>
+    <Disclosure open={expanded}><div className="history-children" key={status?.history}>
       {git.error && <HistoryError message={git.error} retry={refresh} />}
       {!status && !git.error && <Loading compact label={t('loading')} />}
       {status && <>
@@ -149,7 +150,7 @@ function RepositoryRow({ project, hidden, active, select, isolate, visible, curr
         <HistoryList {...view} history={history} refs={refs.error ? undefined : refs.data}
           git={git} project={project} editing={editing} />
       </>}
-    </div>}
+    </div></Disclosure>
   </div>;
 }
 
@@ -166,12 +167,13 @@ function BranchState({ project, git, refs, ready, compare, toggle, editing, ...v
   const { head, hash, files, remote: config, history } = git.status!;
   const targets = config?.targets ?? [];
   const target = targets.find(item => item.upstream) ?? targets.find(item => item.name === remote) ??
+    targets.find(item => item.preferred && item.publish) ??
     targets.find(item => item.publish && refs.bases.some(base => base.remote === item.name)) ??
     targets.find(item => item.publish) ?? targets[0];
   const base = comparison ? refs.bases.find(item => item.target === comparison) :
     refs.bases.find(item => item.remote === '' || (target && item.remote === target.name));
   const tracked = refs.upstream;
-  const counts = target?.counts ?? (project.tracking?.upstream === tracked ? project.tracking : undefined);
+  const counts = target?.upstream ? target.counts : project.tracking?.upstream === tracked ? project.tracking : undefined;
   const alreadyExists = target && Object.values(refs.labels).some(names => names.includes(target.name + '/' + head));
   const publish = !tracked && config?.unpublished && target?.publish && target.version && !alreadyExists &&
     project.branch === head && project.commit === hash && !project.tracking && !files.some(file => file.conflict);
@@ -192,15 +194,15 @@ function BranchState({ project, git, refs, ready, compare, toggle, editing, ...v
       <Cloud size={15} aria-hidden />
       <span className="truncate">{counts && !counts.ahead && !counts.behind ? t('historySynced', { upstream: tracked }) : tracked}</span>
       {project.tracking?.upstream === tracked && !!(project.tracking.ahead || project.tracking.behind) &&
-        <TrackingCounts git={git} drafts={editing} disabled={!ready} zeros />}
+        <TrackingCounts project={project} disabled={!ready} zeros />}
     </div>}
     {!!refs.bases.length && <button className="history-line history-compare" title={label} aria-expanded={compare} onClick={toggle}>
       <ChevronDown size={13} aria-hidden /><GitCompare size={15} aria-hidden /><span className="truncate">{label ?? t('compareTarget')}</span>
     </button>}
     {compare && !!refs.bases.length && <ComparisonPicker bases={refs.bases} value={base?.target ?? t('compareTarget')}
       disabled={!ready} choose={compareWith} />}
-    {base && compare && <HistoryFiles {...view} id={project.id} history={history} enabled={ready}
-      label={label!} target={base.target} logPage="" />}
+    <Disclosure open={!!base && compare}>{base && <HistoryFiles {...view} id={project.id} history={history} enabled={ready}
+      label={label!} target={base.target} logPage="" />}</Disclosure>
     {request && <PublishConfirmation branch={head} remote={request.remote} project={project} allowed={!!allowed}
       dismiss={() => confirm(undefined)} publish={() => git.run({ action: 'publishBranch', ...request })} />}
   </>;

@@ -1,3 +1,4 @@
+import { Disclosure } from './disclosure';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Archive, ArchiveRestore, CalendarDays, ChevronDown, ClipboardList, Copy, Download, Ellipsis, Images, ListChecks, Search, X } from 'lucide-react';
@@ -158,11 +159,11 @@ export function Records({ project, revision, settings, archive, choice, pending 
         <button className="record-day" aria-expanded={!folded.has(day)}
           onClick={() => { const next = new Set(folded); if (next.has(day)) next.delete(day); else next.add(day); fold(next); }}>
           <ChevronDown size={13} />{day}</button>
-        {!folded.has(day) && entries.map(row =>
+        <Disclosure open={!folded.has(day)}>{entries.map(row =>
           <RecordCard key={row.id} row={row} disabled={disabled} picking={picking} chosen={chosen}
             select={next => { choose(next); notify(''); }} details={() => show(row.id)}
             archive={() => modify(row, 'archive')} remove={() => modify(row, 'delete')}
-            toggle={i => modify(row, i)} edit={() => modify(row, 'edit')} />)}
+            toggle={i => modify(row, i)} edit={() => modify(row, 'edit')} />)}</Disclosure>
       </section>)}
       {rows.length > limit && <button className="action" onClick={() => more(limit + 40)}>{t('recordMore')}</button>}
       {!rows.length && !list.isFetching && <p className="muted">{t('recordNone')}</p>}

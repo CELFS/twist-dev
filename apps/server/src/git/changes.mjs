@@ -147,7 +147,7 @@ function summary({ files, head, oid, upstream, counts }) {
 }
 
 export async function projectCounts(cwd) {
-  return summary(await status({ cwd, key:cwd }));
+  return summary(await status({ cwd, key:cwd }, undefined, undefined, true));
 }
 
 function editable(file) {
@@ -230,6 +230,10 @@ async function changeSnapshot(tree, state, signal) {
         }
       } else if (writable) item.blocked = true;
     }
+    // Restoring only the index needs no access to protected working files.
+    if (state.head !== '(detached)' && file.staged && safePath(file.path) && (!file.old || safePath(file.old))) {
+      item.unstage = item.version ?? digest(tree.key, state.index, file.id);
+    }
     files.push(item);
   }
   const draft = digest(tree.key, state.head);
@@ -242,11 +246,11 @@ async function changeSnapshot(tree, state, signal) {
 
 async function changeList(tree, state, previous, signal) {
   const list = await changeSnapshot(tree, state, signal);
-  const { version } = list;
-  if (version === previous) return { version };
-  if (state.head === '(detached)') return list;
-  const remote = await remoteState(tree, state, args => git(tree.cwd, args)).catch(() => null);
-  return { ...list, commit:commitVersion(tree, state), remote };
+  if (state.head === '(detached)') return list.version === previous ? { version:previous } : list;
+  const remote = await remoteState(tree, state, args => git(tree.cwd, args, undefined, { signal, localOnly:true })).catch(() => null);
+  const revision = digest(list.version, remote);
+  if (revision === previous) return { version:revision };
+  return { ...list, revision, commit:commitVersion(tree, state), remote };
 }
 
 async function workingFile(cwd, file, signal, { pages, cached, hashOnly } = {}) {
@@ -370,8 +374,9 @@ async function indexSelection(tree, request, signal) {
   const group = directory || action === 'stageGroup' || action === 'unstageGroup';
   const selection = group ? state : { ...state, files:state.files.filter(file => file.id === request.file) };
   const snapshot = await changeSnapshot(tree, selection, signal);
-  const files = snapshot.files.filter(file => file[side] && file.version);
-  check(files.length && (group ? snapshot.version : files[0].version) === version);
+  const token = stage ? 'version' : 'unstage';
+  const files = snapshot.files.filter(file => file[side] && file[token]);
+  check(files.length && (group ? snapshot.version : files[0][token]) === version);
   if (directory) {
     // Derive the directory from a verified member. Only literal eligible file paths reach Git.
     const member = files.find(file => file.id === request.file);
@@ -410,9 +415,10 @@ async function changeIndex(project, tree, request, signal) {
   const release = lockRepository(tree);
   try {
     const { files, stage, oid } = await indexSelection(tree, request, signal);
-    const paths = new Set(files.map(file => file.path));
-    check(paths.size === files.length);
-    const revision = await indexRevision(tree, files, signal);
+    const names = files.flatMap(file => !stage && file.xy.startsWith('R') ? [file.old, file.path] : [file.path]);
+    const paths = new Set(names);
+    check(paths.size === names.length);
+    const revision = stage && await indexRevision(tree, files, signal);
     const index = join(tree.gitDir, 'index');
     const lock = index + '.lock';
     // 独占 Git 的 index.lock。Git 只修改副本，校验通过后再原子替换该工作树的索引。
@@ -446,7 +452,7 @@ async function changeIndex(project, tree, request, signal) {
       check(before.size === after.size && [...before].every(([name, entry]) => after.get(name) === entry));
       const current = await worktree(project, signal);
       check(tree.key === current.key);
-      check(await indexRevision(current, files, signal) === revision);
+      if (stage) check(await indexRevision(current, files, signal) === revision);
       await indexSelection(current, request, signal);
       const latest = await indexStat(index);
       check(stat?.ino === latest?.ino && stat?.ctimeNs === latest?.ctimeNs);
@@ -466,6 +472,7 @@ async function restoreChanges(project, tree, request, signal) {
   check(request.side === 'changes', 'invalidRequest');
   check(project.version === request.projectVersion);
   check(project.guardRestore, 'branchClients');
+  let restored = 0, total = 0;
   const release = lockRepository(tree);
   try {
     const index = join(tree.gitDir, 'index');
@@ -492,6 +499,7 @@ async function restoreChanges(project, tree, request, signal) {
       }
       const files = await inspect();
       const paths = files.map(file => file.path);
+      total = files.length;
       // Materialize the exact index entries before the last check, without touching the working tree.
       const stage = await mkdtemp(join(tree.gitDir, 'restore-'));
       try {
@@ -514,6 +522,7 @@ async function restoreChanges(project, tree, request, signal) {
             // A file recreated after confirmation must never be replaced by a deletion restore.
             if (deleted(file)) await link(source, path);
             else await rename(source, path);
+            restored++;
           }
         });
       } finally {
@@ -522,6 +531,10 @@ async function restoreChanges(project, tree, request, signal) {
     } finally {
       await unlink(lock);
     }
+    return { restored, total };
+  } catch (error) {
+    if (!restored) throw error;
+    return { restored, total, incomplete:true };
   } finally {
     release();
   }
@@ -531,7 +544,7 @@ export const changeActions = new Set(['viewChanges', 'viewDiff', 'stageFile', 'u
 
 function commitVersion(tree, { head, oid, files }) {
   const staged = files.filter(file => file.staged);
-  if (!staged.length || head === '(detached)' || files.some(file => file.conflict)) return null;
+  if (!staged.length || staged.some(file => file.blocked) || head === '(detached)' || files.some(file => file.conflict)) return null;
   return digest(tree.key, head, oid, staged.map(file => file.id));
 }
 
@@ -547,7 +560,12 @@ async function verifyCommit(project, tree, version) {
   check(current.key === tree.key);
   await checkOperation(tree);
   const state = await status(current);
-  check(commitVersion(current, state) === version, 'staleIndex');
+  check(version && commitVersion(current, state) === version, 'staleIndex');
+  const entries = await stagedEntries(tree.cwd);
+  const paths = new Set(state.files.filter(file => file.staged)
+    .flatMap(file => file.xy.startsWith('R') ? [file.old, file.path] : [file.path]));
+  check(entries.size === paths.size && [...entries.keys()].every(path => paths.has(path) &&
+    safePath(path) && !sensitive(path)), 'staleIndex');
 }
 
 async function commitStaged(project, tree, { version, message }) {
@@ -1020,7 +1038,10 @@ async function checkRevertPaths(tree, oid, base = oid + '^') {
       current = join(current, part);
       const stat = await lstat(current).catch(error => { if (error.code !== 'ENOENT') throw error; });
       if (current !== join(tree.cwd, path)) check(!stat || stat.isDirectory(), restricted);
-      else check(modes[2] === '000000' ? !stat : stat?.isFile() && stat.nlink === 1, unsafe);
+      else if (unsafe === 'branchUnsafe') {
+        // Git can carry a staged addition or deletion when the destination already matches it.
+        check(!stat || stat.isFile() && stat.nlink === 1, unsafe);
+      } else check(modes[2] === '000000' ? !stat : stat?.isFile() && stat.nlink === 1, unsafe);
     }
     paths.push(path);
   }
@@ -1028,6 +1049,7 @@ async function checkRevertPaths(tree, oid, base = oid + '^') {
   const tracked = await historyGit(tree, ['ls-files', '-v', '-z', '--', ...paths]);
   check(tracked.split('\0').every(record => !record || record.startsWith('H ')), unsafe);
   check(!(await filteredPaths(tree.cwd, paths, undefined, true)).size, restricted);
+  if (unsafe === 'branchUnsafe') return;
   await historyGit(tree, ['diff', '--quiet', '--no-ext-diff', '--no-textconv', oid, '--', ...paths])
     .catch(() => { throw new ChangeError(unsafe); });
 }
@@ -1078,7 +1100,7 @@ async function switchBranch(project, tree, request) {
       await checkOperation(tree, revertMarkers);
       const state = await status(tree, undefined, undefined, true);
       check(objectId.test(state.oid) && historyVersion(tree, state) === request.version);
-      check(!state.files.length, 'branchDirty');
+      check(!state.files.some(file => file.conflict), 'operationPending');
       const target = (await localBranches(project, tree, state)).find(item => item.target === request.target);
       check(target && !target.current && !target.unavailable);
       check(!target.occupied, 'branchOccupied');
@@ -1105,7 +1127,8 @@ async function switchBranch(project, tree, request) {
     check(project.check, 'branchClients');
     project.check();
     const args = target.create ? ['--track', '-b', name, ref] : [name];
-    await historyGit(tree, ['checkout', '--no-guess', '--no-overwrite-ignore', '--no-recurse-submodules', ...args, '--']);
+    await historyGit(tree, ['checkout', '--no-guess', '--no-overwrite-ignore', '--no-recurse-submodules', ...args, '--'])
+      .catch(() => { throw new ChangeError('branchUnsafe'); });
     const result = await status(tree, undefined, undefined, true);
     check(result.head === name && result.oid === oid);
     if (target.create) check(result.upstream === target.name, 'branchTrackingFailed');
@@ -1255,14 +1278,18 @@ async function remoteOperation(project, tree, request) {
         check(project.check, 'branchClients');
         project.check();
       }
-      const result = await git(tree.cwd, args, undefined, { timeout:30000 });
-      if (args[0] === 'fetch') fetchTimes.set(tree.repoKey, Date.now());
+      const result = await git(tree.cwd, args, undefined, { timeout:30000,
+        localOnly:!args.includes('push') && !['fetch', 'ls-remote'].includes(args[0]) });
+      if (args[0] === 'fetch') {
+        fetchTimes.set(tree.repoKey, Date.now());
+        if (fetchTimes.size > 512) fetchTimes.delete(fetchTimes.keys().next().value);
+      }
       return result;
     }, async () => {
       const current = await worktree(project);
       check(tree.key === current.key);
       if (request.action !== 'fetchRemote') await checkOperation(current);
-      const state = await status(current);
+      const state = await status(current, undefined, undefined, true);
       check(state.head !== '(detached)', 'detached');
       if (request.action !== 'fetchRemote') check(!state.files.some(file => file.conflict), 'operationPending');
       return { tree:current, state };
@@ -1424,17 +1451,17 @@ export async function projectChanges(project, request, signal = new AbortControl
       observe?.(tree);
       check(!writing.has(tree.common), 'repositoryBusy');
       const report = project.beginRead();
-      const state = await status(tree, signal);
+      const state = await status(tree, signal, undefined, true);
       const result = await changeList(tree, state, request.version, signal);
-      if (result.version !== request.version) await project.verify();
+      if (result.files) await project.verify();
       signal.throwIfAborted();
       check(!writing.has(tree.common), 'repositoryBusy');
       await report(summary(state));
-      if (result.version === request.version) return result;
+      if (!result.files) return result;
       return { ...result, history:historyVersion(tree, state), hash:state.oid === '(initial)' ? '' : state.oid.slice(0, 7) };
     }
-    if (restore) await restoreChanges(project, tree, request, signal);
-    else await changeIndex(project, tree, request, signal);
+    if (restore) return await restoreChanges(project, tree, request, signal);
+    await changeIndex(project, tree, request, signal);
     return {};
   } catch (error) {
     if (error instanceof ChangeError || error.message === 'branchClients' || error.message === 'restoreDrafts') throw new ChangeError(error.message);

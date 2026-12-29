@@ -1,3 +1,4 @@
+import { useRetained } from './disclosure';
 import { useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { useLocale } from '@twist/i18n';
@@ -10,11 +11,15 @@ export function StatusDot({ status }: { status: ReviewStatus }) {
   return <span aria-hidden className="review-dot" data-status={status} />;
 }
 
-export function ReviewState({ title, status, disabled, change }: {
-  title: string; status: ReviewStatus; disabled: boolean; change: (value: ReviewStatus) => void;
+export function ReviewState({ title, status, disabled, change, compact }: {
+  compact?: boolean; title: string; status: ReviewStatus; disabled: boolean; change: (value: ReviewStatus) => void;
 }) {
   const { t } = useLocale();
-  return <SelectMenu label={title + ' · ' + t(statusKeys[status])} disabled={disabled} value={status}
+  const label = title + ' · ' + t(statusKeys[status]);
+  return <SelectMenu label={label} disabled={disabled} value={status}
+    trigger={compact ? <button type="button" className="check-state" aria-label={label}>
+      <StatusDot status={status} />
+    </button> : undefined}
     onChange={value => change(value as ReviewStatus)}
     options={Object.entries(statusKeys).map(([value, key]) => ({ value, label: t(key), leading: <StatusDot status={value as ReviewStatus} /> }))} />;
 }
@@ -57,7 +62,7 @@ export function ReviewResults({ runs, version }: { runs: ReviewRun[]; version: s
     <summary><ChevronDown size={14} />{t('reviewPreflight')}
       {failures > 0 && <span className="error">{t('reviewFailed')} · {failures}</span>}
     </summary>
-    {open && <div className="check-children">
+    {useRetained(open) && <div className="check-children">
       {runs.map((run, index) => <div key={index} className="review-section">
         <p className="muted">{targetName(run)} · {version} {run.commit}</p>
         {run.gaps.length > 0 && <details>

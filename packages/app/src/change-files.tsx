@@ -1,3 +1,4 @@
+import { Disclosure } from './disclosure';
 import { useMemo, useState, type ReactNode } from 'react';
 import { ChevronDown, FileSymlink, FolderTree, List, Minus, Plus, Undo2 } from 'lucide-react';
 import { useLocale } from '@twist/i18n';
@@ -21,7 +22,7 @@ interface Directory<T> {
 
 const names = new Intl.Collator(undefined, { numeric: true });
 
-export function organize<T extends Change | HistoryFile>(files: T[], tree: boolean) {
+export function organize<T extends Change | HistoryFile>(files: T[], tree: boolean, staged = false) {
   const root: Directory<T> = { path: '', directories: new Map(), files: [] };
   for (const file of [...files].sort((a, b) => names.compare(a.path, b.path))) {
     let dir = root;
@@ -33,7 +34,7 @@ export function organize<T extends Change | HistoryFile>(files: T[], tree: boole
         dir.directories.set(name, next);
       }
       dir = next;
-      if ('version' in file && file.version && !file.old) dir.member ??= file.id;
+      if ('xy' in file && (staged ? file.unstage : file.version) && !file.old) dir.member ??= file.id;
     }
     dir.files.push(file);
   }
@@ -64,7 +65,7 @@ export function DirectoryRows<T>({ dir, row, action, folders }: {
           </button>
           {action?.(child)}
         </div>
-        {expanded && <div className="change-children"><DirectoryRows dir={child} row={row} action={action} folders={folders} /></div>}
+        <Disclosure open={expanded}><div className="change-children"><DirectoryRows dir={child} row={row} action={action} folders={folders} /></div></Disclosure>
       </div>;
     })}
     {dir.files.map(row)}
@@ -87,7 +88,8 @@ export function ChangeButtons({ file, side, disabled, editingPaths, run, restore
   file: Change; side: ChangeSide;
 }) {
   const { t } = useLocale();
-  const { id, path, version } = file;
+  const { id, path } = file;
+  const version = side === 'staged' ? file.unstage : file.version;
   const editing = editingPaths?.includes(path);
   const stage = side === 'changes';
   const Icon = stage ? Plus : Minus;
@@ -109,7 +111,7 @@ export function ChangeFiles({ files, tree, side, selected, disabled, editingPath
   files: Change[]; side: ChangeSide; selected?: string; open: (path: string) => void; version: string;
 }) {
   const { t } = useLocale();
-  const dir = useMemo(() => organize(files, tree), [files, tree]);
+  const dir = useMemo(() => organize(files, tree, side === 'staged'), [files, tree, side]);
   const stage = side === 'changes';
   const Icon = stage ? Plus : Minus;
   function directoryAction({ path, member }: Directory<Change>) {
@@ -125,16 +127,19 @@ export function ChangeFiles({ files, tree, side, selected, disabled, editingPath
     </div>;
   }
   function row(file: Change) {
-    const { id, path, version, xy } = file;
+    const { id, path, xy } = file;
+    const version = stage ? file.version : file.unstage;
     const name = path.split('/').at(-1)!;
     const state = file.conflict ? xy : xy[stage ? 1 : 0];
     const untracked = stage && !file.conflict && xy === '.?';
     const readable = !file.blocked && !['D.', 'DD'].includes(xy) && (file.conflict || !xy.endsWith('D'));
     return <div className="change-row" key={id}>
       <button className="file-entry" title={file.old ? file.old + ' → ' + path : path}
-        aria-pressed={selected === path} onClick={() => open(path)}>
+        disabled={file.blocked} aria-pressed={selected === path} onClick={() => open(path)}>
         <ChangeIcon name={name} />
-        <span className="truncate">{name}</span>
+        <span className="truncate">{file.old ? file.old + ' → ' + path : name}</span>
+        {file.blocked && <small className="muted">{t('readOnly')}</small>}
+        {file.partial && <small className="muted">{t('partialIndex')}</small>}
         {!tree && path !== name && <small className="truncate muted">{path.slice(0, -name.length - 1)}</small>}
       </button>
       <div className="change-actions">

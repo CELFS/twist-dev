@@ -194,6 +194,13 @@ const included = [
   ['0.1.50', 'checkLargeWorkspace', 'git'],
   ['0.1.50', 'checkLargeCollections', 'review'],
   ['0.1.50', 'checkSessionCleanup', 'terminal'],
+  ['0.1.51', 'checkGitDirections', 'git'],
+  ['0.1.51', 'checkGitDestinations', 'git'],
+  ['0.1.51', 'checkIndexScope', 'git'],
+  ['0.1.51', 'checkUndoActions', 'git'],
+  ['0.1.51', 'checkCheckoutSafety', 'git'],
+  ['0.1.51', 'checkSidebarMotion', 'files'],
+  ['0.1.51', 'checkChecklistMenu', 'review'],
 ] as const;
 
 export function archiveStore(db: DatabaseSync) {

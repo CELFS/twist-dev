@@ -44,24 +44,80 @@ export async function undoRemotes(git, head, upstream) {
   return result;
 }
 
+const fetched = new Map();
+
+function remoteKey(tree, name, url) {
+  return hash('sha256', JSON.stringify([tree.common, name, url]));
+}
+
+async function localTip(git, name, branch) {
+  if (!branch) return;
+  const ref = 'refs/remotes/' + name + '/' + branch;
+  const raw = await git(['for-each-ref', '--format=%(refname)%00%(objectname)%00%(symref)', ref]);
+  const record = raw.split('\n').find(line => line.startsWith(ref + '\0'));
+  if (!record) return;
+  const [, oid, link] = record.split('\0');
+  if (!link && /^[a-f0-9]{40,64}$/.test(oid)) return oid;
+}
+
 // 只把名称和校验值交给页面，不返回仓库地址或 Git 输出。
-export async function remoteState(tree, state, git) {
+export async function remoteState(tree, state, git, internal = false) {
   const { head, oid } = state;
   const names = (await git(['remote'])).trimEnd().split('\n').filter(Boolean);
-  const [remotes, merges] = await Promise.all(['remote', 'merge'].map(key => config(git, 'branch.' + head + '.' + key)));
+  if (!names.length) return { targets:[], unpublished:false };
+  const raw = await git(['config', '--null', '--get-regexp', '^(branch\\..*\\.(remote|merge|pushremote)|remote\\..*|push\\.default)$']);
+  const settings = new Map();
+  for (const field of raw.split('\0').filter(Boolean)) {
+    const [key, ...value] = field.split('\n');
+    if (!settings.has(key)) settings.set(key, []);
+    settings.get(key).push(value.join('\n'));
+  }
+  const get = key => settings.get(key) ?? [];
+  const branchConfig = key => get('branch.' + head + '.' + key);
+  const remotes = branchConfig('remote'), merges = branchConfig('merge');
   const branch = head !== '(detached)' && oid !== '(initial)';
   const tracked = branch && remotes.length === 1 && merges.length === 1 && merges[0].startsWith('refs/heads/');
+  const unpublished = branch && remotes.length <= 1 && !merges.length;
+  const configured = [branchConfig('pushremote'), get('remote.pushdefault'), remotes].find(values => values.length);
+  const preferred = configured ? configured.length === 1 && configured[0] : names.length === 1 ? names[0] : 'origin';
+  const mode = (get('push.default').at(-1) ?? 'simple').toLowerCase();
   const targets = await Promise.all(names.map(async name => {
     const address = await endpoint(git, name);
-    if (!address) return { name };
+    const option = key => get('remote.' + name + '.' + key);
+    if (!address || option('vcs').length || option('uploadpack').length) return { name };
+    const { url } = address;
+    const key = remoteKey(tree, name, url);
     const upstream = tracked && name === remotes[0] ? merges[0].slice(11) : '';
-    const counts = upstream && state.upstream === name + '/' + upstream ? state.counts : undefined;
-    const { url, push } = address;
-    const publish = branch && !remotes.length && !merges.length && push;
-    const version = hash('sha256', JSON.stringify([tree.key, head, oid, state.index, names, name, url, push, remotes, merges]));
-    return { name, upstream, counts, push, version, publish };
+    const mapped = ref => option('fetch').length === 1 && ['refs/heads/*:refs/remotes/' + name + '/*',
+      'refs/heads/' + ref + ':refs/remotes/' + name + '/' + ref].includes(option('fetch')[0].replace(/^\+/, ''));
+    const tip = await localTip(git, name, upstream);
+    const freshness = fetched.get(key);
+    const missing = freshness?.missing;
+    const counts = tip && !missing?.has(upstream) && mapped(upstream) && state.upstream === name + '/' + upstream ? state.counts : undefined;
+    const writable = address.push && !option('push').length && !option('receivepack').length &&
+      !option('mirror').length && (!configured || preferred === name);
+    const publish = unpublished && writable && mapped(head);
+    let pushBranch;
+    if (tracked && writable && preferred === name && names.includes(remotes[0]) && state.counts) {
+      if (mode === 'current' || mode === 'simple' && (!upstream || upstream === head)) pushBranch = head;
+      if (upstream && ['upstream', 'tracking'].includes(mode)) pushBranch = upstream;
+    }
+    if (pushBranch && !mapped(pushBranch)) pushBranch = undefined;
+    const pushTip = pushBranch === upstream ? tip : await localTip(git, name, pushBranch);
+    let pushCounts;
+    if (pushTip && pushTip === tip && counts) pushCounts = counts;
+    else if (pushTip && !missing?.has(pushBranch)) {
+      const result = await git(['rev-list', '--left-right', '--count', oid + '...' + pushTip, '--']);
+      const [ahead, behind] = result.trim().split(/\s+/).map(Number);
+      if (Number.isSafeInteger(ahead) && Number.isSafeInteger(behind)) pushCounts = { ahead, behind };
+    }
+    const binding = hash('sha256', JSON.stringify([tree.key, head, oid, state.index, names, name, url, address.push, raw]));
+    const version = hash('sha256', JSON.stringify([binding, tip, pushTip]));
+    return { name, upstream, counts, pushBranch, pushCounts, version, publish, preferred:name === preferred,
+      missing:!!(missing?.has(upstream) || missing?.has(pushBranch)),
+      fetchedAt:freshness?.time, ...(internal && { tip, pushTip, binding, key }) };
   }));
-  return { targets, unpublished:branch && !remotes.length && !merges.length };
+  return { targets, unpublished };
 }
 
 async function advertised(git, name, ref) {
@@ -88,11 +144,11 @@ async function ancestor(git, from, to) {
 
 export async function runRemote(request, git, inspect) {
   const { action, remote:name, version } = request;
-  async function verify() {
+  async function verify(binding) {
     const { tree, state } = await inspect();
-    const { targets } = await remoteState(tree, state, git);
+    const { targets } = await remoteState(tree, state, git, true);
     const target = targets.find(t => t.name === name);
-    requireTarget(target?.version && target.version === version);
+    requireTarget(target?.version && (binding ? target.binding === binding : target.version === version));
     const current = await inspect();
     requireTarget(current.tree.key === tree.key && current.state.head === state.head && current.state.oid === state.oid &&
       current.state.index === state.index);
@@ -104,6 +160,18 @@ export async function runRemote(request, git, inspect) {
     '--refmap=', '--', name, '+refs/heads/' + ref + ':refs/remotes/' + name + '/' + ref]);
   if (action === 'fetchRemote') {
     await fetch('*');
+    await verify(target.binding);
+    const missing = new Set();
+    for (const branch of new Set([target.upstream, target.pushBranch].filter(Boolean))) {
+      const tip = await localTip(git, name, branch);
+      if (!tip) continue;
+      const live = await advertised(git, name, 'refs/heads/' + branch);
+      if (!live) missing.add(branch);
+      else requireTarget(live === tip, 'remoteMoved');
+    }
+    fetched.set(target.key, { time:Date.now(), missing });
+    if (fetched.size > 512) fetched.delete(fetched.keys().next().value);
+    requireTarget(!missing.size, 'missingUpstream');
     return;
   }
   if (action === 'publishBranch') {
@@ -124,19 +192,22 @@ export async function runRemote(request, git, inspect) {
     try {
       requireTarget(await advertised(git, name, ref) === target.oid);
       requireTarget((await git(['rev-parse', '--verify', tracking])).trim() === target.oid);
-      await verify();
+      await verify(target.binding);
       await git(['branch', '--set-upstream-to=' + tracking, '--', target.head]);
     } catch {
       throw new TargetError('trackingFailed');
     }
     return;
   }
-  requireTarget(target.upstream, 'noUpstream');
-  const ref = 'refs/heads/' + target.upstream;
+  const pull = action === 'pullBranch';
+  if (pull) requireTarget(target.upstream && target.counts, 'noUpstream');
+  else requireTarget(action === 'pushBranch' && target.pushBranch && target.pushCounts, 'pushTarget');
+  const ref = 'refs/heads/' + (pull ? target.upstream : target.pushBranch);
   await git(['check-ref-format', ref]);
   if (action === 'pullBranch') {
     const advertisedTip = await advertised(git, name, ref);
     requireTarget(advertisedTip, 'missingUpstream');
+    requireTarget(advertisedTip === target.tip, 'remoteMoved');
     await fetch(target.upstream);
     const tip = (await git(['rev-parse', '--verify', 'refs/remotes/' + name + '/' + target.upstream])).trim();
     requireTarget(advertisedTip === tip && await advertised(git, name, ref) === tip, 'pullChanged');
@@ -146,14 +217,19 @@ export async function runRemote(request, git, inspect) {
     // 固定已核对的提交，禁止自动暂存、合并提交及覆盖忽略文件。
     await git(['-c', 'branch.' + target.head + '.mergeOptions=--ff-only', '-c', 'submodule.recurse=false',
       'merge', '--ff-only', '--no-autostash', '--no-overwrite-ignore', '--no-edit', '--', tip]);
+    const result = await inspect();
+    requireTarget(result.state.oid === tip && result.state.head === target.head, 'pullChanged');
     return;
   }
-  requireTarget(action === 'pushBranch' && target.push, 'pushTarget');
-  requireTarget(await advertised(git, name, ref), 'missingUpstream');
+  const live = await advertised(git, name, ref);
+  requireTarget(live, 'missingUpstream');
+  requireTarget(live === target.pushTip, 'remoteMoved');
+  requireTarget(target.pushCounts.ahead && !target.pushCounts.behind && await ancestor(git, live, target.oid), 'diverged');
   await verify();
   try {
     await git(['-c', 'remote.' + name + '.mirror=false', 'push', '--porcelain', '--no-follow-tags',
       '--recurse-submodules=no', '--', name, target.oid + ':' + ref]);
+    requireTarget(await advertised(git, name, ref) === target.oid, 'pushUnverified');
   } catch (error) {
     if (/^!\t/m.test(String(error.stdout))) throw new TargetError('pushRejected');
     throw error;

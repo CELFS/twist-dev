@@ -1,3 +1,4 @@
+import { Disclosure } from './disclosure';
 import { ArrowDown, ArrowUp, CaseSensitive, ListFilter, Regex, Replace, ReplaceAll, WholeWord } from 'lucide-react';
 import { useLocale } from '@twist/i18n';
 import { IconButton } from '@twist/ui';
@@ -42,13 +43,13 @@ export function SearchTools({ settings, change, contents, expanded, expand, filt
       <IconButton label={t('previousMatch')} disabled={disabled || !count} onClick={() => step(-1)}><ArrowUp size={14} /></IconButton>
       <IconButton label={t('nextMatch')} disabled={disabled || !count} onClick={() => step(1)}><ArrowDown size={14} /></IconButton>
     </div>
-    {contents && replacing && <div className="search-flags">
+    <Disclosure open={contents && replacing}><div className="search-flags">
       <input aria-label={t('replaceText')} placeholder={t('replaceText')} maxLength={500} value={settings.replacement}
         onChange={e => change({ ...settings, replacement: e.target.value })} />
       <IconButton label={t('previewSingle')} disabled={disabled || !count} onClick={() => preview(false)}><Replace size={15} /></IconButton>
       <IconButton label={t('previewAll')} disabled={disabled || !count || limited} onClick={() => preview(true)}><ReplaceAll size={15} /></IconButton>
-    </div>}
-    {expanded && <div className="search-filters flex flex-col gap-1">
+    </div></Disclosure>
+    <Disclosure open={expanded}><div className="search-filters flex flex-col gap-1">
       <label className="flex items-center gap-1"><input type="checkbox" checked={settings.opened}
         onChange={e => change({ ...settings, opened: e.target.checked })} />{t('onlyOpenFiles')}</label>
       {(['directory', 'include', 'exclude'] as const).map(key => <input key={key} maxLength={300}
@@ -56,6 +57,6 @@ export function SearchTools({ settings, change, contents, expanded, expand, filt
         onChange={e => change({ ...settings, [key]: e.target.value })} />)}
       <input value={filter} maxLength={200} aria-label={t('filterHits')} placeholder={t('filterHits')}
         onChange={e => setFilter(e.target.value)} />
-    </div>}
+    </div></Disclosure>
   </>;
 }

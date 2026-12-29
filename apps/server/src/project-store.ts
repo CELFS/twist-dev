@@ -12,6 +12,7 @@ export interface Entry {
   manager: Manager;
   script: string;
   signature: string;
+  mainReminder?: number;
 }
 
 export function migrateProjects(db: DatabaseSync) {
@@ -41,7 +42,13 @@ export function sameGroupOrder(before: ProjectGroup[], next: ProjectGroup[]) {
 }
 
 export function projectStore(db: DatabaseSync) {
-  const list = db.prepare('SELECT * FROM projects ORDER BY position, id');
+  db.exec(`CREATE TABLE IF NOT EXISTS main_reminders (
+    project INTEGER PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE
+  ) STRICT`);
+  const enableReminder = db.prepare('INSERT OR IGNORE INTO main_reminders VALUES (?)');
+  const disableReminder = db.prepare('DELETE FROM main_reminders WHERE project=?');
+  const list = db.prepare(`SELECT projects.*, project IS NOT NULL AS mainReminder FROM projects
+    LEFT JOIN main_reminders ON project=id ORDER BY position, id`);
   const insert = db.prepare(`INSERT INTO projects
     (path,identity,parent,name,position,port,manager,script,signature)
     VALUES (?,?,?,?,(SELECT coalesce(max(position),0)+1 FROM projects),?,?,?,?)`);
@@ -106,6 +113,7 @@ export function projectStore(db: DatabaseSync) {
     save(e: Entry) {
       transaction(() => {
         if (e.category) addGroup.run(e.category, 0);
+        (e.mainReminder ? enableReminder : disableReminder).run(e.id);
         update.run(e.name, e.category, e.port, e.manager, e.script, e.signature, e.id);
       });
     },

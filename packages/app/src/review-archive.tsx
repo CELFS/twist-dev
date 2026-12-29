@@ -1,3 +1,4 @@
+import { useRetained } from './disclosure';
 import { lazy, memo, Suspense, useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ChevronDown, ExternalLink } from 'lucide-react';
 import { useMutation, useQuery } from '@tanstack/react-query';
@@ -39,7 +40,7 @@ function Section({ name, title, children }: { name: string; title?: string; chil
   const [open, setOpen] = useState(false);
   return <details className="check-section" onToggle={e => setOpen(e.currentTarget.open)}>
     <summary title={title ?? name}><ChevronDown size={14} /><span className="truncate">{name}</span></summary>
-    {open && <div className="check-children">{children}</div>}
+    {useRetained(open) && <div className="check-children">{children}</div>}
   </details>;
 }
 
@@ -179,7 +180,7 @@ const CheckRow = memo(function CheckRow({ item, version, index, digits, mark, vi
   const { scope, id, revision, page, pageInfo } = item;
   const title = pageTitle(item.localized ? t(item.title) : item.title, pageInfo);
   return <div className="check-row">
-    <ReviewState title={title} status={item.status} disabled={disabled}
+    <ReviewState compact title={title} status={item.status} disabled={disabled}
       change={status => mark({ scope, version, id, revision, status })} />
     <details onToggle={event => expand(event.currentTarget.open)}>
       <summary title={title}>
@@ -187,7 +188,10 @@ const CheckRow = memo(function CheckRow({ item, version, index, digits, mark, vi
         <span className="check-number muted tabular-nums" style={{ width: digits + 'ch' }}>{index + 1}</span>
         <ChevronDown size={14} />
       </summary>
-      {open && <div className="review-section"><ReviewInstructions item={item} /></div>}
+      {useRetained(open) && <div className="review-section">
+        <strong className="accent">{title}</strong>
+        <ReviewInstructions item={item} />
+      </div>}
     </details>
     <IconButton label={t('reviewPage') + ' · ' + (scope === 'app' ? t(page) : page)}
       disabled={!canVisit} onClick={() => visit(scope, page, pageInfo)}>

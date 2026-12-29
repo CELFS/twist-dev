@@ -1,12 +1,17 @@
 # Changelog
 
-## Unreleased
+## 0.1.51
 
+- Open incoming and outgoing counts to inspect commits and diffs. Refresh local status, fetch a remote, push to a verified destination or pull by fast-forward only.
+- Review staged paths before committing. Unstage protected files and renames without changing the working copy. See how many tracked files were restored when discarding unstaged edits.
+- Carry compatible edits across branch switches, open occupied worktrees separately and optionally highlight main in the status bar.
+- Align Git counts after the action buttons and inset the pinned Projects tab evenly.
+- Animate sidebar sections and right tab labels with reduced motion support. Show a compact status dot on checklist rows and the full state names in the menu. Read the full title above the expanded instructions.
 - Close content tabs with a middle click, keep Projects as a compact folder tab and move Back and Forward next to the version.
 - Scroll continuously through the commit graph and resume around a search result or bookmark.
 - Choose whether desktop review links open in the background or switch to the browser.
 - Undo the latest unpublished single-parent commit after checking all configured remotes. Keep changes staged and restore the commit message. Revert commit remains a separate action that creates a new commit.
-- Show commit details below or above the hovered row so the Undo and Revert buttons stay accessible.
+- Show commit details below or above the hovered row so Undo and the commit menu stay accessible.
 - Give icon tooltips rounder corners and more space around their labels.
 - Group right sidebar tabs on the left and show labels on selection, hover or keyboard focus.
 - Identify the running macOS build by its eight-character signature hash in About.

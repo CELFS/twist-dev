@@ -1,60 +1,73 @@
+import { lazy, Suspense, useRef, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { ArrowDown, ArrowUp } from 'lucide-react';
+import { workspaceRequest } from '@twist/client';
+import { routes } from '@twist/core';
 import { useLocale } from '@twist/i18n';
-import type { GitStatus, Project } from '@twist/types';
-import { IconButton } from '@twist/ui';
-import type { Git } from './git-panel';
+import type { DiffPosition, GitStatus, GraphPage, HistorySelection, Project } from '@twist/types';
+import { IconButton, Loading, Modal } from '@twist/ui';
+import { HistoryError } from './git-history';
+import type { Comparison } from './graph-branches';
 
-export type Direction = 'pullBranch' | 'pushBranch';
+const GraphComparison = lazy(() => import('./graph-branches').then(module => ({ default: module.GraphComparison })));
+const DiffView = lazy(() => import('./diff-view').then(module => ({ default: module.DiffView })));
 
-export function trackedAction(project: Project, status: GitStatus, action: Direction) {
-  const { branch, commit, tracking } = project;
-  if (!branch || !commit || !tracking || status.head !== branch || status.hash !== commit) return 'staleGit';
-  const targets = status.remote?.targets.filter(target => target.upstream &&
-    target.name + '/' + target.upstream === tracking.upstream);
-  const target = targets?.[0];
-  if (targets?.length !== 1 || !target?.version) return 'noUpstream';
-  if (target.counts?.ahead !== tracking.ahead || target.counts.behind !== tracking.behind) return 'staleGit';
-  if (tracking.ahead && tracking.behind) return 'diverged';
-  if (status.files.some(file => file.conflict)) return 'operationPending';
-  if (action === 'pullBranch' && status.files.length) return 'pullDirty';
-  if (action === 'pushBranch' && !target.push) return 'pushTarget';
-  return { action, remote: target.name, version: target.version };
+type Side = 'ahead' | 'behind';
+
+function TrackingView({ project, side }: { project: Project; side: Side }) {
+  const { t } = useLocale();
+  const { id, branch, commit, tracking } = project;
+  const [selection, choose] = useState<Comparison>();
+  const [file, open] = useState<HistorySelection>();
+  const [wrapped, wrap] = useState(false);
+  const position = useRef<DiffPosition>({});
+  const query = useQuery({
+    queryKey: ['trackingView', id, branch, commit, tracking], retry: false, gcTime: 0, networkMode: 'always',
+    queryFn: async ({ signal }) => {
+      // Collapsed repositories and project rows only read the target on an explicit click.
+      const { history, head, hash } = await workspaceRequest<GitStatus>(routes.git, id, { action: 'viewChanges' }, signal);
+      const page = await workspaceRequest<GraphPage>(routes.git, id, { action: 'viewGraph', version: history, page: '0' }, signal);
+      const current = page.branches.find(item => item.current);
+      if (branch !== head || commit !== hash || !tracking || !current?.sync || current.upstream?.name !== tracking.upstream ||
+        current.sync.ahead !== tracking.ahead || current.sync.behind !== tracking.behind) throw new Error('staleGit');
+      return { current, history };
+    },
+  });
+  if (query.error) return <HistoryError message={query.error.message} retry={() => query.refetch()} />;
+  if (!query.data) return <Loading compact label={t('loading')} />;
+  const { current, history } = query.data;
+  return <Suspense fallback={<Loading compact label={t('loading')} />}>
+    <div className="tracking-view graph-body">
+      {file ? <DiffView id={id} name={project.name} history={file} close={() => open(undefined)}
+        position={position} wrapped={wrapped} toggle={() => wrap(!wrapped)} /> :
+        <GraphComparison branch={current} id={id} history={history} head={branch} disabled={false}
+          selection={selection ?? { base: current.target, sync: current.sync!.target, side }} choose={choose}
+          link={undefined} open={next => { position.current = {}; open(next.selection); }} />}
+    </div>
+  </Suspense>;
 }
 
-export function DirectionButton({ action, count, label, disabled, loading, run }: {
-  action: Direction; count?: number; label: string; disabled: boolean; loading?: boolean; run: () => void;
-}) {
-  const Icon = action === 'pullBranch' ? ArrowDown : ArrowUp;
-  return <IconButton className="icon-button git-direction" label={label} disabled={disabled} loading={loading}
-    onClick={event => {
-      event.stopPropagation();
-      if (!disabled && !loading && event.detail <= 1) run();
-    }}>
-    {count !== undefined && <span>{count}</span>}<Icon size={14} aria-hidden />
-  </IconButton>;
-}
-
-export function TrackingCounts({ git, drafts, disabled, zeros, actions }: {
-  git: Git; drafts: boolean; disabled?: boolean; zeros?: boolean | 'arrow'; actions?: boolean;
+export function TrackingCounts({ project, disabled, zeros }: {
+  project: Project; disabled?: boolean; zeros?: boolean;
 }) {
   const { t } = useLocale();
-  const { project, status, progress } = git;
-  const tracking = project?.tracking;
-  if (!project?.branch || !tracking) return null;
+  const [side, show] = useState<Side>();
+  const { tracking, branch } = project;
+  if (!branch || !tracking) return null;
+  const label = (key: Side) => t(key === 'ahead' ? 'inspectAhead' : 'inspectBehind', { count: tracking[key] });
+  const title = [project.name, branch, tracking.upstream, t('localRefs')].join(' · ');
   return <span className="git-counts">
-    {(['pullBranch', 'pushBranch'] as const).map(action => {
-      const pull = action === 'pullBranch';
-      const count = pull ? tracking.behind : tracking.ahead;
+    {(['behind', 'ahead'] as const).map(key => {
+      const count = tracking[key];
       if (!count && !zeros) return null;
-      const resolved = git.enabled && status ? trackedAction(project, status, action) : undefined;
-      const blocked = !!disabled || git.busy || (git.enabled && (git.stale || !resolved)) ||
-        typeof resolved === 'string' || !!(pull && (drafts || project.changeCounts?.staged || project.changeCounts?.changes)) ||
-        !!(tracking.ahead && tracking.behind);
-      const label = [t(action), count, project.name, project.branch, tracking.upstream].join(' · ');
-      const arrowOnly = zeros === 'arrow' && !count;
-      return <DirectionButton key={action} action={action} count={actions || arrowOnly ? undefined : count} label={label}
-        disabled={blocked || arrowOnly} loading={zeros !== 'arrow' && progress?.action === action}
-        run={() => git.runTracked(action)} />;
+      const Icon = key === 'behind' ? ArrowDown : ArrowUp;
+      return <IconButton key={key} className="icon-button git-direction" label={label(key) + ' · ' + title}
+        disabled={disabled || !count} onClick={event => { event.stopPropagation(); show(key); }}>
+        <span>{count}</span><Icon size={14} aria-hidden />
+      </IconButton>;
     })}
+    {side && !!tracking[side] && <Modal title={label(side)} description={title} closeLabel={t('close')} onDismiss={() => show(undefined)}>
+      <TrackingView key={JSON.stringify([project.id, branch, project.commit, tracking, side])} project={project} side={side} />
+    </Modal>}
   </span>;
 }

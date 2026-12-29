@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeftRight, Search, Bookmark, GitCompare, MoreHorizontal, RefreshCw, Tag, X } from 'lucide-react';
+import { ArrowLeftRight, Search, Bookmark, GitCompare, RefreshCw, Tag, X } from 'lucide-react';
 import { workspaceRequest, watchProject } from '@twist/client';
 import { routes } from '@twist/core';
 import { useLocale } from '@twist/i18n';
@@ -12,8 +12,6 @@ import { GraphComparison, GraphRef, GraphSync, branchSummary, type Comparison } 
 import { GraphSearch } from './graph-search';
 import { graphContinuations } from './graph-lanes';
 import { GraphTimeline, type Boundary } from './graph-timeline';
-import { TrackingCounts } from './git-directions';
-import type { Git } from './git-panel';
 import './graph.css';
 
 const trailLimit = 256;
@@ -26,9 +24,8 @@ function read<T>(storage: Storage, key: string, empty: T): T {
 function x(lane: number) { return lane * 14 + 9; }
 function ink(color: number) { return 'var(--graph-' + color + ')'; }
 
-export function CommitGraph({ memory, project, history, paused, open, saved, link, git, drafts }: GraphFileView & {
+export function CommitGraph({ memory, project, history, paused, open, saved, link }: GraphFileView & {
   memory: Pick<ProjectView, 'graph' | 'graphTop'>;
-  git: Git; drafts: boolean;
   project: Project; history?: string; paused: boolean;
 }) {
   const { t, i18n } = useLocale();
@@ -37,7 +34,6 @@ export function CommitGraph({ memory, project, history, paused, open, saved, lin
   const [marks, save] = useState<Mark[]>(() => read(localStorage, key, []));
   const [group, choose] = useState('');
   const [name, rename] = useState('');
-  const [actions, showActions] = useState(false);
   const [searching, search] = useState(false);
   const [bookmarks, toggle] = useState(false);
   const [error, setError] = useState('');
@@ -126,12 +122,8 @@ export function CommitGraph({ memory, project, history, paused, open, saved, lin
     move({ page, lanes, colors, revision: data.revision, ...selection,
       viewport: anchor.viewport, track: selection.base === anchor.base ? anchor.track : undefined });
   }
-  const sync = branches.head?.sync;
-  const canSync = tracking && branches.head?.upstream?.name === tracking.upstream &&
-    sync?.ahead === tracking.ahead && sync.behind === tracking.behind;
   const fetched = project.fetchedAt ? t('historyFetched', { time: new Date(project.fetchedAt).toLocaleString(i18n.language) }) :
     t('graphFetchUnknown');
-  useEffect(() => { showActions(false); }, [history, tracking?.upstream]);
   useEffect(() => {
     if (!history || paused) return;
     return watchProject(id, () => { void query.refetch(); });
@@ -200,12 +192,6 @@ export function CommitGraph({ memory, project, history, paused, open, saved, lin
       {branches.head && !query.error && !changed && <>
         {branches.head.upstream && <span className="truncate" title={branches.head.upstream.name}>{branches.head.upstream.name}</span>}
         <GraphSync branch={branches.head} choose={compare} disabled={paused} />
-        {canSync && !!(tracking.ahead || tracking.behind) && <>
-          <IconButton label={t('branchSync')} aria-expanded={actions} onClick={() => showActions(!actions)}>
-            <MoreHorizontal size={14} />
-          </IconButton>
-          {actions && <TrackingCounts git={git} drafts={drafts} disabled={paused} actions />}
-        </>}
       </>}
       {!pair && !!project.commit && <ComparisonPicker bases={branches.bases} value={anchor.base ?? ''} custom
         summary={target => branches.summaries.get(target)!}

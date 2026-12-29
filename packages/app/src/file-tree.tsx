@@ -1,3 +1,4 @@
+import { Disclosure } from './disclosure';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
 import { workspaceRequest } from '@twist/client';
@@ -92,7 +93,7 @@ export function FileTree({ path, ...tree }: {
       <button {...menu} className="file-entry change-folder" aria-expanded={expanded} title={full} ref={ancestor ? directory : undefined} onClick={() => toggle(full)}>
         <ChevronDown size={13} aria-hidden />{label}
       </button>
-      {expanded && <div className="change-children"><FileTree {...tree} target={ancestor ? target : undefined} path={full} /></div>}
+      <Disclosure open={expanded}><div className="change-children"><FileTree {...tree} target={ancestor ? target : undefined} path={full} /></div></Disclosure>
     </div>;
   });
 }
