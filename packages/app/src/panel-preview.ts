@@ -3,6 +3,7 @@ import type { Layout, Panel } from '@twist/types';
 import { visibility } from './layout';
 
 const travelDelay = 550;
+const sideEdgeWidth = 12;
 const popup = () => document.querySelector('[role="dialog"], [role="menu"]');
 
 export function usePanelPreview(layout: Layout, disabled: boolean) {
@@ -128,8 +129,10 @@ export function usePanelPreview(layout: Layout, disabled: boolean) {
         const { clientX, clientY, target } = event;
         let next: Panel | undefined;
         if (clientY >= window.innerHeight - gap) next = 'bottom';
-        else if (clientX < gap || clientX >= window.innerWidth - gap) {
-          if (target instanceof Element && target.closest('.work-area')) next = clientX < gap ? 'left' : 'right';
+        else if (clientX < sideEdgeWidth || clientX >= window.innerWidth - sideEdgeWidth) {
+          if (target instanceof Element && target.closest('.work-area') && !target.closest('aside[data-floating]')) {
+            next = clientX < sideEdgeWidth ? 'left' : 'right';
+          }
         }
         if (next === edge.current) return;
         // The panel's own enter handler has already canceled dismissal when crossing into it.
@@ -150,7 +153,10 @@ export function usePanelPreview(layout: Layout, disabled: boolean) {
     return {
       hidden: !layout[visibility(id)] && floating !== id,
       'data-floating': floating === id || undefined,
-      onPointerEnter: floating === id ? cancel : undefined,
+      onPointerEnter: floating === id ? () => {
+        if (id !== 'bottom' && edge.current === id) edge.current = undefined;
+        cancel();
+      } : undefined,
       onPointerLeave: floating === id ? () => leave(180) : undefined,
     };
   }

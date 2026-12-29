@@ -4,7 +4,7 @@
 
 - The left sidebar button now sits beside the logo. Hover over the logo to see the app name and version.
 - Add project shows the chosen folders in the drop area and marks duplicates. Add all available folders without selecting them again.
-- Hover near the left, right or bottom edge of the window to preview a collapsed panel without resizing the workspace.
+- Hover near the left, right or bottom edge of the window to preview a collapsed panel without resizing the workspace. The left and right edges have wider targets. Click the pin in the top right of a floating sidebar to keep it open.
 - Keep the Git diff toolbar at a stable height so scrolling past a change in a narrow panel no longer makes the view jump or flicker.
 - Select a project in Projects or Focus to preview the collapsed left sidebar without changing the layout. The preview closes when you interact elsewhere or after 3 seconds if the pointer stays outside.
 - Split a terminal or remove a session without a confirmation dialog. Removing a live session stops it for all connected windows.

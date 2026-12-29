@@ -2,7 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect
 import { create } from 'zustand';
 import {
   Activity, ArrowLeft, ArrowRight, ClipboardCheck, NotebookPen, Files, GitBranch, Info,
-  LayoutGrid, Logs, PanelBottom, PanelLeft, PanelRight, Search, Terminal, X,
+  LayoutGrid, Logs, PanelBottom, PanelLeft, PanelRight, Pin, Search, Terminal, X,
 } from 'lucide-react';
 import { defaultLayout, projectHomepage } from '@twist/core';
 import { consoleAction, acknowledgeBranch, guardRestart, useProjectAction } from '@twist/client';
@@ -631,6 +631,13 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
     save({ [field]: !layout[field] });
   }
 
+  function sidebarTools(side: 'left' | 'right', tools?: React.ReactNode) {
+    if (peek.floating !== side) return tools;
+    return <>{tools}<IconButton label={t('pinSidebar')} aria-controls={side} onClick={() => toggle(side)}>
+      <Pin size={14} aria-hidden />
+    </IconButton></>;
+  }
+
   useEffect(() => {
     function resize() {
       useView.setState({ width: window.innerWidth, height: window.innerHeight });
@@ -789,7 +796,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
       <div className="work-area custom-scrollbar">
         <aside id="left" {...peek.panel('left')} inert={!leftVisible} data-preview={!layout.leftOpen && peekLeft || undefined}
           style={{ '--side-size': sizes.left.value + 'px' } as React.CSSProperties} aria-label={t('left')}>
-          <Pane iconsOnly label={t('left')} value={tab} tools={files.tools} onChange={value => {
+          <Pane iconsOnly label={t('left')} value={tab} tools={sidebarTools('left', files.tools)} onChange={value => {
             if (state && !saving && value !== tab && (value === 'files' || value === 'search' || value === 'git')) save({ leftTab: value });
           }} tabs={[
             { id: 'files', label: t('files'), icon: Files, content: <>{picker}{files.content || empty(t('noFiles'))}</> },
@@ -880,7 +887,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
         <aside id="right" {...peek.panel('right')} inert={!rightVisible} data-preview={!layout.rightOpen && peekRight || undefined}
           style={{ '--side-size': sizes.right.value + 'px' } as React.CSSProperties} aria-label={t('right')}>
           {handle('right')}
-          <Pane label={t('right')} value={right} onChange={setRight} order={layout.rightOrder && !layout.rightOrder.includes('records') ? [...layout.rightOrder, 'records'] : layout.rightOrder}
+          <Pane label={t('right')} value={right} tools={sidebarTools('right')} onChange={setRight} order={layout.rightOrder && !layout.rightOrder.includes('records') ? [...layout.rightOrder, 'records'] : layout.rightOrder}
             reorder={disabled ? undefined : ids => save({ rightOrder: ids as Layout['rightOrder'] })} tabs={[
             { id: 'details', label: t('details'), icon: Info, content: <ProjectDetails project={current} mutation={projectAction}
               key={graphKey} open={open} opened={lists.strip.map(item => item.path)} notify={notices.notify}

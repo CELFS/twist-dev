@@ -125,6 +125,12 @@ body:has([role="dialog"], [role="menu"]) .topbar[data-native] { -webkit-app-regi
 }
 #left[data-preview] { inset: 0 auto 0 0; }
 #right[data-preview] { inset: 0 0 0 auto; }
+aside[data-floating] > .pane > .pane-header > .pane-tools { display: flex; flex: none; }
+#left[data-floating] > .pane > .pane-header { container-type: inline-size; }
+@container (max-width: 225px) {
+  #left[data-floating] .pane-tabs { gap: 2px; padding-inline: 4px; }
+  #left[data-floating] .pane-tools .icon-button { width: 26px; }
+}
 #bottom[data-floating] { inset: auto 0 0; }
 #left .resize-handle { right: var(--handle-offset); }
 #right .resize-handle { left: var(--handle-offset); }
