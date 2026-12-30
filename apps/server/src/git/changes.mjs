@@ -1151,7 +1151,7 @@ async function localBranches(project, tree, state, signal) {
     const checkout = existing?.name ?? name.slice(name.indexOf('/') + 1);
     const unavailable = !existing && (matches.length || !name.includes('/') || local.has(checkout) ||
       /^-|^(HEAD|@)$/.test(checkout));
-    items.push({ name, oid:existing?.oid ?? oid, checkout, create:!existing && !unavailable, unavailable:!!unavailable,
+    items.push({ name, refOid:oid, oid:existing?.oid ?? oid, checkout, create:!existing && !unavailable, unavailable:!!unavailable,
       current:!!existing?.current, occupied:!!existing?.occupied,
       target:digest(project.version, version, ref, oid, existing?.target, checkout) });
   }
@@ -1583,7 +1583,7 @@ export async function projectChanges(project, request, signal = new AbortControl
       check(historyVersion(tree, state) === request.version);
       const branches = await localBranches(project, tree, state, signal);
       await project.verify();
-      return branches.map(({ oid, ...branch }) => branch);
+      return branches.map(({ oid, refOid = oid, ...branch }) => ({ ...branch, refOid }));
     }
     if (action === 'createBranch' || action === 'mergeBranch' || action === 'stashChanges') {
       await graphOperation(project, tree, request, signal);

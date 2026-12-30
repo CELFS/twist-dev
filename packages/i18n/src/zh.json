@@ -1881,5 +1881,13 @@
   "checkCandidateFolderExpected": "相同路径仅显示一次。仓库和分支标识清晰，子目录保留根路径和只读说明。打开文件夹不改变选择、不导入项目，也不启动服务。",
   "graphBranchFolder": "分支目录",
   "graphNoPrefix": "无前缀",
-  "graphBranchExists": "分支已存在"
+  "graphBranchExists": "分支已存在",
+  "graphBranchGesture": "单击定位最新提交，双击切换分支。",
+  "graphTrackBranch": "创建本地跟踪分支",
+  "graphCreateAndSwitch": "创建并切换",
+  "checkGraphSwitch": "在提交图中双击切换分支",
+  "checkGraphSwitchNote": "准备本地分支、已有异名本地跟踪分支的远端分支和仅远端存在的分支。",
+  "checkGraphSwitchSteps": "单击、双击左侧本地分支，再分别双击两种远端分支。取消创建后重试并确认。再检查同名冲突和被其他工作树占用的分支。",
+  "checkGraphSwitchExpected": "单击仅定位最新提交。双击切换到已有本地分支，需要新建时先确认再创建并切换到跟踪分支。取消、目标不明确或分支被占用时不切换。",
+  "graphTrackingConflict": "本地已有同名分支，请核对上游关系，或从本地分支列表切换。"
 }

@@ -1881,5 +1881,13 @@
   "checkCandidateFolderExpected": "Identical paths appear once. Repository and branch labels are distinct. Subfolders retain the root path and read-only notice. Opening a folder leaves the selection intact without importing projects or starting services.",
   "graphBranchFolder": "Branch folder",
   "graphNoPrefix": "No prefix",
-  "graphBranchExists": "Branch already exists"
+  "graphBranchExists": "Branch already exists",
+  "graphBranchGesture": "Click to locate the latest commit. Double-click to switch branches.",
+  "graphTrackBranch": "Create a local tracking branch",
+  "graphCreateAndSwitch": "Create and switch",
+  "checkGraphSwitch": "Switch branches in the commit graph",
+  "checkGraphSwitchNote": "Use a local branch, a remote with a differently named tracking branch and a remote without one.",
+  "checkGraphSwitchSteps": "Click a local branch, then double-click it. Double-click each remote. Cancel the creation dialog, then reopen and confirm. Try a name conflict and a branch in use by another worktree.",
+  "checkGraphSwitchExpected": "A click only locates the tip. Double-clicking switches to the existing local branch or asks before creating and checking out a tracking branch. Cancellation, ambiguous targets and occupied branches leave the checkout unchanged.",
+  "graphTrackingConflict": "A local branch with this name already exists. Check its upstream or switch from the local branch list."
 }

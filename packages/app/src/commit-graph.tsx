@@ -12,6 +12,7 @@ import { IconButton, Loading, SelectMenu } from '@twist/ui';
 import { ComparisonPicker, HistoryError, OutgoingIcon, outgoingIds } from './git-history';
 import { GraphFiles, type GraphFileView } from './graph-files';
 import { GraphComparison, GraphRef, GraphSync, branchSummary, type Comparison } from './graph-branches';
+import { useGraphCheckout } from './graph-checkout';
 import { GraphActions, type GraphActionsProps } from './graph-actions';
 import { BranchTree, GraphTable, GraphTools } from './graph-browser';
 import { GraphSearch, findCommit } from './graph-search';
@@ -99,13 +100,16 @@ export function CommitGraph({ memory, project, history, paused, open, saved, lin
   }
   const { id, tracking } = project;
   const { page, lanes, colors, oid } = anchor;
-  const query = useQuery({
+  const query = useQuery<GraphPage>({
     queryKey: ['graph', id, history, tracking, project.fetchedAt, scope, seed.page],
+    // Keep the clicked tree row mounted while the first click loads a different page.
+    placeholderData: (previous, prior) => prior?.queryKey[1] === id && prior.queryKey[2] === history &&
+      prior.queryKey[5] === scope ? previous : undefined,
     enabled: !!history && !paused, retry: false, gcTime: 0, networkMode: 'always',
     queryFn: ({ signal }) => workspaceRequest<GraphPage>(routes.git, id,
       { action: 'viewGraph', version: history!, scope, page: String(seed.page) }, signal),
   });
-  const data = query.data;
+  const data = query.isPlaceholderData ? undefined : query.data;
   const outgoing = useMemo(() => outgoingIds(tracking, data), [tracking, data]);
   const changed = !!data && !!revision.current && revision.current !== data.revision;
   const current = !changed && !query.error && (picked?.oid === oid ? picked : data?.entries.find(item => item.oid === oid));
@@ -260,7 +264,9 @@ export function CommitGraph({ memory, project, history, paused, open, saved, lin
     locate(first);
   }
   const filter = { scope, branches: data?.branches ?? [], disabled: paused || !history || changed, change };
+  const checkout = useGraphCheckout(actions, setError, changed || !!query.error);
   return <section className="commit-graph">
+    {checkout.dialog}
     {menu.popup(({ oid, subject }) => ({
       copyFullHash: () => copyText(oid, notify, id),
       copyShortHash: () => copyText(oid.slice(0, 8), notify, id),
@@ -343,7 +349,11 @@ export function CommitGraph({ memory, project, history, paused, open, saved, lin
     </div>}
     {error && <p role="alert" className="error">{t(error)}</p>}
     <div className="graph-browser">
-      {tree && <BranchTree {...filter} closed={closed} setClosed={setClosed} jump={jumpTo} width={treeWidth} resize={resizeTree} />}
+      {tree && <BranchTree {...filter} branches={query.data?.branches ?? []} checkout={branch => {
+        scan.current?.abort();
+        setJumping(false);
+        void checkout.start(branch);
+      }} closed={closed} setClosed={setClosed} jump={jumpTo} width={treeWidth} resize={resizeTree} />}
       <div className="graph-body">
         <GraphTable sizes={sizes} resize={resize} revision={data?.revision}>
           {(graphWidth, fitLabels) => query.error ? <HistoryError message={query.error.message} retry={() => query.refetch()} /> :

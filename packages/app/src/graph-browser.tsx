@@ -28,8 +28,9 @@ export function branchTree(branches: GraphBranch[]) {
   return root;
 }
 
-export function BranchTree({ scope, branches, disabled, change, jump, width, resize, closed, setClosed }: Filter & {
+export function BranchTree({ scope, branches, disabled, change, jump, checkout, width, resize, closed, setClosed }: Filter & {
   closed: Set<string>; setClosed: React.Dispatch<React.SetStateAction<Set<string>>>;
+  checkout: (branch: GraphBranch) => void;
   jump: (oid: string) => void; width?: number; resize: (width: number) => void;
 }) {
   const id = useId();
@@ -69,6 +70,9 @@ export function BranchTree({ scope, branches, disabled, change, jump, width, res
   const { t } = useLocale();
   const [local, remote] = useMemo(() => [branchTree(branches.filter(b => b.local)),
     branchTree(branches.filter(b => !b.local))] as const, [branches]);
+  function hint(branch: GraphBranch) {
+    return branch.name + '\n' + t(branch.current ? 'jumpWithoutCheckout' : 'graphBranchGesture');
+  }
   function folder(group: Group, path: string, name: string, Icon: typeof Folder): ReactNode {
     return <details key={path} open={!closed.has(path)}>
       <summary title={name} onClick={event => {
@@ -82,9 +86,11 @@ export function BranchTree({ scope, branches, disabled, change, jump, width, res
         <ChevronRight size={12} /><Icon size={13} aria-hidden /><span className="truncate">{name}</span>
       </summary>
       {[...group.folders].map(([part, child]) => folder(child, path + '/' + part, part, Folder))}
-      {group.refs.map(branch => <InlineTip key={branch.refId} label={branch.name + '\n' + t('jumpWithoutCheckout')}>
-        <button type="button" disabled={disabled} aria-label={branch.name + ' · ' + t('jumpWithoutCheckout')}
-          aria-current={branch.current} data-current={branch.current} onClick={() => jump(branch.oid)}>
+      {group.refs.map(branch => <InlineTip key={branch.refId} label={hint(branch)}>
+        <button type="button" disabled={disabled} aria-label={hint(branch)}
+          aria-current={branch.current} data-current={branch.current} onClick={event => {
+            if (event.detail <= 1) jump(branch.oid);
+          }} onDoubleClick={() => { if (!branch.current) checkout(branch); }}>
         {branch.current ? <span className="grid w-[13px] shrink-0 place-items-center" aria-hidden>
           <span className="size-2 rounded-full bg-[var(--accent)]" />
         </span> : branch.local ? <GitBranch size={13} /> : <Cloud size={13} />}

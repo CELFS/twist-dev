@@ -22,15 +22,20 @@ type Command = typeof commands[number][0];
 type Panel = Exclude<Command, 'commitStaged'> | 'switchBranch';
 type Props = GraphActionsProps & { branches: GraphBranch[] };
 
+export function graphActionsReady(git: Git) {
+  const { status, project } = git;
+  return git.enabled && !!project && !project.git?.scoped && !git.busy && !git.stale &&
+    !!status?.history && status.hash === project.commit && status.head === project.branch;
+}
+
 export function GraphActions(props: Props) {
   const { t } = useLocale();
   const { git, openGit } = props;
   const { status, project, progress } = git;
   const [panel, show] = useState<Panel>();
   const { target, pullCount, pushCount } = useGitRemote(git, props.drafts);
-  const ready = git.enabled && !!project && !project.git?.scoped && !git.busy && !git.stale &&
-    !!status?.history && status.hash === project.commit && status.head === project.branch;
-  const counts: Partial<Record<Command, number>> = ready ? {
+  const ready = graphActionsReady(git);
+  const counts: Partial<Record<Command, number>> = ready && status ? {
     commitStaged: new Set(status.files.map(file => file.path)).size,
     pullBranch: pullCount, pushBranch: pushCount,
   } : {};

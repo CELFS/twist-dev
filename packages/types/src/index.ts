@@ -371,6 +371,7 @@ export interface DiffPage {
   rows: [string, string, (number | null)?, (number | null)?][];
 }
 export interface LocalBranch {
+  refOid: string;
   name: string; target: string; occupied: boolean; current: boolean;
   checkout?: string; create?: boolean; unavailable?: boolean;
 }
