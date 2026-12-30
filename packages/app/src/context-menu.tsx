@@ -24,6 +24,10 @@ const icons = {
 
 type MenuContext = Exclude<CommandContext, 'editor' | 'text'>;
 type Actions = Partial<Record<(typeof contextCommands)[MenuContext][number], (() => void) | false>>;
+const clipboardCommands = new Set<keyof Actions>([
+  'copyEntryName', 'copyRelativePath', 'copyAbsolutePath', 'copyName', 'contextCopy',
+  'copyFullHash', 'copyShortHash', 'copySubject', 'copyCommitLine',
+]);
 type Anchor = { target: HTMLElement; left: number; top: number };
 export function menuKey(event: React.KeyboardEvent) {
   return !event.nativeEvent.isComposing && event.keyCode !== 229 &&
@@ -66,7 +70,7 @@ export function useContextMenu<T>(context: MenuContext) {
       if (run === undefined) return [];
       const Icon = icons[id];
       return [{ label: t(id), icon: <Icon size={14} />, hint: commandHint(context, id, mac),
-        disabled: !run, run: () => { if (run) run(); } }];
+        immediate: clipboardCommands.has(id), disabled: !run, run: () => { if (run) run(); } }];
     });
     if (!items.length) return null;
     return <ActionMenu context={{ dismiss: () => show(undefined), target: menu.target }}

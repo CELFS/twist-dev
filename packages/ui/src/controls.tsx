@@ -122,10 +122,11 @@ export function SelectMenu({ label, options, value, onChange, disabled, trigger,
 
 export function ActionMenu({ trigger, items, context }: {
   trigger: ReactElement;
-  items: { label: string; icon: ReactNode; run: () => void; disabled?: boolean; hint?: string }[];
+  items: { label: string; icon: ReactNode; run: () => void; immediate?: boolean; disabled?: boolean; hint?: string }[];
   context?: { dismiss: () => void; target: HTMLElement };
 }) {
   const pending = useRef<(() => void) | undefined>(undefined);
+  const validTarget = () => !context || (context.target.isConnected && !context.target.matches(':disabled'));
   return <Menu.Root defaultOpen={!!context}>
     <Menu.Trigger asChild>{trigger}</Menu.Trigger>
     <Menu.Portal>
@@ -134,7 +135,7 @@ export function ActionMenu({ trigger, items, context }: {
           if (context) {
             event.preventDefault();
             context.dismiss();
-            if (!context.target.isConnected || context.target.matches(':disabled')) return;
+            if (!validTarget()) return;
             context.target.focus({ preventScroll: true });
           }
           const run = pending.current;
@@ -142,7 +143,11 @@ export function ActionMenu({ trigger, items, context }: {
           run?.();
         }}>
         {items.map(item => <Menu.Item key={item.label} className="menu-item" disabled={item.disabled}
-          onSelect={() => { pending.current = item.run; }}>{item.icon}
+          onSelect={() => {
+            // Clipboard writes need the selection gesture, before focus is restored.
+            if (!item.immediate) pending.current = item.run;
+            else if (validTarget()) item.run();
+          }}>{item.icon}
           {context ? <span className="min-w-0 truncate" title={item.label}>{item.label}</span> : item.label}
           {item.hint && <kbd>{item.hint}</kbd>}
         </Menu.Item>)}

@@ -1892,6 +1892,6 @@
   "graphTrackingConflict": "本地已有同名分支，请核对上游关系，或从本地分支列表切换。",
   "checkClipboardActions": "复制路径与输出",
   "checkClipboardActionsNote": "在桌面端和网页端准备长文件路径和多行输出。",
-  "checkClipboardActionsSteps": "分别从历史差异工具栏和文件右键菜单复制相对路径，再复制提交哈希、终端输出和单条验收项，逐一粘贴到文本编辑器。",
-  "checkClipboardActionsExpected": "两处均能复制完整的相对路径。其他复制操作保留对应内容和换行，复制失败时不会误报成功。"
+  "checkClipboardActionsSteps": "从历史差异工具栏复制相对路径，再从提交图文件右键菜单分别复制名称、相对路径和绝对路径，再复制提交哈希、终端输出和单条验收项，逐一粘贴到文本编辑器。",
+  "checkClipboardActionsExpected": "名称仅含文件名，相对路径与工具栏一致，绝对路径包含项目目录。其他复制操作保留对应内容和换行，复制失败时不会误报成功。"
 }
