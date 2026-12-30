@@ -1,4 +1,4 @@
-import { useRef, useState, type ComponentProps, type ReactElement, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ComponentProps, type ReactElement, type ReactNode } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
 import * as Menu from '@radix-ui/react-dropdown-menu';
 import * as Tooltip from '@radix-ui/react-tooltip';
@@ -79,9 +79,51 @@ export function Modal({ trigger, title, description, closeLabel, children, onDis
   );
 }
 
-export function SelectMenu({ label, options, value, onChange, disabled, trigger, onOpenChange, message }: {
+interface MenuSearchLabels { label: string; empty: string }
+
+export function MenuSearch<T>({ search, items, text, children }: {
+  search?: MenuSearchLabels; items: T[]; text: (item: T) => string;
+  children: (items: T[], filtering: boolean) => ReactNode;
+}) {
+  const [query, setQuery] = useState('');
+  const results = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    // Let the menu finish moving focus into its portal before focusing the field.
+    if (input.current) queueMicrotask(() => input.current?.focus({ preventScroll: true }));
+  }, []);
+  if (!search) return children(items, false);
+  const needle = query.trim().toLowerCase();
+  const matches = needle ? items.filter(item => text(item).toLowerCase().includes(needle)) : items;
+  // Radix normally moves focus to each item under the pointer, even as the list filters.
+  function keepTyping(event: React.PointerEvent) {
+    if (document.activeElement === input.current) event.stopPropagation();
+  }
+  return <>
+    <input ref={input} type="search" className="menu-search" value={query}
+      aria-label={search.label} placeholder={search.label} onChange={event => {
+        setQuery(event.target.value);
+        if (results.current) results.current.scrollTop = 0;
+      }}
+      onKeyDown={event => {
+        if (event.key === 'Escape' || event.key === 'Tab') return;
+        event.stopPropagation();
+        if (event.nativeEvent.isComposing || !['ArrowDown', 'ArrowUp'].includes(event.key)) return;
+        event.preventDefault();
+        const choices = results.current!.querySelectorAll<HTMLElement>('.menu-item:not([data-disabled])');
+        choices[event.key === 'ArrowDown' ? 0 : choices.length - 1]?.focus();
+      }} />
+    <div ref={results} className="menu-results custom-scrollbar"
+      onPointerMoveCapture={keepTyping} onPointerOutCapture={keepTyping}>
+      {matches.length ? children(matches, !!needle) : <p role="status" className="muted">{search.empty}</p>}
+    </div>
+  </>;
+}
+
+export function SelectMenu({ label, options, value, onChange, disabled, trigger, onOpenChange, message, search }: {
   label: string;
-  options: { value: string; label: string; disabled?: boolean; leading?: ReactNode; trailing?: ReactNode }[];
+  options: { value: string; label: string; searchText?: string; disabled?: boolean; leading?: ReactNode; trailing?: ReactNode }[];
+  search?: MenuSearchLabels;
   trigger?: ReactElement;
   onOpenChange?: (open: boolean) => void;
   message?: ReactNode;
@@ -101,19 +143,21 @@ export function SelectMenu({ label, options, value, onChange, disabled, trigger,
       <Menu.Portal>
         <Menu.Content className="popup panel custom-scrollbar" align="start" sideOffset={5} collisionPadding={8}>
           {message}
-          <Menu.RadioGroup value={value} onValueChange={onChange}>
-            {options.map(option => (
-              <Menu.RadioItem key={option.value} value={option.value} className="menu-item" disabled={option.disabled}
-                textValue={option.label} title={option.label}>
-                {option.leading}
-                <span className="min-w-0 flex-1 truncate">{option.label}</span>
-                {option.trailing}
-                <Menu.ItemIndicator forceMount={align || undefined} className="shrink-0 data-[state=unchecked]:invisible">
-                  <Check size={14} aria-hidden />
-                </Menu.ItemIndicator>
-              </Menu.RadioItem>
-            ))}
-          </Menu.RadioGroup>
+          <MenuSearch search={search} items={options} text={option => option.searchText ?? option.label}>
+            {items => <Menu.RadioGroup value={value} onValueChange={onChange}>
+              {items.map(option => (
+                <Menu.RadioItem key={option.value} value={option.value} className="menu-item" disabled={option.disabled}
+                  textValue={option.label} title={option.label}>
+                  {option.leading}
+                  <span className="min-w-0 flex-1 truncate">{option.label}</span>
+                  {option.trailing}
+                  <Menu.ItemIndicator forceMount={align || undefined} className="shrink-0 data-[state=unchecked]:invisible">
+                    <Check size={14} aria-hidden />
+                  </Menu.ItemIndicator>
+                </Menu.RadioItem>
+              ))}
+            </Menu.RadioGroup>}
+          </MenuSearch>
         </Menu.Content>
       </Menu.Portal>
     </Menu.Root>

@@ -120,7 +120,7 @@ function OperationPanel({ git, checkoutNewBranch, saveCheckout, projects, jump, 
         <span>{t(create ? 'graphStartAt' : 'graphMergeFrom')}</span>
         {create ? <BranchStartMenu branches={branches} selected={selected} choose={choose} /> :
           <SelectMenu label={t('graphMergeFrom')} value={selected?.target ?? t('graphChooseBranch')}
-            options={options} onChange={choose} />}
+            search={{ label: t('findBranch'), empty: t('noMatches') }} options={options} onChange={choose} />}
         {selected && <code className="muted">{selected.oid.slice(0, 8)}</code>}
       </div>
       {create ? <label><input type="checkbox" checked={checkout} onChange={e => {

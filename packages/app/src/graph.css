@@ -65,9 +65,10 @@
 .graph-tools .select-menu:last-child { margin-left: auto; }
 .graph-tools .icon-button { flex: none; }
 .graph-browser { display: flex; flex: 1; min-height: 0; border-top: 1px solid var(--line); }
-.graph-tree-pane { position: relative; flex: none; }
+.graph-tree-pane { position: relative; flex: none; display: flex; flex-direction: column; border-right: 1px solid var(--line); }
+.graph-tree-pane > input { min-width: 0; margin: 4px; padding: 4px 6px; font-size: 12px; border: 1px solid var(--line); border-radius: 5px; }
 .graph-tree-pane > .resize-handle { right: -5px; }
-.graph-tree { height: 100%; overflow: auto; border-right: 1px solid var(--line); padding: 4px; }
+.graph-tree { flex: 1; min-height: 0; overflow: auto; padding: 4px; }
 .graph-tree button small { flex: none; padding: 0 4px; border-radius: 4px; background: var(--hover); }
 .graph-tree button small:first-of-type { margin-left: auto; }
 .graph-tree :is(summary, button) {
@@ -79,7 +80,8 @@
 .graph-tree svg { flex: none; }
 .graph-tree details[open] > summary > svg:first-child { transform: rotate(90deg); }
 .graph-tree details > :is(details, button) { margin-left: 10px; width: calc(100% - 10px); }
-.graph-tree :is(button:enabled, summary):hover { background: var(--hover); }
+.graph-tree :is(button:enabled, summary:not([aria-disabled="true"])):hover { background: var(--hover); }
+.graph-tree summary[aria-disabled="true"] { cursor: default; }
 .graph-tree [data-current="true"] { font-weight: 600; color: var(--accent); }
 .graph-tree [aria-pressed="true"] { background: var(--selected); }
 .graph-table { flex: 1; min-height: 84px; overflow: auto hidden; }

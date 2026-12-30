@@ -36,10 +36,12 @@ export function BranchTree({ scope, branches, disabled, change, jump, checkout, 
   const id = useId();
   const pane = useRef<HTMLDivElement>(null);
   const tree = useRef<HTMLElement>(null);
+  const [query, search] = useState('');
+  const needle = query.trim().toLowerCase();
   const centered = useRef(false);
   useLayoutEffect(() => {
     const list = tree.current;
-    if (centered.current || !list || disabled || !branches.length) return;
+    if (centered.current || needle || !list || disabled || !branches.length) return;
     const head = branches.find(branch => branch.current);
     if (!head) return;
     const path = 'heads/' + head.name;
@@ -53,7 +55,7 @@ export function BranchTree({ scope, branches, disabled, change, jump, checkout, 
     centered.current = true;
     list.scrollTop += current.getBoundingClientRect().top - list.getBoundingClientRect().top
       + (current.offsetHeight - list.clientHeight) / 2;
-  }, [branches, disabled, closed, setClosed]);
+  }, [branches, disabled, closed, setClosed, needle]);
   const [total, measure] = useState(0);
   const [preview, show] = useState<number | null>(null);
   useLayoutEffect(() => {
@@ -68,15 +70,20 @@ export function BranchTree({ scope, branches, disabled, change, jump, checkout, 
   const max = Math.max(min, total - min);
   const value = Math.min(max, preview ?? width ?? Math.max(min, Math.min(224, Math.round(total * 0.2))));
   const { t } = useLocale();
-  const [local, remote] = useMemo(() => [branchTree(branches.filter(b => b.local)),
-    branchTree(branches.filter(b => !b.local))] as const, [branches]);
+  const [local, remote] = useMemo(() => {
+    const items = needle ? branches.filter(branch => branch.name.toLowerCase().includes(needle)) : branches;
+    return [branchTree(items.filter(b => b.local)), branchTree(items.filter(b => !b.local))] as const;
+  }, [branches, needle]);
+  const empty = (group: Group) => !group.folders.size && !group.refs.length;
   function hint(branch: GraphBranch) {
     return branch.name + '\n' + t(branch.current ? 'jumpWithoutCheckout' : 'graphBranchGesture');
   }
   function folder(group: Group, path: string, name: string, Icon: typeof Folder): ReactNode {
-    return <details key={path} open={!closed.has(path)}>
-      <summary title={name} onClick={event => {
+    if (needle && empty(group)) return null;
+    return <details key={path} open={!!needle || !closed.has(path)}>
+      <summary title={name} aria-disabled={!!needle} onClick={event => {
         event.preventDefault();
+        if (needle) return;
         setClosed(previous => {
           const next = new Set(previous);
           if (!next.delete(path)) next.add(path);
@@ -103,11 +110,17 @@ export function BranchTree({ scope, branches, disabled, change, jump, checkout, 
   return <div ref={pane} className="graph-tree-pane" style={{ width: value }}>
     <ResizeHandle label={t('resize', { panel: t('graphTree') })} axis="x" reverse={false} target={id}
       min={min} max={max} value={value} disabled={max === min} onPreview={show} onCommit={resize} />
+    <input type="search" aria-label={t('findBranch')} placeholder={t('findBranch')} value={query}
+      onChange={event => {
+        search(event.target.value);
+        if (tree.current) tree.current.scrollTop = 0;
+      }} />
     <nav ref={tree} id={id} className="graph-tree custom-scrollbar" aria-label={t('graphTree')}>
       <button type="button" aria-pressed={scope.length === 2} disabled={disabled}
         onClick={() => change(scope.slice(0, 2))}>{t('graphAll')}</button>
       {folder(local, 'heads', t('graphLocal'), GitBranch)}
       {scope[1] === 'a' && folder(remote, 'remotes', t('graphRemote'), Cloud)}
+      {needle && empty(local) && (scope[1] !== 'a' || empty(remote)) && <p role="status" className="muted">{t('noMatches')}</p>}
     </nav>
   </div>;
 }
@@ -125,6 +138,7 @@ export function GraphTools({ scope, branches, disabled, change, tags, tree, togg
   return <div className="graph-tools">
     <IconButton label={t('graphTree')} aria-pressed={tree} onClick={toggleTree}><ListTree size={15} /></IconButton>
     <SelectMenu label={t('graphFilter')} value={branch?.refId ?? ''} disabled={disabled}
+      search={{ label: t('findBranch'), empty: t('noMatches') }}
       options={[{ value: '', label: t('graphAll') }, ...refs]} onChange={value => change(scope.slice(0, 2) + value)} />
     <IconButton label={t(remote ? 'graphHideRemote' : 'graphShowRemote')} aria-pressed={remote} disabled={disabled}
       onClick={() => change(scope[0]! + (remote ? 'l' : 'a') + (branch?.local ? branch.refId : ''))}><Cloud size={15} /></IconButton>
@@ -133,6 +147,7 @@ export function GraphTools({ scope, branches, disabled, change, tags, tree, togg
       onChange={value => change(value + scope.slice(1))} />
     <IconButton label={t('graphCompact')} aria-pressed={compact} onClick={toggleCompact}><AlignJustify size={15} /></IconButton>
     <SelectMenu label={t('graphJump')} value={pending ? t('loading') : t('graphJump')} options={targets}
+      search={{ label: t('search'), empty: t('noMatches') }}
       disabled={disabled || pending || !targets.length} onChange={value => {
         const target = value.startsWith('tag/') ? tags.find(tag => tag.name === value.slice(4)) :
           branches.find(item => item.refId === value);

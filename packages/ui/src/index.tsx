@@ -1,7 +1,7 @@
 import type { LucideIcon } from 'lucide-react';
 import './styles.css';
 
-export { ActionMenu, IconButton, Loading, Modal, SelectMenu, Spinner, ToggleMenu, TooltipProvider } from './controls';
+export { ActionMenu, IconButton, Loading, MenuSearch, Modal, SelectMenu, Spinner, ToggleMenu, TooltipProvider } from './controls';
 export { Pane } from './pane';
 export * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 export * as Tooltip from '@radix-ui/react-tooltip';

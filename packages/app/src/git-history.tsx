@@ -40,10 +40,11 @@ export function ComparisonPicker({ bases, value, disabled, choose, trigger, labe
 }) {
   const { t } = useLocale();
   return <SelectMenu label={label ?? t('compareTarget')} value={value} disabled={disabled} onChange={choose} trigger={trigger}
+    search={{ label: t('findBranch'), empty: t('noMatches') }}
     options={[
       ...(custom ? [{ value: 'custom', label: t('compareRevisions'), trailing: <GitCompare size={14} aria-hidden /> }] : []),
       ...bases.map(base => ({
-        value: base.target, label: summary ? base.name + ' · ' + summary(base.target) : base.name,
+        value: base.target, searchText: base.name, label: summary ? base.name + ' · ' + summary(base.target) : base.name,
         trailing: base.commit ? <GitCommitHorizontal size={14} aria-hidden /> : base.local ?
           <GitBranch size={14} aria-label={t('localBranch')} /> : <Cloud size={14} aria-label={t('remoteBranch')} />,
       })),

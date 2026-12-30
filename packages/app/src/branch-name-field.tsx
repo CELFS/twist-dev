@@ -27,6 +27,7 @@ export function BranchNameField({ branches, prefix, setPrefix, duplicate, name, 
     <label htmlFor={id}>{t('graphBranchName')}</label>
     <div>
       {!!folders.length && <SelectMenu label={t('graphBranchFolder')} value={prefix} onChange={setPrefix}
+        search={{ label: t('search'), empty: t('noMatches') }}
         options={[{ value: '', label: t('graphNoPrefix') },
           ...folders.map(value => ({ value, label: value, leading: <Folder size={14} aria-hidden /> }))]} />}
       <div className="graph-name-input">
