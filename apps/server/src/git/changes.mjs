@@ -149,7 +149,7 @@ export async function status(tree, signal, index, localOnly = false) {
   return state;
 }
 
-function summary({ files, head, oid, upstream, counts }) {
+async function summary(tree, { files, head, oid, upstream, counts }, signal) {
   const branch = head === '(detached)' ? '' : head;
   const commit = oid === '(initial)' ? '' : oid.slice(0, 7);
   const changeCounts = { staged: 0, changes: 0 };
@@ -158,13 +158,25 @@ function summary({ files, head, oid, upstream, counts }) {
     if (file.changes) changeCounts.changes++;
   }
   const tracking = branch && commit && upstream && counts ? { upstream, ...counts } : undefined;
-  return { branch, commit, changeCounts, tracking };
+  const result = { branch, commit, changeCounts, tracking };
+  if (tree.prefix || !branch || !commit || upstream) return result;
+  const run = args => git(tree.cwd, args, undefined, { signal, localOnly:true });
+  const names = await publicationNames(run);
+  if (!names?.split('\0').some(key => key.startsWith('remote.'))) return result;
+  const refs = await run(['for-each-ref', '--format=%(refname:strip=2)%00%(symref)', 'refs/remotes/']).catch(() => undefined);
+  if (refs === undefined) return result;
+  const tips = new Set(refs.split('\n').filter(line => line.endsWith('\0')).map(line => line.slice(0, -1)));
+  const current = { local:true, name:branch };
+  graphPublication([current], names, tips);
+  if (current.unpublished) result.unpublished = true;
+  return result;
 }
 
 export async function projectCounts(cwd, gitKey) {
   const repo = await locateRepository(cwd);
   check(repo.key === gitKey);
-  return summary(await status({ cwd, key:cwd, prefix:scopePrefix(cwd, repo.root) }, undefined, undefined, true));
+  const tree = { cwd, key:cwd, prefix:scopePrefix(cwd, repo.root) };
+  return summary(tree, await status(tree, undefined, undefined, true));
 }
 
 function editable(file) {
@@ -855,11 +867,15 @@ function graphSnapshot(tree, state, raw) {
 // Topological or date order, all or local refs, then an optional server-issued branch ID.
 const graphScope = /^[td][al](?:[0-9a-f]{64})?$/;
 
-function graphPublication(branches, names) {
+function publicationNames(run) {
+  return run(['config', '--null', '--name-only', '--get-regexp', '^(branch\\..*\\.(merge|remote)|remote\\..*\\.url)$'])
+    .catch(error => error.code === 1 ? '' : undefined);
+}
+
+function graphPublication(branches, names, tips) {
   const keys = names?.split('\0') ?? [];
   const configured = new Set(keys);
   const remotes = [...configured].filter(key => key.startsWith('remote.')).map(key => key.slice(7, -4));
-  const tips = new Set(branches.filter(item => !item.local).map(item => item.name));
   const bindings = new Map();
   for (const key of keys) {
     if (key.endsWith('.remote')) bindings.set(key, (bindings.get(key) ?? 0) + 1);
@@ -901,9 +917,8 @@ async function graphPage(tree, state, page, signal, mode = 'page', scope = 'ta')
     if (tracked && tracked === state.upstream) outgoing = result.outgoing;
     // A removed remote may leave branch.*.merge configured but no resolvable upstream.
     if (branches.some(item => item.local && !item.upstream)) {
-      const names = await run(['config', '--null', '--name-only', '--get-regexp', '^(branch\\..*\\.(merge|remote)|remote\\..*\\.url)$'])
-        .catch(error => error.code === 1 ? '' : undefined);
-      graphPublication(branches, names);
+      const tips = new Set(branches.filter(item => !item.local).map(item => item.name));
+      graphPublication(branches, await publicationNames(run), tips);
     }
   }
   check(before === await graphRefs(tree, signal) && historyVersion(tree, await historyHead(tree, signal)) === historyVersion(tree, state));
@@ -1613,10 +1628,11 @@ export async function projectChanges(project, request, signal = new AbortControl
       const report = project.beginRead();
       const state = await status(tree, signal, undefined, true);
       const result = await changeList(tree, state, request.version, signal);
+      const counts = await summary(tree, state, signal);
       if (result.files) await project.verify();
       signal.throwIfAborted();
       check(!writing.has(tree.common), 'repositoryBusy');
-      await report(summary(state));
+      await report(counts);
       if (!result.files) return result;
       return { ...result, history:tree.prefix ? '' : historyVersion(tree, state), hash:state.oid === '(initial)' ? '' : state.oid.slice(0, 7) };
     }

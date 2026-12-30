@@ -1921,5 +1921,9 @@
   "checkNoteControls": "Control cursors and closing note tabs",
   "checkNoteControlsNote": "Open two note tabs and edit another note in place.",
   "checkNoteControlsSteps": "Hover over a date group, Done, a checkbox and a disabled button. Check file tabs, drag handles and pane dividers. Right-click a note tab, then middle-click the background and active note tabs in turn.",
-  "checkNoteControlsExpected": "Clickable controls show a pointer and disabled controls do not. Drag and resize cursors stay intact. Right-click leaves tabs open. Middle-click closes only the target note without activating a background tab."
+  "checkNoteControlsExpected": "Clickable controls show a pointer and disabled controls do not. Drag and resize cursors stay intact. Right-click leaves tabs open. Middle-click closes only the target note without activating a background tab.",
+  "checkBranchPublication": "Unpublished branch icons",
+  "checkBranchPublicationNote": "Use an unpublished branch and a branch with an upstream.",
+  "checkBranchPublicationSteps": "Switch branches and compare the icons in Projects, Focus, the status bar and the commit graph. Also check a branch with no upstream but a matching remote ref in the local snapshot.",
+  "checkBranchPublicationExpected": "Only unpublished branches show the cloud upload icon. Icons match the graph after switching. Branch clicks and sync counts work as before."
 }

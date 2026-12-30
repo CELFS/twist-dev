@@ -203,6 +203,7 @@ export interface Project {
   gitBusy?: boolean;
   gitProgress?: { action: 'commitStaged' | 'undoCommit' | 'switchBranch' | 'createBranch' | 'mergeBranch' | 'stashChanges' } | { action: Extract<GitAction, { remote: string }>['action']; remote: string };
   tracking?: { upstream: string; ahead: number; behind: number };
+  unpublished?: boolean;
   needsInstall: boolean;
   installVersion: string;
   canCopyEnv: boolean;

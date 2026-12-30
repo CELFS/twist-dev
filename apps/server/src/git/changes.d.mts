@@ -1,6 +1,6 @@
 import type { Project } from '@twist/types';
 
-export type GitSummary = Pick<Project, 'branch' | 'commit' | 'changeCounts' | 'tracking'>;
+export type GitSummary = Pick<Project, 'branch' | 'commit' | 'changeCounts' | 'tracking' | 'unpublished'>;
 export interface Checkout {
   git?: Project['git']; gitKey?: string;
   id: number; path: string; version: string; check?: () => void; verify: () => Promise<void>;

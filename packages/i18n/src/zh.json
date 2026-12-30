@@ -1921,5 +1921,9 @@
   "checkNoteControls": "操作光标与笔记标签关闭",
   "checkNoteControlsNote": "打开两条笔记的标签页，在侧栏原地编辑另一条。",
   "checkNoteControlsSteps": "悬停日期分组、完成按钮、复选框和禁用按钮，再检查文件标签、拖动手柄和面板边界。右键点击笔记标签，然后用中键依次关闭后台和当前笔记标签。",
-  "checkNoteControlsExpected": "可点击控件显示手型，禁用控件不显示手型。拖动和调整大小的光标保持不变。右键不关闭标签，中键只关闭点中的笔记，关闭后台标签不会切换当前标签。"
+  "checkNoteControlsExpected": "可点击控件显示手型，禁用控件不显示手型。拖动和调整大小的光标保持不变。右键不关闭标签，中键只关闭点中的笔记，关闭后台标签不会切换当前标签。",
+  "checkBranchPublication": "未发布分支图标",
+  "checkBranchPublicationNote": "准备一个未发布分支和一个已跟踪分支。",
+  "checkBranchPublicationSteps": "切换分支，对比项目列表、专注列表、底栏和提交图中的分支图标。再检查未设置上游但本地已有同名远端引用的分支。",
+  "checkBranchPublicationExpected": "只有未发布的分支显示云上传图标。切换后图标与提交图一致，原来的分支点击操作和同步计数保持不变。"
 }

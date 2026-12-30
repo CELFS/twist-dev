@@ -1,6 +1,6 @@
 import { InlineTip } from './inline-tip';
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
-import { AlertCircle, GitBranch, GitGraph, RefreshCw } from 'lucide-react';
+import { AlertCircle, CloudUpload, GitBranch, GitGraph, RefreshCw } from 'lucide-react';
 import { useLocale } from '@twist/i18n';
 import { IconButton, Modal, Spinner } from '@twist/ui';
 import type { Project } from '@twist/types';
@@ -31,7 +31,8 @@ export function BranchStatus({ git, drafts, openGit, graph, projects, jump }: {
     wasOpen.current = open;
   }, [picker, open, dismiss]);
   const conflict = git.error === 'branchUnsafe';
-  const details = [project.name, branch || commit, tracking?.upstream].filter(Boolean);
+  const BranchIcon = project.unpublished ? CloudUpload : GitBranch;
+  const details = [project.name, branch || commit, project.unpublished ? t('graphUnpublished') : tracking?.upstream].filter(Boolean);
   const title = details.join(' · ');
   const reminder = project.mainReminder && branch === 'main' && <AlertCircle size={16} className="main-reminder"
     aria-label={t('mainReminder')} role="img" />;
@@ -49,7 +50,7 @@ export function BranchStatus({ git, drafts, openGit, graph, projects, jump }: {
       onClick={event => {
         if (ready && !open && event.detail <= 1) setPicker(identity);
       }}>
-      {progress?.action === 'switchBranch' ? <Spinner size={14} /> : <GitBranch size={14} aria-hidden />}
+      {progress?.action === 'switchBranch' ? <Spinner size={14} /> : <BranchIcon size={14} aria-hidden />}
       <span className="truncate">{branch || commit}</span>
       {reminder}
     </button>

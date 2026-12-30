@@ -2,7 +2,7 @@ import { InlineTip } from './inline-tip';
 import { writeClipboard } from './copy-gesture';
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import {
-  ChevronDown, Circle, CircleAlert, CircleCheck, CircleDashed, CircleStop, ClipboardCheck, Copy, ExternalLink, Folder, FolderOpen, GitBranch,
+  ChevronDown, Circle, CircleAlert, CircleCheck, CircleDashed, CircleStop, ClipboardCheck, CloudUpload, Copy, ExternalLink, Folder, FolderOpen, GitBranch,
   Focus, FolderInput, FolderPlus, GripVertical, LockKeyhole, GitGraph, Minus, Terminal, Play, Plus, RotateCw, Settings, Square,
 } from 'lucide-react';
 import { workspaceRequest, type useProjectAction } from '@twist/client';
@@ -217,6 +217,7 @@ function ProjectRow({ project: p, focusView, sortable, notify, gitWrites, drafts
   const unavailable = disabled || p.state === 'missing';
   const canGraph = !unavailable && !p.git?.scoped && !!(p.branch || p.commit);
   const tracking = connected && p.state !== 'missing' && p.branch && p.tracking;
+  const BranchIcon = p.unpublished ? CloudUpload : GitBranch;
   const counts = connected && visibleChanges(p);
   const canStart = p.port && !p.changed && !p.needsInstall && !unavailable;
   const row = { id: p.id, version: p.version };
@@ -265,7 +266,8 @@ function ProjectRow({ project: p, focusView, sortable, notify, gitWrites, drafts
         <div className="project-meta">
           {(p.branch || p.commit) && <div className="project-tracking">
             <button className="branch-link custom-scrollbar" aria-busy={!!progress} onClick={() => select('git')} disabled={unavailable}>
-              {progress ? <Spinner size={13} /> : <GitBranch size={13} aria-hidden />}<InlineTip label={[p.branch || p.commit, p.tracking?.upstream].filter(Boolean).join('\n')}>
+              {progress ? <Spinner size={13} /> : <BranchIcon size={13} aria-hidden />}
+              <InlineTip label={[p.branch || p.commit, p.unpublished ? t('graphUnpublished') : p.tracking?.upstream].filter(Boolean).join('\n')}>
                 <span className="truncate">{p.branch || p.commit}</span>
               </InlineTip>
               <span className="accent git-caption">{t('git')}</span>

@@ -95,9 +95,10 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
       reads.set(p.id, token);
       if (counts && p.branch !== counts.branch) {
         schedule();
-        return { ...p, changeCounts: undefined, tracking: undefined };
+        return { ...p, changeCounts: undefined, tracking: undefined, unpublished: undefined };
       }
-      return { ...p, commit: counts?.commit ?? p.commit, changeCounts: counts?.changeCounts, tracking: counts?.tracking };
+      return { ...p, commit: counts?.commit ?? p.commit, changeCounts: counts?.changeCounts,
+        tracking: counts?.tracking, unpublished: counts?.unpublished };
     };
   }
 
@@ -283,6 +284,7 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
         mainReminder: !!entry.mainReminder, automatic: !!info?.automatic, changed,
         changeCounts: same ? prior.changeCounts : undefined,
         tracking: same ? prior.tracking : undefined,
+        unpublished: same ? prior.unpublished : undefined,
         git: repo?.git,
         fetchedAt: repo && !repo.git.scoped ? await lastFetch(repo) : undefined,
         scripts: info?.names ?? [], branch: repo?.branch ?? '', commit: repo?.commit ?? '',
