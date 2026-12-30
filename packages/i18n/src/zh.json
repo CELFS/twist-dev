@@ -2110,5 +2110,9 @@
   "checkLineDetails": "源码和差异的行详情",
   "checkLineDetailsNote": "在中英文、深浅色和窄窗口中打开含长路径的文件。",
   "checkLineDetailsSteps": "悬停行末提示并移入卡片，用键盘依次查看完整路径、复制提交号、查看差异和定位提交图。",
-  "checkLineDetailsExpected": "卡片立即显示，摘要、作者和时间清晰，优先显示文件名和行号。短哈希可复制完整提交号，两项跳转指向同一提交。卡片不遮挡目标行，操作均可见。"
+  "checkLineDetailsExpected": "卡片立即显示，摘要、作者和时间清晰，优先显示文件名和行号。短哈希可复制完整提交号，两项跳转指向同一提交。卡片不遮挡目标行，操作均可见。",
+  "checkWrappedTerminalClear": "清屏时保留跨行命令",
+  "checkWrappedTerminalClearNote": "在窄终端输出多屏内容，输入一条包含中文、自动换行数次的长命令，暂不回车。",
+  "checkWrappedTerminalClearSteps": "将光标移到命令中间，连续点击两次橡皮擦。切换终端再切回，在光标处继续编辑并向上滚动。",
+  "checkWrappedTerminalClearExpected": "第一次清屏就清除旧输出，提示符、目录、光标两侧的文字和光标位置均保留。切回后仍能在原处编辑，命令没有执行。"
 }

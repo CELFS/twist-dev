@@ -2110,5 +2110,9 @@
   "checkLineDetails": "Line details in source and diffs",
   "checkLineDetailsNote": "Open a file with a long path in both languages and themes, including a narrow window.",
   "checkLineDetailsSteps": "Hover over the hint and move into the card. Use the keyboard to inspect the full path, copy the hash, view the diff and locate the commit in the graph.",
-  "checkLineDetailsExpected": "The card opens immediately. The summary, author and time are clear, with the file name and line first. Copying the short hash gives the full hash. Both links open the same commit. Actions remain visible and the card clears the selected line."
+  "checkLineDetailsExpected": "The card opens immediately. The summary, author and time are clear, with the file name and line first. Copying the short hash gives the full hash. Both links open the same commit. Actions remain visible and the card clears the selected line.",
+  "checkWrappedTerminalClear": "Keep wrapped commands when clearing the terminal",
+  "checkWrappedTerminalClearNote": "In a narrow terminal, produce several screens of output. Type a long command with Chinese characters that wraps several times without pressing Enter.",
+  "checkWrappedTerminalClearSteps": "Move the cursor to the middle of the command and click the eraser twice. Switch terminals and return, then edit at the cursor and scroll up.",
+  "checkWrappedTerminalClearExpected": "The first click removes old output and keeps the prompt, directory, text on both sides of the cursor and cursor position. Editing resumes at the same position without running the command."
 }

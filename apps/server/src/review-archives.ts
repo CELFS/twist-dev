@@ -299,6 +299,7 @@ const included = [
   ['0.1.75', 'checkGitHubGuard', 'git'],
   ['0.1.75', 'checkDiffBlame', 'git'],
   ['0.1.75', 'checkLineDetails', 'files'],
+  ['0.1.75', 'checkWrappedTerminalClear', 'terminal'],
 ] as const;
 
 export function archiveStore(db: DatabaseSync) {

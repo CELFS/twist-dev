@@ -90,6 +90,11 @@ function createSession(info: TerminalSession, changed: () => void, remove: (fina
   // Restart history is shared, but each window clears its own live view.
   const cleared = new Map<string | undefined, NonNullable<typeof boundary>>();
   let prompt: ReturnType<typeof screen.registerMarker>;
+  let drawnPrompt: ReturnType<typeof screen.registerMarker>;
+  function clearPromptLine() {
+    const start = drawnPrompt ?? prompt;
+    return lineOpen && start && !start.isDisposed ? start.line : undefined;
+  }
   function lineStart() {
     const buffer = screen.buffer.normal;
     let row = buffer.baseY + buffer.cursorY;
@@ -99,6 +104,17 @@ function createSession(info: TerminalSession, changed: () => void, remove: (fina
   function mark(row = lineStart()) {
     const buffer = screen.buffer.normal;
     return screen.registerMarker(row - buffer.baseY - buffer.cursorY);
+  }
+  function visibleScreen(start?: number) {
+    // Serialize from the marker, including when it is inside the visible rows.
+    // Unlike a range, a scrollback offset also restores the live cursor.
+    const { baseY, cursorX, cursorY } = screen.buffer.normal;
+    const text = start ? snapshot.serialize({ scrollback: baseY - start }) : snapshot.serialize();
+    if (start === undefined || start !== clearPromptLine() ||
+      screen.buffer.active.type !== 'normal' || cursorX === screen.cols) return text;
+    // A relative move back from a full last row can lose one column at the wrap margin.
+    const row = baseY + cursorY - Math.max(baseY, start);
+    return text + '\x1b[' + (row + 1) + ';' + (cursorX + 1) + 'H';
   }
   function history(): Screen {
     const buffer = screen.buffer.normal;
@@ -136,6 +152,12 @@ function createSession(info: TerminalSession, changed: () => void, remove: (fina
     screen.parser.registerOscHandler(windows ? 633 : 6971, data => {
       if (!data.startsWith(marker + ':')) return false;
       const state = data.slice(marker.length + 1);
+      if (!windows && state === 'prompt') {
+        // ZLE can redraw the prompt on a different row after the terminal reflows.
+        drawnPrompt?.dispose();
+        drawnPrompt = screen.registerMarker(0);
+        return true;
+      }
       if (state.startsWith('cwd:')) {
         const value = state.slice(4);
         const path = isAbsolute(value) && value.length <= 4096 &&
@@ -147,6 +169,10 @@ function createSession(info: TerminalSession, changed: () => void, remove: (fina
         return true;
       }
       if (state !== 'idle' && state !== 'pending' && state !== 'busy') return false;
+      if (state === 'busy') {
+        drawnPrompt?.dispose();
+        drawnPrompt = undefined;
+      }
       if (!lineOpen && state !== 'busy') {
         prompt?.dispose();
         prompt = mark();
@@ -306,9 +332,7 @@ function createSession(info: TerminalSession, changed: () => void, remove: (fina
         if ((exited && !service) || detached) return;
         view.ready = true;
         const start = cleared.get(viewer)?.line;
-        // Serialize from the marker, including when it is inside the visible rows.
-        // Unlike a range, a scrollback offset also restores the live cursor.
-        const text = start ? snapshot.serialize({ scrollback: screen.buffer.normal.baseY - start }) : snapshot.serialize();
+        const text = visibleScreen(start);
         send({ type: 'screen', text, cols: screen.cols, rows: screen.rows });
       });
       return {
@@ -316,10 +340,16 @@ function createSession(info: TerminalSession, changed: () => void, remove: (fina
           if (!view.ready || detached || exited || screen.buffer.active.type !== 'normal') return;
           cleared.get(viewer)?.dispose();
           // ZLE may draw a pending command over several hard line breaks.
-          boundary = mark(lineOpen && prompt && !prompt.isDisposed ? prompt.line : lineStart());
+          const start = clearPromptLine();
+          boundary = mark(start);
           if (boundary) {
             cleared.set(viewer, boundary);
             boundary.onDispose(() => cleared.delete(viewer));
+            // Local wrap flags cannot reach across ZLE line breaks or above the viewport.
+            // Redraw only this viewer's cells in stream order, without writing to the shell.
+            if (start !== undefined && start < Math.max(screen.buffer.normal.baseY, lineStart())) {
+              send({ type: 'output', text: '\x1b[H\x1b[2J\x1b[3J' + visibleScreen(start) });
+            }
           }
         },
         input(text: string) {
