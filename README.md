@@ -68,6 +68,7 @@ Select the branch in a project row to open **Git**. The sidebar lists staged, un
 - Click **Commit** once to commit the staged snapshot. If the index changes before the commit, check the refreshed list and retry. Commit drafts stay in the current window, separately for each checkout and branch. Fetch, pull, push, and branch publication require explicit actions. Click **Publish Branch** once to publish to the selected remote. Pushing to the matching upstream runs directly. Pushing to a different target requires confirmation. Undo checks all remotes before moving the latest unpublished commit back to the index. Revert commit in the history menu creates a separate commit.
 - Pull requires a clean working tree and index. It fast-forwards when possible. If the branch has diverged, confirm **Pull with Rebase** to replay unshared local commits on the upstream. This rewrites commit IDs and leaves pushing to you. If Git pauses for conflicts, resolve and stage the files, then run `git rebase --continue` in the terminal or cancel with `git rebase --abort`.
 - Select the project name to browse **Files**. Type directly in a source file, then use the save icon or press ⌘S or Ctrl+S. Source file auto save is off by default. Enable it in **Workspace preferences** for subsequent edits. If another editor changes the file, compare the disk version with your draft before saving or discarding it.
+- In TypeScript and JavaScript files, including TSX and JSX, hold Command on macOS or Ctrl on other platforms to highlight a link. Click an import path to open the module or a symbol to go to its definition. F12 follows the link at the cursor. Use Back and Forward to return to earlier selections and scroll positions.
 - Scroll a long path horizontally or copy its relative path from the toolbar. Use ⌘F or Ctrl+F to find text in the current diff view, including rows outside the visible area. Enter and Shift+Enter move between matches. Esc closes the search.
 - The editor and its workers load locally. File bodies and drafts are not stored in the workspace database. The file browser skips symbolic links and protected paths. A root `.env.local` is accessible only when Git ignores it and it is untracked.
 
@@ -80,6 +81,7 @@ Focus the editor and press F1 or use the keyboard button to search commands and 
 | Action | macOS | Windows |
 | --- | --- | --- |
 | Search commands | ⌘⇧P | Ctrl+Shift+P |
+| Go to definition | ⌘-click or F12 | Ctrl-click or F12 |
 | Toggle line comment | ⌘/ | Ctrl+/ |
 | Move or copy lines | ⌥↑/↓ or ⇧⌥↑/↓ | Alt+↑/↓ or Shift+Alt+↑/↓ |
 | Find or replace | ⌘F or ⌘⌥F | Ctrl+F or Ctrl+H |

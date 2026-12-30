@@ -285,6 +285,9 @@ const included = [
   ['0.1.71', 'checkMarkdownAssets', 'files'],
   ['0.1.71', 'checkProjectAccess', 'projects'],
   ['0.1.71', 'checkStatusClock', 'projects'],
+  ['0.1.72', 'checkDefinitionLinks', 'files'],
+  ['0.1.72', 'checkDefinitionChain', 'files'],
+  ['0.1.72', 'checkDefinitionHistory', 'files'],
 ] as const;
 
 export function archiveStore(db: DatabaseSync) {

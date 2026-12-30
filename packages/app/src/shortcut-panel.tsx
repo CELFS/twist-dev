@@ -8,7 +8,7 @@ import { panelHint, panelKeys, quickOpenHint } from './layout';
 type Row = [label: string, keys: string];
 type Group = { title: string; note?: string; rows: Row[] };
 
-function shortcutGroups(client: ClientKind, platform: string): Group[] {
+function shortcutGroups(client: ClientKind, platform: string, click: string): Group[] {
   const mac = platform.startsWith('Mac');
   const linux = platform.startsWith('Linux');
   const mod = mac ? '⌘' : 'Ctrl+';
@@ -55,6 +55,7 @@ function shortcutGroups(client: ClientKind, platform: string): Group[] {
       ['shortcutFind', mod + 'F'],
       ['shortcutReplace', mac ? '⌘⌥F' : 'Ctrl+H'],
       ['shortcutLine', 'Ctrl+G'],
+      ['goToDefinition', 'F12 / ' + mod + click],
       ['shortcutBracket', shifted + '\\'],
       ['shortcutComment', mod + '/'],
       ['shortcutMoveLine', alt + '↑ / ↓'],
@@ -87,7 +88,7 @@ function shortcutGroups(client: ClientKind, platform: string): Group[] {
 function ShortcutList({ client }: { client: ClientKind }) {
   const { t } = useLocale();
   return <div className="shortcut-list custom-scrollbar" role="region" aria-label={t('shortcuts')} tabIndex={0}>
-    {shortcutGroups(client, navigator.platform).map(group => <section key={group.title}>
+    {shortcutGroups(client, navigator.platform, t('definitionClick')).map(group => <section key={group.title}>
       <h3 className="text-sm font-semibold">{t(group.title)}</h3>
       {group.note && <p className="muted">{t(group.note)}</p>}
       <dl>

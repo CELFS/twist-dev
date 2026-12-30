@@ -2019,5 +2019,20 @@
   "checkStatusClock": "底栏时钟",
   "checkStatusClockNote": "在桌面端和网页端分别检查新工作区和已有偏好设置的工作区。",
   "checkStatusClockSteps": "在语言下方依次切换时钟的三个选项，重新加载两端。分别进入和退出全屏。缩窄窗口，悬停在时间上，观察跨分钟和跨日变化。",
-  "checkStatusClockExpected": "默认始终显示，两端同步并保留所选设置。关闭后不显示，仅全屏时随各自窗口的全屏状态显隐。时间固定在底栏最右端，沿用本机的 12 或 24 小时制，只显示到分钟。悬停立即显示完整日期和星期，跨日后同步更新。"
+  "checkStatusClockExpected": "默认始终显示，两端同步并保留所选设置。关闭后不显示，仅全屏时随各自窗口的全屏状态显隐。时间固定在底栏最右端，沿用本机的 12 或 24 小时制，只显示到分钟。悬停立即显示完整日期和星期，跨日后同步更新。",
+  "goToDefinition": "转到定义",
+  "definitionClick": "点击",
+  "releaseSummary72": "在 TypeScript 和 JavaScript 中打开模块、跳转到定义。前进和后退时恢复选区与滚动位置。",
+  "checkDefinitionLinks": "模块路径与符号跳转",
+  "checkDefinitionLinksNote": "打开通过目录引入 index 文件的 TS、TSX、JS 和 JSX 源码。",
+  "checkDefinitionLinksSteps": "在 macOS 按住 Command，其他平台按住 Ctrl，悬停在路径和导入符号上，松开按键，再按住修饰键分别点击。将光标移到相同位置按 F12。",
+  "checkDefinitionLinksExpected": "悬停时出现手形指针和下划线，松开按键后消失。两种操作都能从路径打开目录入口，从符号跳到声明。",
+  "checkDefinitionChain": "别名、类型和多层转导出",
+  "checkDefinitionChainNote": "使用从基础 tsconfig 继承的路径别名和两层 export *，导入类型和重命名的变量。",
+  "checkDefinitionChainSteps": "从导入处和使用处分别跳转，再尝试同名函数参数的引用、注释、无法解析的导入和项目外路径。",
+  "checkDefinitionChainExpected": "导入符号定位到原始声明，局部引用定位到同名参数。注释、缺失目标和无权读取的路径不会触发跳转。",
+  "checkDefinitionHistory": "草稿与连续跳转",
+  "checkDefinitionHistoryNote": "关闭自动保存，在源文件草稿中修改导入，在目标草稿中移动声明。",
+  "checkDefinitionHistorySteps": "选中文字并滚动，连续进行文件内和跨文件跳转，多次后退和前进。检查两份草稿、磁盘上有变化的未编辑文件及 Git 差异。",
+  "checkDefinitionHistoryExpected": "按草稿内容定位，每一步都能恢复光标、选区和滚动位置。草稿保持未保存，未编辑文件正常刷新，Git 差异仍显示所选更改。"
 }

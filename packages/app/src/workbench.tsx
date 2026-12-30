@@ -41,7 +41,7 @@ import { defaultPanels, receiveWorkspace, rememberDefaultPanels, rememberWorkspa
 import { FileTabs, closeTab, fileTab, localEnvFile, openTab, pinTab, relocateTab, rememberTabs, snapshotTab, fileLists, type FileTab } from './file-tabs';
 import { fileSession, lastWorkspace } from './file-session';
 import { EditorModels } from './editor-models';
-import { comparison as comparisonSource, navigation, removeLocations, trail, visitLocation, type Direction, type Source } from './navigation';
+import { comparison as comparisonSource, navigation, removeLocations, trail, visitLocation, type Direction, type EditorJump, type OpenDefinition, type Source } from './navigation';
 import { EditorStatus, type ReportMetrics } from './editor-status';
 import type { Replacement } from './search-replace';
 import { ResultDocument, SearchTab, type ResultSheet } from './search-results';
@@ -201,7 +201,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
   const [expanded, setExpanded] = useState<number[]>([]);
   const [visit, setVisit] = useState(0);
   const [quick, setQuick] = useState(false);
-  const [jump, setJump] = useState<{ match?: string; lineNumber: number; column: number; endLine?: number; endColumn?: number }>();
+  const [jump, setJump] = useState<EditorJump>();
   const [transferring, setTransferring] = useState(false);
   const [tabs, setTabs] = useState<FileTab[]>([]);
   const [models] = useState(() => new EditorModels());
@@ -442,7 +442,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
     else run();
   }
   function navigate(next?: Source, project: number | null | undefined = selected, after?: () => void,
-    permanent = false, edit = false, direction?: Direction) {
+    permanent = false, edit = false, direction?: Direction, definition?: EditorJump) {
     if (saving || pending || transferring) return;
     records.back();
     readResults(false);
@@ -461,10 +461,14 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
       }
       output.switchProject(target?.view);
     }
-    setJump(undefined);
-    setNav(visitLocation(nav, { selected: id, source: next }, direction));
+    const visited = visitLocation(nav, { selected: id, source: next }, direction, active?.position.current, !!definition);
+    setJump(direction ? visited.current.editor : definition);
+    setNav(visited);
     after?.();
   }
+  const openDefinition: OpenDefinition = (path, point) => {
+    navigate({ kind: 'file', path }, selected, undefined, true, false, undefined, point);
+  };
   function travel(direction: Direction) {
     const entry = nav[direction].at(-1);
     if (entry) navigate(entry.source, entry.selected ?? null, undefined, false, false, direction);
@@ -887,7 +891,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
                 paused={git.busy || git.stale} history={git.status?.history}
                 link={sourceLink} memory={memory} saved={memory.graphFile} open={previewGraphFile} />
             </Suspense>}
-            {active && <FileView open={open} models={models} metrics={metrics} reveal={files.reveal} key={JSON.stringify([visit, active.project, active.path, current?.branch])}
+            {active && <FileView open={open} tabs={tabs} openDefinition={openDefinition} models={models} metrics={metrics} reveal={files.reveal} key={JSON.stringify([visit, active.project, active.path, current?.branch])}
               autoSave={!!state?.preferences.autoSave} composing={fileComposing} setComposing={setFileComposing}
               jump={jump} trackText={leftVisible && tab === 'search'} draft={active.draft} position={active.position} editing={active.editing}
               id={active.project} path={active.path} connected={!!current && current.state !== 'missing'}

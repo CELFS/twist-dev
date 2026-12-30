@@ -4,12 +4,40 @@ declare module '*?worker' {
 }
 
 declare module 'monaco-editor/languages/features/typescript/lib/typescriptServices.js' {
-  interface Node { parent: Node; name?: Node; expression?: Node }
+  interface Node {
+    parent: Node; name?: Node; expression?: Node; left?: Node; right?: Node; propertyName?: Node; moduleSpecifier?: Node; exportClause?: Node;
+    text?: string; end: number; getStart(): number;
+    type?: Node; typeName?: Node; argument?: Node; literal?: Node;
+  }
+  interface ScriptSymbol { declarations?: Node[] }
+  interface Checker {
+    getSymbolAtLocation(node: Node): ScriptSymbol | undefined;
+    getExportSpecifierLocalTargetSymbol(node: Node): ScriptSymbol | undefined;
+    getShorthandAssignmentValueSymbol(node: Node): ScriptSymbol | undefined;
+    getExportsOfModule(symbol: ScriptSymbol): (ScriptSymbol & { name: string })[];
+  }
   interface SourceFile extends Node {
+    statements: Node[];
     getLineAndCharacterOfPosition(offset: number): { line: number; character: number };
   }
   interface Span { start: number; length: number }
+  interface FileHost {
+    readFile(name: string): string | undefined;
+    fileExists(name: string): boolean;
+  }
+  interface CompilerOptions {
+    target?: number; lib?: string[]; noLib?: boolean; types?: string[];
+    [key: string]: unknown;
+  }
+  interface Diagnostic {
+    start?: number; length?: number; category: number; code: number; messageText: unknown;
+  }
   export const typescript: {
+    ModuleResolutionKind: { Bundler: number };
+    parseConfigFileTextToJson(name: string, text: string): { config?: object };
+    parseJsonConfigFileContent(json: object, host: FileHost & { useCaseSensitiveFileNames: boolean; readDirectory(): string[] },
+      directory: string, options: object, name: string): { options: CompilerOptions };
+    resolveModuleName(specifier: string, from: string, options: object, host: FileHost): { resolvedModule?: { resolvedFileName: string } };
     ScriptSnapshot: { fromString(text: string): object };
     JsxEmit: { Preserve: number };
     LanguageServiceMode: { Semantic: number };
@@ -22,6 +50,22 @@ declare module 'monaco-editor/languages/features/typescript/lib/typescriptServic
     } };
     getEncodedSyntacticClassifications(token: { throwIfCancellationRequested(): void }, file: SourceFile, span: Span): { spans: number[] };
     getTokenAtPosition(file: SourceFile, offset: number): Node;
+    getTouchingPropertyName(file: SourceFile, offset: number): Node;
+    isIdentifier(node: Node): boolean;
+    isModuleSpecifierLike(node: Node): boolean;
+    isStringLiteralLike(node: Node): boolean;
+    isLiteralTypeNode(node: Node): boolean;
+    isImportTypeNode(node: Node): boolean;
+    isQualifiedName(node: Node): boolean;
+    isImportDeclaration(node: Node): boolean;
+    isExportDeclaration(node: Node): boolean;
+    isImportClause(node: Node): boolean;
+    isNamespaceImport(node: Node): boolean;
+    isNamespaceExport(node: Node): boolean;
+    isImportOrExportSpecifier(node: Node): boolean;
+    isExportAssignment(node: Node): boolean;
+    isExportSpecifier(node: Node): boolean;
+    isShorthandPropertyAssignment(node: Node): boolean;
     isPartOfTypeNode(node: Node): boolean;
     isTypeOnlyImportOrExportDeclaration(node: Node): boolean;
     isPropertyAccessExpression(node: Node): boolean;
@@ -38,7 +82,10 @@ declare module 'monaco-editor/languages/features/typescript/lib/typescriptServic
       fileExists(path: string): boolean;
       readFile(path: string): string | undefined;
     }, registry: undefined, mode: number): {
-      getProgram(): { getSourceFile(name: string): SourceFile | undefined } | undefined;
+      getSyntacticDiagnostics(name: string): Diagnostic[];
+      getSemanticDiagnostics(name: string): Diagnostic[];
+      getDefinitionAtPosition(name: string, offset: number): { fileName: string; textSpan: Span; kind: string; failedAliasResolution?: boolean }[] | undefined;
+      getProgram(): { getTypeChecker(): Checker; getSourceFile(name: string): SourceFile | undefined } | undefined;
       getEncodedSemanticClassifications(name: string, span: Span, format: string): { spans: number[] };
       getOutliningSpans(name: string): { kind: string; textSpan: Span }[];
       dispose(): void;

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.72
+
+- Open modules and follow JavaScript and TypeScript symbols through imports, aliases and re-exports with Command-click, Ctrl-click or F12.
+- Navigate back and forward between definitions with the original selections and scroll positions.
+
 ## 0.1.71
 
 - Preview README and Markdown files in the editor, including unsaved edits, tables, code blocks, links and images.

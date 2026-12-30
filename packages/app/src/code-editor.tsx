@@ -7,6 +7,9 @@ import 'monaco-editor/editor/contrib/semanticTokens/browser/documentSemanticToke
 import { scriptFeatures } from './script-folding';
 import { editorTheme, editorThemeName } from './editor-theme';
 import { watchEditor, type ReportMetrics } from './editor-status';
+import type { FileTab } from './file-tabs';
+import type { EditorJump, OpenDefinition } from './navigation';
+import { definitionLinks } from './definition-links';
 import type { EditorModels } from './editor-models';
 import type { EditorPosition } from '@twist/types';
 import EditorWorker from 'monaco-editor/editor/editor.worker.js?worker';
@@ -75,7 +78,7 @@ interface Props {
   models: EditorModels;
   metrics: React.RefObject<ReportMetrics | null>;
   commands: React.RefObject<(() => void) | null>;
-  jump?: { match?: string; lineNumber: number; column: number; endLine?: number; endColumn?: number };
+  jump?: EditorJump; tabs: FileTab[]; openDefinition: OpenDefinition;
   path: string; text: string; compare?: string; editable: boolean; wrap: boolean;
   change: (text: string) => void; save: () => void;
   setComposing: (active: boolean) => void;
@@ -86,7 +89,7 @@ interface Props {
 // Keep full selections local to the open tab. Client handoff carries bounded numeric ranges.
 const selections = new WeakMap<Props['position'], NonNullable<ReturnType<editor.ICodeEditor['getSelections']>>>();
 
-export default function CodeEditor({ project, models, metrics, commands, path, jump, text, compare, editable, wrap, change, save, setComposing, position, reveal }: Props) {
+export default function CodeEditor({ project, tabs, openDefinition, models, metrics, commands, path, jump, text, compare, editable, wrap, change, save, setComposing, position, reveal }: Props) {
   const { t } = useLocale();
   const workspace = useContext(CommandWorkspace)!;
   const owner = workspace.projects.find(p => p.id === project);
@@ -95,6 +98,7 @@ export default function CodeEditor({ project, models, metrics, commands, path, j
   const diskView = useRef<editor.IStandaloneCodeEditor | null>(null);
   const modelText = useRef(text);
   const original = useRef<editor.ITextModel | null>(null);
+  const follow = useEffectEvent(openDefinition);
   const onSave = useEffectEvent(save);
   const onChange = useEffectEvent(change);
   const comparing = compare !== undefined;
@@ -159,6 +163,7 @@ export default function CodeEditor({ project, models, metrics, commands, path, j
         ({ selectionStartLineNumber, selectionStartColumn, positionLineNumber, positionColumn }) =>
           ({ selectionStartLineNumber, selectionStartColumn, positionLineNumber, positionColumn }));
     }
+    rememberSelection();
     const stopMetrics = !diff && metrics.current ? watchEditor(view, model, metrics.current, notify => {
       function sync() {
         const markers = editor.getModelMarkers({ resource: model.uri });
@@ -218,6 +223,10 @@ export default function CodeEditor({ project, models, metrics, commands, path, j
     };
   }, [path, comparing]);
   useEffect(() => {
+    if (comparing || !editable || !/\.[cm]?[jt]sx?$/i.test(path)) return;
+    return definitionLinks(instance.current!, project, tabs, path, t('goToDefinition'), follow);
+  }, [comparing, editable, path, project, tabs, t]);
+  useEffect(() => {
     const locations = locationActions(owner, path, workspace.notify);
     const stop = editorCommands(instance.current!, t, position, comparing ? undefined : onSave, locations);
     const stopOriginal = diskView.current && editorCommands(diskView.current, t, undefined, undefined, locations);
@@ -262,6 +271,13 @@ export default function CodeEditor({ project, models, metrics, commands, path, j
   useEffect(() => {
     if (!jump) return;
     const view = instance.current!;
+    if ('top' in jump) {
+      if (jump.selections?.length) view.setSelections(jump.selections);
+      else view.setPosition(jump);
+      view.setScrollPosition({ scrollTop: jump.top, scrollLeft: jump.left });
+      view.focus();
+      return;
+    }
     if (!jump.endLine || !jump.endColumn) {
       const model = view.getModel()!;
       const point = model.validatePosition(jump);

@@ -1,4 +1,6 @@
 import { typescript as ts, type SourceFile } from 'monaco-editor/languages/features/typescript/lib/typescriptServices.js';
+import { remoteScripts } from './script-channel.ts';
+import { scriptDefinition } from './script-definition.ts';
 import { scriptTokens } from './script-tokens.ts';
 
 type Service = ReturnType<typeof ts.createLanguageService>;
@@ -104,7 +106,12 @@ function analyze(name: string, text: string, folding: boolean) {
 }
 
 self.onmessage = ({ data }) => {
-  const { version, name, text, folding } = data;
+  const { version, name, text, folding, port } = data;
+  if (port) {
+    void scriptDefinition(name, text, data.offset, remoteScripts(port))
+      .then(result => self.postMessage(result), () => self.postMessage(undefined));
+    return;
+  }
   const { spans, tokens } = analyze(name, text, folding);
   self.postMessage({ version, spans, tokens }, { transfer: tokens ? [tokens.buffer] : [] });
 };

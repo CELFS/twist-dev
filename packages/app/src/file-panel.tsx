@@ -10,6 +10,8 @@ import { EditorPath } from './editor-path';
 import { FileTree, revealRow, type FileTarget } from './file-tree';
 import type { useFileActions } from './file-actions';
 import { useLiveRead } from './live';
+import type { FileTab } from './file-tabs';
+import type { EditorJump, OpenDefinition } from './navigation';
 import type { EditorModels } from './editor-models';
 import type { ReportMetrics } from './editor-status';
 
@@ -93,7 +95,7 @@ export function useFilePanel({ actions, memory, id, branch, selected, open, expa
   };
 }
 
-export function FileView({ open, autoSave, models, metrics, id, path, jump, trackText, connected, paused, close, report, reveal, wrapped, toggle, draft, position, editing, composing, setComposing, fileHistory }: {
+export function FileView({ open, tabs, openDefinition, autoSave, models, metrics, id, path, jump, trackText, connected, paused, close, report, reveal, wrapped, toggle, draft, position, editing, composing, setComposing, fileHistory }: {
   open: (path: string) => void;
   autoSave: boolean;
   models: EditorModels;
@@ -102,7 +104,7 @@ export function FileView({ open, autoSave, models, metrics, id, path, jump, trac
   reveal: (ready: boolean, automatic?: boolean) => void;
   metrics: React.RefObject<ReportMetrics | null>;
   trackText?: boolean;
-  jump?: { match?: string; lineNumber: number; column: number; endLine?: number; endColumn?: number };
+  jump?: EditorJump; tabs: FileTab[]; openDefinition: OpenDefinition;
   editing: React.RefObject<boolean>;
   draft: React.RefObject<FileDraft | undefined>; position: React.RefObject<EditorPosition | undefined>;
   id: number; path: string; connected: boolean; paused: boolean; close: () => void;
@@ -283,7 +285,7 @@ export function FileView({ open, autoSave, models, metrics, id, path, jump, trac
       <IconButton label={t('refresh')} onClick={() => setRetry(n => n + 1)}><RefreshCw size={14} /></IconButton></p>}
     {base ? <Suspense fallback={<Loading label={t('loading')} />}>
       {showMarkdown ? <MarkdownView id={id} path={path} text={text} open={open} /> :
-        <CodeEditor project={id} models={models} commands={commands} setComposing={composition} metrics={metrics} path={path} jump={jump} text={text} compare={disk?.text} editable={!paused && !cancel && (readable || dirty)} wrap={wrapped} position={position}
+        <CodeEditor project={id} tabs={tabs} openDefinition={openDefinition} models={models} commands={commands} setComposing={composition} metrics={metrics} path={path} jump={jump} text={text} compare={disk?.text} editable={!paused && !cancel && (readable || dirty)} wrap={wrapped} position={position}
           reveal={readable && !disk ? () => reveal(true) : undefined}
           change={value => { latest.current.dirty = value !== base.text; allowAutoSave(autoSave); setText(value); }} save={() => void save()} />}
     </Suspense> : !error && <Loading label={t('loading')} />}

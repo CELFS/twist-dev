@@ -216,6 +216,7 @@
 .editor-path .icon-button { width: 22px; color: var(--muted); }
 .conflict-bar { flex-wrap: wrap; }
 .conflict-bar p { margin-right: auto; }
+.monaco-host .monaco-editor .script-link { cursor: pointer; text-decoration: underline; }
 .monaco-host { position: relative; flex: 1; min-height: 0; overflow: hidden; background: var(--panel); }
 .git-diff {
   --gutter: 16px;

@@ -1,7 +1,9 @@
-import type { DiffPosition, WorkspaceView, WorkbenchLocation } from '@twist/types';
+import type { EditorPosition, DiffPosition, WorkspaceView, WorkbenchLocation } from '@twist/types';
 
 export type Source = NonNullable<WorkspaceView['source']>;
-type Location = Pick<WorkbenchLocation, 'selected' | 'source'> & { position: { current: DiffPosition } };
+export type EditorJump = EditorPosition | { match?: string; lineNumber: number; column: number; endLine?: number; endColumn?: number };
+export type OpenDefinition = (path: string, point: { lineNumber: number; column: number }) => void;
+type Location = Pick<WorkbenchLocation, 'selected' | 'source'> & { editor?: EditorPosition; position: { current: DiffPosition } };
 export type Direction = 'back' | 'forward';
 
 function location({ selected, source, diff }: WorkbenchLocation): Location {
@@ -50,17 +52,20 @@ export function trail({ back, forward, comparisons }: Navigation, privateFile: s
 }
 
 // Each comparison owns its scroll ref. Switching views must not reset an outgoing diff during cleanup.
-export function visitLocation(nav: Navigation, next: WorkbenchLocation, direction?: Direction): Navigation {
+export function visitLocation(nav: Navigation, next: WorkbenchLocation, direction?: Direction,
+  editor?: EditorPosition, definition = false): Navigation {
   const candidate = location(next);
-  if (!direction && same(nav.current, candidate)) return nav;
+  if (!direction && !definition && same(nav.current, candidate)) return nav;
+  // Each visit owns its position, even when several jumps use the same open tab.
+  const outgoing = editor ? { ...nav.current, editor } : nav.current;
   const comparisons = new Map(nav.comparisons);
   const saved = next.selected && comparisons.get(next.selected);
   const current = direction ? nav[direction].at(-1) : saved && same(saved, candidate) ? saved : candidate;
   if (!current) return nav;
   if (current.selected && comparison(current.source)) comparisons.set(current.selected, current);
   return { current, comparisons,
-    back: direction === 'back' ? nav.back.slice(0, -1) : [...nav.back.slice(-99), nav.current],
-    forward: direction === 'back' ? [...nav.forward.slice(-99), nav.current] :
+    back: direction === 'back' ? nav.back.slice(0, -1) : [...nav.back.slice(-99), outgoing],
+    forward: direction === 'back' ? [...nav.forward.slice(-99), outgoing] :
       direction === 'forward' ? nav.forward.slice(0, -1) : [],
   };
 }
@@ -75,9 +80,9 @@ export function removeLocations(nav: Navigation, remove: (source: Source | undef
   function prune(entries: Location[]) {
     const kept: Location[] = [];
     for (const entry of entries) {
-      if (keep(entry) && (!kept.length || !same(kept.at(-1)!, entry))) kept.push(entry);
+      if (keep(entry) && (entry.editor || !kept.length || !same(kept.at(-1)!, entry))) kept.push(entry);
     }
-    if (kept.length && same(kept.at(-1)!, current)) kept.pop();
+    if (kept.length && !kept.at(-1)!.editor && same(kept.at(-1)!, current)) kept.pop();
     return kept;
   }
   return { current, comparisons, back: prune(nav.back), forward: prune(nav.forward) };

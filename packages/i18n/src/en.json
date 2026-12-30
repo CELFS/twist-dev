@@ -2019,5 +2019,20 @@
   "checkStatusClock": "Status bar clock",
   "checkStatusClockNote": "Check a new workspace and one with existing preferences on desktop and web.",
   "checkStatusClockSteps": "Under Language, try each clock setting and reload both clients. Enter and leave full screen in each. Narrow the window and hover over the time as the minute and date change.",
-  "checkStatusClockExpected": "The clock defaults to Always show. Both clients keep the same setting. Off hides the clock and Full screen only follows each window. The time stays at the far right in local 12- or 24-hour format without seconds. The full date and weekday appear immediately on hover and update at midnight."
+  "checkStatusClockExpected": "The clock defaults to Always show. Both clients keep the same setting. Off hides the clock and Full screen only follows each window. The time stays at the far right in local 12- or 24-hour format without seconds. The full date and weekday appear immediately on hover and update at midnight.",
+  "goToDefinition": "Go to definition",
+  "definitionClick": "Click",
+  "releaseSummary72": "Open modules and follow definitions in TypeScript and JavaScript. Back and Forward restore selections and scroll positions.",
+  "checkDefinitionLinks": "Module paths and definitions",
+  "checkDefinitionLinksNote": "Open TypeScript and JavaScript files, including TSX and JSX, that import a folder with an index file.",
+  "checkDefinitionLinksSteps": "Hold Command on macOS or Ctrl elsewhere. Hover over a path and an imported symbol, release the key, then use the modifier and click each link. Try F12 on the same references.",
+  "checkDefinitionLinksExpected": "The pointer and underline appear together and clear on release. Both gestures open the index file for the path and the declaration for the symbol.",
+  "checkDefinitionChain": "Aliases, types and re-exports",
+  "checkDefinitionChainNote": "Use a path alias inherited from a base tsconfig and two levels of export *. Import a type and a renamed value.",
+  "checkDefinitionChainSteps": "Follow both imports and their uses, then a function parameter with the same name. Try a comment, an unresolved import and a path outside the project.",
+  "checkDefinitionChainExpected": "Imports lead to the original declarations. Local references lead to the parameter. Comments, missing targets and inaccessible files leave the editor in place.",
+  "checkDefinitionHistory": "Drafts and navigation history",
+  "checkDefinitionHistoryNote": "Turn off auto save. Change an import in one draft and move its declaration in another.",
+  "checkDefinitionHistorySteps": "Select text and scroll before jumping within a file and across files. Go back and forward several times. Check the drafts, a clean file changed on disk and a Git diff.",
+  "checkDefinitionHistoryExpected": "Navigation uses both drafts and restores the cursor, selections and scroll position at each stop. Edits stay unsaved. Clean files refresh and Git diffs still show the selected changes."
 }
