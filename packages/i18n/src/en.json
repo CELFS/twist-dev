@@ -1857,6 +1857,6 @@
   "graphUnpublished": "Unpublished in the local snapshot. No upstream or matching remote branch.",
   "checkGraphLabels": "Branch tree and commit labels",
   "checkGraphLabelsNote": "Use a project with a new local branch and several local and remote branches pointing to the same commit.",
-  "checkGraphLabelsSteps": "Open the graph, scroll the tree and refresh. Collapse folders, switch projects and reopen the graph. Hover over the branch name in the toolbar to copy it. Inspect the labels on a shared commit in a narrow window.",
-  "checkGraphLabelsExpected": "The dot marks the current branch. The tree centers it on first entry if visible and remembers collapsed folders per project. Copy returns the full branch name. The current label comes first. An upload icon marks the unpublished branch. All labels appear together before the subject without manually widening the column."
+  "checkGraphLabelsSteps": "Open the graph, scroll the tree and refresh. Collapse the current branch folder and another folder, switch projects and reopen the graph. Hover over the branch name in the toolbar to copy it. Inspect the labels on a shared commit in a narrow window.",
+  "checkGraphLabelsExpected": "The dot marks the current branch. On entry, the tree opens the path to the current branch and centers it where possible. Other folders keep their state per project. Copy returns the full branch name. The current label comes first. An upload icon marks the unpublished branch. All labels appear together before the subject without manually widening the column."
 }

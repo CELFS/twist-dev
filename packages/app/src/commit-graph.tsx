@@ -78,13 +78,6 @@ export function CommitGraph({ memory, project, history, paused, open, saved, lin
     try { localStorage.setItem(foldersKey, JSON.stringify([...closed])); }
     catch { setError('saveFailed'); }
   }, [foldersKey, closed]);
-  function toggleFolder(path: string) {
-    setClosed(previous => {
-      const next = new Set(previous);
-      if (!next.delete(path)) next.add(path);
-      return next;
-    });
-  }
   const [bookmarks, toggle] = useState(false);
   const trailKey = key + ':pages';
   const [pages] = useState(() => new Map<number, Boundary>(read<[number, Boundary][]>(sessionStorage, trailKey, [])));
@@ -350,7 +343,7 @@ export function CommitGraph({ memory, project, history, paused, open, saved, lin
     </div>}
     {error && <p role="alert" className="error">{t(error)}</p>}
     <div className="graph-browser">
-      {tree && <BranchTree {...filter} closed={closed} toggle={toggleFolder} jump={jumpTo} width={treeWidth} resize={resizeTree} />}
+      {tree && <BranchTree {...filter} closed={closed} setClosed={setClosed} jump={jumpTo} width={treeWidth} resize={resizeTree} />}
       <div className="graph-body">
         <GraphTable sizes={sizes} resize={resize} revision={data?.revision}>
           {(graphWidth, fitLabels) => query.error ? <HistoryError message={query.error.message} retry={() => query.refetch()} /> :

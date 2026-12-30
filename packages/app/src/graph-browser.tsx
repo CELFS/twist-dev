@@ -28,8 +28,8 @@ export function branchTree(branches: GraphBranch[]) {
   return root;
 }
 
-export function BranchTree({ scope, branches, disabled, change, jump, width, resize, closed, toggle }: Filter & {
-  closed: Set<string>; toggle: (path: string) => void;
+export function BranchTree({ scope, branches, disabled, change, jump, width, resize, closed, setClosed }: Filter & {
+  closed: Set<string>; setClosed: React.Dispatch<React.SetStateAction<Set<string>>>;
   jump: (oid: string) => void; width?: number; resize: (width: number) => void;
 }) {
   const id = useId();
@@ -39,12 +39,20 @@ export function BranchTree({ scope, branches, disabled, change, jump, width, res
   useLayoutEffect(() => {
     const list = tree.current;
     if (centered.current || !list || disabled || !branches.length) return;
-    centered.current = true;
+    const head = branches.find(branch => branch.current);
+    if (!head) return;
+    const path = 'heads/' + head.name;
+    const keep = (folder: string) => !path.startsWith(folder + '/');
+    if ([...closed].some(folder => !keep(folder))) {
+      setClosed(previous => new Set([...previous].filter(keep)));
+      return;
+    }
     const current = list.querySelector<HTMLElement>('[data-current="true"]');
     if (!current || !current.offsetHeight || !list.clientHeight) return;
+    centered.current = true;
     list.scrollTop += current.getBoundingClientRect().top - list.getBoundingClientRect().top
       + (current.offsetHeight - list.clientHeight) / 2;
-  }, [branches, disabled]);
+  }, [branches, disabled, closed, setClosed]);
   const [total, measure] = useState(0);
   const [preview, show] = useState<number | null>(null);
   useLayoutEffect(() => {
@@ -63,7 +71,14 @@ export function BranchTree({ scope, branches, disabled, change, jump, width, res
     branchTree(branches.filter(b => !b.local))] as const, [branches]);
   function folder(group: Group, path: string, name: string, Icon: typeof Folder): ReactNode {
     return <details key={path} open={!closed.has(path)}>
-      <summary title={name} onClick={event => { event.preventDefault(); toggle(path); }}>
+      <summary title={name} onClick={event => {
+        event.preventDefault();
+        setClosed(previous => {
+          const next = new Set(previous);
+          if (!next.delete(path)) next.add(path);
+          return next;
+        });
+      }}>
         <ChevronRight size={12} /><Icon size={13} aria-hidden /><span className="truncate">{name}</span>
       </summary>
       {[...group.folders].map(([part, child]) => folder(child, path + '/' + part, part, Folder))}
