@@ -1901,5 +1901,9 @@
   "checkTerminalClearSwitch": "Keep cleared output hidden when switching terminals",
   "checkTerminalClearSwitchNote": "Open two terminals. In the first, produce several screens of output and type a command without pressing Enter.",
   "checkTerminalClearSwitchSteps": "Click the eraser, switch to the second terminal and switch back. Run the command and switch away and back again. Repeat using Clear terminal view from the context menu.",
-  "checkTerminalClearSwitchExpected": "Old output stays hidden. The pending command and new output remain visible. Other terminals and windows are unaffected."
+  "checkTerminalClearSwitchExpected": "Old output stays hidden. The pending command and new output remain visible. Other terminals and windows are unaffected.",
+  "checkNoteUndo": "Undo and redo note edits",
+  "checkNoteUndoNote": "Check the composer, inline editor and note tab.",
+  "checkNoteUndoSteps": "Type text, add code, a task and a screenshot, then wait for autosave. Undo and redo several edits using the buttons and shortcuts. Undo once, type something new and start a new note.",
+  "checkNoteUndoExpected": "Edits are restored in order, even after autosave. New edits clear redo history. A new note has its own edit history."
 }

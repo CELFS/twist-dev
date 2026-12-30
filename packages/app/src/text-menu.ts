@@ -5,9 +5,13 @@ import type { Notify } from './project-notices';
 
 declare global {
   interface Window {
-    twistEditMenu?: (kind: 'text' | 'terminal', enabled: ContextCommand[], x: number, y: number) => Promise<ContextCommand | undefined>;
+    twistEditMenu?: (kind: 'text' | 'terminal' | 'record', enabled: ContextCommand[], x: number, y: number) => Promise<ContextCommand | undefined>;
   }
 }
+
+export const editHistories = new WeakMap<Element, {
+  canUndo(): boolean; canRedo(): boolean; undo(): void; redo(): void;
+}>();
 
 export function useTextMenu(notify: Notify) {
   const composing = useRef<EventTarget | null>(null);
@@ -44,6 +48,7 @@ export function useTextMenu(notify: Notify) {
     if (document.activeElement !== input) return;
     const { left, top } = menuAnchor(event, input);
     const writable = !input.readOnly;
+    const history = editHistories.get(input.closest('fieldset') ?? input);
     const selected = input.selectionStart !== input.selectionEnd;
     const enabled: ContextCommand[] = [];
     if (selected || input.selectionStart === null && document.queryCommandEnabled('copy')) {
@@ -53,10 +58,16 @@ export function useTextMenu(notify: Notify) {
     if (input.value) enabled.push('editorSelectAll');
     if (writable) {
       enabled.push('contextPaste');
-      if (document.queryCommandEnabled('undo')) enabled.push('editorUndo');
-      if (document.queryCommandEnabled('redo')) enabled.push('editorRedo');
+      if (history ? history.canUndo() : document.queryCommandEnabled('undo')) enabled.push('editorUndo');
+      if (history ? history.canRedo() : document.queryCommandEnabled('redo')) enabled.push('editorRedo');
     }
-    try { await window.twistEditMenu('text', enabled, left, top); }
+    try {
+      const command = await window.twistEditMenu(history ? 'record' : 'text', enabled, left, top);
+      if (history && input.isConnected && document.activeElement === input) {
+        if (command === 'editorUndo') history.undo();
+        if (command === 'editorRedo') history.redo();
+      }
+    }
     catch { notify('contextMenuFailed', ''); }
   }
   return {

@@ -5,6 +5,8 @@ import { dateKey } from './report';
 import { imageBlock } from './note-blocks';
 
 type Draft = { note: Note; token: string };
+type Content = Pick<Note, 'blocks' | 'kind' | 'done'>;
+type Typing = { index: number; type: string; caret: number };
 type Snapshot = Draft & { dirty: boolean; saving: boolean; images: boolean; error: string };
 const pending = new Map<string, ReturnType<typeof session>>();
 const mounted = new Map<string, ReturnType<typeof session>>();
@@ -37,6 +39,18 @@ function session(key: string, project: number, existing?: Note) {
   } catch {}
   let baseline = existing;
   let composing = false;
+  const past: Content[] = [];
+  const future: Content[] = [];
+  let typing: Typing | undefined;
+  function content(): Content {
+    // Share immutable blocks, including screenshots. Never rewind the saved id or revision.
+    const { blocks, kind, done } = state.note;
+    return { blocks, kind, done };
+  }
+  function resetHistory() {
+    past.length = future.length = 0;
+    typing = undefined;
+  }
   let timer: ReturnType<typeof setTimeout> | undefined;
   const listeners = new Set<() => void>();
   function emit(patch: Partial<Snapshot>) {
@@ -86,12 +100,33 @@ function session(key: string, project: number, existing?: Note) {
       return false;
     }
   }
-  function change(patch: Partial<Note>) {
+  function apply(patch: Partial<Content>) {
     const note = { ...state.note, ...patch };
     if (!note.id && !state.saving) note.day = dateKey(new Date());
     emit({ note, dirty: state.saving || !!note.id || hasContent(note),
       error: state.error === 'recordConflict' ? state.error : '' });
     if (!composing) { backup(); schedule(); }
+  }
+  function change(patch: Partial<Content>, input?: Typing) {
+    const previous = typing;
+    typing = input;
+    const old = input && state.note.blocks[input.index];
+    const next = input && patch.blocks?.[input.index];
+    const continuous = input && previous && previous.index === input.index && previous.type === input.type &&
+      old && next && (composing || (input.type === 'insertText' || input.type === 'deleteContentBackward') &&
+        previous.caret + next.value.length - old.value.length === input.caret ||
+        input.type === 'deleteContentForward' && previous.caret === input.caret);
+    if (!continuous) past.push(content());
+    future.length = 0;
+    apply(patch);
+  }
+  function restore(from: Content[], to: Content[]) {
+    if (state.images || composing) return;
+    const value = from.pop();
+    if (!value) return;
+    typing = undefined;
+    to.push(content());
+    apply(value);
   }
   const api = {
     get: () => state,
@@ -110,7 +145,13 @@ function session(key: string, project: number, existing?: Note) {
       };
     },
     change, flush,
+    canUndo: () => !!past.length && !state.images,
+    canRedo: () => !!future.length && !state.images,
+    undo: () => restore(past, future),
+    redo: () => restore(future, past),
+    endTyping() { typing = undefined; },
     compose(active: boolean) {
+      typing = undefined;
       composing = active;
       if (!active) { backup(); schedule(); }
     },
@@ -122,6 +163,7 @@ function session(key: string, project: number, existing?: Note) {
       if (!state.dirty || state.saving || state.images || composing) return false;
       const { title, blocks } = state.note;
       const next = fresh();
+      resetHistory();
       emit({ ...next, dirty: true, note: { ...next.note, title, blocks, kind: 'private' } });
       backup();
       return flush();
@@ -130,6 +172,7 @@ function session(key: string, project: number, existing?: Note) {
       if (state.saving || state.images || composing) return;
       clearTimeout(timer);
       baseline = note;
+      resetHistory();
       const next = fresh();
       emit(note ? { ...next, note: editable(note) } : next);
       backup();

@@ -1,9 +1,11 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { Braces, Check, ImagePlus, ListTodo, Plus, Type, X } from 'lucide-react';
+import { Braces, Check, ImagePlus, ListTodo, Plus, Redo2, Type, Undo2, X } from 'lucide-react';
+import { commandHint } from '@twist/core';
 import { useLocale } from '@twist/i18n';
 import type { Note, NoteBlock } from '@twist/types';
 import { IconButton, ResizeHandle, SelectMenu } from '@twist/ui';
 import { Screenshot } from './note-blocks';
+import { editHistories } from './text-menu';
 import { hasContent, isTask, type useRecordDraft } from './record-draft';
 
 function NoteEntry({ disabled, children }: { disabled: boolean; children: ReactNode }) {
@@ -52,6 +54,32 @@ export function RecordEditor({ draft, disabled, project, finish, center, discard
   const [notice, notify] = useState('');
   const picker = useRef<HTMLInputElement>(null);
   const root = useRef<HTMLFieldSetElement>(null);
+  const mac = navigator.platform.startsWith('Mac');
+  function restore(redo: boolean) {
+    const editor = root.current!;
+    if (redo) store.redo();
+    else store.undo();
+    // A restored block can replace the focused textarea or menu trigger.
+    requestAnimationFrame(() => {
+      if (editor.isConnected && document.activeElement === document.body) editor.focus({ preventScroll: true });
+    });
+  }
+  useLayoutEffect(() => {
+    const editor = root.current!;
+    function before(event: InputEvent) {
+      if (event.isComposing || !event.cancelable || editor.disabled) return;
+      if (event.inputType !== 'historyUndo' && event.inputType !== 'historyRedo') return;
+      event.preventDefault();
+      restore(event.inputType === 'historyRedo');
+    }
+    editHistories.set(editor, { canUndo: store.canUndo, canRedo: store.canRedo,
+      undo: () => restore(false), redo: () => restore(true) });
+    editor.addEventListener('beforeinput', before);
+    return () => {
+      editHistories.delete(editor);
+      editor.removeEventListener('beforeinput', before);
+    };
+  }, [store]);
   function focus(i: number) {
     requestAnimationFrame(() => root.current?.querySelector<HTMLTextAreaElement>('[data-index="' + i + '"]')?.focus());
   }
@@ -64,8 +92,10 @@ export function RecordEditor({ draft, disabled, project, finish, center, discard
     store.change({ blocks: next });
     focus(i);
   }
-  function patch(i: number, change: Partial<NoteBlock>) {
-    store.change({ blocks: blocks.map((b,n) => n === i ? { ...b, ...change } : b) });
+  function patch(i: number, change: Partial<NoteBlock>, event?: React.ChangeEvent<HTMLTextAreaElement>) {
+    const type = (event?.nativeEvent as InputEvent | undefined)?.inputType;
+    store.change({ blocks: blocks.map((b,n) => n === i ? { ...b, ...change } : b) },
+      event && type ? { index: i, type, caret: event.currentTarget.selectionStart } : undefined);
   }
   function attach(files: FileList) {
     if (disabled) return;
@@ -90,7 +120,8 @@ export function RecordEditor({ draft, disabled, project, finish, center, discard
         {b.kind === 'image' ? <Screenshot value={b.value} /> :
           <textarea className="custom-scrollbar" data-index={i} data-long={b.value.length > 4096 || undefined} data-kind={b.kind} rows={isTask(b) ? 1 : 2}
             placeholder={t(b.kind === 'code' ? 'recordCodePrompt' : isTask(b) ? 'todo' : 'recordPrompt')} aria-label={t(b.kind === 'code' ? 'recordCode' : isTask(b) ? 'todo' : 'noteText')}
-            value={b.value} spellCheck={false} onChange={e => patch(i, { value: e.target.value })}
+            value={b.value} spellCheck={false} onChange={e => patch(i, { value: e.target.value }, e)}
+            onBlur={store.endTyping} onPointerDown={store.endTyping}
             onPaste={e => {
               if (e.clipboardData.files.length) return;
               const text = e.clipboardData.getData('text/plain').replace(/\r\n?/g, '\n');
@@ -120,15 +151,30 @@ export function RecordEditor({ draft, disabled, project, finish, center, discard
       </div>)}
     </div>;
   const info = <div className="record-foot muted">
+      <div className="record-history">
+        <IconButton label={t('editorUndo')} hint={commandHint('text', 'editorUndo', mac)}
+          disabled={!store.canUndo()} onMouseDown={e => e.preventDefault()} onClick={() => restore(false)}><Undo2 size={13} /></IconButton>
+        <IconButton label={t('editorRedo')} hint={commandHint('text', 'editorRedo', mac)}
+          disabled={!store.canRedo()} onMouseDown={e => e.preventDefault()} onClick={() => restore(true)}><Redo2 size={13} /></IconButton>
+      </div>
       <span role="status">{saving || images || dirty && !error ? t('recordSaving') :
         note.id && !error && (!composer || populated) ? <><Check size={12} />{t('recordSaved')}</> : null}</span>
       <small className="truncate">{finish ? t('recordInline') : project}</small>
       {composer && <kbd aria-label={t('recordLineBreak')}>⇧ ↵</kbd>}
     </div>;
-  return <fieldset className="record-editor" disabled={disabled}
+  return <fieldset className="record-editor" disabled={disabled} tabIndex={-1}
     onCompositionStart={() => store.compose(true)} onCompositionEnd={() => store.compose(false)}
     onKeyDown={e => {
-      if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.nativeEvent.isComposing && e.keyCode !== 229) {
+      if (disabled || e.nativeEvent.isComposing || e.keyCode === 229 || e.defaultPrevented) return;
+      const key = e.key.toLowerCase();
+      if (!e.altKey && (mac ? e.metaKey : e.ctrlKey) &&
+          (key === 'z' || !mac && key === 'y' && !e.shiftKey)) {
+        e.preventDefault();
+        e.stopPropagation();
+        restore(key === 'y' || e.shiftKey);
+        return;
+      }
+      if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
         e.preventDefault();
         if (!e.repeat && !error && canSave) void next();
       }

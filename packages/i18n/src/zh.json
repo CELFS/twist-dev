@@ -1901,5 +1901,9 @@
   "checkTerminalClearSwitch": "切换终端后保持清屏结果",
   "checkTerminalClearSwitchNote": "打开两个终端，在第一个终端输出多屏内容，再输入一条命令，暂不回车。",
   "checkTerminalClearSwitchSteps": "点橡皮擦，切到第二个终端再切回。执行刚才的命令，再切换一次。用右键菜单清屏后重复检查。",
-  "checkTerminalClearSwitchExpected": "旧输出不会重新出现，未提交的命令和清屏后的新输出都保留。其他终端和其他窗口的显示不受影响。"
+  "checkTerminalClearSwitchExpected": "旧输出不会重新出现，未提交的命令和清屏后的新输出都保留。其他终端和其他窗口的显示不受影响。",
+  "checkNoteUndo": "撤销和重做笔记编辑",
+  "checkNoteUndoNote": "分别在底部输入区、原地编辑和笔记标签页中检查。",
+  "checkNoteUndoSteps": "输入文字，插入代码、待办和截图，等到自动保存后用按钮和快捷键连续撤销、重做。撤销后输入新内容，再新建一条笔记。",
+  "checkNoteUndoExpected": "每次编辑都能按顺序恢复，自动保存不中断撤销。修改后不能重做已放弃的内容，新笔记不会带入上一条的编辑历史。"
 }

@@ -11,19 +11,19 @@ export function enableEditMenu(window: BrowserWindow, origin: string) {
     const frame = event.senderFrame;
     const text = labels.get(language);
     if (active || !frame || frame !== contents.mainFrame || new URL(frame.url).origin !== origin || !window.isFocused() ||
-      !text || (kind !== 'text' && kind !== 'terminal') || !Array.isArray(enabled) || enabled.length > contextCommands.text.length ||
+      !text || (kind !== 'text' && kind !== 'terminal' && kind !== 'record') || !Array.isArray(enabled) || enabled.length > contextCommands.text.length ||
       !Number.isFinite(x) || !Number.isFinite(y)) return;
-    const commands = kind === 'text' ? contextCommands.text : contextCommands.terminal;
+    const commands = kind === 'terminal' ? contextCommands.terminal : contextCommands.text;
     return new Promise<void | ContextCommand>(resolve => {
       const menu = Menu.buildFromTemplate(commands.map(command => ({
         label: text[command], enabled: enabled.includes(command),
-        accelerator: commandHint(kind, command, process.platform === 'darwin')?.replace('⇧', 'Shift+').replace('⌘', 'Command+'),
+        accelerator: commandHint(kind === 'record' ? 'text' : kind, command, process.platform === 'darwin')?.replace('⇧', 'Shift+').replace('⌘', 'Command+'),
         registerAccelerator: false,
         click: () => {
           if (active !== menu || !enabled.includes(command) || contents.isDestroyed() || frame !== contents.mainFrame || !window.isFocused()) return;
           // Only a native Paste selection can deliver the clipboard to the focused control.
           if (command === 'contextPaste') contents.paste();
-          else if (kind === 'terminal') resolve(command);
+          else if (kind === 'terminal' || kind === 'record' && (command === 'editorUndo' || command === 'editorRedo')) resolve(command);
           else if (command === 'contextCopy') contents.copy();
           else if (command === 'contextCut') contents.cut();
           else if (command === 'editorUndo') contents.undo();

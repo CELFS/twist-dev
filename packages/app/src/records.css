@@ -108,6 +108,8 @@
 .record-foot [role="status"] { flex: none; margin-right: auto; color: var(--accent); }
 .record-foot small { font-size: inherit; }
 .record-foot kbd { white-space: nowrap; font-family: inherit; }
+.record-history { display: flex; flex: none; pointer-events: auto; }
+.record-history .icon-button { width: 20px; height: 18px; padding: 0; }
 .record-tools { padding-top: 4px; border-top: 1px solid var(--line); gap: 2px; }
 .record-tools .icon-button { width: 23px; height: 24px; }
 .record-next { border-radius: 5px; padding: 4px 5px; }
