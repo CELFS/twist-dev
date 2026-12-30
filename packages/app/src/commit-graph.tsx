@@ -12,7 +12,6 @@ import { IconButton, Loading, SelectMenu } from '@twist/ui';
 import { ComparisonPicker, HistoryError, OutgoingIcon, outgoingIds } from './git-history';
 import { GraphFiles, type GraphFileView } from './graph-files';
 import { GraphComparison, GraphRef, GraphSync, branchSummary, type Comparison } from './graph-branches';
-import { GraphLabels } from './graph-labels';
 import { GraphActions, type GraphActionsProps } from './graph-actions';
 import { BranchTree, GraphTable, GraphTools } from './graph-browser';
 import { GraphSearch, findCommit } from './graph-search';
@@ -353,8 +352,8 @@ export function CommitGraph({ memory, project, history, paused, open, saved, lin
     <div className="graph-browser">
       {tree && <BranchTree {...filter} closed={closed} toggle={toggleFolder} jump={jumpTo} width={treeWidth} resize={resizeTree} />}
       <div className="graph-body">
-        <GraphTable sizes={sizes} resize={resize}>
-          {graphWidth => query.error ? <HistoryError message={query.error.message} retry={() => query.refetch()} /> :
+        <GraphTable sizes={sizes} resize={resize} revision={data?.revision}>
+          {(graphWidth, fitLabels) => query.error ? <HistoryError message={query.error.message} retry={() => query.refetch()} /> :
             !data || changed || !history ? <Loading label={t('loading')} /> :
             !data.entries.length ? <p className="empty">{t('noCommits')}</p> :
             <GraphTimeline scope={scope} rowHeight={rowHeight} key={history + ':' + data.revision + ':' + jump} id={id} version={history} data={data}
@@ -384,7 +383,7 @@ export function CommitGraph({ memory, project, history, paused, open, saved, lin
                   </svg>
                   <div className="graph-description" {...menu.bind(entry)}>
                     {outgoing?.has(entry.oid) && <OutgoingIcon />}
-                    {!!entry.labels.length && <GraphLabels>
+                    {!!entry.labels.length && <div ref={fitLabels} className="graph-pills">
                       {entry.labels.toSorted((a, b) => priority(a) - priority(b)).map(label => {
                         const key = label.kind + '/' + label.name;
                         const branch = branches.labels.get(key);
@@ -393,7 +392,7 @@ export function CommitGraph({ memory, project, history, paused, open, saved, lin
                             item.upstream?.target === branch.target || branch.upstream?.target === item.target)} /> :
                           <InlineTip key={key} label={label.name}><span className="graph-ref"><Tag size={12} /><span className="truncate">{label.name}</span></span></InlineTip>;
                       })}
-                    </GraphLabels>}
+                    </div>}
                     <InlineTip label={[entry.subject, entry.labels.map(item => item.name).join(' · '),
                       entry.author + ' · ' + dates.full.format(time), entry.oid].filter(Boolean).join('\n')}>
                     <button type="button" className="graph-node" disabled={paused}

@@ -125,13 +125,28 @@ const columns = [
   ['graphAuthor', 76, 48], ['graphDate', 136, 70],
 ] as const;
 
-export function GraphTable({ children, sizes, resize }: {
+export function GraphTable({ children, sizes, resize, revision }: {
+  revision?: string;
   sizes: Record<string, number>; resize: React.Dispatch<React.SetStateAction<Record<string, number>>>;
-  children: (graphWidth: number) => ReactNode }) {
+  children: (graphWidth: number, fitLabels: React.RefCallback<HTMLDivElement>) => ReactNode }) {
   const { t } = useLocale();
   const id = useId();
   const outer = useRef<HTMLDivElement>(null);
   const [width, measure] = useState(0);
+  // Keep the widest label row for this revision as virtualized rows leave the viewport.
+  const [labels, setLabels] = useState<{ revision?: string; width: number }>();
+  const fitLabels = useMemo<React.RefCallback<HTMLDivElement>>(() => {
+    let observer: ResizeObserver;
+    return node => {
+      if (!node) return;
+      observer ??= new ResizeObserver(entries => {
+        const width = Math.ceil(Math.max(...entries.map(entry => entry.borderBoxSize[0]!.inlineSize)));
+        setLabels(old => old && old.revision === revision && old.width >= width ? old : { revision, width });
+      });
+      observer.observe(node);
+      return () => observer.unobserve(node);
+    };
+  }, [revision]);
   const [preview, show] = useState<{ key: string; width: number }>();
   useLayoutEffect(() => {
     const observer = new ResizeObserver(([entry]) => measure(entry!.contentRect.width));
@@ -142,6 +157,8 @@ export function GraphTable({ children, sizes, resize }: {
   const bookmark = 30;
   const base = columns.reduce((sum, [, initial]) => sum + initial, bookmark);
   if (!sizes.graphDescription && preview?.key !== 'graphDescription') widths[1] = widths[1]! + Math.max(0, width - base);
+  const descriptionMin = columns[1][2] + (labels && labels.revision === revision ? labels.width : 0);
+  widths[1] = Math.max(descriptionMin, widths[1]!);
   const total = widths.reduce((a, b) => a + b, bookmark);
   return <div ref={outer} className="graph-table custom-scrollbar">
     <div id={id} className="graph-sheet" style={{ width: Math.max(total, width),
@@ -150,12 +167,13 @@ export function GraphTable({ children, sizes, resize }: {
         {columns.map(([key, , min], i) => <div key={key}>
           <span className="truncate">{t(key)}</span>
           <ResizeHandle label={t('resize', { panel: t(key) })} axis="x" reverse={false} target={id}
-            min={min} max={Math.max(1600, width, sizes[key] ?? 0)} value={widths[i]!} disabled={false}
+            min={key === 'graphDescription' ? descriptionMin : min} max={Math.max(1600, width, sizes[key] ?? 0, widths[i]!)}
+            value={widths[i]!} disabled={false}
             onPreview={size => show(size === null ? undefined : { key, width: size })}
             onCommit={size => resize(values => ({ ...values, [key]: size }))} />
         </div>)}
       </div>
-      {children(widths[0]!)}
+      {children(widths[0]!, fitLabels)}
     </div>
   </div>;
 }
