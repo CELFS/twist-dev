@@ -24,6 +24,10 @@
 .check-section:first-child, .check-empty:first-child { border-top: 0; }
 .check-children { padding-left: 10px; }
 .check-version > .review-options { padding-block: 5px; }
+.check-version-name { display: flex; align-items: center; gap: 2px; max-width: 100%; }
+.check-version-name .select-menu { min-width: 0; }
+.check-version-name .icon-button { flex: none; width: 22px; height: 22px; }
+.check-version-name:not(:hover, :focus-within) .icon-button { opacity: 0; pointer-events: none; }
 #right .pane-content:has(.check-version) { scrollbar-gutter: stable; }
 .check-row {
   --review-status-width: 30px;

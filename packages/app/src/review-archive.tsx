@@ -1,12 +1,14 @@
 import { useRetained } from './disclosure';
-import { lazy, memo, Suspense, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, ExternalLink } from 'lucide-react';
+import { lazy, memo, Suspense, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { ChevronDown, Copy, ExternalLink } from 'lucide-react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { routes } from '@twist/core';
 import { useLocale } from '@twist/i18n';
 import type { Project, ProjectGroup, ReviewArchive, ReviewTarget } from '@twist/types';
 import { pageTitle, ReviewInstructions, ReviewResults, ReviewState, statusKeys } from './review-results';
 import { ReviewGroups, Section } from './review-groups';
+import { CommandWorkspace } from './context-menu';
+import { copyGesture } from './copy-gesture';
 import { OutputCopy } from './output-copy';
 import { IconButton, Loading, SelectMenu } from '@twist/ui';
 
@@ -108,18 +110,46 @@ function Archive(props: Props & { catalog: Catalog; scopes: string[] }) {
   const project = props.projects.find(p => scopes.includes('project:' + p.id));
   if (!version || !versions.length) return <p className="muted">{t('noReleaseChecks')}</p>;
   const owners = scopes.filter(scope => catalog.archives.some(a => a.scope === scope && a.version === version));
-  return <Version project={project} key={JSON.stringify([scopes, version])} {...props} focus={!!focused} pin={pin} previews={previews} owners={owners} version={version} versions={owners.length ? versions : [version, ...versions]}
+  const name = project?.name ?? catalog.scopes.find(s => s.scope === owners[0])?.name;
+  return <Version name={name} project={project} key={JSON.stringify([scopes, version])} {...props} focus={!!focused} pin={pin} previews={previews} owners={owners} version={version} versions={owners.length ? versions : [version, ...versions]}
     select={next => {
       setLocal(next);
       choose({ scope: scopes[0], release: next });
     }} />;
 }
 
-function Version({ project, projects, focus, pin, revision, previews, owners, version, versions, select, busy, visit, available, expandedGroups, positions }: Props & {
+type Check = ReviewArchive['items'][number] & { scope: string };
+type Translate = ReturnType<typeof useLocale>['t'];
+
+function checkContent(item: Check, t: Translate) {
+  const text = (value: string) => item.localized ? t(value) : value;
+  const title = pageTitle(text(item.title), item.pageInfo);
+  const path = item.scope === 'app' ? t(item.page) : item.page;
+  const read = () => [title, text(item.note), path,
+    t('reviewSteps') + ' · ' + text(item.steps), t('reviewExpected') + ' · ' + text(item.expected)].join('\n');
+  return { title, path, read };
+}
+
+function versionText(heading: string, items: Check[], t: Translate) {
+  const blocks = [heading];
+  items.forEach((item, index) => {
+    const previous = items[index - 1];
+    const group = item.groupPath;
+    if (group?.length && (previous?.scope !== item.scope || previous.groupPath?.length !== group.length ||
+      group.some((part, depth) => part !== previous.groupPath?.[depth]))) {
+      blocks.push(group.join(' / '));
+    }
+    blocks.push((index + 1) + '. ' + checkContent(item, t).read());
+  });
+  return blocks.join('\n\n');
+}
+
+function Version({ name, project, projects, focus, pin, revision, previews, owners, version, versions, select, busy, visit, available, expandedGroups, positions }: Props & {
   focus: boolean; pin: (version?: string) => void;
-  project?: Project; previews: string[]; owners: string[]; version: string; versions: string[]; select: (value: string) => void;
+  name?: string; project?: Project; previews: string[]; owners: string[]; version: string; versions: string[]; select: (value: string) => void;
 }) {
   const { t } = useLocale();
+  const { notify } = useContext(CommandWorkspace)!;
   const [filter, filterBy] = useState('all');
   const position = JSON.stringify([project?.id, owners, version]);
   // Imported and built-in checks keep their original write keys, even in a shared version.
@@ -149,8 +179,17 @@ function Version({ project, projects, focus, pin, revision, previews, owners, ve
   return <section className="check-version">
     <div className="review-options">
       {detail.isError && <button className="action" onClick={() => void detail.refetch()}>{t('refresh')}</button>}
-      {versions.length > 1 ? <SelectMenu label={t('reviewVersion')} value={version} onChange={select}
-        options={versions.map(value => ({ value, label: label(value) }))} /> : <strong>{label(version)}</strong>}
+      <div className="check-version-name">
+        {versions.length > 1 ? <SelectMenu label={t('reviewVersion')} value={version} onChange={select}
+          options={versions.map(value => ({ value, label: label(value) }))} /> : <strong>{label(version)}</strong>}
+        {items.length > 0 && <IconButton label={t('copyReviewVersion')} onClick={async () => {
+          const text = versionText([name, label(version)].filter(Boolean).join(' · '), items, t);
+          try {
+            if (!copyGesture(text)) await navigator.clipboard.writeText(text);
+            notify('fileCopied', '', project?.id);
+          } catch { notify('copyFailed', '', project?.id); }
+        }}><Copy size={15} aria-hidden /></IconButton>}
+      </div>
       {items.length > 0 && <SelectMenu label={t('checkFilter')} value={filter} onChange={filterBy}
         options={[{ value: 'all', label: t('allChecks') + ' · ' + items.length },
           ...Object.entries(statusKeys).map(([value, key]) => ({
@@ -181,15 +220,13 @@ function Version({ project, projects, focus, pin, revision, previews, owners, ve
 
 const CheckRow = memo(function CheckRow({ item, version, index, digits, mark, visit, disabled, canVisit, remember }: {
   remember: (key: string) => void;
-  item: ReviewArchive['items'][number] & { scope: string }; version: string; index: number; digits: number;
+  item: Check; version: string; index: number; digits: number;
   mark: (data: object) => void; visit: Props['visit']; disabled: boolean; canVisit: boolean;
 }) {
   const { t } = useLocale();
   const [open, expand] = useState(false);
   const { scope, id, revision, page, pageInfo } = item;
-  const text = (value: string) => item.localized ? t(value) : value;
-  const title = pageTitle(text(item.title), pageInfo);
-  const path = scope === 'app' ? t(page) : page;
+  const { title, path, read } = checkContent(item, t);
   const pageLabel = t('reviewPage') + ' · ' + path;
   const openPage = () => { remember(scope + '/' + id); visit(scope, page, pageInfo); };
   return <div className="check-row">
@@ -207,8 +244,7 @@ const CheckRow = memo(function CheckRow({ item, version, index, digits, mark, vi
       {useRetained(open) && <div className="review-section">
         <div className="check-title">
           <span className="muted break-all">{pageLabel}</span>
-          <OutputCopy label="copyReviewCheck" read={() => [title, text(item.note), path,
-            t('reviewSteps') + ' · ' + text(item.steps), t('reviewExpected') + ' · ' + text(item.expected)].join('\n')} />
+          <OutputCopy label="copyReviewCheck" read={read} />
         </div>
         <ReviewInstructions item={item} />
       </div>}

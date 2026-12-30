@@ -1858,5 +1858,10 @@
   "checkGraphLabels": "Branch tree and commit labels",
   "checkGraphLabelsNote": "Use a project with a new local branch and several local and remote branches pointing to the same commit.",
   "checkGraphLabelsSteps": "Open the graph, scroll the tree and refresh. Collapse the current branch folder and another folder, switch projects and reopen the graph. Hover over the branch name in the toolbar to copy it. Inspect the labels on a shared commit in a narrow window. Hover over the push action and open its dialog on both unpublished and published branches.",
-  "checkGraphLabelsExpected": "The dot marks the current branch. On entry, the tree opens the path to the current branch and centers it where possible. Other folders keep their state per project. Copy returns the full branch name. The current label comes first. An upload icon marks the unpublished branch. All labels appear together before the subject without manually widening the column. The toolbar shows a cloud upload icon for Publish Branch and an up arrow for Push. The dialog title matches the confirmation button."
+  "checkGraphLabelsExpected": "The dot marks the current branch. On entry, the tree opens the path to the current branch and centers it where possible. Other folders keep their state per project. Copy returns the full branch name. The current label comes first. An upload icon marks the unpublished branch. All labels appear together before the subject without manually widening the column. The toolbar shows a cloud upload icon for Publish Branch and an up arrow for Push. The dialog title matches the confirmation button.",
+  "copyReviewVersion": "Copy full version checklist",
+  "checkReviewVersionCopy": "Copy a version checklist",
+  "checkReviewVersionCopyNote": "Use nested groups, mixed statuses and saved feedback.",
+  "checkReviewVersionCopySteps": "In Current project and All projects, switch versions, collapse groups and filter by status. Hover over the version or tab to the copy button. Copy and paste into a text field.",
+  "checkReviewVersionCopyExpected": "The project and version match. All checks retain their numbers and groups, including titles, notes, page paths, steps and expected results. Personal feedback is excluded. Filters, collapsed groups and statuses stay unchanged."
 }
