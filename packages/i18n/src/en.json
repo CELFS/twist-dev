@@ -46,7 +46,7 @@
   "noTerminal": "No active terminal sessions.",
   "noTasks": "No tasks running.",
   "addProject": "Add project",
-  "trustedOnly": "Select trusted local folders. Adding a project does not start it.",
+  "trustedOnly": "Choose trusted folders. Adding won’t start services.",
   "pickFolder": "Choose folder",
   "pickWorkspace": "Choose workspace",
   "importProjects": "Add selected",
@@ -1874,5 +1874,9 @@
   "checkHistoryTabs": "Keep commit history open across sidebar tabs",
   "checkHistoryTabsNote": "Use two repositories with commits.",
   "checkHistoryTabsSteps": "Expand Commit history and the current repository in Git. Switch to Files and Search, then return. Repeat with All projects, filtering and expanding repositories. Collapse a repository and the history panel and switch tabs again.",
-  "checkHistoryTabsExpected": "The panel and each repository keep their expanded or collapsed state. The history scope and repository filter stay unchanged."
+  "checkHistoryTabsExpected": "The panel and each repository keep their expanded or collapsed state. The history scope and repository filter stay unchanged.",
+  "checkCandidateFolder": "Inspect folders before adding projects",
+  "checkCandidateFolderNote": "Use a repository root, a linked worktree, a subfolder and a regular folder.",
+  "checkCandidateFolderSteps": "Choose several folders or a workspace. Click a path to open the folder, check long paths and branch names, then confirm the import.",
+  "checkCandidateFolderExpected": "Identical paths appear once. Repository and branch labels are distinct. Subfolders retain the root path and read-only notice. Opening a folder leaves the selection intact without importing projects or starting services."
 }

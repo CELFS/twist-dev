@@ -312,7 +312,7 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
     if (closing) throw new ProjectError('busy');
   }
 
-  async function apply(action: Exclude<ManagedAction, { action: 'choose' | 'focus' | 'orderFocus' }>, current = () => true) {
+  async function apply(action: Exclude<ManagedAction, { action: 'choose' | 'revealCandidate' | 'focus' | 'orderFocus' }>, current = () => true) {
     if (action.action === 'organize') {
       if (!store.organize(action.before, action.groups)) throw new ProjectError('outdated');
       return;
@@ -565,6 +565,12 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
     selectDropped: (paths: unknown) => picker.selectDropped(paths, known()),
     async execute(action: ManagedAction) {
       if (action.action === 'choose') return picker.select(action.source, known());
+      if (action.action === 'revealCandidate') {
+        const path = await picker.directory(action.token, action.index);
+        if (windows) await openTarget(path);
+        else await run('/usr/bin/open', ['-a', 'Finder', path]);
+        return null;
+      }
       if (action.action === 'orderFocus') return serial(async () => {
         if (!store.orderFocus(action.before, action.ids)) throw new ProjectError('outdated');
         broadcast();

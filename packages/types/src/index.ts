@@ -228,7 +228,7 @@ export interface ServerUsage extends ToolUsage { pid: number; at: number; sessio
 export type ServiceSample = Pick<Project, 'id' | 'state' | 'managed' | 'pid' | 'memory' | 'url' | 'task'>;
 export interface Candidate {
   path: string; name: string; duplicate: boolean;
-  invalid?: boolean; badWorkspace?: boolean; git?: ProjectGit; branch?: string;
+  invalid?: boolean; badWorkspace?: boolean; canReveal?: boolean; git?: ProjectGit; branch?: string;
 }
 interface Named { id: string; name: string }
 export interface ReviewConfig {
@@ -266,6 +266,7 @@ export type ProjectAction =
   | { action: 'openHomepage'; id: number; version: string; homepage: string }
   | ReviewAction
   | { action: 'choose'; source: 'folder' | 'workspace' }
+  | { action: 'revealCandidate'; token: string; index: number }
   | { action: 'import'; token: string; indexes: number[]; group?: string }
   | { action: 'organize'; before: ProjectGroup[]; groups: ProjectGroup[] }
   | { action: 'move'; id: number; target: number; after: boolean }

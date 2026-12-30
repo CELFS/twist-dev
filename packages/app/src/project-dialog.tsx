@@ -20,7 +20,7 @@ interface Props {
   error: string;
   close: () => void;
   remove: (project: Project) => void;
-  send: (action: ProjectAction, success: (result: Selection | null) => void) => void;
+  send: (action: ProjectAction, success?: (result: Selection | null) => void) => void;
 }
 
 function AddProjects({ busy, send, close, dialog, dragging, groups, filter }: Props) {
@@ -38,13 +38,14 @@ function AddProjects({ busy, send, close, dialog, dragging, groups, filter }: Pr
     <div className="add-projects">
       <div className="folder-drop" data-dragging={dragging || undefined}>
         {selection && <div key={selection.token} className="candidates custom-scrollbar" role="status">
-          {selection.folders.map((item, i) => <CandidateDetails key={i} item={item} />)}
+          {selection.folders.map((item, i) => <CandidateDetails key={i} item={item} busy={busy}
+            reveal={() => send({ action: 'revealCandidate', token: selection.token, index: i })} />)}
         </div>}
         <div className="flex flex-wrap justify-center gap-2">
           <button className="action" disabled={busy} onClick={() => choose('folder')}><FolderPlus size={15} />{t('pickProjectFolders')}</button>
           <button className="action" disabled={busy} onClick={() => choose('workspace')}><FileCode size={15} />{t('pickWorkspace')}</button>
         </div>
-        {typeof window !== 'undefined' && window.twistProjectDrop && <p>{t('dropProject')}</p>}
+        {(!selection || dragging) && typeof window !== 'undefined' && window.twistProjectDrop && <p>{t('dropProject')}</p>}
       </div>
       {selection && indexes.length > 0 &&
         <ProjectImportActions key={selection.token} selection={selection} busy={busy}

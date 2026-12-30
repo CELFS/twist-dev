@@ -216,11 +216,23 @@
   max-height: clamp(80px, 92dvh - var(--drop-height) - 204px, 42dvh);
   overflow-wrap: anywhere; text-align: left;
 }
-.add-projects .candidate-duplicate {
+.candidate { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; min-width: 0; overflow-wrap: anywhere; }
+.candidate + .candidate { padding-top: 9px; border-top: 1px solid var(--line); }
+.candidate-heading, .candidate-git { display: flex; flex-wrap: wrap; gap: 5px 9px; align-items: center; }
+.candidate-heading strong { font-weight: 600; font-size: 14px; }
+.candidate-directory, .candidate-git span { display: inline-flex; align-items: center; gap: 5px; min-width: 0; }
+.candidate-directory, .candidate-git { color: var(--muted); font-size: 12px; }
+.candidate-directory { justify-self: start; max-width: 100%; text-align: left; }
+button.candidate-directory:enabled:hover { cursor: pointer; color: var(--accent); }
+.candidate svg { flex: none; }
+.candidate bdi { min-width: 0; overflow-wrap: anywhere; }
+.candidate-git span { padding: 2px 6px; border-radius: 5px; background: var(--hover); }
+.candidate-git .candidate-branch { color: var(--accent); background: var(--selected); font-family: var(--font-mono); }
+.candidate-duplicate {
   display: inline-block; margin-left: 4px; padding: 1px 6px; border-radius: 5px;
   background: var(--selected); color: var(--accent); font-size: 12px; font-weight: 600;
 }
-.add-projects > .action { margin-inline-start: auto; }
+.add-projects > .action { display: flex; margin-inline-start: auto; }
 .candidates label { display: flex; align-items: center; gap: 10px; overflow-wrap: anywhere; }
 .candidates section label { margin-top: 6px; }
 .group-destination { margin-block: 10px; }

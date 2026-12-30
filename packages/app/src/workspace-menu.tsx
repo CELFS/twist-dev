@@ -202,7 +202,11 @@ function WorkspaceDialog({ registered, capture, apply, blocked, name, revision, 
       {selection && <div className="workspace-register">
         <strong>{t('addProject')}</strong>
         <p className="muted">{t('trustedOnly')}</p>
-        <ProjectCandidates key={selection.token} selection={selection} busy={busy} groups={binding ? undefined : edit?.profile.groups} confirm={(indexes, group) => {
+        <ProjectCandidates key={selection.token} selection={selection} busy={busy} groups={binding ? undefined : edit?.profile.groups}
+          reveal={index => {
+            warn('');
+            mutation.mutate({ action: 'revealCandidate', token: selection.token, index }, { onError: reason => warn(reason.message) });
+          }} confirm={(indexes, group) => {
           mutation.mutate({ action: 'import', indexes, token: selection.token }, {
             onSuccess: () => {
               waitFor({ paths: indexes.map(i => selection.folders[i]!.path), group });

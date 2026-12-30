@@ -46,7 +46,7 @@
   "noTerminal": "暂无活动终端会话。",
   "noTasks": "暂无运行中的任务。",
   "addProject": "添加项目",
-  "trustedOnly": "请选择可信的本机目录。添加后不会自动启动服务。",
+  "trustedOnly": "仅添加可信目录，服务不会自动启动。",
   "pickFolder": "选择文件夹",
   "pickWorkspace": "选择工作空间",
   "importProjects": "添加所选",
@@ -1874,5 +1874,9 @@
   "checkHistoryTabs": "切换侧栏后保留提交历史的展开状态",
   "checkHistoryTabsNote": "准备两个有提交记录的仓库。",
   "checkHistoryTabsSteps": "在 Git 侧栏展开提交历史和当前仓库，依次切到文件和搜索再返回。选择全部项目，筛选并展开仓库后重复操作。手动折叠仓库和历史面板再切换。",
-  "checkHistoryTabsExpected": "返回 Git 时保留面板和各仓库的展开或折叠状态，查看范围和仓库筛选不变。"
+  "checkHistoryTabsExpected": "返回 Git 时保留面板和各仓库的展开或折叠状态，查看范围和仓库筛选不变。",
+  "checkCandidateFolder": "添加前查看项目目录",
+  "checkCandidateFolderNote": "准备仓库根目录、工作树、子目录和普通文件夹。",
+  "checkCandidateFolderSteps": "选择多个目录或工作空间。点击路径打开目录，检查长路径和分支名，再确认导入。",
+  "checkCandidateFolderExpected": "相同路径仅显示一次。仓库和分支标识清晰，子目录保留根路径和只读说明。打开文件夹不改变选择、不导入项目，也不启动服务。"
 }

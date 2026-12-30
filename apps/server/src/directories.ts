@@ -114,6 +114,7 @@ export function importer(pick = choose) {
       }
       seen.add(key);
       identities.set(folder, { key });
+      folder.canReveal = true;
     }
     const valid = folders.filter(f => !f.invalid && !f.duplicate);
     for (let i = 0; i < valid.length; i += 4) {
@@ -128,7 +129,7 @@ export function importer(pick = choose) {
     }
     const token = randomBytes(24).toString('hex');
     for (const [key, entry] of pending) if (entry.expires <= Date.now()) pending.delete(key);
-    if (valid.length) {
+    if (folders.some(folder => identities.has(folder))) {
       if (pending.size >= 32) pending.delete(pending.keys().next().value!);
       pending.set(token, { folders, expires: Date.now() + 600000 });
     }
@@ -168,6 +169,14 @@ export function importer(pick = choose) {
       if (!expected) return;
       const repo = await selectedTree(folder.path);
       if (expected.key !== key || expected.tree !== repo?.key || folder.git?.root !== repo?.root) throw new ProjectError('outdated');
+    },
+    async directory(token: string, index: number) {
+      // Opening a folder must leave the selection available for import.
+      const selection = pending.get(token);
+      const folder = selection?.folders[index];
+      if (!selection || selection.expires <= Date.now() || !folder || folder.invalid ||
+          identities.get(folder)?.key !== await identity(folder.path)) throw new ProjectError('outdated');
+      return folder.path;
     },
     take(token: string, indexes: number[]) {
       const selection = pending.get(token);
