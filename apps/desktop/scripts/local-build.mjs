@@ -55,7 +55,7 @@ async function switchLink(stage, path, target) {
   await rename(link, path);
 }
 
-async function verifyPair(stage, app, zip, hash, version) {
+export async function verifyPair(stage, app, zip, hash, version) {
   const requirement = 'identifier "dev.twist.desktop" and cdhash H"' + hash + '"';
   verify(app, requirement);
   const contents = join(app, 'Contents');

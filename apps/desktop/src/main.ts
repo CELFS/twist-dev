@@ -205,9 +205,9 @@ async function openWorkbench() {
     }
     await window.loadURL(origin);
     window.show();
-    if (integrated && restart) {
+    if (restart && (integrated || process.platform === 'win32')) {
       void enableUpdates(window, restart, restart.prepareInstall,
-        startPackagedService).catch(error => console.error('Update initialization failed', error));
+        startPackagedService).then(restart.setUpdateCheck).catch(error => console.error('Update initialization failed', error));
     }
   } catch (error) {
     console.error(`Unable to open Twist Dev at ${origin}`, error);

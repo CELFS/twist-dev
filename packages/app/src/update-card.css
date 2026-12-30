@@ -1,0 +1,75 @@
+.statusbar .update-entry {
+  flex: none; height: 21px; padding: 0 6px; border-radius: 5px; display: inline-flex; gap: 5px;
+  font-weight: 550; color: var(--accent); background: var(--selected);
+}
+.statusbar .update-entry:enabled:hover { color: var(--accent); outline: 1px solid currentColor; }
+@media (max-width: 650px) {
+  .update-entry span { display: none; }
+}
+.update-card {
+  position: fixed; z-index: 20; left: max(12px, var(--panel-gap));
+  bottom: calc(24px + var(--status-pad) + 12px);
+  width: min(310px, 100vw - 32px); white-space: normal; overflow-wrap: anywhere;
+  border: 1px solid var(--line); border-radius: 14px;
+  box-shadow: 0 16px 42px #02050938, 0 3px 9px #04080d26;
+}
+.update-card[data-feature="true"] { width: min(382px, 100vw - 32px); }
+.update-card .update-close {
+  position: absolute; top: -9px; right: -9px; z-index: 1; width: 25px; height: 25px;
+  border: 1px solid var(--line); border-radius: 50%; box-shadow: 0 2px 8px #0003;
+  color: var(--ink); background: var(--panel);
+}
+.update-content { max-height: calc(100dvh - 64px - var(--status-pad)); overflow: auto; border-radius: inherit; }
+.update-feature { display: block; width: 100%; }
+.update-brand {
+  display: grid; place-items: center; height: 66px;
+  background: radial-gradient(ellipse at 12% 0, #2a817e, transparent 64%),
+    radial-gradient(ellipse at 100% 100%, #536590, transparent 62%), linear-gradient(130deg, #172d3a, #162532);
+}
+.update-brand img { filter: drop-shadow(0 3px 6px #0004); }
+.update-copy { padding: 14px 16px; font-size: 12px; line-height: 1.55; }
+.update-copy h2 { margin-top: 5px; font-size: 16px; font-weight: 600; line-height: 1.4; }
+.update-card[data-feature="true"] h2 { font-size: 18px; }
+.update-copy p { margin-top: 6px; font-size: 13px; white-space: pre-line; }
+.update-actions { margin-top: 14px; }
+.update-actions .action { border: none; background: transparent; }
+.update-actions .action.primary {
+  display: inline-flex; align-items: center; gap: 7px;
+  color: light-dark(white, #0b2b25); background: light-dark(#006853, #83ead1);
+}
+.update-actions .primary:focus-visible { outline-offset: 2px; }
+.update-art {
+  position: relative; height: 156px; overflow: hidden; color: #9bf1d7;
+  background: radial-gradient(ellipse at 10% 5%, #2a817e, transparent 60%),
+    radial-gradient(ellipse at 96% 100%, #536590, transparent 66%), #132933;
+}
+.update-art::before {
+  content: ''; position: absolute; inset: 0;
+  background: radial-gradient(#d4faff48 .7px, transparent 1px) 0 0 / 12px 12px;
+  mask-image: linear-gradient(110deg, black, transparent 60%, black);
+}
+.update-workspace {
+  position: absolute; inset: 22px 10% -10px 8%; display: grid; grid-template-columns: 44% 1fr;
+  border-radius: 12px; border: 1px solid #9dcaca66; background: #101a24;
+  box-shadow: 0 14px 30px #070d18aa, 0 0 0 5px #c3fffa0c; overflow: hidden;
+}
+.update-workspace > div { padding: 8px; min-width: 0; }
+.update-workspace > div > div {
+  display: flex; align-items: center; gap: 7px; height: 28px; padding-inline: 6px; border-radius: 5px;
+}
+.update-workspace i { height: 5px; width: 48%; background: #6b8295; border-radius: 6px; }
+.update-projects { background: #172332; }
+.update-projects > div:first-child { color: #e2f4f5; font-size: 12px; font-weight: 600; margin-bottom: 6px; }
+.update-projects > div:nth-child(2) { background: #194740; }
+.update-projects > div:nth-child(2) i, .update-editor i:first-of-type { background: #66d6bf; width: 62%; }
+.update-projects > div:nth-child(3) i { width: 36%; }
+.update-editor > div:first-child { border-bottom: 1px solid #2c3948; margin-bottom: 12px; }
+.update-editor > div:nth-child(2) i + i { background: #a6a3dd; }
+.update-editor > div:last-child { margin-top: 12px; background: #08121d; }
+.update-art > span {
+  position: absolute; right: 7%; bottom: 19px; transform: rotate(-7deg); padding: 6px 12px;
+  border-radius: 8px; color: #103b35; font-size: 16px; font-weight: 750; letter-spacing: .08em;
+  background: linear-gradient(120deg, #b3ffe4, #67e2cf); box-shadow: 0 3px #277e78, 0 8px 16px #0006;
+}
+.update-actions a { text-decoration: none; }
+.update-actions a:hover { filter: brightness(1.08); }

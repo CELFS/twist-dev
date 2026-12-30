@@ -3,7 +3,7 @@ import { execFile } from 'node:child_process';
 import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { promisify } from 'node:util';
-import { serviceOrigin, type RestartGuard, type StopItem } from '@twist/core';
+import { serviceOrigin, type RestartGuard, type StopItem, type UpdateStatus } from '@twist/core';
 import { localExecutable } from './local-build';
 import en from '../../../packages/i18n/src/en.json';
 import zh from '../../../packages/i18n/src/zh.json';
@@ -22,6 +22,7 @@ export function setupAbout(window: BrowserWindow, command: (action: 'restart' | 
   let active = false;
   let installing = false;
   let quitting = false;
+  let checkUpdates: (() => Promise<UpdateStatus | undefined>) | undefined;
   contents.on('did-start-loading', () => { guard = 'busy'; });
   contents.ipc.on('restart-state', (event, locale, state) => {
     if (event.senderFrame !== contents.mainFrame || event.senderFrame.url !== serviceOrigin + '/') return;
@@ -123,18 +124,40 @@ export function setupAbout(window: BrowserWindow, command: (action: 'restart' | 
     }
   }
 
+  async function aboutChoice(options: Electron.MessageBoxOptions) {
+    const check = checkUpdates;
+    const buttons = [t('close'), t('restartApp')];
+    if (check) buttons.push(t('checkForUpdates'));
+    const { response } = await dialog.showMessageBox(window, { ...options, buttons, defaultId: 0, cancelId: 0 });
+    if (response !== 2 || !check) return response === 1;
+    let detail: string;
+    try {
+      const status = await check();
+      if (!status) detail = t('updateCurrent');
+      else {
+        const phase = status.phase;
+        const key = phase === 'ready' || phase === 'blocked' ? 'updateReadyVersion' : 'updateFound';
+        detail = t(key).replace('{{version}}', status.version);
+        if (status.restriction) detail += '\n' + t(status.restriction);
+        if (phase === 'downloading' || phase === 'verifying') detail += '\n' + t(phase === 'downloading' ? 'updateDownloading' : 'updateVerifying');
+      }
+    } catch {
+      detail = t('updateCheckFailed');
+    }
+    if (!window.isDestroyed())
+      await dialog.showMessageBox(window, { message: t('checkForUpdates'), detail, buttons: [t('close')] });
+    return false;
+  }
+
   async function restartWorkbench(showAbout: boolean) {
     if (active || installing || quitting) return;
     active = true;
     let preparing = false;
     try {
-      const restart = t('restartApp');
       if (showAbout && process.platform === 'win32') {
-        const { response } = await dialog.showMessageBox(window, {
+        if (!await aboutChoice({
           message: app.getName(), detail: t('appVersion') + ' ' + app.getVersion() + '\n© CELFS',
-          buttons: [t('close'), restart], defaultId: 0, cancelId: 0,
-        });
-        if (response !== 1) return;
+        })) return;
       } else if (showAbout) {
         const plist = join(resources, '../Info.plist');
         const field = async (name: string) => (await promisify(execFile)('/usr/bin/plutil', ['-extract', name, 'raw', plist])).stdout.trim();
@@ -147,12 +170,10 @@ export function setupAbout(window: BrowserWindow, command: (action: 'restart' | 
         ]);
         // Read the running app's icon directly. The macOS file icon loader traps on the large size.
         const icon = nativeImage.createFromNamedImage('NSImageNameApplicationIcon');
-        const { response } = await dialog.showMessageBox(window, {
+        if (!await aboutChoice({
           type: 'none', icon: icon.isEmpty() ? undefined : icon, message: app.getName(),
           detail: t('appVersion') + ' ' + app.getVersion() + (signature ? ' (' + signature + ')' : '') + '\n' + copyright,
-          buttons: [t('close'), restart], defaultId: 0, cancelId: 0,
-        });
-        if (response !== 1) return;
+        })) return;
       }
       const execPath = process.platform === 'win32' ? process.execPath : await localExecutable(resources);
       preparing = true;
@@ -202,6 +223,7 @@ export function setupAbout(window: BrowserWindow, command: (action: 'restart' | 
     Menu.setApplicationMenu(menu);
   }
   return {
+    setUpdateCheck(check: typeof checkUpdates) { checkUpdates = check; },
     prepareInstall: () => prepareStop('update'),
     begin() {
       if (active || installing || quitting || guard !== 'clear') return false;

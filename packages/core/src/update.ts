@@ -1,3 +1,5 @@
+import type { Language } from '@twist/types';
+
 export interface ReleaseBuild {
   version: string;
   build: number;
@@ -33,11 +35,15 @@ export function newerBuild(next: ReleaseBuild, current: ReleaseBuild) {
 }
 
 export type UpdatePhase = 'available' | 'downloading' | 'verifying' | 'ready' | 'installing' | 'failed' | 'blocked';
+export type UpdateNotes = Partial<Record<Language, { title?: string; summary?: string }>>;
+export type UpdateRestriction = 'updateUnsigned' | 'updateLocation' | 'updateWindows';
 export interface UpdateStatus {
   phase: UpdatePhase;
   version: string;
-  build: number;
+  build?: number;
   progress: number;
+  notes?: UpdateNotes;
+  restriction?: UpdateRestriction;
 }
 export type RestartGuard = 'busy' | 'offline' | 'drafts' | 'handoff' | 'clear';
 export interface StopItem {
@@ -53,7 +59,7 @@ export interface StopItem {
 export interface UpdateBridge {
   locate: (callback: (session?: string) => void) => () => void;
   guard: (language: string, state: RestartGuard) => void;
-  watch: (callback: (status: UpdateStatus) => void) => () => void;
-  download: () => void;
+  watch: (callback: (status?: UpdateStatus) => void) => () => void;
+  download: (version: string) => void;
   install: () => void;
 }

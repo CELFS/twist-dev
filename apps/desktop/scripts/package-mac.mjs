@@ -2,13 +2,18 @@
 // Run from the workspace root with: pnpm package:mac
 // With a configured Developer ID and notarization, run from a clean checkout:
 // TWIST_TEAM_ID=<team> TWIST_BUILD=<sequence> node apps/desktop/scripts/package-mac.mjs --release
+// For a stable ZIP, sign its manifest with ~/.config/twist-dev/release-signing/update-ed25519.pem:
+// node apps/desktop/scripts/package-mac.mjs --sign-update
+// TWIST_UPDATE_NOTES points to a JSON object with optional zh and en entries containing title and summary.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { signArchive } from './sign-update.mjs';
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { prepare } from './prepare-runtime.mjs';
 import { bundleVersion, releaseBuild, releaseName } from '../../../packages/core/src/update.ts';
-import { publishLocal } from './local-build.mjs';
+import { publishLocal, verifyPair } from './local-build.mjs';
+import { metadataLimit, stableVersion, updateNotes } from '../src/update-manifest.ts';
 
 if (process.platform !== 'darwin') throw new Error('Run the macOS build on macOS.');
 const desktop = resolve(import.meta.dirname, '..');
@@ -20,6 +25,39 @@ const version = JSON.parse(await readFile(join(root, 'package.json'), 'utf8')).v
 const productName = 'Twist Dev';
 const arch = process.arch;
 const distribution = process.argv.includes('--release');
+const signing = process.argv.includes('--sign-update');
+if (signing && (distribution || !stableVersion.test(version))) throw new Error('Check stable update signing options.');
+const notes = (distribution || signing) && process.env.TWIST_UPDATE_NOTES
+  ? updateNotes(JSON.parse(await readFile(process.env.TWIST_UPDATE_NOTES, 'utf8'))) : undefined;
+
+async function writeMetadata(path, data) {
+  const bytes = Buffer.from(JSON.stringify(data));
+  if (bytes.length >= metadataLimit) throw new Error('Update metadata is too large.');
+  await writeFile(path, bytes, signing ? { flag: 'wx' } : undefined);
+}
+
+// Sign exactly the final local archive, even if a later build changes the latest link.
+async function signStable() {
+  const directory = join(dist, version);
+  const build = await realpath(join(directory, 'latest'));
+  const hash = build.slice(build.lastIndexOf('/') + 1);
+  if (!/^[a-f0-9]{40}$/.test(hash) || build !== join(directory, 'builds', hash)) throw new Error('Invalid build path');
+  const name = 'Twist-Dev-' + version + '-mac-' + arch;
+  const archive = join(build, name + '.zip');
+  const product = join(build, arch === 'arm64' ? 'mac-arm64' : 'mac', productName + '.app');
+  if (await realpath(archive) !== archive || await realpath(product) !== product) throw new Error('Invalid build links');
+  const stage = await mkdtemp(join(dist, '.verify-'));
+  try {
+    await verifyPair(stage, product, archive, hash, version);
+    const envelope = await signArchive(archive, name + '.zip', version, arch, notes);
+    const manifest = join(build, name + '.json');
+    await writeMetadata(manifest, envelope);
+    console.log(archive, manifest);
+  } finally {
+    await rm(stage, { recursive: true, force: true });
+  }
+}
+
 if (version !== metadata.version || metadata.devDependencies.electron !== (await readFile(join(electron, 'version'), 'utf8')).trim()) {
   throw new Error('Check the desktop, workspace and installed Electron versions.');
 }
@@ -66,6 +104,11 @@ function releaseIdentity() {
   };
   if (!releaseBuild(identity)) throw new Error('Check the version, signing team and release build number.');
   return identity;
+}
+
+if (signing) {
+  await signStable();
+  process.exit(0);
 }
 
 const release = distribution ? releaseIdentity() : undefined;
@@ -122,7 +165,7 @@ try {
   execFileSync('/usr/bin/ditto', ['-c', '-k', '--keepParent', product, archive]);
   if (release) {
     const sha256 = createHash('sha256').update(await readFile(archive)).digest('hex');
-    await writeFile(join(output, name + '.json'), JSON.stringify({ ...release, sha256 }));
+    await writeMetadata(join(output, name + '.json'), { ...release, sha256, notes });
   }
   if (release) console.log(product, archive);
   else await publishLocal(stage, product, archive, version);

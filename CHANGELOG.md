@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.76
+
+- Introduce the first stable open-source version under the MIT License, with a link to the repository on first launch.
+- Check for newer stable releases on desktop startup, every six hours and from About. Open the status bar badge to review an update.
+- Verify Mac updates with the project's signing key before downloading. Confirm installation separately after the package checks pass. Windows supports update checks only.
+- Inspect line history in read-only diffs and open compact commit details in the editor or diff.
+- Keep wrapped command input when clearing the terminal. Hover over links and use Command-click or Ctrl-click to open URLs or navigate to workspace files and folders.
+
 ## 0.1.75
 
 - Publish a local Git repository with no remotes to GitHub from the Git panel.

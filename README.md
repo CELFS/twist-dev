@@ -27,13 +27,21 @@ I’ve enjoyed building Twist Dev. I hope it makes it easier for you to pick up 
 
 ## Download and install
 
-**0.1.76 is planned as the first stable open-source release of Twist Dev under the [MIT License](LICENSE).** Check [GitHub Releases](https://github.com/CELFS/twist-dev/releases) for available builds and installation notes. Choose the download for your operating system and CPU under **Assets**.
+**0.1.76 is the first stable open-source version of Twist Dev under the [MIT License](LICENSE).** Check [GitHub Releases](https://github.com/CELFS/twist-dev/releases) for available builds and installation notes. Choose the download for your operating system and CPU under **Assets**.
 
-On a **Mac with Apple silicon**, download the ZIP ending in `-mac-arm64.zip`, extract it and open **Twist Dev.app**. The app includes Node.js and starts the local service automatically. Make sure Git and your project’s package manager are on your PATH.
+On a **Mac with Apple silicon**, download the ZIP ending in `-mac-arm64.zip`, extract it to a writable folder and open **Twist Dev.app**. This build is ad hoc signed and has no Apple notarization. macOS may prevent it from opening. The app includes Node.js and starts the local service automatically. Make sure Git and your project’s package manager are on your PATH.
 
-**Coming from 0.1.75?** The only app download for [v0.1.75](https://github.com/CELFS/twist-dev/releases/tag/v0.1.75) is an Apple silicon ZIP. The app is ad hoc signed and has no Apple notarization. It cannot update itself. When a release that supports in-app updates becomes available, quit the old app and install the new one manually. After that, follow the prompts in the app when it offers an update.
+**Coming from 0.1.75?** The Apple silicon ZIP for [v0.1.75](https://github.com/CELFS/twist-dev/releases/tag/v0.1.75) cannot update itself. Quit the old app and install 0.1.76 manually.
 
-The [Windows x64 build instructions](#package-for-windows-x64) cover creating an installer from source.
+On **Windows x64**, use the unsigned installer ending in `-win-x64.exe`. You can also [build the installer from source](#package-for-windows-x64).
+
+### Desktop updates
+
+The desktop app checks GitHub Releases on startup and every six hours. Choose **About Twist Dev → Check for updates** to check manually. A newer stable release with a matching download appears in the lower-left status bar. Select **New version** to see the details. Closing the card or choosing **Later** keeps the badge in place.
+
+On macOS, **Update now** downloads the ZIP only when the app can verify its release manifest with the built-in project key. Twist Dev checks the file size, SHA-256 digest, app signature, identifier, architecture and version. Save your work and finish running tasks before choosing **Restart and install**. Installation requires a writable, extracted copy of the app. Local build archives stay untouched.
+
+Windows checks for updates only. Install a new version manually from GitHub Releases. The browser client has no desktop update controls.
 
 ## Get started
 
@@ -46,7 +54,7 @@ The [Windows x64 build instructions](#package-for-windows-x64) cover creating an
 
 [Projects](#projects-and-worktrees) · [Git and files](#git-and-files) · [Services](#running-services) · [Reviews](#reviewing-multiple-projects) · [Notes](#project-notes) · [Terminals](#terminals) · [Local data](#local-data)
 
-This guide covers the source code for the upcoming 0.1.76 release. The v0.1.75 download predates the line history and compact commit details shown above, the fix that preserves wrapped input when clearing the terminal, and the links that underline on hover in terminal output.
+This guide covers Twist Dev 0.1.76. The v0.1.75 download predates the line history and compact commit details shown above, the fix that preserves wrapped input when clearing the terminal, and the links that underline on hover in terminal output.
 
 ### Workbench
 

@@ -1012,6 +1012,8 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
       </div>
       {notices.banners}
       <footer className="statusbar flex items-center gap-2 text-xs">
+        {client === 'desktop' && <UpdateButton drafts={restartDrafts}
+          offline={disabled} busy={saving || !!pending || !!check || output.busy} transferring={transferring} />}
         <div className="status-left">
           {git.project && <BranchStatus key={git.project.id} git={git} drafts={blocked(git.project.id)}
             projects={projects} jump={search.disabled || replacing ? undefined : id => select(id, undefined, 'resume')}
@@ -1029,8 +1031,6 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
             }}><Activity size={14} aria-hidden />{running.length}</button></InlineTip>}
           {active && <EditorStatus key={JSON.stringify([visit, active.project, active.path])} report={metrics} />}
         </div>
-        {client === 'desktop' && <UpdateButton drafts={restartDrafts}
-          offline={disabled} busy={saving || !!pending || !!check || output.busy} transferring={transferring} />}
         {notices.bell}
         {status(output.showOutput)}
         {state && <StatusClock mode={state.preferences.clock} />}

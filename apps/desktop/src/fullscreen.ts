@@ -18,7 +18,7 @@ if (process.isMainFrame) {
   });
   document.addEventListener('click', event => {
     if (!event.isTrusted || !navigator.userActivation.isActive || !(event.target instanceof Element)) return;
-    const link = event.target.closest<HTMLAnchorElement>('.markdown-view a[target="_blank"][href]');
+    const link = event.target.closest<HTMLAnchorElement>('.markdown-view a[target="_blank"][href], .update-card a[href="https://github.com/CELFS/twist-dev"]');
     if (!link) return;
     event.preventDefault();
     ipcRenderer.send('open-markdown-link', link.href);
