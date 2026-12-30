@@ -2,6 +2,7 @@ import { typescript as ts, type SourceFile } from 'monaco-editor/languages/featu
 import { remoteScripts } from './script-channel.ts';
 import { scriptDefinition } from './script-definition.ts';
 import { scriptTokens } from './script-tokens.ts';
+import { scriptIssues } from './script-issues.ts';
 
 type Service = ReturnType<typeof ts.createLanguageService>;
 const flow = new Set(['if', 'else', 'switch', 'case', 'default', 'for', 'do', 'while', 'break', 'continue',
@@ -101,7 +102,8 @@ function analyze(name: string, text: string, folding: boolean) {
     let spans = null, tokens = null;
     try { if (folding) spans = ranges(service, name, text); } catch {}
     try { tokens = highlight(service, name, text); } catch {}
-    return { spans, tokens };
+    const syntax = folding ? scriptIssues(service.getSyntacticDiagnostics(name)) : [];
+    return { spans, tokens, syntax };
   } finally { service.dispose(); }
 }
 
@@ -112,6 +114,6 @@ self.onmessage = ({ data }) => {
       .then(result => self.postMessage(result), () => self.postMessage(undefined));
     return;
   }
-  const { spans, tokens } = analyze(name, text, folding);
-  self.postMessage({ version, spans, tokens }, { transfer: tokens ? [tokens.buffer] : [] });
+  const { spans, tokens, syntax } = analyze(name, text, folding);
+  self.postMessage({ version, spans, tokens, syntax }, { transfer: tokens ? [tokens.buffer] : [] });
 };

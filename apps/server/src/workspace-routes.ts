@@ -10,6 +10,8 @@ import { searchInWorker } from './search-dispatch.ts';
 import { asset, htmlPreviews } from './html-preview.ts';
 import { changeFile, inspectEntry } from './file-actions.ts';
 import { projectFiles } from './files.ts';
+import { dependencyTypes } from './dependency-types.ts';
+import { projectLint } from './project-lint.ts';
 import { ChangeError, projectChanges, clearDiffPages } from './git/changes.mjs';
 import type { branchGuard } from './branch-guard.ts';
 import type { createProjects } from './projects.ts';
@@ -17,6 +19,7 @@ import type { createProjects } from './projects.ts';
 type Body = Record<string, string>;
 const destination = ['path', 'to', 'version', 'projectVersion'];
 const actions = {
+  readDeclaration: ['path', 'version'], lint: ['path', 'text', 'consent'],
   create: ['path', 'projectVersion'], copy: destination, move: destination, inspect: ['path'], reveal: ['path'],
   previewHtml: ['path'], markdownImage: ['path'], list: ['path'], read: ['path', 'version'], save: ['path', 'version', 'text'],
 };
@@ -24,6 +27,7 @@ const actions = {
 export function workspaceRoutes(app: FastifyInstance, registry: () => ReturnType<typeof createProjects>, notify: (id: number) => void,
   branches: ReturnType<typeof branchGuard>) {
   const previews = htmlPreviews();
+  const lint = projectLint();
   const reads = new Set<AbortController>();
   function abortReads() {
     for (const controller of reads) controller.abort();
@@ -142,6 +146,11 @@ export function workspaceRoutes(app: FastifyInstance, registry: () => ReturnType
             observe(id, repo.gitDir);
             if (repo.common !== repo.gitDir) observe(id, repo.common);
           });
+          if (action === 'lint' || action === 'readDeclaration') {
+            reply.header('Cache-Control', 'no-store');
+            return action === 'lint' ? lint(project, data.path!, data.text!, data.consent!, controller.signal)
+              : dependencyTypes(project, data.path!, data.version!, controller.signal);
+          }
           if (action === 'markdownImage') {
             const image = await asset(project, null, data.path!);
             return { src: 'data:' + image.type + ';base64,' + image.data.toString('base64') };
@@ -158,7 +167,7 @@ export function workspaceRoutes(app: FastifyInstance, registry: () => ReturnType
         }, git && (action === 'commitStaged' || action === 'undoCommit' || action === 'switchBranch' ||
           action === 'createBranch' || action === 'mergeBranch' || action === 'stashChanges') ? { action } : remote);
       } catch (error) {
-        if (!git && ['read', 'inspect', 'reveal'].includes(action) && (error as NodeJS.ErrnoException).code === 'ENOENT') {
+        if (!git && ['read', 'readDeclaration', 'inspect', 'reveal'].includes(action) && (error as NodeJS.ErrnoException).code === 'ENOENT') {
           return reply.code(409).send({ error: 'fileMissing' });
         }
         const code = error instanceof ProjectError || error instanceof ChangeError ? error.message : git ? 'gitFailed' : 'fileFailed';

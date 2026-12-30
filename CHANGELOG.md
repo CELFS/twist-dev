@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.74
+
+- Check JavaScript and TypeScript syntax and TypeScript types as you edit, including unsaved drafts.
+- Hover over an underline for details or click an error or warning count in the status bar to jump to its first occurrence.
+- Enable local ESLint for a trusted project until the service stops.
+- Follow definitions into verified pnpm declarations and use them for type checking.
+
 ## 0.1.73
 
 - See the author, time and commit summary for the current line, even when unsaved edits shift the original text.

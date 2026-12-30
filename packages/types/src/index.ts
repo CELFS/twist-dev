@@ -400,7 +400,13 @@ export type GitAction =
   | { action: 'undoCommit'; oid: string; version: string; projectVersion: string }
   | { action: 'revertCommit'; oid: string; page: string; version: string }
   | { action: 'fetchRemote' | 'pullBranch' | 'pullRebase' | 'pushBranch' | 'publishBranch'; remote: string; version: string };
-export interface FileContent { text: string; version: string }
+export type LintResult =
+  | { state: 'lintPermission'; token: string }
+  | { state: 'lintUnavailable' | 'lintFailed' }
+  | { state: 'lintActive'; messages: { line: number; column: number; endLine?: number; endColumn?: number;
+      severity: 1 | 2; message: string; ruleId?: string }[] };
+
+export interface FileContent { text: string; version: string; readOnly?: boolean }
 export interface DirectoryItem { name: string; directory: boolean }
 export type FileMutation = { projectVersion: string } & (
   | { action: 'create'; path: string }

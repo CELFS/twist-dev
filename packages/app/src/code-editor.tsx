@@ -5,6 +5,8 @@ import 'monaco-editor/features/codicon/register.js';
 import 'monaco-editor/editor/contrib/folding/browser/folding.js';
 import 'monaco-editor/editor/contrib/semanticTokens/browser/documentSemanticTokens.js';
 import { scriptFeatures } from './script-folding';
+import { scriptDiagnostics } from './script-diagnostics';
+import { watchLint } from './editor-lint';
 import { editorTheme, editorThemeName } from './editor-theme';
 import { watchEditor, type ReportMetrics } from './editor-status';
 import { useLineBlame, type LineHistory } from './line-blame';
@@ -36,6 +38,7 @@ import 'monaco-editor/features/quickCommand/register.js';
 import 'monaco-editor/features/bracketMatching/register.js';
 import 'monaco-editor/features/anchorSelect/register.js';
 import 'monaco-editor/features/gotoError/register.js';
+import 'monaco-editor/features/hover/register.js';
 import 'monaco-editor/features/codeAction/register.js';
 import 'monaco-editor/features/format/register.js';
 import 'monaco-editor/features/clipboard/register.js';
@@ -103,6 +106,7 @@ export default function CodeEditor({ project, tabs, openDefinition, models, metr
   const follow = useEffectEvent(openDefinition);
   const onSave = useEffectEvent(save);
   const onChange = useEffectEvent(change);
+  const currentTabs = useEffectEvent(() => tabs);
   const comparing = compare !== undefined;
   useImperativeHandle(commands, () => () => {
     const view = instance.current;
@@ -118,6 +122,7 @@ export default function CodeEditor({ project, tabs, openDefinition, models, metr
     if (modelText.current !== text) clearLastEdit(position);
     modelText.current = text;
     const script = scriptFeatures(model, path, !comparing);
+    const diagnostics = !comparing && script ? scriptDiagnostics(model, path, script, project, currentTabs) : undefined;
     let diskScript: ReturnType<typeof scriptFeatures>;
     const columns = (width: number) => width < 480 ? 30 : width < 760 ? 55 : 90;
     let maxColumn = columns(host.current!.clientWidth);
@@ -166,9 +171,12 @@ export default function CodeEditor({ project, tabs, openDefinition, models, metr
           ({ selectionStartLineNumber, selectionStartColumn, positionLineNumber, positionColumn }));
     }
     rememberSelection();
-    const stopMetrics = !diff && metrics.current ? watchEditor(view, model, metrics.current, notify => {
+    const stopMetrics = !diff && metrics.current ? watchEditor(view, model, metrics.current, (notify, lint) => {
+      const stopLint = diagnostics && owner && script ? watchLint(model, path, owner, script, lint) : undefined;
       function sync() {
+        const version = model.getVersionId();
         const markers = editor.getModelMarkers({ resource: model.uri });
+        if (diagnostics) markers.sort((a, b) => a.startLineNumber - b.startLineNumber || a.startColumn - b.startColumn);
         notify(([MarkerSeverity.Error, MarkerSeverity.Warning] as const).flatMap(severity => {
           const matches = markers.filter(item => item.severity === severity);
           const first = matches[0];
@@ -178,7 +186,7 @@ export default function CodeEditor({ project, tabs, openDefinition, models, metr
             count: matches.length,
             detail: matches.slice(0, 5).map(item => item.startLineNumber + ':' + item.startColumn + ' ' + item.message).join('\n'),
             open() {
-              if (model.isDisposed()) return;
+              if (model.isDisposed() || model.getVersionId() !== version || view.inComposition) return;
               const start = { lineNumber: first.startLineNumber, column: first.startColumn };
               view.setPosition(start);
               view.revealPositionInCenter(start);
@@ -188,9 +196,10 @@ export default function CodeEditor({ project, tabs, openDefinition, models, metr
         }));
       }
       sync();
-      return editor.onDidChangeMarkers(resources => {
+      const subscription = editor.onDidChangeMarkers(resources => {
         if (resources.some(uri => uri.toString() === model.uri.toString())) sync();
       });
+      return { dispose() { subscription.dispose(); stopLint?.(); } };
     }) : undefined;
     const cursor = view.onDidChangeCursorSelection(rememberSelection);
     const scroll = view.onDidScrollChange(remember);
@@ -208,6 +217,7 @@ export default function CodeEditor({ project, tabs, openDefinition, models, metr
       stopTheme();
       stopMetrics?.();
       resizeMap?.dispose();
+      diagnostics?.();
       script?.dispose();
       diskScript?.dispose();
       cursor.dispose();

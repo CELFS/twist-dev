@@ -1,7 +1,7 @@
 import { createRef, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { BookOpen, CodeXml, Keyboard, RefreshCw, Save, WrapText, X } from 'lucide-react';
 import { workspaceRequest } from '@twist/client';
-import { commandHint, routes } from '@twist/core';
+import { commandHint, dependencyTypePath, routes } from '@twist/core';
 import { useLocale } from '@twist/i18n';
 import type { EditorPosition, FileContent, FileDraft } from '@twist/types';
 import { IconButton, Loading, Modal, Spinner } from '@twist/ui';
@@ -148,8 +148,9 @@ export function FileView({ open, tabs, openDefinition, autoSave, models, metrics
 
   useLiveRead(connected && !saving ? id : undefined, JSON.stringify([path, retry]), async signal => {
     try {
+      const action = path.endsWith('.json') || !dependencyTypePath(path) ? 'read' : 'readDeclaration';
       const result = await workspaceRequest<FileContent>(routes.files, id,
-        { action: 'read', path, version: disk?.version ?? base?.version ?? '' }, signal);
+        { action, path, version: disk?.version ?? base?.version ?? '' }, signal);
       if (signal.aborted || latest.current.saving) return;
       if ('text' in result) {
         // Replacing the model or opening a comparison would interrupt the input method.
@@ -204,7 +205,7 @@ export function FileView({ open, tabs, openDefinition, autoSave, models, metrics
     setCancel(false);
   }
   async function save(reviewed = false) {
-    if (composingNow.current || paused || !connected || !base || !latest.current.dirty || latest.current.cancel ||
+    if (composingNow.current || paused || !connected || !base || base.readOnly || disk?.readOnly || !latest.current.dirty || latest.current.cancel ||
       latest.current.saving || (disk && !reviewed)) return;
     latest.current.saving = true;
     setSaving(true);
@@ -253,7 +254,8 @@ export function FileView({ open, tabs, openDefinition, autoSave, models, metrics
           latest.current.cancel = true;
           setCancel(true);
         }}>{t('cancel')}</button>}
-        {!disk && <IconButton label={t('save')} hint={commandHint('editor', 'save', navigator.platform.startsWith('Mac'))}
+        {base.readOnly && <span className="muted">{t('readOnly')}</span>}
+        {!disk && !base.readOnly && <IconButton label={t('save')} hint={commandHint('editor', 'save', navigator.platform.startsWith('Mac'))}
           loading={saving} disabled={composing || paused || !connected || !dirty}
           onMouseDown={event => { if (event.button === 0) event.preventDefault(); }} onClick={() => void save()}>
           <Save size={16} />
@@ -278,7 +280,7 @@ export function FileView({ open, tabs, openDefinition, autoSave, models, metrics
       <button disabled={composing || paused || saving} className="action" onClick={() => {
         setBase(disk); setText(disk.text); setDisk(undefined); protect(false); setSaveError('');
       }}>{t('useDisk')}</button>
-      <button disabled={composing || paused || saving || !connected || !dirty} className="action primary" aria-busy={saving} onClick={() => void save(true)}>
+      <button disabled={composing || paused || saving || !connected || !dirty || disk.readOnly} className="action primary" aria-busy={saving} onClick={() => void save(true)}>
         {saving && <Spinner size={14} />}{t('saveReviewed')}
       </button>
     </div>}
@@ -287,7 +289,7 @@ export function FileView({ open, tabs, openDefinition, autoSave, models, metrics
       <IconButton label={t('refresh')} onClick={() => setRetry(n => n + 1)}><RefreshCw size={14} /></IconButton></p>}
     {base ? <Suspense fallback={<Loading label={t('loading')} />}>
       {showMarkdown ? <MarkdownView id={id} path={path} text={text} open={open} /> :
-        <CodeEditor project={id} tabs={tabs} openDefinition={openDefinition} models={models} commands={commands} setComposing={composition} metrics={metrics} path={path} jump={jump} text={text} compare={disk?.text} editable={!paused && !cancel && (readable || dirty)} wrap={wrapped} position={position}
+        <CodeEditor project={id} tabs={tabs} openDefinition={openDefinition} models={models} commands={commands} setComposing={composition} metrics={metrics} path={path} jump={jump} text={text} compare={disk?.text} editable={!base.readOnly && !disk?.readOnly && !paused && !cancel && (readable || dirty)} wrap={wrapped} position={position}
           lineHistory={readable && !disk && !paused && !cancel && !saving ? lineHistory : undefined}
           reveal={readable && !disk ? () => reveal(true) : undefined}
           change={value => { latest.current.dirty = value !== base.text; allowAutoSave(autoSave); setText(value); }} save={() => void save()} />}

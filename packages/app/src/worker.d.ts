@@ -3,6 +3,10 @@ declare module '*?worker' {
   export default WorkerConstructor;
 }
 
+declare module 'monaco-editor/languages/features/typescript/lib/lib.js' {
+  export const libFileMap: Record<string, string>;
+}
+
 declare module 'monaco-editor/languages/features/typescript/lib/typescriptServices.js' {
   interface Node {
     parent: Node; name?: Node; expression?: Node; left?: Node; right?: Node; propertyName?: Node; moduleSpecifier?: Node; exportClause?: Node;
@@ -33,6 +37,14 @@ declare module 'monaco-editor/languages/features/typescript/lib/typescriptServic
     start?: number; length?: number; category: number; code: number; messageText: unknown;
   }
   export const typescript: {
+    DiagnosticCategory: { Error: number; Warning: number };
+    flattenDiagnosticMessageText(message: unknown, newline: string): string;
+    preProcessFile(source: string, imports: boolean, js: boolean): { importedFiles: { fileName: string }[] };
+    ScriptTarget: { Latest: number };
+    createSourceFile(name: string, source: string, target: number): SourceFile;
+    getJSXImplicitImportBase(options: object, file: SourceFile): string | undefined;
+    getJSXRuntimeImport(base: string | undefined, options: object): string | undefined;
+    getDefaultLibFileName(options: object): string;
     ModuleResolutionKind: { Bundler: number };
     parseConfigFileTextToJson(name: string, text: string): { config?: object };
     parseJsonConfigFileContent(json: object, host: FileHost & { useCaseSensitiveFileNames: boolean; readDirectory(): string[] },

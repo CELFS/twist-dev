@@ -1,10 +1,12 @@
 import { languages, type editor } from 'monaco-editor/editor';
 import FoldingWorker from './folding-worker.ts?worker';
 import { scriptTokens } from './script-tokens';
+import type { ScriptIssue } from './script-issues';
 
 const analysisLimit = 2 * 1024 * 1024;
 
 interface Analysis {
+  syntax: ScriptIssue[];
   spans: [number, number][] | null;
   tokens: Uint32Array | null;
 }
@@ -91,7 +93,7 @@ export function scriptFeatures(model: editor.ITextModel, path: string, folding: 
       return ranges;
     },
   });
-  return { dispose() {
+  return { analyze, dispose() {
     pending?.finish(null);
     pending = undefined;
     worker?.terminate();

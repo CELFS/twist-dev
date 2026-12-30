@@ -291,6 +291,10 @@ const included = [
   ['0.1.73', 'checkLineBlame', 'files'],
   ['0.1.73', 'checkLineDraft', 'files'],
   ['0.1.73', 'checkLineSwitch', 'git'],
+  ['0.1.74', 'checkScriptSyntax', 'files'],
+  ['0.1.74', 'checkScriptTypes', 'files'],
+  ['0.1.74', 'checkProjectLint', 'files'],
+  ['0.1.74', 'checkDependencyTypes', 'files'],
 ] as const;
 
 export function archiveStore(db: DatabaseSync) {

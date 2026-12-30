@@ -10,6 +10,14 @@ export const servicePort = 4311;
 export const serviceStartExit = { portInUse: 2, exitedEarly: 3, timeout: 4 } as const;
 export const webPort = 4312;
 export const terminalScrollback = 10_000;
+
+export function dependencyTypePath(path: string) {
+  const match = /^((?:.*?\/)?node_modules)\/((?:@[\w.-]+\/)?[\w.-]+)\/(.+)$/.exec(path);
+  if (!match || path.split('/').some(part => part.startsWith('.') || part.includes(':'))) return;
+  const modules = match[1]!, name = match[2]!, file = match[3]!;
+  if (file.split('/').includes('node_modules') || file !== 'package.json' && !/\.d\.[cm]?ts$/.test(file)) return;
+  return { modules, name, file };
+}
 export const serviceOrigin = `http://${loopback}:${servicePort}`;
 export const webOrigin = `http://${loopback}:${webPort}`;
 export function panelSpacing(width: number, framed: boolean) {
