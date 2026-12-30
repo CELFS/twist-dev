@@ -3,6 +3,7 @@ import { Archive, ArrowDownCircle, ArrowUpCircle, CirclePlus, Cloud, CloudDownlo
 import { useLocale } from '@twist/i18n';
 import type { GitAction, GitStatus, GraphBranch, Project } from '@twist/types';
 import { IconButton, Modal, SelectMenu } from '@twist/ui';
+import { BranchStartMenu } from './branch-start-menu';
 import { BranchPicker } from './branch-picker';
 import type { Git } from './git-panel';
 import { useGitRemote } from './git-remote';
@@ -60,7 +61,7 @@ function OperationPanel({ git, projects, jump, project, status, drafts, branches
   const { t } = useLocale();
   const [initial] = useState({ history: status.history, version: status.version, projectVersion: project.version });
   const [name, rename] = useState('');
-  const [source, choose] = useState('');
+  const [source, choose] = useState<string>();
   const [checkout, switchAfter] = useState(false);
   const [noFastForward, forceCommit] = useState(false);
   const [untracked, include] = useState(false);
@@ -87,13 +88,14 @@ function OperationPanel({ git, projects, jump, project, status, drafts, branches
   let label = t(panel);
   if (panel === 'branch' || panel === 'graphMerge') {
     const create = panel === 'branch';
-    const candidates = branches.filter(b => create || !b.current);
-    const selected = candidates.find(b => b.target === source);
-    const options = candidates.map(item => ({ value: item.target, label: item.name,
+    const candidates = create ? branches : branches.filter(b => !b.current);
+    const current = branches.find(b => b.local && b.current);
+    const selected = create && source === undefined ? current : candidates.find(b => b.target === source);
+    const options = create ? [] : candidates.map(item => ({ value: item.target, label: item.name,
       leading: item.local ? <GitBranch size={14} /> : <Cloud size={14} />, trailing: <code>{item.oid.slice(0, 8)}</code> }));
     if (drafts) issue = 'branchDrafts';
     else if (!create && status.files.length) issue = 'graphMergeDirty';
-    else if (!create && selected && (selected.oid === branches.find(b => b.current)?.oid || selected.relation?.behind === 0)) issue = 'graphAlreadyMerged';
+    else if (!create && selected && (selected.oid === current?.oid || selected.relation?.behind === 0)) issue = 'graphAlreadyMerged';
     else if (create && name && candidates.some(b => b.local && b.name === name)) issue = 'graphInvalidBranch';
     else if (selected && (!create || name.trim())) action = create ?
       { action: 'createBranch', version, projectVersion, name, target: selected.target, checkout: String(Number(checkout)) } :
@@ -103,8 +105,9 @@ function OperationPanel({ git, projects, jump, project, status, drafts, branches
       {create && <label>{t('graphBranchName')}<input type="text" autoFocus value={name} onChange={e => rename(e.target.value)} /></label>}
       <div className="graph-action-field">
         <span>{t(create ? 'graphStartAt' : 'graphMergeFrom')}</span>
-        <SelectMenu label={t(create ? 'graphStartAt' : 'graphMergeFrom')} value={selected?.target ?? t('graphChooseBranch')}
-          options={options} onChange={choose} />
+        {create ? <BranchStartMenu branches={branches} selected={selected} choose={choose} /> :
+          <SelectMenu label={t('graphMergeFrom')} value={selected?.target ?? t('graphChooseBranch')}
+            options={options} onChange={choose} />}
         {selected && <code className="muted">{selected.oid.slice(0, 8)}</code>}
       </div>
       {create ? <label><input type="checkbox" checked={checkout} onChange={e => switchAfter(e.target.checked)} />{t('graphCheckout')}</label> :

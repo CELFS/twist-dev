@@ -2,6 +2,7 @@
 
 ## 0.1.69
 
+- Start new branches from the current branch by default and browse local and remote branches by folder.
 - Press and hold a Focus row to reorder it independently of Projects.
 - Show checklist group progress, filter by status and resume focused reviews with guarded navigation.
 

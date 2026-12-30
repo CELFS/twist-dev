@@ -14,7 +14,7 @@ interface Filter {
 
 interface Group { folders: Map<string, Group>; refs: GraphBranch[] }
 
-function branchTree(branches: GraphBranch[]) {
+export function branchTree(branches: GraphBranch[]) {
   const group = (): Group => ({ folders: new Map(), refs: [] });
   const root = group();
   for (const branch of branches) {
