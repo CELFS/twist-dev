@@ -93,6 +93,8 @@ export async function searchFiles(project: Pick<Checkout, 'path' | 'verify'>, mo
   const query = input.trim().toLowerCase();
   const matches: FileMatch[] = [];
   const candidates: FileMatch[] = [];
+  let cursor = options.cursor;
+  let next: FileResults['next'];
   let limited = false;
   let visited = 0;
   let remaining = 64 * maxBytes;
@@ -111,19 +113,25 @@ export async function searchFiles(project: Pick<Checkout, 'path' | 'verify'>, mo
       if (stat.size > remaining) { limited = true; return; }
       remaining -= stat.size;
       const disk = await readText(target, signal, path);
-      const draft = tabs.get(path);
-      const { hits, limited: more } = find!(path, draft?.text ?? disk.text, draft?.version ?? disk.version,
-        !!draft, maxResults - matches.length);
-      matches.push(...hits);
-      limited ||= more;
+      // Consume each batch in directory order, independent of read completion order.
+      return () => {
+        const draft = tabs.get(path);
+        const version = draft?.version ?? disk.version;
+        const resume = options.cursor?.path === path ? options.cursor : undefined;
+        if (resume && resume.version !== version) throw new ProjectError('diskChanged');
+        const skip = resume?.skip ?? 0;
+        const { hits, limited: more } = find!(path, draft?.text ?? disk.text, version, !!draft, maxResults - matches.length, skip);
+        matches.push(...hits);
+        if (more) next = { path, skip: skip + hits.length, version };
+      };
     } catch (error) {
       signal.throwIfAborted();
-      if (error instanceof ProjectError && error.message === 'searchPreviewLimit') throw error;
+      if (options.cursor?.path === path) throw new ProjectError('diskChanged');
     }
   }
   for (const { prefix, rules } of folders) {
     signal.throwIfAborted();
-    if (limited) break;
+    if (limited || next) break;
     const target = prefix ? join(project.path, prefix.slice(0, -1)) : project.path;
     try {
       if (await realpath(target) !== target) continue;
@@ -140,7 +148,13 @@ export async function searchFiles(project: Pick<Checkout, 'path' | 'verify'>, mo
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code !== 'ENOENT') { signal.throwIfAborted(); limited = true; break; }
       }
-      const batch: (() => Promise<void>)[] = [];
+      const batch: (() => ReturnType<typeof inspect>)[] = [];
+      async function flush() {
+        for (const consume of await Promise.all(batch.splice(0).map(read => read()))) {
+          if (next) break;
+          consume?.();
+        }
+      }
       const dir = await opendir(target);
       for await (const entry of dir) {
         signal.throwIfAborted();
@@ -158,13 +172,18 @@ export async function searchFiles(project: Pick<Checkout, 'path' | 'verify'>, mo
         if (!entry.isFile() || !path.startsWith(scope) || (options.opened && !tabs.has(path)) || !filter(path)) continue;
         const score = mode === 'names' && query ? fileScore(path, query) : 1;
         if (!score) continue;
+        if (mode === 'contents' && cursor) {
+          if (path !== cursor.path) continue;
+          cursor = undefined;
+        }
         batch.push(() => inspect(path, score));
-        if (batch.length === 8) await Promise.all(batch.splice(0).map(read => read()));
+        if (batch.length === 8) await flush();
+        if (next) break;
       }
-      await Promise.all(batch.map(read => read()));
+      await flush();
     } catch (error) {
       signal.throwIfAborted();
-      if (!prefix || (error instanceof ProjectError && error.message === 'searchPreviewLimit')) throw error;
+      if (!prefix || (error instanceof ProjectError && ['searchPreviewLimit', 'diskChanged'].includes(error.message))) throw error;
     }
   }
   const order = (a: FileMatch, b: FileMatch) => b.score - a.score || a.path.localeCompare(b.path) || (a.line ?? 0) - (b.line ?? 0) || (a.column ?? 0) - (b.column ?? 0);
@@ -174,8 +193,15 @@ export async function searchFiles(project: Pick<Checkout, 'path' | 'verify'>, mo
     const seen = new Set<string>();
     for (const candidate of wanted) {
       signal.throwIfAborted();
+      if (cursor) {
+        if (candidate.path !== cursor.path) continue;
+        cursor = undefined;
+      }
       if (seen.has(candidate.path)) continue;
-      if (matches.length >= (query ? maxResults : 8 + recent.length)) { if (query) limited = true; break; }
+      if (matches.length >= (query ? maxResults : 8 + recent.length)) {
+        if (query) next = { path: candidate.path, skip: 0 };
+        break;
+      }
       if (seen.size >= 400 || Date.now() > deadline + 1000) { limited = true; break; }
       seen.add(candidate.path);
       try {
@@ -186,5 +212,6 @@ export async function searchFiles(project: Pick<Checkout, 'path' | 'verify'>, mo
   }
   signal.throwIfAborted();
   await project.verify();
-  return { matches: matches.sort(order), limited };
+  if (cursor && !limited) throw new ProjectError('diskChanged');
+  return { matches: matches.sort(order), limited, next };
 }

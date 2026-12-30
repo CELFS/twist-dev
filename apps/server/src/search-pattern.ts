@@ -1,12 +1,17 @@
 import { matchesGlob } from 'node:path';
-import type { FileMatch, SearchOptions } from '@twist/types';
+import type { FileMatch, SearchCursor, SearchOptions } from '@twist/types';
 import { ProjectError } from './directories.ts';
 import { safePath, sensitive } from './git/changes.mjs';
 
-export function searchOptions(raw?: string): SearchOptions {
+type PageOptions = SearchOptions & { cursor?: SearchCursor };
+export function searchOptions(raw?: string): PageOptions {
   if (!raw) return { directory: '', include: '', exclude: '', opened: false, caseSensitive: false,
     regex: false, wholeWord: false, tabs: [] };
-  const opt: SearchOptions = JSON.parse(raw);
+  const opt: PageOptions = JSON.parse(raw);
+  const cursor = opt?.cursor;
+  if (cursor !== undefined && (!cursor || typeof cursor.path !== 'string' || !safePath(cursor.path) ||
+    sensitive(cursor.path) || !Number.isSafeInteger(cursor.skip) || cursor.skip < 0 ||
+    (cursor.version !== undefined && typeof cursor.version !== 'string'))) throw new ProjectError('searchScopeError');
   if (!opt || [opt.directory, opt.include, opt.exclude].some(value => typeof value !== 'string' || value.length > 300) ||
     (opt.directory && !safePath(opt.directory)) ||
     [opt.opened, opt.caseSensitive, opt.wholeWord, opt.regex].some(value => typeof value !== 'boolean') ||
@@ -53,7 +58,7 @@ export function matcher(query: string, options: SearchOptions) {
   try { expression = new RegExp(pattern, options.caseSensitive ? 'gmu' : 'gimu'); }
   catch { throw new ProjectError('invalidPattern'); }
   let previewBytes = 0;
-  return (path: string, text: string, version: string, draft: boolean, room: number) => {
+  return (path: string, text: string, version: string, draft: boolean, room: number, skip = 0) => {
     const hits: FileMatch[] = [];
     let count = 0, line = 1, start = 0;
     const breaks = text.matchAll(/\r\n?|\n/g);
@@ -73,12 +78,14 @@ export function matcher(query: string, options: SearchOptions) {
       // A CRLF pair has no intermediate caret position in the editor.
       if (!before && text[from - 1] === '\r' && text[from] === '\n') continue;
       count++;
-      if (hits.length >= room) continue;
+      if (count <= skip || hits.length >= room) continue;
       const to = from + before.length;
       const first = position(from);
       const snippet = text.slice(Math.max(start, from - 30), Math.min(next?.index ?? text.length, from + 110));
       const end = position(to);
-      const hit: FileMatch = { path, score: 0, ...first, endLine: end.line, endColumn: end.column, snippet };
+      const offset = Math.min(30, first.column - 1);
+      const hit: FileMatch = { path, score: 0, ...first, endLine: end.line, endColumn: end.column, snippet,
+        highlight: [offset, Math.min(snippet.length, offset + before.length)] };
       if (options.replacement !== undefined) {
         if (before.length > 65536 || (options.regex && options.replacement.includes('$') &&
           match.reduce((length, value) => Math.max(length, value?.length ?? 0), 0) * options.replacement.length > 2097152)) {
@@ -92,6 +99,6 @@ export function matcher(query: string, options: SearchOptions) {
       hits.push(hit);
     }
     for (const hit of hits) hit.occurrences = count;
-    return { hits, limited: count > hits.length };
+    return { hits, limited: count > skip + hits.length };
   };
 }

@@ -13,11 +13,13 @@ export interface SearchOptions {
   replacement?: string;
 }
 export interface FileMatch {
+  highlight?: [number, number];
   endLine?: number; endColumn?: number; occurrences?: number;
   edit?: { from: number; to: number; before: string; after: string; version: string; draft: boolean };
   path: string; score: number; line?: number; column?: number; snippet?: string;
 }
-export interface FileResults { matches: FileMatch[]; limited: boolean }
+export interface SearchCursor { path: string; skip: number; version?: string }
+export interface FileResults { matches: FileMatch[]; limited: boolean; next?: SearchCursor }
 export interface FileDraft { base: FileContent; text: string }
 export interface OpenFile {
   order?: Partial<Record<'strip' | 'opened' | 'pinned', number>>;

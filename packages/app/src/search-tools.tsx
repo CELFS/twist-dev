@@ -1,5 +1,5 @@
 import { Disclosure } from './disclosure';
-import { ArrowDown, ArrowUp, CaseSensitive, ListFilter, Regex, Replace, ReplaceAll, WholeWord } from 'lucide-react';
+import { ArrowDown, ArrowUp, CaseSensitive, ChevronDown, ChevronRight, Ellipsis, Regex, Replace, ReplaceAll, WholeWord } from 'lucide-react';
 import { useLocale } from '@twist/i18n';
 import { IconButton } from '@twist/ui';
 import type { SearchOptions } from '@twist/types';
@@ -21,8 +21,18 @@ export function MatchFlags({ settings, change }: Filters) {
   </div>;
 }
 
+export function ToggleReplace({ settings, change }: Filters) {
+  const { t } = useLocale();
+  const replacing = settings.replacement !== undefined;
+  return <IconButton label={t('replaceText')} aria-expanded={replacing} aria-pressed={replacing}
+    onClick={() => change({ ...settings, replacement: replacing ? undefined : '' })}>
+    {replacing ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+  </IconButton>;
+}
+
 export function SearchTools({ settings, change, contents, expanded, expand, filter, setFilter, count, index,
-  step, preview, disabled, limited }: Filters & {
+  step, preview, disabled, limited, children }: Filters & {
+  children: React.ReactNode;
   contents: boolean; expanded: boolean; expand: (next: boolean) => void;
   filter: string; setFilter: (text: string) => void;
   count: number; index: number; step: (delta: number) => void;
@@ -31,12 +41,11 @@ export function SearchTools({ settings, change, contents, expanded, expand, filt
   const { t } = useLocale();
   const replacing = settings.replacement !== undefined;
   return <>
-    <div className="search-flags">
+    <div className="search-flags search-commands">
+      {children}
       <IconButton label={t('resultFilters')} aria-expanded={expanded}
         aria-pressed={!!(settings.directory || settings.include || settings.exclude || settings.opened || filter)}
-        onClick={() => expand(!expanded)}><ListFilter size={15} /></IconButton>
-      {contents && <IconButton label={t('replaceText')} aria-expanded={replacing} aria-pressed={replacing}
-        onClick={() => change({ ...settings, replacement: replacing ? undefined : '' })}><Replace size={15} /></IconButton>}
+        onClick={() => expand(!expanded)}><Ellipsis size={15} /></IconButton>
       <span role="status" className="muted ml-auto truncate tabular-nums">
         {!!count && t('resultPosition', { index: index + 1, count })}
       </span>
@@ -52,9 +61,11 @@ export function SearchTools({ settings, change, contents, expanded, expand, filt
     <Disclosure open={expanded}><div className="search-filters flex flex-col gap-1">
       <label className="flex items-center gap-1"><input type="checkbox" checked={settings.opened}
         onChange={e => change({ ...settings, opened: e.target.checked })} />{t('onlyOpenFiles')}</label>
-      {(['directory', 'include', 'exclude'] as const).map(key => <input key={key} maxLength={300}
-        value={settings[key]} aria-label={t('filter-' + key)} placeholder={t('filter-' + key)}
-        onChange={e => change({ ...settings, [key]: e.target.value })} />)}
+      {(['include', 'exclude', 'directory'] as const).map(key => <label key={key}>
+        {key !== 'directory' && <span className="muted">{t(key === 'include' ? 'filesToInclude' : 'filesToExclude')}</span>}
+        <input maxLength={300} value={settings[key]} aria-label={t('filter-' + key)} placeholder={t('filter-' + key)}
+          onChange={e => change({ ...settings, [key]: e.target.value })} />
+      </label>)}
       <input value={filter} maxLength={200} aria-label={t('filterHits')} placeholder={t('filterHits')}
         onChange={e => setFilter(e.target.value)} />
     </div></Disclosure>

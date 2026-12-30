@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.70
+
+- Group search matches by project and file, highlight matches and open results in a separate tab.
+- Refine searches with inline match options and scope filters, dismiss results and load additional batches.
+
 ## 0.1.69
 
 - Highlight the current branch, remember collapsed folders per project, copy branch names and show shared commit labels and unpublished branches.

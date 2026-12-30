@@ -43,6 +43,7 @@ import { EditorModels } from './editor-models';
 import { comparison as comparisonSource, navigation, removeLocations, trail, visitLocation, type Direction, type Source } from './navigation';
 import { EditorStatus, type ReportMetrics } from './editor-status';
 import type { Replacement } from './search-replace';
+import { ResultDocument, SearchTab, type ResultSheet } from './search-results';
 import { FileSearch } from './file-search';
 import './source.css';
 
@@ -169,6 +170,8 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
     if (graphPreview) previewGraphFile();
     if (id !== right && (id === 'details' || id === 'files' || id === 'records' || id === 'review')) saveShared({ rightTab: id });
   }
+  const [sheet, setSheet] = useState<ResultSheet>();
+  const [readingResults, readResults] = useState(false);
   const records = useRecordTabs(projects, state?.noteRevision ?? 0, current, !!shared.allNotes, right === 'records',
     show => navigate(undefined, selected, show));
   const review = useReview(state, () => {
@@ -216,6 +219,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
   }
   function restorePanels(view?: WorkspacePanels) {
     records.back();
+    readResults(false);
     output.setPanel(view?.bottom ?? 'terminal');
     setExpanded(view?.expanded ?? []);
     setFilter(view?.filter ?? '');
@@ -225,6 +229,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
   }
   function restoreFiles(name: string, target?: Resolved, replace = false) {
     scenes.current.clear();
+    setSheet(undefined);
     setMemory(scene());
     const initial = (target?.tabs ?? []).map(fileTab);
     const { selected, file, tabs: next, save, connect, folders } = fileSession(name, target?.projects ?? registered,
@@ -384,6 +389,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
       const activeScene = scenes.current.get(view.selected ?? 0) ?? scene();
       if (view.source?.kind === 'file') activeScene.treePath = view.source.path;
       switched(n => n + 1);
+      setSheet(undefined);
       setMemory(activeScene);
       const keys = new Map(available.map(p => [p.id, JSON.stringify([name || undefined, p.path])]));
       const changed = new Map(views.map(v => [keys.get(v.project), v.graphOpen]));
@@ -396,6 +402,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
       setFilter(view.filter);
       setExpanded(view.expanded);
       records.back();
+      readResults(false);
       setWrapped(view.wrapped);
       output.restore(view);
       if (view.review.revision === state?.review.revision) review.restore(view.review);
@@ -434,6 +441,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
     permanent = false, edit = false, direction?: Direction) {
     if (saving || pending || transferring) return;
     records.back();
+    readResults(false);
     const id = next?.kind === 'history' ? next.project : project ?? undefined;
     if (id && next?.kind === 'file') setTabs(all => openTab(all, id, next.path, permanent, edit));
     if (id !== selected) {
@@ -575,7 +583,14 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
     const last = mode === 'resume' ? scenes.current.get(id)?.last : undefined;
     navigate(last?.kind === 'file' && last.path === localEnvFile ? undefined : last, id, reveal);
   }
+  function showResults(result: ResultSheet) {
+    navigate(undefined, selected, () => {
+      setSheet(result);
+      readResults(true);
+    });
+  }
   const search = {
+    sheet: showResults,
     projects, tabs: space ? tabs.filter(item => projects.some(p => p.id === item.project)) : tabs, current: current?.id, disabled: fileSaving || managing || !!pending || disabled || !!check || transferring,
     busy(active: boolean, changes?: Replacement[]) {
       setReplacing(active);
@@ -846,7 +861,10 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
         </aside>
         <div className="center" style={{ minWidth: sizes.centerMinWidth }}>
           <main className="custom-scrollbar">
-            <FileTabs {...fileTabs} comparison={comparison} noteActive={!!records.entry} records={records.strip} />
+            <FileTabs {...fileTabs} comparison={comparison} noteActive={!!records.entry || readingResults}
+              records={sheet ? [<SearchTab key="results" sheet={sheet} active={readingResults} disabled={saving}
+                show={() => showResults(sheet)} close={() => { setSheet(undefined); readResults(false); }} />, ...records.strip] : records.strip} />
+            {readingResults && sheet && <ResultDocument sheet={sheet} projects={projects} disabled={search.disabled} open={search.open} />}
             {records.entry && records.owner && <RecordDocument key={records.entry.id} row={records.entry} owner={records.owner}
               center close={records.close} back={records.back} bottom={() => save({ bottomOpen: !layout.bottomOpen })} />}
             {(source?.kind === 'diff' || graphActive) && !git.status && !git.error && <Loading label={t('loading')} />}
@@ -884,7 +902,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
               </ul>}
               <button disabled={saving || disabled} className="action" onClick={pending.run}>{t('discardDraft')}</button>
             </Modal>}
-            <div className="overview" hidden={!!source || !!records.entry}>
+            <div className="overview" hidden={!!source || !!records.entry || readingResults}>
               <ProjectList focusOrder={state?.focusOrder ?? []} key={space?.name} listRef={overview} onScroll={top => { if (!source) memory.listTop = Math.max(0, top); }}
                 notify={notices.notify} drafts={blocked} groups={state?.groups} organize={space ? groups => setSpace(old => old && ({ ...old, groups })) : undefined}
                 added={space ? setAwaiting : undefined} deselect={() => navigate(undefined, null)} mutation={projectAction} projects={projects} selected={selected}
