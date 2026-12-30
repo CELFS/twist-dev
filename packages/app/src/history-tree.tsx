@@ -1,18 +1,18 @@
 import { Disclosure } from './disclosure';
-import { useEffect, useId, useLayoutEffect, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronDown, Cloud, CloudUpload, Database, Filter, FolderGit2, GitCompare, Minus, RefreshCw } from 'lucide-react';
 import { watchProject, workspaceRequest } from '@twist/client';
 import { routes } from '@twist/core';
 import { useLocale } from '@twist/i18n';
 import type { HistoryRefs, Project } from '@twist/types';
-import { IconButton, Loading, SelectMenu, Spinner, ToggleMenu } from '@twist/ui';
+import { IconButton, Loading, ResizeHandle, SelectMenu, Spinner, ToggleMenu } from '@twist/ui';
 import { useGit, type Git } from './git-panel';
 import { TrackingCounts } from './git-directions';
 import { ComparisonPicker, HistoryError, HistoryFiles, HistoryList, useCommitHistory, type HistoryView } from './git-history';
 
 export interface HistoryTreeMemory {
-  view?: { expanded: boolean; selected?: number; allProjects: boolean; hidden: number[] };
+  view?: { expanded: boolean; height?: number; selected?: number; allProjects: boolean; hidden: number[] };
   repositories: Set<number>;
 }
 
@@ -21,10 +21,43 @@ interface TreeProps extends HistoryView {
   currentId?: number; projects: Project[]; current: Git; drafts: (id: number) => boolean; visible: boolean;
 }
 
+function HistoryPanel({ expanded, hasProjects, height, resize, children }: {
+  expanded: boolean; hasProjects: boolean; height?: number; resize: (height: number) => void; children: ReactNode;
+}) {
+  const { t } = useLocale();
+  const id = useId();
+  const panel = useRef<HTMLElement>(null);
+  const [preview, setPreview] = useState<number | null>(null);
+  const min = 84;
+  const [{ initial, max }, measure] = useState({ initial: min, max: min });
+  useLayoutEffect(() => {
+    if (!expanded) return;
+    const body = panel.current!.parentElement!;
+    const picker = hasProjects ? body.querySelector('.source-picker') : null;
+    const update = () => {
+      const available = body.clientHeight - (picker?.clientHeight ?? 0);
+      measure({ initial: Math.round(body.clientHeight * 0.54), max: Math.max(min, available - min) });
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(body);
+    if (picker) observer.observe(picker);
+    return () => observer.disconnect();
+  }, [expanded, hasProjects]);
+  const value = Math.min(max, Math.max(min, preview ?? height ?? initial));
+  return <section className="git-history" id={id} ref={panel}
+    style={{ flexBasis: expanded ? value : undefined, transition: preview !== null ? 'none' : undefined }}>
+    {expanded && <ResizeHandle label={t('resize', { panel: t('commitHistory') })} target={id} axis="y" reverse
+      value={value} min={min} max={max} disabled={max === min} onPreview={setPreview} onCommit={resize} />}
+    {children}
+  </section>;
+}
+
 export function HistoryTree({ currentId, projects, drafts, ...props }: TreeProps) {
   const { t } = useLocale();
   const { memory } = props;
   const [expanded, expand] = useState(memory.view?.expanded ?? false);
+  const [height, resize] = useState(memory.view?.height);
   const [selected, select] = useState(memory.view?.selected);
   const scope = useId();
   const [allProjects, setAllProjects] = useState(memory.view?.allProjects ?? false);
@@ -32,8 +65,8 @@ export function HistoryTree({ currentId, projects, drafts, ...props }: TreeProps
   const [hidden, hide] = useState<number[]>(memory.view?.hidden ?? []);
   // Switching sidebar tabs unmounts the tree and its queries. Keep only the view state.
   useLayoutEffect(() => {
-    memory.view = { expanded, selected, allProjects, hidden };
-  }, [memory, expanded, selected, allProjects, hidden]);
+    memory.view = { expanded, height, selected, allProjects, hidden };
+  }, [memory, expanded, height, selected, allProjects, hidden]);
   const repos = projects.filter(p => !p.git?.scoped && p.state !== 'missing' && (p.branch || p.commit));
   const included = (p: Project) => all ? !hidden.includes(p.id) : p.id === currentId;
   const count = repos.filter(included).length;
@@ -42,7 +75,7 @@ export function HistoryTree({ currentId, projects, drafts, ...props }: TreeProps
     setAllProjects(true);
     hide([]);
   }
-  return <section className="git-history">
+  return <HistoryPanel expanded={expanded} hasProjects={projects.length > 0} height={height} resize={resize}>
     <div className="history-heading">
       <button type="button" className="history-toggle" aria-expanded={expanded} onClick={() => expand(!expanded)}>
         <ChevronDown size={14} aria-hidden />{t('commitHistory')}
@@ -77,7 +110,7 @@ export function HistoryTree({ currentId, projects, drafts, ...props }: TreeProps
           isolate={all ? () => hide(repos.filter(p => p !== project).map(p => p.id)) : undefined} />)}
       </div>
     </Disclosure>
-  </section>;
+  </HistoryPanel>;
 }
 
 interface RowProps extends Omit<TreeProps, 'currentId' | 'projects' | 'drafts'> {
