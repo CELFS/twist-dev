@@ -9,7 +9,7 @@ import { request } from './review-archive';
 import { ReviewGroups } from './review-groups';
 import { pageTitle, ReviewInstructions, ReviewResults, ReviewState, StatusDot, statusKeys } from './review-results';
 import { useReviewDraft } from './review-draft';
-import { ReviewRounds } from './review-rounds';
+import { ReviewFile, ReviewRounds } from './review-rounds';
 import { useGit } from './git-panel';
 import { HistoryFiles, useCommitHistory } from './git-history';
 
@@ -65,6 +65,10 @@ function ReviewCase({ filter, archive, runs, items, item, removed, version, proj
   const feedback: Decision = draft?.value ?? {
     commits: [], repro: '', actual: '', ...item.feedback, status: item.status,
   };
+  const location = feedback.location;
+  const validLocation = !location || project?.id === location.project && location.path.trim() &&
+    Number.isSafeInteger(location.line) && location.line > 0;
+  const leaveForFile = (open: () => void) => leave(() => { close(); open(); });
   const checks = runs.filter(run => run.project === item.pageInfo?.project &&
     run.site === item.pageInfo.site && run.language === item.pageInfo.language);
   const identity = { scope: item.scope, version, id: item.id };
@@ -132,13 +136,14 @@ function ReviewCase({ filter, archive, runs, items, item, removed, version, proj
         </details>
         {removed && <p className="error" role="alert">{t('reviewCheckRemoved')}</p>}
         <fieldset disabled={save.isPending || removed} className="review-section">
+          {item.feedback?.location && <ReviewFile location={item.feedback.location} project={project} leave={leaveForFile} />}
           <label>{t('reviewActual')}
             <textarea className="review-path custom-scrollbar" rows={3} value={feedback.actual} maxLength={4096}
               onChange={e => update({ actual: e.target.value, status: 'processing' })} />
           </label>
           <div className="review-options">
             <ReviewState title={title} status={feedback.status} disabled={save.isPending} change={status => update({ status })} />
-            <button className="action primary" disabled={!draft || draft.revision !== item.revision}
+            <button className="action primary" disabled={!validLocation || !draft || draft.revision !== item.revision}
               onClick={() => save.mutate()}>{t('save')}</button>
             {draft && <button className="action" onClick={() => leave(() => { edit(undefined); save.reset(); })}>{t('discardDraft')}</button>}
             <span role="status">{copied && t(copied)}</span>
@@ -151,6 +156,19 @@ function ReviewCase({ filter, archive, runs, items, item, removed, version, proj
               <textarea className="review-path custom-scrollbar" rows={3} value={feedback.repro} maxLength={4096}
                 onChange={e => update({ repro: e.target.value, status: 'processing' })} />
             </label>
+            {project && <div className="review-section">
+              <label>{t('reviewFilePath')} · #{project.id}
+                <input className="review-path" maxLength={4096} value={location?.path ?? ''}
+                  onChange={e => update({ location: { project: project.id, path: e.target.value, line: location?.line ?? 0 } })} />
+              </label>
+              {location && <div className="review-options">
+                <label>{t('reviewFileLine')}
+                  <input className="review-path" inputMode="numeric" value={location.line || ''}
+                    onChange={e => { if (/^\d*$/.test(e.target.value)) update({ location: { ...location, line: Number(e.target.value) } }); }} />
+                </label>
+                <button className="action" onClick={() => update({ location: undefined })}>{t('reviewRemoveLocation')}</button>
+              </div>}
+            </div>}
             <details>
               <summary><ChevronDown size={14} />{t('reviewTaskId')}
                 {feedback.taskId && <span className="truncate muted">{feedback.taskId}</span>}</summary>
@@ -168,12 +186,12 @@ function ReviewCase({ filter, archive, runs, items, item, removed, version, proj
           </details>
         </fieldset>
         {removed && draft && <button className="action" onClick={copy}>{t('reviewCopy')}</button>}
-        {item.feedback && <ReviewRounds identity={identity} revision={item.revision} outcome={status => t(historyKeys[status])} />}
+        {item.feedback && <ReviewRounds project={project} leave={leaveForFile} identity={identity} revision={item.revision} outcome={status => t(historyKeys[status])} />}
         {!!item.mergedFrom?.length && <details onToggle={event => expandSources(event.currentTarget.open)}>
           <summary><ChevronDown size={14} />{t('reviewMergedFrom')}</summary>
           {sources && item.mergedFrom.map(id => <div className="review-section" key={id}>
             <code>{id}</code>
-            <ReviewRounds identity={{ ...identity, id }} outcome={status => t(historyKeys[status])} />
+            <ReviewRounds project={project} leave={leaveForFile} identity={{ ...identity, id }} outcome={status => t(historyKeys[status])} />
           </div>)}
         </details>}
       </section>

@@ -136,7 +136,17 @@ export interface ReviewRun extends ReviewTarget {
   gaps: string[];
   proofs: ReviewProof[];
 }
+export interface ReviewLink {
+  project: number; scope: string; version: string; id: string;
+}
+export interface ReviewPoint {
+  key: string; revision: number; checked: boolean; links: ReviewLink[];
+}
+export interface ReviewLocation {
+  project: number; path: string; line: number;
+}
 export interface ReviewFeedback {
+  location?: ReviewLocation;
   taskId?: string;
   commits: string[];
   repro: string;

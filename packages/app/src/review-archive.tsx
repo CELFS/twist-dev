@@ -11,7 +11,7 @@ import { checkContent, ReviewShare, type Check, type PagePath } from './review-s
 import { OutputCopy } from './output-copy';
 import { IconButton, Loading, SelectMenu } from '@twist/ui';
 
-const ReviewFocus = lazy(() => import('./review-focus').then(m => ({ default: m.ReviewFocus })));
+export const ReviewFocus = lazy(() => import('./review-focus').then(m => ({ default: m.ReviewFocus })));
 
 declare const TWIST_VERSION: string;
 
@@ -184,13 +184,14 @@ function Version({ name, project, projects, focus, pin, revision, previews, owne
     </Suspense>}
     {!!items.length && !visible.length && <p className="muted">{t('noMatchingChecks')}</p>}
     <ReviewGroups items={items} filter={filter === 'all' ? undefined : filter} memory={{ project: project?.id, version, expanded: expandedGroups }}>{(item, index) => <CheckRow key={item.scope + '/' + item.id} item={item} version={version}
-      remember={remember}
+      remember={remember} focus={pin}
       index={index} digits={String(items.length).length} mark={mark.mutate} visit={openPage}
       disabled={mark.isPending || detail.isPlaceholderData || busy} canVisit={!busy && available(item.scope, item.pageInfo)} />}</ReviewGroups>
   </section>;
 }
 
-const CheckRow = memo(function CheckRow({ item, version, index, digits, mark, visit, disabled, canVisit, remember }: {
+const CheckRow = memo(function CheckRow({ item, version, index, digits, mark, visit, disabled, canVisit, remember, focus }: {
+  focus: (version: string) => void;
   remember: (key: string) => void;
   item: Check; version: string; index: number; digits: number;
   mark: (data: object) => void; visit: Props['visit']; disabled: boolean; canVisit: boolean;
@@ -219,6 +220,10 @@ const CheckRow = memo(function CheckRow({ item, version, index, digits, mark, vi
           <OutputCopy label="copyReviewCheck" read={read} />
         </div>
         <ReviewInstructions item={item} />
+        <button className="action" disabled={disabled} onClick={() => {
+          remember(scope + '/' + id);
+          focus(version);
+        }}>{t(item.feedback ? 'reviewQuickRetest' : 'reviewFocus')}</button>
       </div>}
     </details>
     <IconButton label={pageLabel} disabled={!canVisit} onClick={openPage}>

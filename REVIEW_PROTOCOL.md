@@ -1,6 +1,6 @@
 # Local review protocol
 
-**Twist Dev 0.1.79** · Use the running local service on the same machine. Run the CLI from a matching source checkout with its dependencies available (Node 24.22.1 and pnpm). Keep input files and responses local. Only a person can approve checks in the review UI. Checklist edits never run scripts or follow links.
+**Twist Dev 0.1.80** · Use the running local service on the same machine. Run the CLI from a matching source checkout with its dependencies available (Node 24.22.1 and pnpm). Keep input files and responses local. Only a person can approve checks in the review UI. Checklist edits never run scripts or follow links.
 
 ## Choose a scope and transport
 
@@ -26,7 +26,7 @@ curl --fail-with-body http://127.0.0.1:4311/api/review-archives \
 | `--fix` | `fix` | `scope, version, id, revision, taskId, commit` → numeric item `revision`. |
 | `--generate config.json` | CLI only | Trusted local file → `scope, version, changed, gaps, proofs`. |
 
-For HTTP discovery, send `{"action":"list"}`. Use only the actions listed above. Review feedback, status changes and page generation internals belong to the app.
+For HTTP discovery, send `{"action":"list"}`. Use only the actions listed above. Review feedback, status changes and page generation internals belong to the app. Batch points and their links to release checks are local UI records. They never set a release verdict. Queries and checklist backups exclude these links, feedback file locations and screenshots.
 
 ## Query, preview and apply
 

@@ -54,7 +54,7 @@ Windows checks for updates only. Install a new version manually from GitHub Rele
 
 [Projects](#projects-and-worktrees) · [Git and files](#git-and-files) · [Services](#running-services) · [Reviews](#reviewing-multiple-projects) · [Notes](#project-notes) · [Terminals](#terminals) · [Local data](#local-data)
 
-This guide covers Twist Dev 0.1.79. The v0.1.75 download predates the line history and compact commit details shown above, the fix that preserves wrapped input when clearing the terminal, and the links that underline on hover in terminal output.
+This guide covers Twist Dev 0.1.80. The v0.1.75 download predates the line history and compact commit details shown above, the fix that preserves wrapped input when clearing the terminal, and the links that underline on hover in terminal output.
 
 ### Workbench
 
@@ -160,7 +160,8 @@ Choose **Review** to select projects by group or individually. The project list 
 - Choose **Home** or enter a path such as `/about/?tab=info`. The default page language has no prefix. Other languages add their code before the path.
 - **Open selected** starts stopped services as needed and reuses verified listeners. The local service processes up to two projects at a time. On desktop, your preview preference controls whether the browser comes to the foreground. Browser settings determine tab placement.
 - **Start selected** starts services without opening pages. **Stop selected** cancels pending previews and stops managed services for the selection. **Stop all managed services** includes worktrees. External services and terminal sessions are left running.
-- Expand a checklist and choose a page under a check to select its projects and page. Opening the pages is a separate action. Checked points and page selections stay in this window until reload or a change to review settings.
+- Expand a checklist and choose a page under a check to select its projects and page. Opening the pages is a separate action. Page and project selections stay in the window. Checked points and links are saved locally across windows and restarts. Reordering versions, checks, points or targets preserves progress. A different version name, page path or project binding has its own progress. Give sections distinct names and points distinct wording so repeated entries remain identifiable.
+- Choose **Link a release check** beside a point. Pick the affected project or worktree, the release and the check. **Retest** opens its Focus review, where you can visit the page, review feedback and open linked captures. Unlinking leaves the check and its history intact. Completing a check and ticking a batch point are separate manual decisions.
 
 #### Review configuration
 
@@ -189,7 +190,7 @@ Add trusted projects first. Check the suggested matches by folder name and selec
 }
 ```
 
-Checks can reference groups, individual sites, or both. Each project is selected once. Use an empty `versions` array when there is no checklist. **Export JSON** saves the review definitions without local project bindings. Review names, folder names, paths and notes before sharing the file.
+Checks can reference groups, individual sites, or both. Each project is selected once. Use an empty `versions` array when there is no checklist. **Export JSON** saves the review definitions without local project bindings, progress, feedback, file locations or captures. Review names, folder names, paths and notes before sharing the file.
 
 ### Project notes
 
@@ -239,6 +240,8 @@ See the [local review protocol](REVIEW_PROTOCOL.md) for CLI and HTTP examples, c
 #### Feedback and retests
 
 In **Focus review**, open **Reproduction steps and links** and expand **Original task ID** to link a check to the task that introduced the change. Save the issue with its reproduction steps and actual result. Keep it in progress while work continues. Saving is local to this workspace. It does not send feedback or attachments, open a task or notify anyone.
+
+To link code, enter a project-relative file path and a positive line number under **Reproduction steps and links**. Save the feedback, then use the file icon beside the location to open the registered checkout. Earlier locations remain in the feedback history. Missing files and lines cannot be opened. The file link does not replace an editor draft.
 
 To record a fix, use `pnpm review:import --fix < fix.json` with the local service running. Supply a JSON object with the check’s `scope`, `version`, `id` and numeric `revision` shown under **Original task ID**, the saved `taskId` and the full Git object ID in `commit`. Use the revision the fix addresses.
 

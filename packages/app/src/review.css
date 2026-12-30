@@ -130,3 +130,8 @@
 @container (width < 242px) {
   .check-row { --review-status-width: 26px; }
 }
+
+.batch-point { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px; }
+.batch-check .action, .review-focus .action { white-space: normal; overflow-wrap: anywhere; }
+.batch-check .action { text-align: left; }
+.batch-point label, .review-focus .review-path { min-width: 0; }

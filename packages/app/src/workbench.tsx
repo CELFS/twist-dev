@@ -26,6 +26,7 @@ import { regroup, withGroup } from './group-order';
 import { ProjectDetails, ProjectList } from './project-list';
 import { readableChange } from './change-files';
 import { ChangeCounts, visibleChanges } from './project-changes';
+import { ReviewSource } from './worktree-source';
 import { ReviewDraft } from './review-draft';
 import { useReview } from './review-panel';
 import { ConflictEditor, type ConflictTarget } from './git-conflict';
@@ -1004,7 +1005,9 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
               key={graphKey} open={open} opened={lists.strip.map(item => item.path)} notify={notices.notify}
               blocked={fileTabs.saving || !!check || git.progress?.action === 'switchBranch' || git.progress?.action === 'undoCommit'}
               client={client} homepage={current && state && projectHomepage(current, projects, state.review)} /> },
-            { id: 'review', label: t('review'), icon: ClipboardCheck, content: <ReviewDraft.Provider value={reportReview}>{review.panel}</ReviewDraft.Provider> },
+            { id: 'review', label: t('review'), icon: ClipboardCheck, content: <ReviewDraft.Provider value={reportReview}>
+              <ReviewSource value={{ ...sourceLink, blocked: sourceLink.blocked || replacing || fileComposing }}>{review.panel}</ReviewSource>
+            </ReviewDraft.Provider> },
             { id: 'records', label: t('records'), icon: NotebookPen, count: records.count, content: state && (current || projects.length) ?
               <Suspense fallback={<Loading compact label={t('loading')} />}>
                 <ReviewDraft.Provider value={reportReview}><Records key={JSON.stringify([current?.id, current?.path])} project={current} projects={projects}

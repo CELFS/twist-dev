@@ -1,9 +1,9 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { createContext, useLayoutEffect, useRef, useState } from 'react';
 import { FileSymlink } from 'lucide-react';
 import { workspaceRequest } from '@twist/client';
 import { routes } from '@twist/core';
 import { useLocale } from '@twist/i18n';
-import type { HistorySelection } from '@twist/types';
+import type { FileContent, HistorySelection } from '@twist/types';
 import { IconButton } from '@twist/ui';
 
 export interface SourceLink {
@@ -13,7 +13,10 @@ export interface SourceLink {
   fail: (reason: string, path: string, id: number) => void;
 }
 
-export function WorktreeSource({ link, id, path, history, available, point }: {
+export const ReviewSource = createContext<SourceLink | undefined>(undefined);
+
+export function WorktreeSource({ link, id, path, history, available, point, line }: {
+  line?: number;
   link: SourceLink; id: number; path: string; history?: HistorySelection; available: boolean;
   point?: () => { lineNumber: number; match: string } | undefined;
 }) {
@@ -23,13 +26,13 @@ export function WorktreeSource({ link, id, path, history, available, point }: {
   const latest = useRef(link);
   useLayoutEffect(() => { latest.current = link; });
   useLayoutEffect(() => () => active.current?.abort(),
-    [id, path, history?.file, history?.history, link.blocked, available]);
+    [id, path, line, history?.file, history?.history, link.blocked, available]);
   async function openSource() {
     if (link.blocked || !available || active.current) return;
     link.request.current?.abort();
     const controller = active.current = link.request.current = new AbortController();
     const { signal } = controller;
-    const line = point?.();
+    const position = line ? { lineNumber: line, match: '' } : point?.();
     spin(true);
     try {
       if (history) {
@@ -41,8 +44,9 @@ export function WorktreeSource({ link, id, path, history, available, point }: {
         if (result.sourcePath !== path || history.project !== id) throw Error('sourceUnavailable');
       }
       // Check the live checkout through the regular file reader. Never seed the editor from a patch.
-      await workspaceRequest(routes.files, id, { action: 'read', path, version: '' }, signal);
-      if (!signal.aborted && !latest.current.blocked) latest.current.open(id, path, line);
+      const file = await workspaceRequest<FileContent>(routes.files, id, { action: 'read', path, version: '' }, signal);
+      if (line && line > file.text.split(/\r\n|\r|\n/).length) throw Error('sourceUnavailable');
+      if (!signal.aborted && !latest.current.blocked) latest.current.open(id, path, position);
     } catch (err) {
       if (!signal.aborted) latest.current.fail((err as Error).message, path, id);
     } finally {

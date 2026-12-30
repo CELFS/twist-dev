@@ -6,6 +6,8 @@ import { ChecklistError, checklistStore, reviewStatus, type ChecklistRequest } f
 import { mergePage, reviewRuns, type PageInput } from './review-pages.ts';
 import type { openPreferences } from './preferences.ts';
 import type { Entry } from './project-store.ts';
+import { progressStore, type ProgressRequest } from './review-progress.ts';
+import { safePath, sensitive } from './git/changes.mjs';
 import { git, identity, repository } from './directories.ts';
 
 async function verifiedFix(entry: Entry, entries: Entry[], commit: string) {
@@ -315,6 +317,9 @@ const included = [
   ['0.1.79', 'checkProjectProblems', 'files'],
   ['0.1.79', 'checkScriptRefresh', 'files'],
   ['0.1.79', 'checkReferences', 'files'],
+  ['0.1.80', 'checkBatchProgress', 'review'],
+  ['0.1.80', 'checkReviewLocation', 'review'],
+  ['0.1.80', 'checkQuickRetest', 'review'],
 ] as const;
 
 export function archiveStore(db: DatabaseSync) {
@@ -363,9 +368,9 @@ export function archiveStore(db: DatabaseSync) {
       if (changed && feedback) {
         // Keep the instructions seen in this round even if a later import changes the page.
         const { steps, expected } = JSON.parse(String(item.payload));
-        const { status, repro, actual, commits, taskId } = feedback;
+        const { status, repro, actual, commits, taskId, location } = feedback;
         record.run(scope, version, id, current + 1, JSON.stringify({
-          status, repro, actual, commits, taskId,
+          status, repro, actual, commits, taskId, location,
           event: { at: Date.now(), steps, expected, localized: !!item.localized, fix },
         }));
       }
@@ -382,7 +387,13 @@ export function archiveStore(db: DatabaseSync) {
       id, page, title: id, note: id + 'Note', steps: id + 'Steps', expected: id + 'Expected',
     }), 1);
   }
+  const progress = progressStore(db);
   return {
+    progress(...args: Parameters<typeof progress>) {
+      const result = progress(...args);
+      if (result && args[2].action === 'point') revision++;
+      return result;
+    },
     revision: () => revision,
     runRevision: runs.revision,
     generate(scope: string, version: string, items: PageInput[], run: ReviewRun, expected: number) {
@@ -462,7 +473,7 @@ export function archiveStore(db: DatabaseSync) {
   };
 }
 
-type Request = { action: 'list' } | ({ scope: string; version: string } & (
+type Request = ProgressRequest | { action: 'list' } | ({ scope: string; version: string } & (
   { action: 'feedback'; id: string; revision: number; value: ReviewFeedback } |
   { action: 'trail'; id: string; before?: number } |
   { action: 'fix'; id: string; revision: number; taskId: string; commit: string } |
@@ -492,6 +503,9 @@ export function archiveRoutes(app: FastifyInstance, storage: () => ReturnType<ty
   const items = { type: 'array', minItems: 1, maxItems: 500, items: item };
   const ids = { type: 'array', minItems: 1, maxItems: 500, items: id };
   const token = { type: 'string', pattern: '^[a-f0-9]{64}$' };
+  const link = fields({ ...key, id, project: revision });
+  const settings = { type: 'integer', minimum: 0, maximum: Number.MAX_SAFE_INTEGER };
+  const point = { action: { const: 'point' }, settings, key: token, revision: settings };
   const change = { oneOf: [
     fields({ mode: { enum: ['upsert', 'replace'] }, items }),
     fields({ mode: { enum: ['remove', 'reorder'] }, ids }),
@@ -508,6 +522,10 @@ export function archiveRoutes(app: FastifyInstance, storage: () => ReturnType<ty
     },
     schema: { body: { oneOf: [
       fields({ action: { const: 'list' } }),
+      fields({ action: { const: 'progress' }, settings }),
+      fields({ ...point, checked: { type: 'boolean' } }),
+      fields({ ...point, link, itemRevision: revision }),
+      fields({ ...point, unlink: link }),
       fields({ action: { const: 'read' }, ...key }),
       fields({ action: { const: 'trail' }, ...key, id }, { before: revision }),
       fields({ action: { const: 'fix' }, ...key, id, revision, taskId, commit }),
@@ -525,7 +543,7 @@ export function archiveRoutes(app: FastifyInstance, storage: () => ReturnType<ty
           commits: { type: 'array', maxItems: 40, uniqueItems: true, items: commit },
           status: { enum: ['open', 'processing', 'rework', 'retest', 'passed'] },
           actual: { type: 'string', maxLength: 4096 }, repro: { type: 'string', maxLength: 4096 },
-        }, { taskId }) }),
+        }, { taskId, location: fields({ project: revision, path: text, line: revision }) }) }),
       fields({ action: { const: 'mark' }, ...key, id, passed: { type: 'boolean' }, revision: { type: 'integer', minimum: 1 } }),
       fields({ action: { const: 'import' }, ...key, items }),
       fields({ action: { const: 'query' }, ...key }, { backup: token }),
@@ -536,7 +554,7 @@ export function archiveRoutes(app: FastifyInstance, storage: () => ReturnType<ty
     const data = request.body;
     const external = request.headers['x-twist-import'];
     const site = request.headers['sec-fetch-site'];
-    const manual = ['mark', 'status', 'feedback'].includes(data.action);
+    const manual = ['mark', 'status', 'feedback', 'point', 'progress'].includes(data.action);
     const importer = ['import', 'prepare', 'generate', 'fix', 'query', 'backups', 'preview', 'apply'].includes(data.action);
     if (!request.headers.origin || request.headers['x-twist-dev'] !== '1' ||
       (manual && (external !== undefined || site !== 'same-origin')) ||
@@ -546,6 +564,12 @@ export function archiveRoutes(app: FastifyInstance, storage: () => ReturnType<ty
     const store = storage();
     const { archives } = store;
     const entries = store.projects.entries();
+    if (data.action === 'progress' || data.action === 'point') {
+      const result = archives.progress(store.review(), entries, data);
+      if (!result) return reply.code(409).send();
+      if (data.action === 'point') broadcast();
+      return result;
+    }
     const appProject = checkout && entries.find(p => !p.parent && p.identity === checkout)?.id;
     const scopes = [
       { scope: 'app', name: 'Twist Dev' },
@@ -587,6 +611,16 @@ export function archiveRoutes(app: FastifyInstance, storage: () => ReturnType<ty
       return { revision: data.revision + 1 };
     }
     if (data.action === 'feedback') {
+      const location = data.value.location;
+      if (location) {
+        const { path, project } = location;
+        if (!safePath(path) || /^[a-z]:/i.test(path) || sensitive(path)) return reply.code(400).send();
+        const entry = entries.find(p => p.id === project);
+        const item = archives.read(scope, version).items.find(i => i.id === data.id);
+        if (!entry || !item || (item.pageInfo
+          ? item.pageInfo.project !== project || !reviewTargetMatches(store.review(), scope, item.pageInfo, entry.parent)
+          : scope === 'app' ? project !== appProject : scope !== 'project:' + project)) return reply.code(409).send();
+      }
       if (!archives.feedback(scope, version, data.id, data.revision, data.value)) return reply.code(409).send();
       broadcast();
       return { revision: data.revision + 1 };

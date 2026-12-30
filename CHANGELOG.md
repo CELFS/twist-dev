@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.80
+
+- Keep multi-project checklist progress across reloads, restarts and changes in display order.
+- Link a point to release checks in affected projects and worktrees. Reopen the exact check for a retest with its page, captures and fix history.
+- Save a project file and line with feedback and revisit earlier locations from the review history.
+
 ## 0.1.79
 
 - Review script problems across files, inspect the checked paths and jump between errors and warnings.

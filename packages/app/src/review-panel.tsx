@@ -1,11 +1,12 @@
 import { lazy, Suspense, useState } from 'react';
 import { ChevronDown, ExternalLink, Play, Settings2, Square } from 'lucide-react';
 import { useProjectAction } from '@twist/client';
-import { emptyReview, previewPath, reviewTargetMatches, reviewTargets } from '@twist/core';
+import { emptyReview, previewPath, reviewTargetMatches } from '@twist/core';
 import { useLocale } from '@twist/i18n';
 import type { PreviewAction, Project, ReviewTarget, WorkspaceSnapshot, WorkspaceView } from '@twist/types';
 import { IconButton, Loading, SelectMenu } from '@twist/ui';
 import { ReviewChecklist } from './review-archive';
+import { BatchChecks } from './review-batch';
 import './review.css';
 
 const ReviewDialog = lazy(() => import('./review-dialog').then(module => ({ default: module.ReviewDialog })));
@@ -161,29 +162,9 @@ export function useReview(state: WorkspaceSnapshot | undefined, show: () => void
               {projects.find(p => p.id === task.id)?.name} · {t(task.error ?? task.state)}
             </p>)}
           </div>
-          {config.versions.map((version, index) => <details key={revision + ':' + index}>
-            <summary><ChevronDown size={14} />{version.name}</summary>
-            {version.checks.map((item, i) => {
-              const sites = reviewTargets(config, item);
-              const rows = linked(sites);
-              return <div className="review-section" key={i}>
-                <strong>{item.name}</strong>
-                <p className="muted">{sites.map(id => config.sites.find(s => s.id === id)?.name).join(', ')}</p>
-                {item.points.map((point, j) => {
-                  const key = [index, i, j].join('-');
-                  const checked = choice.done.includes(key);
-                  return <label key={j}><input type="checkbox" checked={checked} onChange={() => update({
-                    done: checked ? choice.done.filter(id => id !== key) : [...choice.done, key],
-                  })} /><span>{point}</span></label>;
-                })}
-                <div className="review-options">{item.pages.map(page => <button key={page} className="action"
-                  onClick={() => update({ ids: rows.map(p => p.id), page })}>
-                  {pages.find(p => p.id === page)?.name}
-                </button>)}</div>
-              </div>;
-            })}
-            {version.note && <p className="muted">{version.note}</p>}
-          </details>)}
+          {state && <BatchChecks settings={settings} revision={state.archiveRevision}
+            projects={projects} busy={busy} visit={openPage} available={(scope, target) => !!recommendations(scope, target).length}
+            choose={(sites, page) => update({ ids: linked(sites).map(p => p.id), page })} />}
         </div>
       </details>
     </div>,
