@@ -1382,8 +1382,8 @@
   "checkGitDirectionsExpected": "Each view lists only the chosen direction. No click fetches or writes. Missing upstreams never indicate a match.",
   "checkGitDestinations": "Remote selection and freshness",
   "checkGitDestinationsNote": "Prepare two remotes with different tips and a differently named upstream.",
-  "checkGitDestinationsSteps": "Change the push remote and default push mode. Hover and focus the remote buttons. Inspect the upstream counts, fetch each remote, move a remote tip and try a push and a fast-forward pull.",
-  "checkGitDestinationsExpected": "Pushing to the matching upstream runs directly. Publishing or pushing elsewhere requires confirmation. Counts use the matching local ref. Stale targets, ambiguous pushes and divergent updates stop safely.",
+  "checkGitDestinationsSteps": "Change the push remote and default push mode. Hover and focus the remote buttons. Inspect the upstream counts, fetch each remote, move a remote tip and try a push and a fast-forward pull. On a diverged branch, cancel Pull with Rebase from the sidebar, then confirm it in the graph. Repeat with a conflict.",
+  "checkGitDestinationsExpected": "Pushing to the matching upstream runs directly. Publishing or pushing elsewhere requires confirmation. Counts use the matching local ref. Stale targets, ambiguous pushes and divergent fast-forwards stop safely. Only an explicit rebase on a clean checkout replays local commits on the upstream. It never pushes. Conflicts pause the rebase with instructions to continue or abort.",
   "checkIndexScope": "Staged scope and discard results",
   "checkIndexScopeNote": "Stage a rename, a protected file and part of a file outside the app.",
   "checkIndexScopeSteps": "Unstage the protected file and rename. Click Commit once. Try again with a changed index. Try discarding tracked edits while another window edits a file.",
@@ -1988,5 +1988,13 @@
   "checkProjectAccessNote": "Use a Mac with a project on the Desktop that Twist Dev cannot read.",
   "checkProjectAccessSteps": "Open the notification and the global File access settings. Cancel the request, then request Desktop access again and allow it. Check the project list and Git panel.",
   "checkProjectAccessExpected": "Read errors are grouped in the bell and keep launch disabled. Cancel leaves permissions unchanged. Once access returns, the warning clears and branches reappear without editing project settings.",
-  "aboutTwistDev": "About Twist Dev"
+  "aboutTwistDev": "About Twist Dev",
+  "pullOptions": "Pull",
+  "pullRebase": "Pull with Rebase",
+  "rebasing": "Rebasing…",
+  "rebaseAvailable": "The branch has diverged. Use Pull with Rebase to replay local commits.",
+  "rebaseHint": "Replay the local commits on {{branch}} on top of {{upstream}}? This rewrites commit IDs. Only rebase commits you haven’t shared. Nothing will be pushed.",
+  "rebaseStopped": "Rebase paused. Check git status in the terminal. Resolve and stage conflicts, then run git rebase --continue, or run git rebase --abort to cancel.",
+  "rebaseFailed": "Pull with Rebase did not complete. Check the upstream and git status in the terminal.",
+  "rebaseObstructed": "An incoming file would overwrite a local untracked or ignored file. Move it before rebasing."
 }

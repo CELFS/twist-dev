@@ -393,7 +393,7 @@ export type GitAction =
   | { action: 'commitStaged'; message: string; version: string }
   | { action: 'undoCommit'; oid: string; version: string; projectVersion: string }
   | { action: 'revertCommit'; oid: string; page: string; version: string }
-  | { action: 'fetchRemote' | 'pullBranch' | 'pushBranch' | 'publishBranch'; remote: string; version: string };
+  | { action: 'fetchRemote' | 'pullBranch' | 'pullRebase' | 'pushBranch' | 'publishBranch'; remote: string; version: string };
 export interface FileContent { text: string; version: string }
 export interface DirectoryItem { name: string; directory: boolean }
 export type FileMutation = { projectVersion: string } & (

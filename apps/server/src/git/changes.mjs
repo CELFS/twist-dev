@@ -1416,11 +1416,28 @@ export async function lastFetch(tree) {
   return Math.max(disk, fetchTimes.get(tree.key) ?? 0) || undefined;
 }
 
+async function checkRebaseAdditions(tree, paths) {
+  const directories = new Set();
+  for (const path of paths) {
+    check(safePath(path), restricted);
+    let current = tree.cwd;
+    const destination = join(current, path);
+    for (const part of path.split('/')) {
+      current = join(current, part);
+      if (directories.has(current)) continue;
+      const stat = await lstat(current).catch(error => { if (error.code !== 'ENOENT') throw error; });
+      if (!stat) break;
+      check(current !== destination && stat.isDirectory(), 'rebaseObstructed');
+      directories.add(current);
+    }
+  }
+}
+
 async function remoteOperation(project, tree, request) {
   const release = lockRepository(tree);
   try {
     await runRemote(request, async args => {
-      if (request.action === 'pullBranch') {
+      if (request.action === 'pullBranch' || request.action === 'pullRebase') {
         check(project.check, 'branchClients');
         project.check();
       }
@@ -1439,11 +1456,17 @@ async function remoteOperation(project, tree, request) {
       check(state.head !== '(detached)', 'detached');
       if (request.action !== 'fetchRemote') check(!state.files.some(file => file.conflict), 'operationPending');
       return { tree:current, state };
-    });
+    }, paths => checkRebaseAdditions(tree, paths));
   } catch (error) {
     if (error instanceof ChangeError) throw error;
     if (error instanceof TargetError) throw new ChangeError(error.message);
     if (error.message === 'branchClients') throw new ChangeError(error.message);
+    if (request.action === 'pullRebase') {
+      for (const marker of ['rebase-merge', 'rebase-apply']) {
+        if (await lstat(join(tree.gitDir, marker)).catch(() => null)) throw new ChangeError('rebaseStopped');
+      }
+      throw new ChangeError('rebaseFailed');
+    }
     if (request.action === 'pullBranch') throw new ChangeError('pullFailed');
     if (request.action === 'pushBranch') throw new ChangeError('pushFailed');
     throw new ChangeError('remoteFailed');

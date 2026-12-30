@@ -12,7 +12,7 @@ import { ChangeFiles, ChangeViewButton, type ChangeActions } from './change-file
 import { useCommitHistory } from './git-history';
 import { useGitRemote } from './git-remote';
 import { useCommitMessage } from './commit-message';
-import { DirectionButton, trackedAction, type Direction } from './git-directions';
+import { DirectionButton, trackedAction, useRebasePrompt, type Direction } from './git-directions';
 
 export interface DiffSelection { kind: 'diff'; draft: string; side: ChangeSide; path: string }
 
@@ -32,7 +32,8 @@ const writes = ['git-write'];
 export const progressLabels = {
   createBranch: 'graphCreating', mergeBranch: 'graphMerging', stashChanges: 'graphStashing',
   switchBranch: 'switchingBranch', undoCommit: 'undoingCommit',
-  commitStaged: 'committing', pushBranch: 'pushing', pullBranch: 'pulling', fetchRemote: 'fetchingRemote', publishBranch: 'publishing',
+  commitStaged: 'committing', pushBranch: 'pushing', pullBranch: 'pulling', pullRebase: 'rebasing',
+  fetchRemote: 'fetchingRemote', publishBranch: 'publishing',
 };
 
 function progressOf(write?: Write): Project['gitProgress'] {
@@ -307,7 +308,8 @@ export function GitPanel({ git, openRoot, selected, open, openFile, editingPaths
   const staged = status?.files.filter(file => file.staged) ?? [];
   const project = git.project;
   const { targets, target, disabled, stale, destination, pullCount, pushCount, fetched, canPull, canPush,
-    canPublish, pending, sameTarget, syncAction, pullLabel, pushLabel, remoteIssue } = useGitRemote(git, drafts);
+    canPublish, pending, sameTarget, syncAction, pullLabel, pushLabel, remoteIssue, pullDiverged, canRebase, upstreamName } = useGitRemote(git, drafts);
+  const rebase = useRebasePrompt(project, upstreamName, target?.version, canRebase, () => runRemote('pullRebase'));
   function runRemote(action: RemoteAction['action']) {
     if (!target?.version || stale || !status) return;
     const next = { action, remote: target.name, version: target.version };
@@ -356,9 +358,10 @@ export function GitPanel({ git, openRoot, selected, open, openFile, editingPaths
           aria-disabled={!canPublish} onClick={publish}><CloudUpload size={15} aria-hidden /></IconButton> :
           <>
             <span className="git-counts">
-              <DirectionButton action="pullBranch" count={pullCount}
-                label={pullLabel} disabled={!canPull} loading={remoteWrite?.action === 'pullBranch' && remoteWrite.remote === target.name}
-                run={() => runRemote('pullBranch')} />
+              <DirectionButton action={pullDiverged ? 'pullRebase' : 'pullBranch'} count={pullCount}
+                label={pullLabel} disabled={!canPull && !canRebase}
+                loading={(remoteWrite?.action === 'pullBranch' || remoteWrite?.action === 'pullRebase') && remoteWrite.remote === target.name}
+                run={pullDiverged ? rebase.open : () => runRemote('pullBranch')} />
               <DirectionButton action="pushBranch" count={pushCount}
                 label={pushLabel} disabled={!canPush} loading={remoteWrite?.action === 'pushBranch' && remoteWrite.remote === target.name}
                 run={() => runRemote('pushBranch')} />
@@ -388,6 +391,10 @@ export function GitPanel({ git, openRoot, selected, open, openFile, editingPaths
           <button type="button" className="action primary" disabled={!canPublish} onClick={publish}>
             <CloudUpload size={14} aria-hidden />{t('publishBranch')}
           </button> :
+          pullDiverged && !status.files.length ?
+          <button type="button" className="action primary" disabled={!canRebase} onClick={rebase.open}>
+            <RefreshCw size={14} aria-hidden />{t('pullRebase')}
+          </button> :
           pending && !status.files.length ?
           <button type="button" className="action primary" disabled={!syncAction}
             title={syncAction === 'pullBranch' ? pullLabel : syncAction === 'pushBranch' ? pushLabel : undefined}
@@ -405,6 +412,7 @@ export function GitPanel({ git, openRoot, selected, open, openFile, editingPaths
       {(['conflict', 'staged', 'changes'] as const).map(side => <Group project={git.project!.id} key={side} side={side} readOnly={scope?.scoped}
         tree={git.tree} editingPaths={editingPaths} openFile={openFile} restore={confirmRestore} pending={action}
         status={status} disabled={disabled} selected={selected} open={open} run={run} />)}
+      {rebase.dialog}
       {request && <PushConfirmation branch={request.branch} destination={request.destination} project={project} allowed={!!canConfirm}
         dismiss={() => setConfirm(undefined)} push={() => run({ action: 'pushBranch', version: request.version, remote: request.remote })} />}
     </>}

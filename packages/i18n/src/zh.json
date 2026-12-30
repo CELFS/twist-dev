@@ -1382,8 +1382,8 @@
   "checkGitDirectionsExpected": "只列出所选方向的提交。点击不会获取或写入。上游不可用时不会显示已同步。",
   "checkGitDestinations": "远端选择与新鲜度",
   "checkGitDestinationsNote": "准备两个提交不同的远端和一个异名上游。",
-  "checkGitDestinationsSteps": "更换推送远端和默认推送模式。用鼠标悬停及键盘聚焦远端按钮，查看上游计数。分别获取两个远端，移动远端分支，再尝试推送和仅快进拉取。",
-  "checkGitDestinationsExpected": "推送到匹配的上游时直接执行。首次发布或推送到其他目标时需要确认。计数来自对应的本地引用。目标过期、不明确或已分叉时停止操作。",
+  "checkGitDestinationsSteps": "更换推送远端和默认推送模式。用鼠标悬停及键盘聚焦远端按钮，查看上游计数。分别获取两个远端，移动远端分支，再尝试推送和仅快进拉取。在分叉分支上从侧栏取消拉取并变基，再从提交图确认变基。另用有冲突的分支重试。",
+  "checkGitDestinationsExpected": "推送到匹配的上游时直接执行。首次发布或推送到其他目标时需要确认。计数来自对应的本地引用。目标过期、推送目标不明确或分叉后仅快进拉取时停止操作。工作区和暂存区干净且明确确认变基后，才把本地提交依次重放到上游，不自动推送。发生冲突时暂停并提示如何继续或中止。",
   "checkIndexScope": "暂存范围与丢弃结果",
   "checkIndexScopeNote": "从应用外暂存一次改名、一个受保护文件和一个文件的部分更改。",
   "checkIndexScopeSteps": "取消受保护文件和改名的暂存。单击“提交”，再用已变化的索引尝试提交。在另一窗口编辑文件时尝试丢弃已跟踪文件的更改。",
@@ -1988,5 +1988,13 @@
   "checkProjectAccessNote": "在 Mac 上使用 Twist Dev 无法读取的桌面项目。",
   "checkProjectAccessSteps": "分别打开底部通知和全局设置中的文件访问权限。先取消申请，再重新请求并允许访问。检查项目列表和 Git 面板。",
   "checkProjectAccessExpected": "读取异常在铃铛中合并显示，启动保持禁用。取消不影响授权。恢复访问后告警消失，分支重新显示，无需修改项目配置。",
-  "aboutTwistDev": "关于 Twist Dev"
+  "aboutTwistDev": "关于 Twist Dev",
+  "pullOptions": "拉取",
+  "pullRebase": "拉取并变基",
+  "rebasing": "正在变基…",
+  "rebaseAvailable": "分支已分叉，可使用“拉取并变基”重放本地提交。",
+  "rebaseHint": "将 {{branch}} 的本地提交依次重放到 {{upstream}} 之后？变基会改写提交 ID，请仅对尚未共享的提交执行此操作。本次不会推送。",
+  "rebaseStopped": "变基已暂停。请在终端用 git status 查看状态，解决冲突并暂存后执行 git rebase --continue，或执行 git rebase --abort 中止变基。",
+  "rebaseFailed": "拉取并变基未完成。请检查上游分支，并在终端用 git status 查看状态。",
+  "rebaseObstructed": "拉取会覆盖本地未跟踪或已忽略的文件，请先移走同名文件再变基。"
 }

@@ -1,6 +1,6 @@
 import { hash } from 'node:crypto';
 
-export const remoteActions = new Set(['fetchRemote', 'pullBranch', 'pushBranch']);
+export const remoteActions = new Set(['fetchRemote', 'pullBranch', 'pullRebase', 'pushBranch']);
 remoteActions.add('publishBranch');
 
 export class TargetError extends Error {}
@@ -142,8 +142,10 @@ async function ancestor(git, from, to) {
   }
 }
 
-export async function runRemote(request, git, inspect) {
+export async function runRemote(request, git, inspect, checkAdditions) {
   const { action, remote:name, version } = request;
+  const rebase = action === 'pullRebase';
+  const pull = action === 'pullBranch' || rebase;
   async function verify(binding) {
     const { tree, state } = await inspect();
     const { targets } = await remoteState(tree, state, git, true);
@@ -152,7 +154,7 @@ export async function runRemote(request, git, inspect) {
     const current = await inspect();
     requireTarget(current.tree.key === tree.key && current.state.head === state.head && current.state.oid === state.oid &&
       current.state.index === state.index);
-    if (action === 'pullBranch') requireTarget(!current.state.files.length, 'pullDirty');
+    if (pull) requireTarget(!current.state.files.length, 'pullDirty');
     return { ...target, head:state.head, oid:state.oid };
   }
   const target = await verify();
@@ -199,18 +201,32 @@ export async function runRemote(request, git, inspect) {
     }
     return;
   }
-  const pull = action === 'pullBranch';
   if (pull) requireTarget(target.upstream && target.counts, 'noUpstream');
   else requireTarget(action === 'pushBranch' && target.pushBranch && target.pushCounts, 'pushTarget');
   const ref = 'refs/heads/' + (pull ? target.upstream : target.pushBranch);
   await git(['check-ref-format', ref]);
-  if (action === 'pullBranch') {
+  if (pull) {
+    if (rebase) requireTarget(target.counts.ahead && target.counts.behind && !target.missing, 'pullChanged');
     const advertisedTip = await advertised(git, name, ref);
     requireTarget(advertisedTip, 'missingUpstream');
     requireTarget(advertisedTip === target.tip, 'remoteMoved');
     await fetch(target.upstream);
     const tip = (await git(['rev-parse', '--verify', 'refs/remotes/' + name + '/' + target.upstream])).trim();
     requireTarget(advertisedTip === tip && await advertised(git, name, ref) === tip, 'pullChanged');
+    if (rebase) {
+      // Check for a shared history and obstructing files before Git resets to the verified tip.
+      await git(['merge-base', target.oid, tip]);
+      await git(['read-tree', '--dry-run', '-m', '-u', target.oid, tip]);
+      // read-tree can allow ignored files to be replaced, including a parent of an added file.
+      const added = await git(['diff-tree', '-r', '-z', '--no-renames', '--diff-filter=A', '--name-only', target.oid, tip, '--']);
+      if (added) await checkAdditions(added.split('\0').filter(Boolean));
+      await verify();
+      await git(['-c', 'submodule.recurse=false', '-c', 'rebase.updateRefs=false',
+        'rebase', '--no-autostash', '--no-fork-point', tip]);
+      const result = await inspect();
+      requireTarget(result.state.head === target.head && await ancestor(git, tip, result.state.oid), 'pullChanged');
+      return;
+    }
     if (tip === target.oid || await ancestor(git, tip, target.oid)) return;
     requireTarget(await ancestor(git, target.oid, tip), 'diverged');
     await verify();

@@ -33,7 +33,7 @@ export function GraphActions(props: Props) {
   const { git, openGit } = props;
   const { status, project, progress } = git;
   const [panel, show] = useState<Panel>();
-  const { target, pullCount, pushCount } = useGitRemote(git, props.drafts);
+  const { target, pullCount, pushCount, pullDiverged } = useGitRemote(git, props.drafts);
   const ready = graphActionsReady(git);
   const counts: Partial<Record<Command, number>> = ready && status ? {
     commitStaged: new Set(status.files.map(file => file.path)).size,
@@ -46,10 +46,12 @@ export function GraphActions(props: Props) {
       const operation = key === 'branch' ? 'createBranch' : key === 'graphMerge' ? 'mergeBranch' :
         key === 'graphStash' ? 'stashChanges' : key;
       const count = publish ? undefined : counts[key];
-      const label = t(publish ? 'publishBranch' : key === 'branch' ? 'graphBranch' : key);
+      const label = t(publish ? 'publishBranch' : key === 'branch' ? 'graphBranch' :
+        key === 'pullBranch' && pullDiverged ? 'pullRebase' : key);
       return <IconButton key={key} label={count ? label + ' · ' + count : label}
         aria-haspopup={key === 'commitStaged' ? undefined : 'dialog'}
-        loading={progress?.action === operation || (key === 'pushBranch' && progress?.action === 'publishBranch')}
+        loading={progress?.action === operation || (key === 'pushBranch' && progress?.action === 'publishBranch') ||
+          (key === 'pullBranch' && progress?.action === 'pullRebase')}
         disabled={key === 'commitStaged' ? !git.enabled : !ready}
         onClick={event => {
           if (event.detail > 1) return;
@@ -78,6 +80,7 @@ function OperationPanel({ git, checkoutNewBranch, saveCheckout, projects, jump, 
   const [untracked, include] = useState(false);
   const [keepIndex, keep] = useState(false);
   const [remote, changeRemote] = useState(git.remoteName);
+  const [rebaseVersion, selectRebase] = useState<string>();
   const controls = useGitRemote(git, drafts, remote);
   const { target, targets, canPull, canPush, canPublish, destination } = controls;
   const close = () => show();
@@ -149,12 +152,15 @@ function OperationPanel({ git, checkoutNewBranch, saveCheckout, projects, jump, 
     const publish = panel === 'pushBranch' && target?.publish;
     const fetch = panel === 'fetchRemote';
     const pull = panel === 'pullBranch';
-    const allowed = fetch || (pull ? canPull : publish ? canPublish : canPush);
+    const diverged = pull && controls.pullDiverged;
+    const rebase = diverged && !!rebaseVersion && target?.version === rebaseVersion;
+    const allowed = fetch || (pull ? canPull || (rebase && controls.canRebase) : publish ? canPublish : canPush);
+    if (diverged) label = t(rebase ? 'pullRebase' : 'pullOptions');
     if (publish) label = t('publishBranch');
     if (!targets.length) issue = 'graphNoRemote';
     else if (remote && target?.name !== remote) issue = 'staleGit';
     else if (allowed && target?.version) action = {
-      action: publish ? 'publishBranch' : panel, version: target.version, remote: target.name,
+      action: rebase ? 'pullRebase' : publish ? 'publishBranch' : panel, version: target.version, remote: target.name,
     };
     else issue = pull && drafts ? 'branchDrafts' : pull && status.files.length ? 'pullDirty' :
       controls.remoteIssue || (target?.version ? 'graphNoSync' : 'staleGit');
@@ -164,10 +170,15 @@ function OperationPanel({ git, checkoutNewBranch, saveCheckout, projects, jump, 
       {target && <div className="graph-action-field">
         <span>{t('remote')}</span>
         <SelectMenu label={t('remote')} value={target.name} options={targets.map(item => ({ value: item.name, label: item.name }))}
-          onChange={changeRemote} />
+          onChange={name => { selectRebase(undefined); changeRemote(name); }} />
       </div>}
       {target && fetch && <span className="muted">{controls.fetched}</span>}
       {!fetch && branch && <bdi>{pull ? branch + ' → ' + status.head : status.head + ' → ' + branch}</bdi>}
+      {diverged && branch && <>
+        <label><input type="checkbox" checked={rebase} disabled={!controls.canRebase}
+          onChange={event => selectRebase(event.target.checked ? target?.version : undefined)} />{t('pullRebase')}</label>
+        {rebase && <p className="muted">{t('rebaseHint', { branch: status.head, upstream: branch })}</p>}
+      </>}
     </>;
   }
   return <Modal title={panel === 'branch' ? t('graphBranch') : label} description={project.name + ' · ' + status.head + ' · ' + status.hash}
