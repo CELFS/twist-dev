@@ -1345,7 +1345,7 @@
   "reviewLinks": "桌面端项目预览和验收外链",
   "reviewBackground": "后台打开",
   "reviewForeground": "切换到浏览器",
-  "sharedAppearance": "主题、语言和终端确认偏好会同步到所有已连接的客户端。链接打开方式仅用于桌面端。",
+  "sharedAppearance": "主题、语言、时钟和终端确认偏好会同步到所有已连接的客户端。链接打开方式仅用于桌面端。",
   "undoCommit": "撤销提交，保留暂存",
   "undoingCommit": "正在核对远端并撤销提交",
   "undoDirty": "请先处理暂存和未暂存的更改及未跟踪文件，再撤销提交。",
@@ -1956,7 +1956,7 @@
   "checkSearchTabNote": "搜索多个文件都有的关键词。",
   "checkSearchTabSteps": "在编辑器中打开搜索结果，修改侧栏关键词，回到结果标签，单击和双击匹配项。",
   "checkSearchTabExpected": "标签保留打开时的结果，单击预览文件，双击保留文件标签。",
-  "releaseSummary71": "在编辑器中预览 Markdown 草稿、表格、代码块、链接和图片。",
+  "releaseSummary71": "在编辑器中预览 Markdown 草稿、表格、代码块、链接和图片。可设置底栏时钟的显示时机。",
   "markdownPreview": "预览 Markdown",
   "markdownSource": "查看 Markdown 源码",
   "markdownError": "无法预览此 Markdown 文件。",
@@ -2011,5 +2011,13 @@
   "restoreTracked": "还原到暂存区版本",
   "discardChanges": "丢弃更改",
   "recoverOneTrash": "可从废纸篓恢复。",
-  "recoverOneRecycleBin": "可从回收站恢复。"
+  "recoverOneRecycleBin": "可从回收站恢复。",
+  "clock": "时钟",
+  "clockOff": "关闭",
+  "clockFullscreen": "仅全屏",
+  "clockAlways": "始终显示",
+  "checkStatusClock": "底栏时钟",
+  "checkStatusClockNote": "在桌面端和网页端分别检查新工作区和已有偏好设置的工作区。",
+  "checkStatusClockSteps": "在语言下方依次切换时钟的三个选项，重新加载两端。分别进入和退出全屏。缩窄窗口，悬停在时间上，观察跨分钟和跨日变化。",
+  "checkStatusClockExpected": "默认始终显示，两端同步并保留所选设置。关闭后不显示，仅全屏时随各自窗口的全屏状态显隐。时间固定在底栏最右端，沿用本机的 12 或 24 小时制，只显示到分钟。悬停立即显示完整日期和星期，跨日后同步更新。"
 }

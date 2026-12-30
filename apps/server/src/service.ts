@@ -7,7 +7,7 @@ import Fastify from 'fastify';
 import websocket from '@fastify/websocket';
 import type { WebSocket } from 'ws';
 import { setTimeout as wait } from 'node:timers/promises';
-import { clients, languages, routes, serviceOrigin, servicePort, themes, webOrigin } from '@twist/core';
+import { clients, clockModes, languages, routes, serviceOrigin, servicePort, themes, webOrigin } from '@twist/core';
 import type { StopItem } from '@twist/core';
 import type { ClientKind, PreferenceChange, ServerUsage, ServiceSample, WorkspaceSnapshot } from '@twist/types';
 import { openPreferences } from './preferences.ts';
@@ -287,6 +287,7 @@ export async function createService(database: string, dev: boolean, clientsChang
         additionalProperties: false,
         properties: {
           language: { enum: languages },
+          clock: { enum: clockModes },
           resetConfirmations: { const: true },
           checkoutNewBranch: { type: 'boolean' },
           autoSave: { type: 'boolean' },

@@ -90,6 +90,9 @@ export function openPreferences(filename: string) {
 }
 
 function preferenceStore(db: DatabaseSync) {
+  if (!db.prepare('PRAGMA table_info(preferences)').all().some(row => row.name === 'clock')) {
+    db.exec("ALTER TABLE preferences ADD COLUMN clock TEXT NOT NULL DEFAULT 'always' CHECK(clock IN ('off','fullscreen','always'))");
+  }
   if (!db.prepare('PRAGMA table_info(preferences)').all().some(row => row.name === 'checkout_new_branch')) {
     db.exec('ALTER TABLE preferences ADD COLUMN checkout_new_branch INTEGER NOT NULL DEFAULT 0 CHECK(checkout_new_branch IN (0,1))');
   }
@@ -111,12 +114,13 @@ function preferenceStore(db: DatabaseSync) {
   const saved = db.prepare('SELECT settings FROM review WHERE id = 1').get();
   let review: ReviewSettings = saved ? JSON.parse(String(saved.settings)) : emptyReview;
   const writeReview = db.prepare('INSERT OR REPLACE INTO review VALUES (1, ?)');
-  const read = db.prepare('SELECT theme, language, layout, checkout_new_branch AS checkoutNewBranch, auto_save AS autoSave, restore_terminals AS restoreTerminals FROM preferences WHERE id = 1');
+  const read = db.prepare('SELECT theme, language, clock, layout, checkout_new_branch AS checkoutNewBranch, auto_save AS autoSave, restore_terminals AS restoreTerminals FROM preferences WHERE id = 1');
   const directory = db.prepare('SELECT path, identity FROM terminal_directory WHERE id = 1');
   const setDirectory = db.prepare('INSERT OR REPLACE INTO terminal_directory VALUES (1, ?, ?)');
   const resetDirectory = db.prepare('DELETE FROM terminal_directory');
   const theme = db.prepare('UPDATE preferences SET theme = ? WHERE id = 1');
   const language = db.prepare('UPDATE preferences SET language = ? WHERE id = 1');
+  const clock = db.prepare('UPDATE preferences SET clock = ? WHERE id = 1');
   // Merge just the fields changed in this window, preserving concurrent panel edits.
   const layout = db.prepare('UPDATE preferences SET layout = json_patch(layout, ?) WHERE id = 1');
   return {
@@ -143,7 +147,7 @@ function preferenceStore(db: DatabaseSync) {
     },
     remember(kind: TerminalConfirmation) { remember.run(kind); },
     read(): Preferences {
-      const row = read.get() as { theme: Preferences['theme']; language: Preferences['language']; layout: string; checkoutNewBranch: number; autoSave: number; restoreTerminals: number };
+      const row = read.get() as { theme: Preferences['theme']; language: Preferences['language']; clock: Preferences['clock']; layout: string; checkoutNewBranch: number; autoSave: number; restoreTerminals: number };
       const skippedConfirmations = skipped.all().map(entry => entry.kind as TerminalConfirmation);
       return { ...row, checkoutNewBranch: !!row.checkoutNewBranch, autoSave: !!row.autoSave, restoreTerminals: !!row.restoreTerminals, skippedConfirmations, layout: { ...defaultLayout, ...JSON.parse(row.layout) } };
     },
@@ -156,6 +160,7 @@ function preferenceStore(db: DatabaseSync) {
       else if ('checkoutNewBranch' in change) checkout.run(Number(change.checkoutNewBranch));
       else if ('autoSave' in change) autoSave.run(Number(change.autoSave));
       else if ('language' in change) language.run(change.language);
+      else if ('clock' in change) clock.run(change.clock);
       else if ('resetConfirmations' in change) reset.run();
       else layout.run(JSON.stringify(change.layout));
     },

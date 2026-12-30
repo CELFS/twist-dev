@@ -1,3 +1,4 @@
+import { StatusClock } from './status-clock';
 import { InlineTip } from './inline-tip';
 import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { create } from 'zustand';
@@ -973,25 +974,28 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
       </div>
       {notices.banners}
       <footer className="statusbar flex items-center gap-2 text-xs">
-        {git.project && <BranchStatus key={git.project.id} git={git} drafts={blocked(git.project.id)}
-          projects={projects} jump={search.disabled || replacing ? undefined : id => select(id, undefined, 'resume')}
-          openGit={() => select(git.project!.id, 'git')} graph={fileTabs.saving || check ? undefined : showGraph} />}
-        {shells.length > 0 && <InlineTip label={t('activeShells', { count: shells.length })}><button type="button" className="status-action shrink-0" aria-label={t('activeShells', { count: shells.length })}
-          onClick={() => output.activate(
-            (shells.find(s => s.id === output.selected) ?? shells.find(s => s.project === selected) ?? shells[0]!).id
-          )}><Terminal size={14} aria-hidden />{shells.length}</button></InlineTip>}
-        {running.length > 0 && <InlineTip label={running.map(task => task.project.name + ' · ' + task.label).join('\n')}><button type="button" className="status-action shrink-0"
-          aria-label={t('activeTasks', { count: running.length })}
-          onClick={() => {
-            if (running.length === 1) return output.showOutput(running[0]!.project);
-            output.setPanel('tasks');
-            if (!layout.bottomOpen) save({ bottomOpen: true });
-          }}><Activity size={14} aria-hidden />{running.length}</button></InlineTip>}
-        {active && <EditorStatus key={JSON.stringify([visit, active.project, active.path])} report={metrics} />}
+        <div className="status-left">
+          {git.project && <BranchStatus key={git.project.id} git={git} drafts={blocked(git.project.id)}
+            projects={projects} jump={search.disabled || replacing ? undefined : id => select(id, undefined, 'resume')}
+            openGit={() => select(git.project!.id, 'git')} graph={fileTabs.saving || check ? undefined : showGraph} />}
+          {shells.length > 0 && <InlineTip label={t('activeShells', { count: shells.length })}><button type="button" className="status-action shrink-0" aria-label={t('activeShells', { count: shells.length })}
+            onClick={() => output.activate(
+              (shells.find(s => s.id === output.selected) ?? shells.find(s => s.project === selected) ?? shells[0]!).id
+            )}><Terminal size={14} aria-hidden />{shells.length}</button></InlineTip>}
+          {running.length > 0 && <InlineTip label={running.map(task => task.project.name + ' · ' + task.label).join('\n')}><button type="button" className="status-action shrink-0"
+            aria-label={t('activeTasks', { count: running.length })}
+            onClick={() => {
+              if (running.length === 1) return output.showOutput(running[0]!.project);
+              output.setPanel('tasks');
+              if (!layout.bottomOpen) save({ bottomOpen: true });
+            }}><Activity size={14} aria-hidden />{running.length}</button></InlineTip>}
+          {active && <EditorStatus key={JSON.stringify([visit, active.project, active.path])} report={metrics} />}
+        </div>
         {client === 'desktop' && <UpdateButton drafts={restartDrafts}
           offline={disabled} busy={saving || !!pending || !!check || output.busy} transferring={transferring} />}
         {notices.bell}
         {status(output.showOutput)}
+        {state && <StatusClock mode={state.preferences.clock} />}
       </footer>
     </div>
     </CommandWorkspace>

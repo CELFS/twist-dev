@@ -1345,7 +1345,7 @@
   "reviewLinks": "Desktop previews and review links",
   "reviewBackground": "Open in background",
   "reviewForeground": "Switch to browser",
-  "sharedAppearance": "Theme, language and terminal prompts sync across connected clients. Link behavior applies only to the desktop app.",
+  "sharedAppearance": "Theme, language, clock and terminal prompts sync across connected clients. Link behavior applies only to the desktop app.",
   "undoCommit": "Undo commit and keep changes staged",
   "undoingCommit": "Checking remotes and undoing commit",
   "undoDirty": "Resolve staged, unstaged and untracked changes before undoing a commit.",
@@ -1956,7 +1956,7 @@
   "checkSearchTabNote": "Search for a term that occurs in multiple files.",
   "checkSearchTabSteps": "Open results in the editor. Change the sidebar query, return to the results tab, then click and double-click matches.",
   "checkSearchTabExpected": "The tab keeps its original results. A click previews a file and a double-click keeps it open.",
-  "releaseSummary71": "Preview Markdown drafts, tables, code blocks, links and images in the editor.",
+  "releaseSummary71": "Preview Markdown drafts, tables, code blocks, links and images in the editor. Choose when to show the status bar clock.",
   "markdownPreview": "Preview Markdown",
   "markdownSource": "Show Markdown source",
   "markdownError": "Could not preview this Markdown file.",
@@ -2011,5 +2011,13 @@
   "restoreTracked": "Restore from index",
   "discardChanges": "Discard changes",
   "recoverOneTrash": "You can restore it from the Trash.",
-  "recoverOneRecycleBin": "You can restore it from the Recycle Bin."
+  "recoverOneRecycleBin": "You can restore it from the Recycle Bin.",
+  "clock": "Clock",
+  "clockOff": "Off",
+  "clockFullscreen": "Full screen only",
+  "clockAlways": "Always show",
+  "checkStatusClock": "Status bar clock",
+  "checkStatusClockNote": "Check a new workspace and one with existing preferences on desktop and web.",
+  "checkStatusClockSteps": "Under Language, try each clock setting and reload both clients. Enter and leave full screen in each. Narrow the window and hover over the time as the minute and date change.",
+  "checkStatusClockExpected": "The clock defaults to Always show. Both clients keep the same setting. Off hides the clock and Full screen only follows each window. The time stays at the far right in local 12- or 24-hour format without seconds. The full date and weekday appear immediately on hover and update at midnight."
 }

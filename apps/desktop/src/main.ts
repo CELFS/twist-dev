@@ -154,10 +154,10 @@ async function openWorkbench() {
       },
     });
     enableEditMenu(window, origin);
-    if (integrated) {
+    {
       let sent: boolean | undefined;
       function syncFrame(fullscreen: boolean, replay = true) {
-        if (!fullscreen) window.setWindowButtonPosition(windowButtons(window.getContentBounds().width));
+        if (integrated && !fullscreen) window.setWindowButtonPosition(windowButtons(window.getContentBounds().width));
         if (replay || sent !== fullscreen) {
           window.webContents.send('native-fullscreen', fullscreen);
           sent = fullscreen;

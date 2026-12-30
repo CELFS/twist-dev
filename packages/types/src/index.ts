@@ -87,6 +87,7 @@ export interface WorkspaceView extends WorkbenchLocation {
 }
 export type Theme = 'system' | 'dark' | 'light';
 export type Language = 'en' | 'zh';
+export type ClockMode = 'off' | 'fullscreen' | 'always';
 
 export type Panel = 'left' | 'right' | 'bottom';
 export type RightTab = 'details' | 'review' | 'files' | 'records';
@@ -102,6 +103,7 @@ export interface Preferences {
   skippedConfirmations: TerminalConfirmation[];
   theme: Theme;
   language: Language;
+  clock: ClockMode;
   layout: Layout;
 }
 
@@ -174,7 +176,7 @@ export interface WorkspaceSnapshot {
   };
 }
 
-export type PreferenceChange = { checkoutNewBranch: boolean } | { restoreTerminals: boolean } | { autoSave: boolean } | { resetConfirmations: true } | { theme: Theme } | { language: Language } | { layout: Partial<Layout> };
+export type PreferenceChange = { checkoutNewBranch: boolean } | { restoreTerminals: boolean } | { autoSave: boolean } | { resetConfirmations: true } | { theme: Theme } | { language: Language } | { clock: ClockMode } | { layout: Partial<Layout> };
 
 export type Manager = 'npm' | 'pnpm' | 'yarn';
 export type ServiceState = 'off' | 'stopped' | 'starting' | 'running' | 'stopping' | 'external' | 'occupied' | 'failed' | 'missing' | 'installing';

@@ -136,13 +136,25 @@ aside[data-floating] > .pane > .pane-header > .pane-tools { display: flex; flex:
 #right .resize-handle { left: var(--handle-offset); }
 #bottom .resize-handle { top: var(--handle-offset); }
 .statusbar { padding-inline: var(--panel-gap); background: transparent; padding-bottom: var(--status-pad); white-space: nowrap; overflow: hidden; }
+.status-left { display: contents; }
+.statusbar:has(.status-clock) .status-left:not(:empty) {
+  display: flex;
+  align-items: center;
+  gap: inherit;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.status-clock { border-left: 1px solid var(--line); padding-left: 8px; }
 .tool-usage { display: flex; gap: 4px; align-items: center; overflow: hidden; min-width: 0; }
 .tool-usage > svg { flex: none; }
 @media (max-width: 650px) {
-  .tool-usage { font-size: 11px; gap: 3px; }
+  .tool-usage, .status-clock { font-size: 11px; }
+  .tool-usage { gap: 3px; }
   .tool-usage > svg { display: none; }
   .statusbar > .min-w-0 { flex-shrink: 2; }
   .statusbar { gap: 4px; }
+  .status-clock { padding-left: 4px; }
 }
 .statusbar > .icon-button { width: 24px; height: 24px; color: var(--accent); }
 #left .disclosure, #right .disclosure, #right details::details-content {

@@ -1,4 +1,4 @@
-import type { ClientKind, Language, Layout, Theme } from '@twist/types';
+import type { ClientKind, ClockMode, Language, Layout, Theme } from '@twist/types';
 export * from './review.ts';
 export * from './homepage.ts';
 export * from './update.ts';
@@ -21,6 +21,7 @@ export function panelSpacing(width: number, framed: boolean) {
 
 export const themes = ['dark', 'light', 'system'] as const satisfies readonly Theme[];
 export const languages = ['en', 'zh'] as const satisfies readonly Language[];
+export const clockModes = ['off', 'fullscreen', 'always'] as const satisfies readonly ClockMode[];
 export const clients = ['web', 'desktop'] as const satisfies readonly ClientKind[];
 
 export const defaultLayout: Layout = {
