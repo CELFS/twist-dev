@@ -1,4 +1,3 @@
-import { InlineTip } from './inline-tip';
 import { useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AlignJustify, ChevronRight, Cloud, Folder, GitBranch, ListTree, Tag } from 'lucide-react';
 import { useLocale } from '@twist/i18n';
@@ -93,18 +92,17 @@ export function BranchTree({ scope, branches, disabled, change, jump, checkout, 
         <ChevronRight size={12} /><Icon size={13} aria-hidden /><span className="truncate">{name}</span>
       </summary>
       {[...group.folders].map(([part, child]) => folder(child, path + '/' + part, part, Folder))}
-      {group.refs.map(branch => <InlineTip key={branch.refId} label={hint(branch)}>
-        <button type="button" disabled={disabled} aria-label={hint(branch)}
-          aria-current={branch.current} data-current={branch.current} onClick={event => {
-            if (event.detail <= 1) jump(branch.oid);
-          }} onDoubleClick={() => { if (!branch.current) checkout(branch); }}>
+      {group.refs.map(branch => <button key={branch.refId} type="button" disabled={disabled} aria-label={hint(branch)}
+        aria-current={branch.current} data-current={branch.current} onClick={event => {
+          if (event.detail <= 1) jump(branch.oid);
+        }} onDoubleClick={() => { if (!branch.current) checkout(branch); }}>
         {branch.current ? <span className="grid w-[13px] shrink-0 place-items-center" aria-hidden>
           <span className="size-2 rounded-full bg-[var(--accent)]" />
         </span> : branch.local ? <GitBranch size={13} /> : <Cloud size={13} />}
         <span className="truncate">{branch.name.split('/').at(-1)}</span>
         {branch.sync?.ahead ? <small>{branch.sync.ahead}↑</small> : null}
         {branch.sync?.behind ? <small>{branch.sync.behind}↓</small> : null}
-      </button></InlineTip>)}
+      </button>)}
     </details>;
   }
   return <div ref={pane} className="graph-tree-pane" style={{ width: value }}>
