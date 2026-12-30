@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Archive, ArrowDownCircle, ArrowUpCircle, CirclePlus, Cloud, CloudDownload, GitBranch, GitMerge } from 'lucide-react';
+import { Archive, ArrowDownCircle, ArrowUpCircle, CirclePlus, Cloud, CloudDownload, CloudUpload, GitBranch, GitMerge } from 'lucide-react';
 import { useLocale } from '@twist/i18n';
 import type { GitAction, GitStatus, GraphBranch, Project } from '@twist/types';
 import { IconButton, Modal, SelectMenu } from '@twist/ui';
@@ -25,7 +25,7 @@ export function GraphActions(props: Props) {
   const { git, openGit } = props;
   const { status, project, progress } = git;
   const [panel, show] = useState<Panel>();
-  const { pullCount, pushCount } = useGitRemote(git, props.drafts);
+  const { target, pullCount, pushCount } = useGitRemote(git, props.drafts);
   const ready = git.enabled && !!project && !project.git?.scoped && !git.busy && !git.stale &&
     !!status?.history && status.hash === project.commit && status.head === project.branch;
   const counts: Partial<Record<Command, number>> = ready ? {
@@ -33,14 +33,17 @@ export function GraphActions(props: Props) {
     pullBranch: pullCount, pushBranch: pushCount,
   } : {};
   return <div className="graph-actions" role="group" aria-label={t('git')}>
-    {commands.map(([key, Icon]) => {
+    {commands.map(([key, DefaultIcon]) => {
+      const publish = key === 'pushBranch' && target?.publish;
+      const Icon = publish ? CloudUpload : DefaultIcon;
       const operation = key === 'branch' ? 'createBranch' : key === 'graphMerge' ? 'mergeBranch' :
         key === 'graphStash' ? 'stashChanges' : key;
-      const count = counts[key];
-      const label = t(key === 'branch' ? 'graphBranch' : key);
+      const count = publish ? undefined : counts[key];
+      const label = t(publish ? 'publishBranch' : key === 'branch' ? 'graphBranch' : key);
       return <IconButton key={key} label={count ? label + ' · ' + count : label}
         aria-haspopup={key === 'commitStaged' ? undefined : 'dialog'}
-        loading={progress?.action === operation} disabled={key === 'commitStaged' ? !git.enabled : !ready}
+        loading={progress?.action === operation || (key === 'pushBranch' && progress?.action === 'publishBranch')}
+        disabled={key === 'commitStaged' ? !git.enabled : !ready}
         onClick={event => {
           if (event.detail > 1) return;
           if (key === 'commitStaged') openGit();
@@ -154,7 +157,7 @@ function OperationPanel({ git, projects, jump, project, status, drafts, branches
       {!fetch && branch && <bdi>{pull ? branch + ' → ' + status.head : status.head + ' → ' + branch}</bdi>}
     </>;
   }
-  return <Modal title={t(panel === 'branch' ? 'graphBranch' : panel)} description={project.name + ' · ' + status.head + ' · ' + status.hash}
+  return <Modal title={panel === 'branch' ? t('graphBranch') : label} description={project.name + ' · ' + status.head + ' · ' + status.hash}
     closeLabel={t('close')} onDismiss={close} onOverlayClick={close}>
     <div className="graph-action-panel">
       {body}
