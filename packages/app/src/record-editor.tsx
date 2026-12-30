@@ -81,7 +81,18 @@ export function RecordEditor({ draft, disabled, project, finish, center, discard
     };
   }, [store]);
   function focus(i: number) {
-    requestAnimationFrame(() => root.current?.querySelector<HTMLTextAreaElement>('[data-index="' + i + '"]')?.focus());
+    requestAnimationFrame(() => {
+      const editor = root.current;
+      const line = editor?.querySelectorAll('.record-line')[i];
+      (line?.querySelector<HTMLElement>('textarea, canvas') ?? editor)?.focus();
+    });
+  }
+  function remove(i: number) {
+    const current = store.get();
+    const lines = current.note.blocks;
+    if (current.images || lines[i] !== blocks[i]) return;
+    store.change({ blocks: lines.length === 1 ? [{ kind: 'text', value: '' }] : lines.filter((_, n) => n !== i) });
+    focus(Math.max(0, i - 1));
   }
   function insert(kind: 'text' | 'code' | 'task', i = blocks.length) {
     if (blocks.length >= 200 || images) return;
@@ -117,8 +128,8 @@ export function RecordEditor({ draft, disabled, project, finish, center, discard
       {blocks.map((b, i) => <div className="record-line" key={i}>
         {isTask(b) && <input type="checkbox" aria-label={t('todoDone')} checked={b.kind === 'checked'}
           onChange={e => patch(i, { kind: e.target.checked ? 'checked' : 'task' })} />}
-        {b.kind === 'image' ? <Screenshot value={b.value} /> :
-          <textarea className="custom-scrollbar" data-index={i} data-long={b.value.length > 4096 || undefined} data-kind={b.kind} rows={isTask(b) ? 1 : 2}
+        {b.kind === 'image' ? <Screenshot value={b.value} disabled={images} remove={() => remove(i)} /> :
+          <textarea className="custom-scrollbar" data-long={b.value.length > 4096 || undefined} data-kind={b.kind} rows={isTask(b) ? 1 : 2}
             placeholder={t(b.kind === 'code' ? 'recordCodePrompt' : isTask(b) ? 'todo' : 'recordPrompt')} aria-label={t(b.kind === 'code' ? 'recordCode' : isTask(b) ? 'todo' : 'noteText')}
             value={b.value} spellCheck={false} onChange={e => patch(i, { value: e.target.value }, e)}
             onBlur={store.endTyping} onPointerDown={store.endTyping}
@@ -143,11 +154,8 @@ export function RecordEditor({ draft, disabled, project, finish, center, discard
                 insert('task', i + 1);
               }
             }} />}
-        {(blocks.length > 1 || b.kind !== 'text') && <IconButton label={t('noteRemove')} disabled={images}
-          onClick={() => {
-            store.change({ blocks: blocks.length === 1 ? [{ kind: 'text', value: '' }] : blocks.filter((_, n) => n !== i) });
-            focus(Math.max(0, i - 1));
-          }}><X size={13} /></IconButton>}
+        {b.kind !== 'image' && (blocks.length > 1 || b.kind !== 'text') && <IconButton label={t('noteRemove')} disabled={images}
+          onClick={() => remove(i)}><X size={13} /></IconButton>}
       </div>)}
     </div>;
   const info = <div className="record-foot muted">

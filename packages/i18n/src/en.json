@@ -1905,5 +1905,12 @@
   "checkNoteUndo": "Undo and redo note edits",
   "checkNoteUndoNote": "Check the composer, inline editor and note tab.",
   "checkNoteUndoSteps": "Type text, add code, a task and a screenshot, then wait for autosave. Undo and redo several edits using the buttons and shortcuts. Undo once, type something new and start a new note.",
-  "checkNoteUndoExpected": "Edits are restored in order, even after autosave. New edits clear redo history. A new note has its own edit history."
+  "checkNoteUndoExpected": "Edits are restored in order, even after autosave. New edits clear redo history. A new note has its own edit history.",
+  "noteImageOptions": "Image options",
+  "noteCopyImage": "Copy image",
+  "noteRemoveImage": "Remove image",
+  "checkNoteImageMenu": "Copy and remove note screenshots",
+  "checkNoteImageMenuNote": "Paste two different screenshots, one wider than 1,200 pixels.",
+  "checkNoteImageMenuSteps": "Right-click the wide image in an expanded note, copy it and paste it into an image editor. Edit the note in place. Open the image options, dismiss them, then remove an image. Wait for autosave, undo and redo.",
+  "checkNoteImageMenuExpected": "The copy retains the original dimensions. Read-only images offer only Copy image. Both menus allow removal while editing. Dismissing a menu changes nothing. Undo restores the image in its original position."
 }

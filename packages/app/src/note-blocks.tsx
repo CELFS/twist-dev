@@ -1,9 +1,16 @@
 import { writeClipboard } from './copy-gesture';
-import { useEffect, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, X } from 'lucide-react';
+import { useContext, useEffect, useRef, useState } from 'react';
+import { ArrowDown, ArrowUp, Copy, Ellipsis, Trash2, X } from 'lucide-react';
 import type { NoteBlock } from '@twist/types';
 import { useLocale } from '@twist/i18n';
-import { IconButton } from '@twist/ui';
+import { ActionMenu, IconButton } from '@twist/ui';
+import { CommandWorkspace, menuAnchor, menuKey } from './context-menu';
+
+declare global {
+  interface Window {
+    twistCopyNoteImage?: (png: Uint8Array) => Promise<void>;
+  }
+}
 
 export function blockText(block: NoteBlock) {
   return (block.kind === 'checked' ? '[x] ' : block.kind === 'task' ? '[ ] ' : '') + block.value;
@@ -44,18 +51,43 @@ export async function imageBlock(file: File): Promise<NoteBlock> {
   } finally { bitmap.close(); }
 }
 
-export function Screenshot({ value }: { value: string }) {
+function pngBytes(value: string) {
+  const raw = atob(value.slice(22));
+  const bytes = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+  return bytes;
+}
+
+export function Screenshot({ value, remove, disabled }: { value: string; remove?: () => void; disabled?: boolean }) {
   const { t } = useLocale();
+  const workspace = useContext(CommandWorkspace);
+  const [menu, show] = useState<ReturnType<typeof menuAnchor>>();
   const [failed, setFailed] = useState(false);
   const target = useRef<HTMLCanvasElement>(null);
+  function open(event: React.MouseEvent | React.KeyboardEvent) {
+    event.preventDefault();
+    event.stopPropagation();
+    show(menuAnchor(event, event.currentTarget as HTMLCanvasElement));
+  }
+  async function copy() {
+    try {
+      // The displayed canvas can be scaled down. Copy the stored PNG at full resolution.
+      const bytes = pngBytes(value);
+      if (window.twistCopyNoteImage) await window.twistCopyNoteImage(bytes);
+      else await navigator.clipboard.write([new ClipboardItem({ 'image/png': new Blob([bytes], { type: 'image/png' }) })]);
+      workspace?.notify('fileCopied', t('noteImage'));
+    } catch { workspace?.notify('copyFailed', t('noteImage')); }
+  }
+  const items = [
+    { label: t('noteCopyImage'), icon: <Copy size={14} />, immediate: true, disabled: failed, run: copy },
+    ...(remove ? [{ label: t('noteRemoveImage'), icon: <Trash2 size={14} />, disabled, run: remove }] : []),
+  ];
   useEffect(() => {
     let live = true;
     setFailed(false);
-    let raw: string;
-    try { raw = atob(value.slice(22)); }
+    let bytes: ReturnType<typeof pngBytes>;
+    try { bytes = pngBytes(value); }
     catch { setFailed(true); return; }
-    const bytes = new Uint8Array(raw.length);
-    for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
     void createImageBitmap(new Blob([bytes], { type: 'image/png' })).then(bitmap => {
       if (live && target.current) {
         const canvas = target.current;
@@ -67,8 +99,14 @@ export function Screenshot({ value }: { value: string }) {
     }).catch(() => { if (live) setFailed(true); });
     return () => { live = false; };
   }, [value]);
-  return <><canvas hidden={failed} ref={target} aria-label={t('noteImage')} className="max-w-full" />
-    {failed && <span role="alert">{t('noteError')}</span>}</>;
+  return <><canvas hidden={failed} ref={target} aria-label={t('noteImage')} className="max-w-full"
+      tabIndex={0} onContextMenu={open} onKeyDown={e => { if (menuKey(e)) open(e); }} />
+    {failed && <span role="alert">{t('noteError')}</span>}
+    {remove && <ActionMenu items={items} trigger={
+      <IconButton label={t('noteImageOptions')}><Ellipsis size={15} /></IconButton>} />}
+    {menu && <ActionMenu items={items} context={{ target: menu.target, dismiss: () => show(undefined) }}
+      trigger={<span aria-hidden style={{ position: 'fixed', left: menu.left, top: menu.top, pointerEvents: 'none' }} />} />}
+  </>;
 }
 
 export function NoteBlocks({ blocks, change, loading }: {
@@ -123,9 +161,10 @@ export function NoteBlocks({ blocks, change, loading }: {
           onChange={e => replace(blocks.map((b,n) => n === i ? { ...b, kind: e.target.checked ? 'checked' : 'task' } : b))} />{t('todoDone')}</label>}
         <IconButton label={t('noteUp')} disabled={!i} onClick={() => move(i, -1)}><ArrowUp size={14} /></IconButton>
         <IconButton label={t('noteDown')} disabled={i === blocks.length - 1} onClick={() => move(i, 1)}><ArrowDown size={14} /></IconButton>
-        <IconButton label={t('noteRemove')} onClick={() => replace(blocks.filter((_, n) => n !== i))}><X size={14} /></IconButton>
+        {block.kind !== 'image' && <IconButton label={t('noteRemove')} onClick={() => replace(blocks.filter((_, n) => n !== i))}><X size={14} /></IconButton>}
       </div>
-      {block.kind === 'image' ? <Screenshot value={block.value} /> :
+      {block.kind === 'image' ? <div className="record-line"><Screenshot value={block.value}
+        remove={() => replace(blocks.filter((_, n) => n !== i))} /></div> :
         <textarea aria-label={t(block.kind === 'code' ? 'recordCode' : block.kind === 'mark' ? 'noteMark' : 'noteText')} data-kind={block.kind} className="review-path custom-scrollbar"
           rows={block.kind === 'mark' ? 1 : 3} maxLength={32000} value={block.value}
           onChange={e => replace(blocks.map((b,n) => n === i ? { ...b, value: e.target.value } : b))} />}

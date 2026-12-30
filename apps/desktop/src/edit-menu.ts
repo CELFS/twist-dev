@@ -1,4 +1,4 @@
-import { Menu, type BrowserWindow } from 'electron';
+import { clipboard, ClipboardItem, Menu, type BrowserWindow } from 'electron';
 import { commandHint, contextCommands, type ContextCommand } from '@twist/core';
 import en from '../../../packages/i18n/src/en.json';
 import zh from '../../../packages/i18n/src/zh.json';
@@ -6,6 +6,16 @@ import zh from '../../../packages/i18n/src/zh.json';
 const labels = new Map([['zh', zh], ['en', en]]);
 export function enableEditMenu(window: BrowserWindow, origin: string) {
   const contents = window.webContents;
+  contents.ipc.handle('copy-note-image', (event, data: unknown) => {
+    const frame = event.senderFrame;
+    if (!frame || frame !== contents.mainFrame || new URL(frame.url).origin !== origin || !window.isFocused() ||
+      !(data instanceof Uint8Array) || data.length < 24 || data.length > 8 * 1024 * 1024) throw new Error('copyFailed');
+    const png = Buffer.from(data);
+    const width = png.readUInt32BE(16), height = png.readUInt32BE(20);
+    if (png.toString('hex', 0, 8) !== '89504e470d0a1a0a' || png.toString('ascii', 12, 16) !== 'IHDR' ||
+      !width || !height || Math.max(width, height) > 8192 || width * height > 16777216) throw new Error('copyFailed');
+    return clipboard.write([new ClipboardItem({ 'image/png': new Blob([png], { type: 'image/png' }) })]);
+  });
   let active: Menu | undefined;
   contents.ipc.handle('edit-menu', (event, kind, language, enabled, x, y) => {
     const frame = event.senderFrame;

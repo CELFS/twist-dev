@@ -1905,5 +1905,12 @@
   "checkNoteUndo": "撤销和重做笔记编辑",
   "checkNoteUndoNote": "分别在底部输入区、原地编辑和笔记标签页中检查。",
   "checkNoteUndoSteps": "输入文字，插入代码、待办和截图，等到自动保存后用按钮和快捷键连续撤销、重做。撤销后输入新内容，再新建一条笔记。",
-  "checkNoteUndoExpected": "每次编辑都能按顺序恢复，自动保存不中断撤销。修改后不能重做已放弃的内容，新笔记不会带入上一条的编辑历史。"
+  "checkNoteUndoExpected": "每次编辑都能按顺序恢复，自动保存不中断撤销。修改后不能重做已放弃的内容，新笔记不会带入上一条的编辑历史。",
+  "noteImageOptions": "图片操作",
+  "noteCopyImage": "复制图片",
+  "noteRemoveImage": "移除图片",
+  "checkNoteImageMenu": "复制和移除笔记截图",
+  "checkNoteImageMenuNote": "粘贴两张不同的截图，其中一张宽度超过 1200 像素。",
+  "checkNoteImageMenuSteps": "在展开的笔记中右键复制宽图并粘贴到图片编辑器。在原地编辑中打开图片的更多菜单，取消一次，再移除一张图。等到保存后撤销，再重做。",
+  "checkNoteImageMenuExpected": "复制的图片保留原始尺寸。只读时只能复制，编辑时右键和更多菜单都可以移除图片。关闭菜单不会删除图片，撤销能恢复原图和顺序。"
 }

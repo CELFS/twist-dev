@@ -2,6 +2,10 @@ import { contextBridge, ipcRenderer } from 'electron';
 
 // Also used alone in unpackaged windows, without exposing the packaged app bridges.
 if (process.isMainFrame) {
+  contextBridge.exposeInMainWorld('twistCopyNoteImage', (png: Uint8Array) => {
+    if (!navigator.userActivation.isActive) throw new Error('copyFailed');
+    return ipcRenderer.invoke('copy-note-image', png);
+  });
   contextBridge.exposeInMainWorld('twistEditMenu', async (kind: string, enabled: string[], x: number, y: number) => {
     const target = document.activeElement;
     const cancel = () => ipcRenderer.send('dismiss-edit-menu');

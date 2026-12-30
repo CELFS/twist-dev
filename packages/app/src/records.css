@@ -34,6 +34,7 @@
 .record-line { display: flex; align-items: start; gap: 6px; min-width: 0; }
 .record-line + .record-line { margin-top: 5px; }
 .record-line canvas { min-width: 0; height: auto; }
+.record-line > .icon-button { flex: none; }
 .record-line input { margin-top: 4px; }
 .record-line p { min-width: 0; white-space: pre-wrap; }
 .record-line [data-kind="checked"] { color: var(--muted); text-decoration: line-through; }
