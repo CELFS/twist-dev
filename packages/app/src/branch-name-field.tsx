@@ -1,8 +1,9 @@
 import { useId, useMemo } from 'react';
-import { Folder } from 'lucide-react';
+import { CircleAlert, Folder } from 'lucide-react';
 import { useLocale } from '@twist/i18n';
 import type { GraphBranch } from '@twist/types';
 import { SelectMenu } from '@twist/ui';
+import { InlineTip } from './inline-tip';
 
 function branchFolders(branches: GraphBranch[]) {
   const folders = new Set<string>();
@@ -15,9 +16,9 @@ function branchFolders(branches: GraphBranch[]) {
   return [...folders];
 }
 
-export function BranchNameField({ branches, prefix, setPrefix, name, rename }: {
+export function BranchNameField({ branches, prefix, setPrefix, duplicate, name, rename }: {
   branches: GraphBranch[]; prefix: string; setPrefix: (prefix: string) => void;
-  name: string; rename: (name: string) => void;
+  duplicate: boolean; name: string; rename: (name: string) => void;
 }) {
   const { t } = useLocale();
   const id = useId();
@@ -28,7 +29,15 @@ export function BranchNameField({ branches, prefix, setPrefix, name, rename }: {
       {!!folders.length && <SelectMenu label={t('graphBranchFolder')} value={prefix} onChange={setPrefix}
         options={[{ value: '', label: t('graphNoPrefix') },
           ...folders.map(value => ({ value, label: value, leading: <Folder size={14} aria-hidden /> }))]} />}
-      <input id={id} type="text" autoFocus value={name} onChange={event => rename(event.target.value)} />
+      <div className="graph-name-input">
+        <input id={id} type="text" autoFocus value={name} onChange={event => rename(event.target.value)}
+          aria-invalid={duplicate} aria-describedby={duplicate ? id + '-error' : undefined} />
+        {duplicate && <InlineTip label={t('graphBranchExists')}>
+          <span className="error" role="status" id={id + '-error'}>
+            <CircleAlert size={15} aria-hidden /><span className="sr-only">{t('graphBranchExists')}</span>
+          </span>
+        </InlineTip>}
+      </div>
     </div>
   </div>;
 }

@@ -97,19 +97,19 @@ function OperationPanel({ git, projects, jump, project, status, drafts, branches
     const current = branches.find(b => b.local && b.current);
     const prefix = folder ?? current?.name.slice(0, current.name.lastIndexOf('/') + 1) ?? '';
     const branchName = prefix + name;
+    const duplicate = create && !!name && candidates.some(b => b.local && b.name === branchName);
     const selected = create && source === undefined ? current : candidates.find(b => b.target === source);
     const options = create ? [] : candidates.map(item => ({ value: item.target, label: item.name,
       leading: item.local ? <GitBranch size={14} /> : <Cloud size={14} />, trailing: <code>{item.oid.slice(0, 8)}</code> }));
     if (drafts) issue = 'branchDrafts';
     else if (!create && status.files.length) issue = 'graphMergeDirty';
     else if (!create && selected && (selected.oid === current?.oid || selected.relation?.behind === 0)) issue = 'graphAlreadyMerged';
-    else if (create && name && candidates.some(b => b.local && b.name === branchName)) issue = 'graphInvalidBranch';
-    else if (selected && (!create || name.trim())) action = create ?
+    else if (!duplicate && selected && (!create || name.trim())) action = create ?
       { action: 'createBranch', version, projectVersion, name: branchName, target: selected.target, checkout: String(Number(checkout)) } :
       { action: 'mergeBranch', version, projectVersion, target: selected.target, noFastForward: String(Number(noFastForward)) };
     if (create) label = t('graphCreate');
     body = <>
-      {create && <BranchNameField branches={branches} prefix={prefix} setPrefix={setFolder} name={name} rename={rename} />}
+      {create && <BranchNameField duplicate={duplicate} branches={branches} prefix={prefix} setPrefix={setFolder} name={name} rename={rename} />}
       <div className="graph-action-field">
         <span>{t(create ? 'graphStartAt' : 'graphMergeFrom')}</span>
         {create ? <BranchStartMenu branches={branches} selected={selected} choose={choose} /> :

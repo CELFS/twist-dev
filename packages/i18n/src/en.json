@@ -1852,7 +1852,7 @@
   "checkBranchStart": "Choose a starting branch",
   "checkBranchStartNote": "Use a repository with nested local and remote branches.",
   "checkBranchStartSteps": "Open the branch creation dialog in the commit graph. Expand and collapse folders, choose a remote branch, then reopen the list. Cancel and reopen the dialog. Enter a name, switch folders, then select No prefix and type a full branch name.",
-  "checkBranchStartExpected": "The dialog starts on the current local branch. Its label stays in place when the checkmark moves to another branch. Both paths expand when the list reopens. Cancelling leaves the repository unchanged. The name starts in the current branch folder. The folder is independent of the starting branch. Duplicate checks use the full name.",
+  "checkBranchStartExpected": "The dialog starts on the current local branch. Its label stays in place when the checkmark moves to another branch. Both paths expand when the list reopens. Cancelling leaves the repository unchanged. The name starts in the current branch folder. The folder is independent of the starting branch. Duplicate names are flagged inside the input without moving the dialog. Creation stays disabled until the full name is available.",
   "copyBranchName": "Copy branch name",
   "graphUnpublished": "Unpublished in the local snapshot. No upstream or matching remote branch.",
   "checkGraphLabels": "Branch tree and commit labels",
@@ -1880,5 +1880,6 @@
   "checkCandidateFolderSteps": "Choose several folders or a workspace. Click a path to open the folder, check long paths and branch names, then confirm the import.",
   "checkCandidateFolderExpected": "Identical paths appear once. Repository and branch labels are distinct. Subfolders retain the root path and read-only notice. Opening a folder leaves the selection intact without importing projects or starting services.",
   "graphBranchFolder": "Branch folder",
-  "graphNoPrefix": "No prefix"
+  "graphNoPrefix": "No prefix",
+  "graphBranchExists": "Branch already exists"
 }
