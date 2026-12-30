@@ -1,5 +1,5 @@
 import { CommandWorkspace, copyText, useContextMenu } from './context-menu';
-import { copyGesture } from './copy-gesture';
+import { writeClipboard } from './copy-gesture';
 import { InlineTip } from './inline-tip';
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
@@ -280,7 +280,7 @@ export function CommitGraph({ memory, project, history, paused, open, saved, lin
         {branches.head && !changed && !query.error && <IconButton label={t('copyBranchName')}
           onClick={async () => {
             try {
-              if (!copyGesture(head)) await navigator.clipboard.writeText(head);
+              await writeClipboard(head);
               notify('fileCopied', '', id);
             } catch { notify('copyFailed', '', id); }
           }}><Copy size={14} aria-hidden /></IconButton>}

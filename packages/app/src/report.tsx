@@ -3,6 +3,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { useLocale } from '@twist/i18n';
 import type { Note, NoteIndex } from '@twist/types';
 import { Modal } from '@twist/ui';
+import { writeClipboard } from './copy-gesture';
 import { notes } from './notebook';
 
 export function dateKey(date: Date) {
@@ -61,7 +62,7 @@ export function Report({ close }: { close: () => void }) {
         if (content.length > 32 * 1024 * 1024) throw new Error('noteLimit');
       }
       if (!download) {
-        await navigator.clipboard.writeText(content);
+        await writeClipboard(content);
         return 'reviewCopied';
       }
       const anchor = document.createElement('a');

@@ -1,5 +1,5 @@
 import { InlineTip } from './inline-tip';
-import { copyGesture } from './copy-gesture';
+import { writeClipboard } from './copy-gesture';
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ChevronDown, Circle, CircleAlert, CircleCheck, CircleDashed, CircleStop, ClipboardCheck, Copy, ExternalLink, Folder, FolderOpen, GitBranch,
@@ -208,7 +208,7 @@ function ProjectRow({ project: p, focusView, sortable, notify, gitWrites, drafts
   async function copy() {
     const seq = ++request.current;
     try {
-      if (!copyGesture(dir)) await navigator.clipboard.writeText(dir);
+      await writeClipboard(dir);
       if (seq === request.current) notify('copyName', dir, p.id);
     } catch {
       if (seq === request.current) notify('copyFailed', dir, p.id);

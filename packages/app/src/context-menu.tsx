@@ -8,6 +8,7 @@ import { commandHint, contextCommands, routes, type CommandContext } from '@twis
 import { useLocale } from '@twist/i18n';
 import type { Project } from '@twist/types';
 import { ActionMenu } from '@twist/ui';
+import { writeClipboard } from './copy-gesture';
 import type { Notify } from './project-notices';
 
 const icons = {
@@ -80,7 +81,7 @@ export const CommandWorkspace = createContext<{ projects: Project[]; notify: Not
 export async function copyText(text: string, notify: Notify, project?: number) {
   if (!text) return;
   try {
-    await navigator.clipboard.writeText(text);
+    await writeClipboard(text);
     notify('fileCopied', '', project);
   } catch { notify('copyFailed', '', project); }
 }

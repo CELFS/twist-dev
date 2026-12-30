@@ -4,7 +4,7 @@ import { useLocale } from '@twist/i18n';
 import type { ReviewArchive, ReviewTarget } from '@twist/types';
 import { Modal } from '@twist/ui';
 import { CommandWorkspace } from './context-menu';
-import { copyGesture } from './copy-gesture';
+import { writeClipboard } from './copy-gesture';
 import { pageTitle } from './review-results';
 
 export type PagePath = (page: string, target?: ReviewTarget) => string;
@@ -48,7 +48,7 @@ export function ReviewShare(props: Props) {
     if (!valid) return;
     const text = versionText(props, t, port, detailed);
     try {
-      if (!copyGesture(text)) await navigator.clipboard.writeText(text);
+      await writeClipboard(text);
     } catch {
       setFailed(true);
       return;

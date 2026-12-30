@@ -3,6 +3,7 @@ import { useMutation } from '@tanstack/react-query';
 import { ChevronDown, ExternalLink } from 'lucide-react';
 import { useLocale } from '@twist/i18n';
 import { Loading, Modal } from '@twist/ui';
+import { writeClipboard } from './copy-gesture';
 import type { DiffPosition, HistorySelection, Project, ReviewArchive, ReviewFeedback, ReviewRun, ReviewStatus, ReviewTarget } from '@twist/types';
 import { request } from './review-archive';
 import { ReviewGroups } from './review-groups';
@@ -95,7 +96,7 @@ function ReviewCase({ filter, archive, runs, items, item, removed, version, proj
       t('reviewExpected') + ' · ' + text(item.expected), t('reviewRepro') + ' · ' + feedback.repro,
       t('reviewActual') + ' · ' + feedback.actual, ...feedback.commits];
     report.push(t(statusKeys[feedback.status]));
-    try { await navigator.clipboard.writeText(report.join('\n')); notify('reviewCopied'); }
+    try { await writeClipboard(report.join('\n')); notify('reviewCopied'); }
     catch { notify('copyFailed'); }
   }
   if (capture && project) return <Suspense fallback={<Loading compact label={t('loading')} />}>

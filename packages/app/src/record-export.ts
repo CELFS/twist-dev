@@ -1,5 +1,6 @@
 import type { Note, NoteIndex } from '@twist/types';
 import { notes } from './notebook';
+import { writeClipboard } from './copy-gesture';
 import { literal, markdownBlock } from './report';
 
 export type Picked = Map<number, { project: number; revision: number; blocks?: number[] }>;
@@ -29,7 +30,7 @@ export async function exportRecords(chosen: Picked, heading: string, download: b
       (row.kind === 'work' || row.kind === 'todo'))) throw new Error('recordConflict');
   }
   if (!download) {
-    await navigator.clipboard.writeText(content);
+    await writeClipboard(content);
     return 'reviewCopied';
   }
   const anchor = document.createElement('a');

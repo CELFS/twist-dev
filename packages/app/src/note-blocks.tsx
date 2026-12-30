@@ -1,4 +1,4 @@
-import { copyGesture } from './copy-gesture';
+import { writeClipboard } from './copy-gesture';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, X } from 'lucide-react';
 import type { NoteBlock } from '@twist/types';
@@ -26,10 +26,7 @@ export function richContent(blocks: NoteBlock[]) {
 
 export async function copyBlocks(blocks: NoteBlock[]) {
   const { html, text } = richContent(blocks);
-  if (copyGesture(text, html)) return;
-  await navigator.clipboard.write([new ClipboardItem({
-    'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([text], { type: 'text/plain' }),
-  })]);
+  await writeClipboard(text, html);
 }
 
 export async function imageBlock(file: File): Promise<NoteBlock> {

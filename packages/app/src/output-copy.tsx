@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Check, CircleAlert, Copy } from 'lucide-react';
 import { useLocale } from '@twist/i18n';
 import { IconButton } from '@twist/ui';
+import { writeClipboard } from './copy-gesture';
 
 export function OutputCopy({ read, label = 'copyOutput' }: { read: () => string | undefined; label?: string }) {
   const { t } = useLocale();
@@ -15,7 +16,7 @@ export function OutputCopy({ read, label = 'copyOutput' }: { read: () => string 
   return <IconButton label={t(result || label)} onMouseDown={event => event.preventDefault()} onClick={async () => {
     const text = read();
     if (!text) return;
-    try { await navigator.clipboard.writeText(text); setResult('reviewCopied'); }
+    try { await writeClipboard(text); setResult('reviewCopied'); }
     catch { setResult('copyFailed'); }
   }}><Icon size={15} /></IconButton>;
 }

@@ -1889,5 +1889,9 @@
   "checkGraphSwitchNote": "Use a local branch, a remote with a differently named tracking branch and a remote without one.",
   "checkGraphSwitchSteps": "Click a local branch, then double-click it. Double-click each remote. Cancel the creation dialog, then reopen and confirm. Try a name conflict and a branch in use by another worktree.",
   "checkGraphSwitchExpected": "A click only locates the tip. Double-clicking switches to the existing local branch or asks before creating and checking out a tracking branch. Cancellation, ambiguous targets and occupied branches leave the checkout unchanged.",
-  "graphTrackingConflict": "A local branch with this name already exists. Check its upstream or switch from the local branch list."
+  "graphTrackingConflict": "A local branch with this name already exists. Check its upstream or switch from the local branch list.",
+  "checkClipboardActions": "Copy paths and output",
+  "checkClipboardActionsNote": "Use a long file path and multiple lines of output on desktop and in the browser.",
+  "checkClipboardActionsSteps": "Copy the path from the history diff toolbar and from the file context menu. Copy a commit hash, terminal output and a review check. Paste each into a text editor.",
+  "checkClipboardActionsExpected": "Both path actions copy the complete relative path. The other actions preserve the selected content and line breaks. A failed copy never reports success."
 }
