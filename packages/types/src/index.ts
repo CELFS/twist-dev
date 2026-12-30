@@ -340,6 +340,9 @@ export interface HistoryRefs {
   upstream?: string;
 }
 export interface HistoryFile { id: string; path: string; old?: string; state: string; blocked: boolean }
+export interface LineBlame {
+  commit?: Pick<HistoryEntry, 'oid' | 'author' | 'time' | 'subject' | 'target'> & { path: string; line: number };
+}
 export interface FileHistoryPage {
   entries: (Pick<HistoryEntry, 'oid' | 'author' | 'time' | 'subject' | 'target'> & { file: HistoryFile })[];
   more: boolean;

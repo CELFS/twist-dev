@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { createHash, hash } from 'node:crypto';
-import { access, constants, copyFile, link, lstat, mkdir, mkdtemp, open, rename, rm, unlink } from 'node:fs/promises';
+import { access, constants, copyFile, link, lstat, mkdir, mkdtemp, open, realpath, rename, rm, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { remoteActions, remoteState, runRemote, undoRemotes, TargetError } from './remote.mjs';
@@ -664,6 +664,7 @@ changeActions.add('mergeBranch');
 changeActions.add('stashChanges');
 changeActions.add('viewHistory');
 changeActions.add('viewFileHistory');
+changeActions.add('viewLineBlame');
 changeActions.add('viewGraph');
 changeActions.add('viewHistoryRefs');
 changeActions.add('viewHistoryFiles');
@@ -724,6 +725,56 @@ function historyFile(target, record, path, old) {
   const blocked = [path, old].some(name => name && (!safePath(name) || sensitive(name))) ||
     !/^:(000000|100644|100755) (000000|100644|100755) /.test(record);
   return { id:digest(target, record, old, path), path, old, state, blocked };
+}
+
+async function viewLineBlame(project, tree, request, signal) {
+  const { path, old, line, text, version } = request;
+  const paths = old ? [old, path] : [path];
+  check(paths.every(name => safePath(name) && !sensitive(name)), restricted);
+  const file = join(tree.cwd, path);
+  async function verify() {
+    await project.verify();
+    const stat = await lstat(file);
+    check(stat.isFile() && stat.nlink === 1 && await realpath(file) === file, restricted);
+    // Read only the ref and its tip. Cursor movement must not refresh the whole worktree.
+    const [oid, ref] = (await historyGit(tree, ['rev-parse', 'HEAD', '--symbolic-full-name', 'HEAD'], signal)).split('\n');
+    check(objectId.test(oid) && (ref === 'HEAD' || ref.startsWith('refs/heads/')));
+    const head = ref === 'HEAD' ? '(detached)' : ref.slice(11);
+    check(historyVersion(tree, { head, oid }) === version && !writing.has(tree.common));
+    return oid;
+  }
+  const tip = await verify();
+  await access(file, constants.R_OK);
+  check(!(await filteredPaths(tree.cwd, paths, signal, true)).size, restricted);
+  const source = old || path;
+  const entry = await historyGit(tree, ['ls-tree', '-z', tip, '--', source], signal);
+  if (!entry) return {};
+  check(/^100(644|755) blob [a-f0-9]+\t/.test(entry) && entry.slice(entry.indexOf('\t') + 1) === source + '\0', restricted);
+  const tracked = await historyGit(tree, ['ls-files', '--stage', '-z', '--', path], signal);
+  if (!tracked) return {};
+  check(/^100(644|755) [a-f0-9]+ 0\t/.test(tracked) && tracked.slice(tracked.indexOf('\t') + 1) === path + '\0', restricted);
+  if (old) {
+    // A client-supplied origin is valid only for this exact staged rename.
+    const raw = await historyGit(tree, ['diff-index', '--cached', '--find-renames', '--no-ext-diff', '--no-textconv',
+      '-z', tip, '--', old, path], signal);
+    const [record, from, to, end] = raw.split('\0');
+    check(/ R\d+$/.test(record) && from === old && to === path && end === '');
+  }
+  const raw = await git(tree.cwd, ['-c', 'core.quotePath=false', 'blame', '--no-textconv', '--incremental',
+    '-L', line + ',' + line, '--contents', '-', '--', source], undefined, { input:text, signal, localOnly:true });
+  await verify();
+  const [header, ...fields] = raw.split('\n');
+  const [oid, original, current, count] = header.split(' ');
+  check(objectId.test(oid) && current === line && count === '1' && /^[1-9]\d*$/.test(original));
+  if (/^0+$/.test(oid)) return {};
+  const value = key => fields.find(field => field.startsWith(key + ' '))?.slice(key.length + 1);
+  const filename = value('filename');
+  const origin = filename?.startsWith('"') ? JSON.parse(filename) : filename;
+  check(safePath(origin) && !sensitive(origin), restricted);
+  const time = Number(value('author-time')) * 1000;
+  check(Number.isFinite(new Date(time).getTime()));
+  return { commit:{ oid, target:digest('file', version, oid), path:origin, line:Number(original),
+    author:value('author'), time, subject:value('summary') ?? '' } };
 }
 
 async function viewFileHistory(project, tree, request, signal) {
@@ -1564,6 +1615,11 @@ export async function projectChanges(project, request, signal = new AbortControl
     if (action === 'viewChanges' && Object.hasOwn(request, 'version')) keys.push('version');
     if (remoteActions.has(action)) keys.push('remote', 'version');
     if (action === 'commitStaged') keys.push('message', 'version');
+    if (action === 'viewLineBlame') {
+      keys.push('version', 'path', 'old', 'line', 'text');
+      check(/^[0-9a-f]{64}$/.test(request.version) && /^[1-9]\d{0,8}$/.test(request.line) &&
+        typeof request.text === 'string' && !/[\0\uD800-\uDFFF]/u.test(request.text), 'invalidRequest');
+    }
     if (action === 'viewFileHistory') {
       keys.push('version', 'path', 'before');
       check(/^[0-9a-f]{64}$/.test(request.version) && (!request.before || objectId.test(request.before)), 'invalidRequest');
@@ -1648,6 +1704,7 @@ export async function projectChanges(project, request, signal = new AbortControl
       return {};
     }
     if (action === 'viewHistory') return await viewHistory(project, tree, request, signal);
+    if (action === 'viewLineBlame') return await viewLineBlame(project, tree, request, signal);
     if (action === 'viewFileHistory') return await viewFileHistory(project, tree, request, signal);
     if (action === 'revertCommit') {
       await revertCommit(project, tree, request);

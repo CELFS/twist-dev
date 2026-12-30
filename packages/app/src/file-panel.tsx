@@ -14,6 +14,7 @@ import type { FileTab } from './file-tabs';
 import type { EditorJump, OpenDefinition } from './navigation';
 import type { EditorModels } from './editor-models';
 import type { ReportMetrics } from './editor-status';
+import type { LineHistory } from './line-blame';
 
 const MarkdownView = lazy(() => import('./markdown-view'));
 const CodeEditor = lazy(() => import('./code-editor'));
@@ -95,12 +96,13 @@ export function useFilePanel({ actions, memory, id, branch, selected, open, expa
   };
 }
 
-export function FileView({ open, tabs, openDefinition, autoSave, models, metrics, id, path, jump, trackText, connected, paused, close, report, reveal, wrapped, toggle, draft, position, editing, composing, setComposing, fileHistory }: {
+export function FileView({ open, tabs, openDefinition, autoSave, models, metrics, id, path, jump, trackText, connected, paused, close, report, reveal, wrapped, toggle, draft, position, editing, composing, setComposing, fileHistory, lineHistory }: {
   open: (path: string) => void;
   autoSave: boolean;
   models: EditorModels;
   composing: boolean; setComposing: (active: boolean) => void;
   fileHistory?: React.ReactNode;
+  lineHistory?: LineHistory;
   reveal: (ready: boolean, automatic?: boolean) => void;
   metrics: React.RefObject<ReportMetrics | null>;
   trackText?: boolean;
@@ -286,6 +288,7 @@ export function FileView({ open, tabs, openDefinition, autoSave, models, metrics
     {base ? <Suspense fallback={<Loading label={t('loading')} />}>
       {showMarkdown ? <MarkdownView id={id} path={path} text={text} open={open} /> :
         <CodeEditor project={id} tabs={tabs} openDefinition={openDefinition} models={models} commands={commands} setComposing={composition} metrics={metrics} path={path} jump={jump} text={text} compare={disk?.text} editable={!paused && !cancel && (readable || dirty)} wrap={wrapped} position={position}
+          lineHistory={readable && !disk && !paused && !cancel && !saving ? lineHistory : undefined}
           reveal={readable && !disk ? () => reveal(true) : undefined}
           change={value => { latest.current.dirty = value !== base.text; allowAutoSave(autoSave); setText(value); }} save={() => void save()} />}
     </Suspense> : !error && <Loading label={t('loading')} />}

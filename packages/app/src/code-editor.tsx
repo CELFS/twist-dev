@@ -7,6 +7,7 @@ import 'monaco-editor/editor/contrib/semanticTokens/browser/documentSemanticToke
 import { scriptFeatures } from './script-folding';
 import { editorTheme, editorThemeName } from './editor-theme';
 import { watchEditor, type ReportMetrics } from './editor-status';
+import { useLineBlame, type LineHistory } from './line-blame';
 import type { FileTab } from './file-tabs';
 import type { EditorJump, OpenDefinition } from './navigation';
 import { definitionLinks } from './definition-links';
@@ -76,6 +77,7 @@ editor.addKeybindingRule({
 interface Props {
   project: number;
   models: EditorModels;
+  lineHistory?: LineHistory;
   metrics: React.RefObject<ReportMetrics | null>;
   commands: React.RefObject<(() => void) | null>;
   jump?: EditorJump; tabs: FileTab[]; openDefinition: OpenDefinition;
@@ -89,7 +91,7 @@ interface Props {
 // Keep full selections local to the open tab. Client handoff carries bounded numeric ranges.
 const selections = new WeakMap<Props['position'], NonNullable<ReturnType<editor.ICodeEditor['getSelections']>>>();
 
-export default function CodeEditor({ project, tabs, openDefinition, models, metrics, commands, path, jump, text, compare, editable, wrap, change, save, setComposing, position, reveal }: Props) {
+export default function CodeEditor({ project, tabs, openDefinition, models, metrics, commands, path, jump, text, compare, editable, wrap, change, save, setComposing, position, reveal, lineHistory }: Props) {
   const { t } = useLocale();
   const workspace = useContext(CommandWorkspace)!;
   const owner = workspace.projects.find(p => p.id === project);
@@ -312,7 +314,8 @@ export default function CodeEditor({ project, tabs, openDefinition, models, metr
   useEffect(() => {
     if (compare !== undefined && original.current?.getValue() !== compare) original.current?.setValue(compare);
   }, [compare]);
-  return <div className="monaco-host" ref={host} onKeyDownCapture={event => {
+  const hint = useLineBlame(instance, project, path, lineHistory);
+  return <><div className="monaco-host" ref={host} onKeyDownCapture={event => {
     // Keep Save Page out of previews and conflict views without intercepting other inputs.
     if (event.code === 'KeyS' && (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey &&
       (instance.current?.hasTextFocus() || diskView.current?.hasTextFocus())) event.preventDefault();
@@ -336,5 +339,5 @@ export default function CodeEditor({ project, tabs, openDefinition, models, metr
     }
   }} onPointerDownCapture={event => {
     if (event.isPrimary && event.button === 0) reveal?.();
-  }} />;
+  }} />{hint}</>;
 }

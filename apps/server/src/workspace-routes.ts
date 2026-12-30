@@ -118,7 +118,7 @@ export function workspaceRoutes(app: FastifyInstance, registry: () => ReturnType
       }
       const mutate = !git && (action === 'create' || action === 'move' || action === 'copy');
       const write = git ? !['viewChanges', 'viewUndo', 'viewGraph', 'viewBranches', 'viewDiff', 'viewHistory', 'viewHistoryRefs',
-        'viewFileHistory', 'viewHistoryFiles', 'viewHistoryDiff', 'viewHistorySource'].includes(action) : mutate || action === 'save';
+        'viewFileHistory', 'viewLineBlame', 'viewHistoryFiles', 'viewHistoryDiff', 'viewHistorySource'].includes(action) : mutate || action === 'save';
       const remote = git && data.remote && (action === 'fetchRemote' || action === 'pullBranch' || action === 'pullRebase' ||
         action === 'pushBranch' || action === 'publishBranch') ?
         { action, remote: data.remote } as const : undefined;

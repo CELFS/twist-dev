@@ -2034,5 +2034,21 @@
   "checkDefinitionHistory": "Drafts and navigation history",
   "checkDefinitionHistoryNote": "Turn off auto save. Change an import in one draft and move its declaration in another.",
   "checkDefinitionHistorySteps": "Select text and scroll before jumping within a file and across files. Go back and forward several times. Check the drafts, a clean file changed on disk and a Git diff.",
-  "checkDefinitionHistoryExpected": "Navigation uses both drafts and restores the cursor, selections and scroll position at each stop. Edits stay unsaved. Clean files refresh and Git diffs still show the selected changes."
+  "checkDefinitionHistoryExpected": "Navigation uses both drafts and restores the cursor, selections and scroll position at each stop. Edits stay unsaved. Clean files refresh and Git diffs still show the selected changes.",
+  "releaseSummary73": "See who last changed the current line, when and in which commit. Hover to copy the hash, view the diff or locate the commit in the graph.",
+  "lineUncommitted": "Uncommitted",
+  "lineCommitDiff": "View commit diff",
+  "lineCommitGraph": "Show in commit graph",
+  "checkLineBlame": "Commit details for the current line",
+  "checkLineBlameNote": "On desktop and web, open a renamed file with lines by different authors.",
+  "checkLineBlameSteps": "Move between lines by different authors. Hover over the hint and move into the panel. Copy the full hash, open the commit diff, then return to the editor and show the commit in the graph.",
+  "checkLineBlameExpected": "Only the current line shows the author, time and summary. The rounded panel opens immediately and stays open for actions. The hash, original path and line match the commit. The diff opens the right file and the graph selects the same commit.",
+  "checkLineDraft": "Drafts and uncommitted lines",
+  "checkLineDraftNote": "Turn off auto save. Prepare a committed file, a new file and a staged rename.",
+  "checkLineDraftSteps": "Insert several lines above existing text, edit one of the original lines, move the cursor and undo. Check the new file, the renamed file and saved but uncommitted lines. Toggle word wrap and scroll.",
+  "checkLineDraftExpected": "Unchanged lines keep the correct authors as the draft shifts. New and edited lines have no historical author or commit actions. The hint follows the line without changing the text, selection, undo history or save state.",
+  "checkLineSwitch": "Line details across tabs and branches",
+  "checkLineSwitchNote": "Prepare two branches where the same path and line have different authors.",
+  "checkLineSwitchSteps": "Quickly switch lines and tabs, switch branches and revisit the same path. Commit an external change and wait for refresh. Check a read-only diff, a draft conflict comparison and a project opened at a subfolder.",
+  "checkLineSwitchExpected": "Only results for the current file, branch and content appear. Late responses cannot overwrite them. External commits refresh the hint. Diffs, conflict comparisons and subfolder projects have no line annotations."
 }

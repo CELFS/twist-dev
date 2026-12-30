@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.73
+
+- See the author, time and commit summary for the current line, even when unsaved edits shift the original text.
+- Hover over the line details to copy the full hash, view the file diff or locate the commit in the graph.
+
 ## 0.1.72
 
 - Open modules and follow JavaScript and TypeScript symbols through imports, aliases and re-exports with Command-click, Ctrl-click or F12.

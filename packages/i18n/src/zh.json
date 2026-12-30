@@ -2034,5 +2034,21 @@
   "checkDefinitionHistory": "草稿与连续跳转",
   "checkDefinitionHistoryNote": "关闭自动保存，在源文件草稿中修改导入，在目标草稿中移动声明。",
   "checkDefinitionHistorySteps": "选中文字并滚动，连续进行文件内和跨文件跳转，多次后退和前进。检查两份草稿、磁盘上有变化的未编辑文件及 Git 差异。",
-  "checkDefinitionHistoryExpected": "按草稿内容定位，每一步都能恢复光标、选区和滚动位置。草稿保持未保存，未编辑文件正常刷新，Git 差异仍显示所选更改。"
+  "checkDefinitionHistoryExpected": "按草稿内容定位，每一步都能恢复光标、选区和滚动位置。草稿保持未保存，未编辑文件正常刷新，Git 差异仍显示所选更改。",
+  "releaseSummary73": "编辑器行末显示当前行的最近修改者、时间和提交摘要。悬停可复制提交哈希、查看差异或在提交图中定位。",
+  "lineUncommitted": "尚未提交",
+  "lineCommitDiff": "查看提交差异",
+  "lineCommitGraph": "在提交图中定位",
+  "checkLineBlame": "当前行的提交信息",
+  "checkLineBlameNote": "在桌面端和网页端打开由多人修改、后来改过名的文件。",
+  "checkLineBlameSteps": "在不同作者修改的行间移动光标，悬停行末提示，移入详情面板。复制完整哈希，查看提交差异，再返回编辑器定位提交图。",
+  "checkLineBlameExpected": "只有当前行末显示作者、时间和摘要。悬停立即显示圆角面板，移入后仍可操作。哈希、原路径和行号与提交一致，差异打开对应文件，提交图选中同一提交。",
+  "checkLineDraft": "草稿与未提交行",
+  "checkLineDraftNote": "关闭自动保存，准备一个已有提交的文件、一个新文件和一个已暂存改名的文件。",
+  "checkLineDraftSteps": "在原有行上方插入多行，改写其中一行，移动光标再撤销。检查新文件、改名文件和保存后尚未提交的行，切换折行并滚动。",
+  "checkLineDraftExpected": "原有行随草稿内容匹配作者。新增或改写的行没有历史作者和提交操作。提示随行移动，不改变代码、选区、撤销记录或保存状态。",
+  "checkLineSwitch": "切换文件与分支时的行信息",
+  "checkLineSwitchNote": "准备两个分支，在相同路径和行号保留不同作者的提交。",
+  "checkLineSwitchSteps": "快速切换行和文件标签，切换分支后返回同一路径。在外部提交修改并等待刷新。打开只读差异、草稿冲突对比和只添加了子目录的项目。",
+  "checkLineSwitchExpected": "只显示当前文件、分支和内容对应的结果，迟到的请求不会覆盖新结果。外部提交后信息更新。差异、冲突对比和子目录项目不会显示行提交信息。"
 }

@@ -29,8 +29,9 @@ function read<T>(storage: Storage, key: string, empty: T): T {
 }
 function ink(color: number) { return 'var(--graph-' + color + ')'; }
 
-export function CommitGraph({ memory, project, history, paused, open, saved, link, actions }: GraphFileView & {
+export function CommitGraph({ memory, project, history, paused, open, saved, link, actions, target }: GraphFileView & {
   actions: GraphActionsProps;
+  target?: { history: string; oid: string };
   memory: Pick<ProjectView, 'graph' | 'graphTop' | 'graphLayout'>;
   project: Project; history?: string; paused: boolean;
 }) {
@@ -38,7 +39,12 @@ export function CommitGraph({ memory, project, history, paused, open, saved, lin
   const menu = useContextMenu<GraphEntry>('commit');
   const { notify } = useContext(CommandWorkspace)!;
   const key = 'twist.graph:' + project.path;
-  const [anchor, move] = useState(() => ({ ...(memory.graph ?? read(sessionStorage, key, first)) }));
+  const pendingTarget = useRef(target && target.history === history ? target : undefined);
+  const [anchor, move] = useState<Anchor>(() => {
+    const saved = memory.graph ?? read(sessionStorage, key, first);
+    // An editor selection belongs to HEAD, even if the last graph filtered another branch.
+    return pendingTarget.current ? { ...first, scope: saved.scope?.slice(0, 2) } : { ...saved };
+  });
   const [scope, setScope] = useState(anchor.scope ?? 'ta');
   const suffix = scope === 'ta' ? '' : '@' + scope;
   const layout = memory.graphLayout;
@@ -256,6 +262,14 @@ export function CommitGraph({ memory, project, history, paused, open, saved, lin
       if (scan.current === controller) setJumping(false);
     }
   }
+  useEffect(() => {
+    const next = pendingTarget.current;
+    if (!next || !data || paused) return;
+    pendingTarget.current = undefined;
+    if (history !== next.history || changed || query.error) return;
+    if (data.entries.some(entry => entry.oid === next.oid)) locate({ ...first, revision: data.revision, oid: next.oid });
+    else void jumpTo(next.oid);
+  }, [history, data, paused, changed, query.error]);
   function change(next: string) {
     if (next === scope) return;
     trail.current.clear();

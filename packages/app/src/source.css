@@ -218,6 +218,11 @@
 .conflict-bar p { margin-right: auto; }
 .monaco-host .monaco-editor .script-link { cursor: pointer; text-decoration: underline; }
 .monaco-host { position: relative; flex: 1; min-height: 0; overflow: hidden; background: var(--panel); }
+.monaco-host .line-blame {
+  display: block; margin-left: 24px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 11px; color: var(--muted); opacity: .74; user-select: none;
+}
+.monaco-host .line-blame:hover { opacity: 1; }
 .git-diff {
   --gutter: 16px;
   background: var(--panel);
