@@ -6,7 +6,7 @@ const travelDelay = 550;
 const sideEdgeWidth = 12;
 const popup = () => document.querySelector('[role="dialog"], [role="menu"]');
 
-export function usePanelPreview(layout: Layout, disabled: boolean) {
+export function usePanelPreview(layout: Layout, disabled: boolean, previewingFile: boolean) {
   const [active, setActive] = useState<{ panel: Panel; fromProject?: boolean }>();
   const [pins, setPins] = useState({ left: false, right: false });
   const collapsed = useRef<{ panel: Panel; bounds: DOMRect }>(undefined);
@@ -14,7 +14,8 @@ export function usePanelPreview(layout: Layout, disabled: boolean) {
   const opening = useRef<number>(undefined);
   const closing = useRef<number>(undefined);
   const distance = useRef<number>(undefined);
-  const floating = active && !disabled && !layout[visibility(active.panel)] ? active.panel : undefined;
+  const floating = active && !disabled && !layout[visibility(active.panel)] &&
+    !(previewingFile && active.panel === 'right') ? active.panel : undefined;
 
   function cancel() {
     window.clearTimeout(opening.current);
@@ -25,7 +26,7 @@ export function usePanelPreview(layout: Layout, disabled: boolean) {
     return id !== 'bottom' && pins[id] && !disabled && !layout[visibility(id)];
   }
   function isFloating(id: Panel) {
-    return floating === id || pinned(id);
+    return !(previewingFile && id === 'right') && (floating === id || pinned(id));
   }
   function togglePin(side: 'left' | 'right') {
     if (!isFloating(side)) return;
@@ -120,7 +121,7 @@ export function usePanelPreview(layout: Layout, disabled: boolean) {
   }, [active, floating]);
 
   function canPreview(panel: Panel, event: React.PointerEvent) {
-    return event.pointerType !== 'touch' && !event.buttons && !disabled && !layout[visibility(panel)] && !pinned(panel);
+    return !(previewingFile && panel === 'right') && event.pointerType !== 'touch' && !event.buttons && !disabled && !layout[visibility(panel)] && !pinned(panel);
   }
   function blockHover(panel: Panel, button: HTMLElement) {
     collapsed.current = { panel, bounds: button.getBoundingClientRect() };

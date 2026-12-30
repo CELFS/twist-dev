@@ -237,6 +237,13 @@
 .git-diff .hunk { color: light-dark(#185898, #86bdff); background: light-dark(#e2f0ff, #142338); }
 .git-diff [aria-current="true"] { box-shadow: inset 3px 0 var(--accent), inset 0 0 0 1px var(--accent); }
 .editor-bar.diff-bar { flex-wrap: wrap; gap: 5px; }
+#right .pane-content:has(> .editor-panel) { overflow: hidden; }
+#right .pane-content > .editor-panel { min-height: 0; }
+#right .diff-bar > strong { max-width: 100%; flex-basis: 100%; }
+#right .diff-bar > .editor-path { flex-basis: 100%; }
+#right .diff-bar .icon-button { width: 22px; height: 22px; }
+#right .diff-bar .diff-switch { width: auto; }
+#right .diff-bar .icon-button:last-child { margin-left: auto; }
 .editor-bar .diff-switch { width: auto; grid-auto-flow: column; gap: 2px; padding-inline: 5px; }
 .git-diff[data-diff-mode] { --gutter: 8px; padding-block: 8px; }
 .git-diff[data-diff-mode] [data-numbers] { padding-left: calc(var(--number-width) + .5ch); padding-right: 1ch; }

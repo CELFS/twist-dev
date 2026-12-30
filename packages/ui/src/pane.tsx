@@ -11,8 +11,9 @@ interface PaneTab {
   content: ReactNode;
 }
 
-export function Pane({ label, tabs, value, onChange, iconsOnly, tools, order, reorder }: {
+export function Pane({ label, tabs, value, retain, onChange, iconsOnly, tools, order, reorder }: {
   label: string; tabs: [PaneTab, ...PaneTab[]]; value?: string; onChange?: (id: string) => void;
+  retain?: string;
   iconsOnly?: boolean;
   tools?: ReactNode;
   order?: string[];
@@ -112,7 +113,10 @@ export function Pane({ label, tabs, value, onChange, iconsOnly, tools, order, re
         {tools && <div className="pane-tools">{tools}</div>}
       </div>
       {tabs.map(({ id, content }) => (
-        <Tabs.Content key={id} value={id} className="pane-content custom-scrollbar">{content}</Tabs.Content>
+        <Tabs.Content key={id} value={id} className="pane-content custom-scrollbar"
+          {...(id === retain && id !== value ? { forceMount: true, hidden: true } : {})}>
+          {content}
+        </Tabs.Content>
       ))}
     </Tabs.Root>
   );

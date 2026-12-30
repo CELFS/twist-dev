@@ -8,7 +8,7 @@ import {
 import { defaultLayout, projectHomepage } from '@twist/core';
 import { consoleAction, acknowledgeBranch, guardRestart, useProjectAction } from '@twist/client';
 import { useLocale } from '@twist/i18n';
-import type { ClientKind, FileMatch, Layout, Panel, Project, ProjectView, WorkspaceSnapshot, WorkspaceView } from '@twist/types';
+import type { ClientKind, DiffPosition, FileMatch, HistorySelection, Layout, Panel, Project, ProjectView, WorkspaceSnapshot, WorkspaceView } from '@twist/types';
 import { RecordDocument, useRecordTabs } from './record-tabs';
 import { useRecordPending } from './record-draft';
 import { ClientSwitch } from './client-switch';
@@ -105,12 +105,15 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
   const [preview, setPreview] = useState<Partial<Record<Panel, number>>>({});
   const mac = navigator.platform.startsWith('Mac');
   const native = client === 'desktop' && mac;
-  const sizes = fitLayout({ ...layout, ...preview }, width, height, native);
+  const [graphPreview, setGraphPreview] = useState<{ selection: HistorySelection; position: { current: DiffPosition } }>();
+  // Only the rendered layout changes. Workspace and client snapshots retain the original sidebar.
+  const visibleLayout = graphPreview && !layout.rightOpen ? { ...layout, rightOpen: true } : layout;
+  const sizes = fitLayout({ ...visibleLayout, ...preview }, width, height, native);
   const disabled = !state;
-  const peek = usePanelPreview(layout, disabled);
+  const peek = usePanelPreview(layout, disabled, !!graphPreview);
   const leftVisible = layout.leftOpen || peek.isFloating('left');
   const bottomVisible = layout.bottomOpen || peek.floating === 'bottom';
-  const rightVisible = layout.rightOpen || peek.isFloating('right');
+  const rightVisible = visibleLayout.rightOpen || peek.isFloating('right');
   const showLeft = useRetained(leftVisible);
   const peekLeft = useRetained(peek.isFloating('left'));
   const peekRight = useRetained(peek.isFloating('right'));
@@ -120,6 +123,10 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
   const scenes = useRef(new Map<number, Scene>());
   const [handoff, switched] = useState(0);
   const [memory, setMemory] = useState(() => scene());
+  const previewGraphFile = useCallback((next?: GraphFileState) => {
+    if (next) memory.graphFile = next;
+    setGraphPreview(next && { selection: next.selection, position: { current: {} } });
+  }, [memory]);
   const overview = useRef<HTMLDivElement>(null);
   const keepOverview = useRef(false);
   useLayoutEffect(() => {
@@ -159,6 +166,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
   const running = tasks.filter(task => task.active);
   const right = shared.rightTab ?? 'details';
   function setRight(id: string) {
+    if (graphPreview) previewGraphFile();
     if (id !== right && (id === 'details' || id === 'files' || id === 'records' || id === 'review')) saveShared({ rightTab: id });
   }
   const records = useRecordTabs(projects, state?.noteRevision ?? 0, current, !!shared.allNotes, right === 'records',
@@ -594,7 +602,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
       disabled={git.busy || git.stale || !!pending || saving || transferring || !!check || replacing}
       open={selection => navigate(selection, current.id)} />;
   const viewer = { close: closeComparison, wrapped, toggle: () => setWrapped(v => !v), fileHistory };
-  const checkout = historical ? owner : diff ? current : undefined;
+  const checkout = historical ? owner : diff || graphPreview ? current : undefined;
   const side = retained?.kind === 'diff' ? retained.side : undefined;
   const retainedFile = useMemo(() => retained?.kind === 'diff' && git.status ?
     resolveDiff(git.status, retained)?.file : undefined, [retained, git.status]);
@@ -639,6 +647,10 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
 
   function toggle(panel: Panel) {
     peek.cancelOpening();
+    if (panel === 'right' && graphPreview) {
+      previewGraphFile();
+      if (!layout.rightOpen) return;
+    }
     const field = visibility(panel);
     save({ [field]: !layout[field] });
   }
@@ -664,7 +676,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
   useEffect(() => {
     // A window can switch layouts or another client can close the panel mid-drag.
     setPreview({});
-  }, [disabled, layout.leftOpen, layout.rightOpen, layout.bottomOpen]);
+  }, [disabled, layout.leftOpen, visibleLayout.rightOpen, layout.bottomOpen]);
 
   useEffect(() => {
     if (!native || disabled) return;
@@ -693,7 +705,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
   }, []);
 
   function handle(panel: Panel) {
-    if (!layout[visibility(panel)]) return null;
+    if (!visibleLayout[visibility(panel)]) return null;
     return <ResizeHandle label={t('resize', { panel: t(panel) })} target={panel} {...sizes[panel]}
       axis={panel === 'bottom' ? 'y' : 'x'} reverse={panel !== 'left'} disabled={disabled}
       onPreview={size => setPreview(size === null ? {} : { [panel]: size })}
@@ -703,7 +715,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
   const items = panelKeys.map(panel => ({
     label: t(panel),
     hint: panelHint(panel, mac),
-    checked: layout[visibility(panel)],
+    checked: visibleLayout[visibility(panel)],
     toggle: () => toggle(panel),
   }));
   const [leftButton, ...rightButtons] = panelKeys.map((panel, i) => {
@@ -847,10 +859,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
                   drafts: blocked(current.id), openGit: () => select(current.id, 'git'),
                   jump: search.disabled || replacing ? undefined : id => select(id, undefined, 'resume') }}
                 paused={git.busy || git.stale} history={git.status?.history}
-                link={sourceLink} memory={memory} saved={memory.graphFile} open={next => {
-                  memory.graphFile = next;
-                  navigate(next.selection, current.id);
-                }} />
+                link={sourceLink} memory={memory} saved={memory.graphFile} open={previewGraphFile} />
             </Suspense>}
             {active && <FileView models={models} metrics={metrics} reveal={files.reveal} key={JSON.stringify([visit, active.project, active.path, current?.branch])}
               autoSave={!!state?.preferences.autoSave} composing={fileComposing} setComposing={setFileComposing}
@@ -904,10 +913,15 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
             ]} />
           </section>
         </div>
-        <aside id="right" {...peek.panel('right')} inert={!rightVisible} data-preview={!layout.rightOpen && peekRight || undefined}
+        <aside id="right" {...peek.panel('right')} hidden={!rightVisible} inert={!rightVisible} data-preview={!visibleLayout.rightOpen && peekRight || undefined}
           style={{ '--side-size': sizes.right.value + 'px' } as React.CSSProperties} aria-label={t('right')}>
           {handle('right')}
-          <Pane label={t('right')} value={right} tools={sidebarTools('right')} onChange={setRight} order={layout.rightOrder && !layout.rightOrder.includes('records') ? [...layout.rightOrder, 'records'] : layout.rightOrder}
+          <Pane label={t('right')} value={graphPreview ? 'files' : right} retain={graphPreview ? right : undefined}
+            tools={sidebarTools('right')} onChange={id => {
+              if (graphPreview && id === 'files') return;
+              if (graphPreview && !layout.rightOpen && !peek.pinned('right')) save({ rightOpen: true });
+              setRight(id);
+            }} order={layout.rightOrder && !layout.rightOrder.includes('records') ? [...layout.rightOrder, 'records'] : layout.rightOrder}
             reorder={disabled ? undefined : ids => save({ rightOrder: ids as Layout['rightOrder'] })} tabs={[
             { id: 'details', label: t('details'), icon: Info, content: <ProjectDetails project={current} mutation={projectAction}
               key={graphKey} open={open} opened={lists.strip.map(item => item.path)} notify={notices.notify}
@@ -921,7 +935,14 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
                   open={records.open}
                   settings={state.review.revision} archive={state.archiveRevision} choice={review.choice} /></ReviewDraft.Provider>
               </Suspense> : empty(t('recordProject')) },
-            { id: 'files', label: t('files'), icon: Files, content: <FileTabs key={graphKey} {...fileTabs} sidebar /> },
+            { id: 'files', label: t('files'), icon: Files, content: graphPreview && graphActive &&
+              current && current.id === graphPreview.selection.project ?
+              <Suspense fallback={<Loading label={t('loading')} />}>
+                <DiffView key={JSON.stringify([current.id, graphPreview.selection.target, graphPreview.selection.file])}
+                  id={current.id} name={current.name} position={graphPreview.position} history={graphPreview.selection}
+                  link={diffLink}
+                  wrapped={wrapped} toggle={() => setWrapped(v => !v)} close={() => previewGraphFile()} />
+              </Suspense> : <FileTabs key={graphKey} {...fileTabs} sidebar /> },
           ]} />
         </aside>
       </div>

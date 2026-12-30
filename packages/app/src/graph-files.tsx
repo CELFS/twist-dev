@@ -15,7 +15,7 @@ export interface GraphFileState {
 
 export interface GraphFileView {
   saved?: GraphFileState;
-  open: (state: GraphFileState) => void;
+  open: (state?: GraphFileState) => void;
   link: HistoryFileProps['link'];
 }
 
@@ -29,6 +29,9 @@ export function GraphFiles({ title, saved, open, ...props }: GraphFileView & Omi
   const [tree, setTree] = useState(saved?.tree ?? false);
   const [closed, setClosed] = useState(() => saved?.closed ?? new Set<string>());
   const selected = saved?.selection;
+  const [expanded, expand] = useState(false);
+  // A preview belongs to this file list, including its comparison and history revision.
+  useLayoutEffect(() => () => open(undefined), [open, props.id, props.history, props.target, props.logPage]);
   useLayoutEffect(() => {
     const body = panel.current!.parentElement!;
     const comparison = body.querySelector('.graph-comparison');
@@ -53,7 +56,10 @@ export function GraphFiles({ title, saved, open, ...props }: GraphFileView & Omi
   }} />;
   const list = <div className="graph-file-list custom-scrollbar">
     <HistoryFileList {...props} query={query} tree={tree} folders={{ closed, setClosed }} selected={selected}
-      open={selection => open({ selection, height, tree, closed })} />
+      open={selection => {
+        expand(false);
+        open({ selection, height, tree, closed });
+      }} />
   </div>;
   return <div className="graph-files" id="graph-files" ref={panel} style={{ height: value }}>
     <ResizeHandle label={t('resize', { panel: t('files') })} target="graph-files" axis="y" reverse
@@ -61,10 +67,11 @@ export function GraphFiles({ title, saved, open, ...props }: GraphFileView & Omi
     <div className="source-tools">
       <span className="truncate flex-1" title={title}>{title}</span>
       {toggle}
-      {count && <Modal title={count} description={title} closeLabel={t('close')}
-        trigger={<button type="button" className="icon-button" aria-label={count} aria-haspopup="dialog">
-          <Maximize2 size={15} aria-hidden />
-        </button>}>
+      {count && <button type="button" className="icon-button" aria-label={count} aria-haspopup="dialog"
+        aria-expanded={expanded} onClick={() => expand(true)}>
+        <Maximize2 size={15} aria-hidden />
+      </button>}
+      {count && expanded && <Modal title={count} description={title} closeLabel={t('close')} onDismiss={() => expand(false)}>
         <div className="graph-file-dialog">
           <div className="source-tools justify-end">{toggle}</div>
           {list}
