@@ -12,6 +12,7 @@ import { useLocale } from '@twist/i18n';
 import type { ClientKind, DiffPosition, FileMatch, HistorySelection, Layout, Panel, Project, ProjectView, WorkspaceSnapshot, WorkspaceView } from '@twist/types';
 import { RecordDocument, useRecordTabs } from './record-tabs';
 import { useRecordPending } from './record-draft';
+import { SavedLayouts } from './saved-layouts';
 import { ClientSwitch } from './client-switch';
 import { BranchStatus } from './branch-status';
 import { UpdateButton } from './update-button';
@@ -60,7 +61,7 @@ const Records = lazy(() => import('./records').then(module => ({ default: module
 const CommitGraph = lazy(() => import('./commit-graph').then(module => ({ default: module.CommitGraph })));
 const DiffView = lazy(() => import('./diff-view').then(module => ({ default: module.DiffView })));
 interface Scene extends Pick<ProjectView, 'search' | 'graphLayout'> {
-  listTop: number; treeTop: number; treePath?: string; graph?: ProjectView['graph']; graphTop?: number;
+  bottom?: string; listTop: number; treeTop: number; treePath?: string; graph?: ProjectView['graph']; graphTop?: number;
   graphFile?: GraphFileState; view?: ProjectView; last?: Source;
 }
 function scene(view?: ProjectView): Scene {
@@ -111,6 +112,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
   }) } : original;
   const { t } = useLocale();
   const { width, height } = useView();
+  const [layoutsOpen, showLayouts] = useState(false);
   const [preview, setPreview] = useState<Partial<Record<Panel, number>>>({});
   const mac = navigator.platform.startsWith('Mac');
   const native = client === 'desktop' && mac;
@@ -139,12 +141,12 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
   const overview = useRef<HTMLDivElement>(null);
   const keepOverview = useRef(false);
   useLayoutEffect(() => {
-    if (!source && overview.current) {
+    if (!disabled && !source && overview.current) {
       if (keepOverview.current) memory.listTop = Math.max(0, overview.current.scrollTop);
       else overview.current.scrollTop = memory.listTop;
     }
     keepOverview.current = false;
-  }, [memory, source]);
+  }, [memory, source, disabled]);
   const current = projects.find(p => p.id === selected);
   const rootProject = current?.git?.scoped ? projects.find(p => p.path === current.git?.root &&
     p.git?.root === p.path && p.state !== 'missing') : undefined;
@@ -214,7 +216,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
   }, [models, tabs]);
   useLayoutEffect(() => () => models.retain([]), [models]);
   const [closed, rememberClosed] = useState<ReturnType<typeof rememberTabs>>([]);
-  const [session, setSession] = useState<Pick<ReturnType<typeof fileSession>, 'save' | 'connect' | 'folders'>>();
+  const [session, setSession] = useState<Pick<ReturnType<typeof fileSession>, 'save' | 'connect' | 'folders' | 'remember'>>();
   function workspaceByName(name: string) {
     const saved = name && savedWorkspaces().find(row => row.profile.name === name);
     if (saved) {
@@ -238,15 +240,26 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
   function restoreFiles(name: string, target?: Resolved, replace = false) {
     scenes.current.clear();
     setSheet(undefined);
-    setMemory(scene());
     const initial = (target?.tabs ?? []).map(fileTab);
-    const { selected, file, tabs: next, save, connect, folders } = fileSession(name, target?.projects ?? registered,
+    const available = target?.projects ?? registered;
+    const { selected, file, tabs: next, save, connect, folders, remember, view, listTop, wrapped } = fileSession(name, available,
       initial, target?.selected, target?.file, replace);
-    setSession({ save, connect, folders });
+    for (const project of available) {
+      const saved = view(project.id);
+      if (saved) scenes.current.set(project.id, { ...scene(), ...saved,
+        treePath: saved.last?.kind === 'file' ? saved.last.path : undefined });
+    }
+    const current = scenes.current.get(selected ?? 0);
+    const source: Source | undefined = file && file !== localEnvFile ? { kind: 'file', path: file } :
+      current?.last?.kind === 'graph' ? current.last : undefined;
+    setMemory({ ...(current ?? scene()), listTop, treePath: source?.kind === 'file' ? source.path : undefined });
+    if (current?.bottom) output.setPanel(current.bottom);
+    setWrapped(wrapped);
+    setSession({ save, connect, folders, remember });
     rememberClosed([]);
     setExpandedFolders(folders.read(selected));
     setTabs(next);
-    setNav(navigation({ selected, source: file && file !== localEnvFile ? { kind: 'file', path: file } : undefined }));
+    setNav(navigation({ selected, source }));
   }
   useLayoutEffect(() => {
     if (!original || session || (!registered.length && original.groups.some(g => g.ids.length))) return;
@@ -279,9 +292,33 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
   useLayoutEffect(() => {
     if (!disabled && !transferring) session?.folders.save(selected, expandedFolders);
   }, [session, selected, expandedFolders, transferring, disabled]);
+  // Scroll and cursor refs change without rendering. Flush them before leaving this view.
+  function rememberView() {
+    if (!session || disabled || transferring) return;
+    session.remember(selected, source, memory.treeTop, output.panel, memory.listTop, wrapped);
+  }
+  const flushView = useEffectEvent(() => {
+    if (!session || disabled || transferring) return;
+    rememberView();
+    session.save(tabs, selected, path);
+  });
+  useLayoutEffect(() => {
+    function flush() { flushView(); }
+    function hide() { if (document.hidden) flush(); }
+    window.addEventListener('pagehide', flush);
+    document.addEventListener('visibilitychange', hide);
+    return () => {
+      window.removeEventListener('pagehide', flush);
+      document.removeEventListener('visibilitychange', hide);
+    };
+  }, []);
   const metrics = useRef<ReportMetrics | null>(null);
   const [wrapped, setWrapped] = useState(false);
-  const [pending, setPending] = useState<{ run: () => void; title?: string; files?: string[]; file?: string }>();
+  useLayoutEffect(rememberView, [session, disabled, transferring, selected, source, memory, output.panel, wrapped]);
+  const [pending, setPending] = useState<{ run: () => void; title?: string; files?: string[]; file?: string; ticket?: string }>();
+  useLayoutEffect(() => {
+    if (pending?.ticket && pending.ticket !== ticket) setPending(undefined);
+  }, [pending, ticket]);
   const [fileSaving, setSaving] = useState(false);
   const [fileComposing, setFileComposing] = useState(false);
   const [replacing, setReplacing] = useState(false);
@@ -349,11 +386,11 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
     }
   }, [current, state, source, git.status, diff?.side]);
   useEffect(() => {
-    if (!dirty && !saving) return;
+    if (!restartDrafts && !saving) return;
     function prompt(event: BeforeUnloadEvent) { event.preventDefault(); event.returnValue = true; }
     window.addEventListener('beforeunload', prompt);
     return () => window.removeEventListener('beforeunload', prompt);
-  }, [dirty, saving]);
+  }, [restartDrafts, saving]);
 
   function projectView(): ProjectView {
     const files = memory.graphFile;
@@ -383,7 +420,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
   }
   function resume(view: WorkspaceView) {
     const name = view.workspace ?? '';
-    if (reviewDraft || ((space?.name ?? '') !== name && (dirty || git.hasDrafts))) {
+    if (reviewDraft || conflictDraft || ((space?.name ?? '') !== name && (dirty || git.hasDrafts))) {
       notices.notify('workspaceBlocked', name);
       return;
     }
@@ -420,11 +457,11 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
       if (view.review.revision === state?.review.revision) review.restore(view.review);
       if (view.commit) git.restore(view.commit.draft, view.commit.message, view.selected);
       setSpace(target && { ...target, name });
-      const { save, connect, folders } = fileSession(name, target?.projects ?? registered, restored, view.selected, undefined, true);
+      const { save, connect, folders, remember } = fileSession(name, target?.projects ?? registered, restored, view.selected, undefined, true);
       for (const item of views) {
         if (item.project !== view.selected) folders.save(item.project, new Set(item.expandedFolders));
       }
-      setSession({ save, connect, folders });
+      setSession({ save, connect, folders, remember });
       rememberClosed([]);
       setJump(undefined);
       setTabs(restored);
@@ -446,7 +483,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
     const losesDraft = tabs.some(item => item.draft.current && !restored.some(other =>
       item.project === other.project && item.path === other.path &&
       other.draft.current?.base.version === item.draft.current?.base.version && other.draft.current?.text === item.draft.current?.text));
-    if (losesDraft) setPending({ run });
+    if (losesDraft) setPending({ run, ticket });
     else run();
   }
   function navigate(next?: Source, project: number | null | undefined = selected, after?: () => void,
@@ -457,17 +494,14 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
     const id = next?.kind === 'history' ? next.project : project ?? undefined;
     if (id && next?.kind === 'file') setTabs(all => openTab(all, id, next.path, permanent, edit));
     if (id !== selected) {
+      rememberView();
       scenes.current.set(selected ?? 0, { ...memory, view: projectView(), last: source });
       const target = scenes.current.get(id ?? 0);
       // A selection in the visible list keeps its viewport, filter and expanded worktrees.
       keepOverview.current = !source && !next && !direction;
-      setMemory(target ?? { ...scene(), listTop: memory.listTop });
+      setMemory({ ...(target ?? scene()), listTop: memory.listTop });
       setExpandedFolders(target?.view ? new Set(target.view.expandedFolders) : session?.folders.read(id) ?? new Set());
-      if (target?.view && !keepOverview.current) {
-        setFilter(target.view.filter);
-        setExpanded(target.view.expanded);
-      }
-      output.switchProject(target?.view);
+      output.switchProject(target?.view, target?.bottom);
     }
     const visited = visitLocation(nav, { selected: id, source: next }, direction, active?.position.current, !!definition);
     setJump(direction ? visited.current.editor : definition);
@@ -596,7 +630,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
       const change: Partial<Layout> = {};
       if (panel && tab !== panel) change.leftTab = panel;
       if (mode === 'preview') peek.previewProject();
-      else if (!leftVisible) change.leftOpen = true;
+      else if (mode !== 'resume' && !leftVisible) change.leftOpen = true;
       if (Object.keys(change).length) save(change);
     }
     if (id === selected) return reveal();
@@ -823,10 +857,12 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
     git.busy || projectAction.isPending || !!awaiting;
   function applySpace(name: string, resolved?: Resolved, saved = false) {
     if (workspaceBlocked) return;
+    rememberView();
+    session?.save(tabs, selected, path);
     setAwaiting(undefined);
+    restorePanels(resolved ? resolved.panels : home.current);
     setSpace(resolved && { ...resolved, name });
     restoreFiles(name, resolved, saved);
-    restorePanels(resolved ? resolved.panels : home.current);
     setJump(undefined);
     setVisit(v => v + 1);
   }
@@ -873,7 +909,9 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
             capture={capture} resume={resume} onBusy={setTransferring} />
           <div role="group" aria-label={t('layout')} className="flex items-center">
             {rightButtons}
-            <ToggleMenu items={items} disabled={disabled} action={{ label: t('resetLayout'), run: () => save(defaultLayout) }}
+            {layoutsOpen && <SavedLayouts layout={layout} disabled={disabled} close={() => showLayouts(false)}
+              apply={next => { peek.reset(); setPreview({}); save(next); }} />}
+            <ToggleMenu extraAction={{ label: t('savedLayouts'), run: () => showLayouts(true) }} items={items} disabled={disabled} action={{ label: t('resetLayout'), run: () => save(defaultLayout) }}
               trigger={<IconButton label={t('layout')}><LayoutGrid size={16} aria-hidden /></IconButton>} />
           </div>
           <div className="toolbar-settings flex border-l">
@@ -959,7 +997,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
               <button disabled={saving || disabled} className="action" onClick={pending.run}>{t('discardDraft')}</button>
             </Modal>}
             <div className="overview" hidden={!!source || !!records.entry || readingResults}>
-              <ProjectList focusOrder={state?.focusOrder ?? []} key={space?.name} listRef={overview} onScroll={top => { if (!source) memory.listTop = Math.max(0, top); }}
+              <ProjectList focusOrder={state?.focusOrder ?? []} key={space?.name} listRef={overview} onScroll={top => { if (!disabled && !source) memory.listTop = Math.max(0, top); }}
                 notify={notices.notify} drafts={blocked} groups={state?.groups} organize={space ? groups => setSpace(old => old && ({ ...old, groups })) : undefined}
                 added={space ? setAwaiting : undefined} deselect={() => navigate(undefined, null)} mutation={projectAction} projects={projects} selected={selected}
                 select={(id, tab) => select(id, tab, 'preview')} connected={!disabled}

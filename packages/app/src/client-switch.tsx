@@ -28,7 +28,7 @@ export function ClientSwitch({ client, ticket, connected, saving, privateDraft, 
   const claimed = useRef('');
   const [opening, setOpening] = useState(false);
   const [failed, setFailed] = useState(false);
-  const [incoming, setIncoming] = useState<WorkspaceView>();
+  const [incoming, setIncoming] = useState<{ ticket: string; view: WorkspaceView }>();
   const [received, setReceived] = useState<string>();
   const transferring = opening || !!incoming || (!!ticket && ticket !== received);
   useLayoutEffect(() => onBusy(transferring), [onBusy, transferring]);
@@ -36,17 +36,18 @@ export function ClientSwitch({ client, ticket, connected, saving, privateDraft, 
   useEffect(() => {
     if (!connected || !ticket || claimed.current === ticket) return;
     claimed.current = ticket;
+    setIncoming(undefined);
     setFailed(false);
     void transfer(client, { ticket }).then(response => response.json()).then(view => {
-      if (claimed.current === ticket) setIncoming(view);
+      if (claimed.current === ticket) setIncoming({ ticket, view });
     }).catch(() => { if (claimed.current === ticket) setFailed(true); })
       .finally(() => { if (claimed.current === ticket) setReceived(ticket); });
   }, [client, connected, ticket]);
-  useEffect(() => {
-    if (!incoming || !connected || saving) return;
+  useLayoutEffect(() => {
+    if (!incoming || incoming.ticket !== ticket || !connected || saving) return;
     function ready() {
       if (document.querySelector('[role="dialog"]')) return false;
-      apply(incoming!);
+      apply(incoming!.view);
       setIncoming(undefined);
       return true;
     }
@@ -54,7 +55,7 @@ export function ClientSwitch({ client, ticket, connected, saving, privateDraft, 
     const observer = new MutationObserver(() => { if (ready()) observer.disconnect(); });
     observer.observe(document.body, { childList: true, subtree: true });
     return () => observer.disconnect();
-  }, [incoming, connected, saving]);
+  }, [incoming, ticket, connected, saving]);
   async function open() {
     setOpening(true);
     setFailed(false);

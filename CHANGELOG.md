@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.81
+
+- Save panel sizes and visibility under a name and apply them from the Layout menu.
+- Resume files, cursor positions, scrolling and bottom panel tabs across projects and worktrees. Reload each window independently.
+- Warn before closing with a pending commit message and ignore superseded client transfers.
+
 ## 0.1.80
 
 - Keep multi-project checklist progress across reloads, restarts and changes in display order.

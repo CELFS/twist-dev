@@ -227,10 +227,10 @@ export function useConsole(state: WorkspaceSnapshot | undefined, current: Projec
       if (session) activate(session.id);
       else notify(error ?? (p.state === 'external' ? 'externalOutput' : 'noRunOutput'), p.name, p.id);
     },
-    switchProject(view?: ProjectView) {
+    switchProject(view?: ProjectView, bottom?: string) {
       const target = terminalLayout(view?.terminalLayout ?? initial.layout);
       setLayout(old => ({ ...target, groups: old.groups, order: old.order }));
-      setPanel(view?.bottom ?? 'terminal');
+      setPanel(view?.bottom ?? bottom ?? 'terminal');
     },
     restore(view: WorkspaceView) {
       setPositions(new Map(view.terminalPositions?.map(p => [p.session, p])));

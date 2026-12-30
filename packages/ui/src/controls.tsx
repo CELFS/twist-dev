@@ -200,10 +200,11 @@ export function ActionMenu({ trigger, items, context }: {
   </Menu.Root>;
 }
 
-export function ToggleMenu({ trigger, items, action, disabled }: {
+export function ToggleMenu({ trigger, items, action, extraAction, disabled }: {
   trigger: ReactElement;
   items: { id?: number; label: string; checked: boolean; hint: string; toggle: () => void }[];
   action: { label: string; run: () => void };
+  extraAction?: { label: string; run: () => void };
   disabled: boolean;
 }) {
   return (
@@ -219,6 +220,7 @@ export function ToggleMenu({ trigger, items, action, disabled }: {
             </Menu.CheckboxItem>
           ))}
           <Menu.Separator className="my-1 border-t" />
+          {extraAction && <Menu.Item className="menu-item" disabled={disabled} onSelect={extraAction.run}>{extraAction.label}</Menu.Item>}
           <Menu.Item className="menu-item" disabled={disabled} onSelect={action.run}>{action.label}</Menu.Item>
         </Menu.Content>
       </Menu.Portal>

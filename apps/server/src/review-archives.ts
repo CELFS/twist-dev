@@ -320,6 +320,9 @@ const included = [
   ['0.1.80', 'checkBatchProgress', 'review'],
   ['0.1.80', 'checkReviewLocation', 'review'],
   ['0.1.80', 'checkQuickRetest', 'review'],
+  ['0.1.81', 'checkSavedLayouts', 'projects'],
+  ['0.1.81', 'checkProjectResume', 'files'],
+  ['0.1.81', 'checkWindowResume', 'terminal'],
 ] as const;
 
 export function archiveStore(db: DatabaseSync) {

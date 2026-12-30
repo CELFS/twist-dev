@@ -54,7 +54,7 @@ Windows checks for updates only. Install a new version manually from GitHub Rele
 
 [Projects](#projects-and-worktrees) · [Git and files](#git-and-files) · [Services](#running-services) · [Reviews](#reviewing-multiple-projects) · [Notes](#project-notes) · [Terminals](#terminals) · [Local data](#local-data)
 
-This guide covers Twist Dev 0.1.80. The v0.1.75 download predates the line history and compact commit details shown above, the fix that preserves wrapped input when clearing the terminal, and the links that underline on hover in terminal output.
+This guide covers Twist Dev 0.1.81. The v0.1.75 download predates the line history and compact commit details shown above, the fix that preserves wrapped input when clearing the terminal, and the links that underline on hover in terminal output.
 
 ### Workbench
 
@@ -70,7 +70,7 @@ The top bar switches clients without closing the original window. It carries the
 
 Switching copies the current file draft and commit message through the local service. The receiving editor starts with auto save off for an unsaved draft. A different unsaved file draft requires confirmation, and a nonempty commit message in the destination takes priority. Drafts do not merge as you type. The handoff expires after 30 seconds or the first successful claim. The browser URL carries only a one-time ticket.
 
-Use the gear button to change the language or theme. Use the three panel buttons to show or hide the sidebars and bottom panel. Hover near the corresponding window edge to preview a hidden panel without changing the layout. Drag a divider to resize a panel, or focus it and use the arrow keys. Hold Shift for larger steps. Choose **Layout → Reset layout** to restore the default sizes and visibility.
+Use the gear button to change the language or theme. Use the three panel buttons to show or hide the sidebars and bottom panel. Hover near the corresponding window edge to preview a hidden panel without changing the layout. Drag a divider to resize a panel, or focus it and use the arrow keys. Hold Shift for larger steps. Choose **Layout → Saved layouts** to name the current panel sizes and visibility or select a saved name to apply it. Each client keeps its own list. A narrow window fits the panels to the available space without changing saved sizes. **Reset layout** restores the default sizes and visibility and keeps your saved layouts.
 
 | Toggle | macOS | Windows and Linux keyboards |
 | --- | --- | --- |
@@ -82,6 +82,8 @@ Use the gear button to change the language or theme. Use the three panel buttons
 
 On macOS, choose **Add project** and select one or more local folders or a `.code-workspace` file. On desktop you can also drop folders and workspace files onto the project list. Review the paths, Git roots and branches in the drop area. Choose a group and add the available folders in one step. Duplicate and unavailable entries are marked and excluded. The importer reads local folder entries only. Adding a project leaves its services stopped.
 
+- Use the sidebar project picker to return to the last file or history graph in a project or worktree. Selecting a row in the project list keeps the list in view.
+- Reload a window to resume its own tabs, cursor, scroll positions and bottom panel. A newly opened window reads the locally saved view. Files are read again with current permissions. Save edits and commit or copy branch messages before closing.
 - Select a project name to see its details. Use the folder button to reveal its directory in Finder or the copy button to copy the directory name.
 - Use project settings to change the display name, select an existing group, create a group or choose **Ungrouped**. Save the workspace to keep its group changes separate from other workspaces. Drag the handle to reorder a project and its worktrees together. The order and port assignments are stored independently.
 - Choose **Move projects** from the add menu to move projects from multiple groups together. Pick an existing group, create one or choose **Ungrouped**.
