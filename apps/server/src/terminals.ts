@@ -86,6 +86,8 @@ function createSession(info: TerminalSession, changed: () => void, remove: (fina
   // Restore rendered cells only. The fresh shell receives no history or pending input.
   if (previous?.text) screen.write(previous.text + '\x1b[0m\r\n');
   let boundary: ReturnType<typeof screen.registerMarker>;
+  // Restart history is shared, but each window clears its own live view.
+  const cleared = new Map<string | undefined, NonNullable<typeof boundary>>();
   let prompt: ReturnType<typeof screen.registerMarker>;
   function lineStart() {
     const buffer = screen.buffer.normal;
@@ -93,9 +95,9 @@ function createSession(info: TerminalSession, changed: () => void, remove: (fina
     while (row > 0 && buffer.getLine(row)?.isWrapped) row--;
     return row;
   }
-  function mark() {
+  function mark(row = lineStart()) {
     const buffer = screen.buffer.normal;
-    return screen.registerMarker(lineStart() - buffer.baseY - buffer.cursorY);
+    return screen.registerMarker(row - buffer.baseY - buffer.cursorY);
   }
   function history(): Screen {
     const buffer = screen.buffer.normal;
@@ -302,13 +304,22 @@ function createSession(info: TerminalSession, changed: () => void, remove: (fina
       screen.write('', () => {
         if ((exited && !service) || detached) return;
         view.ready = true;
-        send({ type: 'screen', text: snapshot.serialize(), cols: screen.cols, rows: screen.rows });
+        const start = cleared.get(viewer)?.line;
+        // Serialize from the marker, including when it is inside the visible rows.
+        // Unlike a range, a scrollback offset also restores the live cursor.
+        const text = start ? snapshot.serialize({ scrollback: screen.buffer.normal.baseY - start }) : snapshot.serialize();
+        send({ type: 'screen', text, cols: screen.cols, rows: screen.rows });
       });
       return {
         clearHistory() {
           if (!view.ready || detached || exited || screen.buffer.active.type !== 'normal') return;
-          boundary?.dispose();
-          boundary = mark();
+          cleared.get(viewer)?.dispose();
+          // ZLE may draw a pending command over several hard line breaks.
+          boundary = mark(lineOpen && prompt && !prompt.isDisposed ? prompt.line : lineStart());
+          if (boundary) {
+            cleared.set(viewer, boundary);
+            boundary.onDispose(() => cleared.delete(viewer));
+          }
         },
         input(text: string) {
           if (view.ready && !detached && !ending && !exited) {

@@ -1897,5 +1897,9 @@
   "checkGraphPreview": "Preview graph changes in Files",
   "checkGraphPreviewNote": "Use a commit with multiple changed files. Start with Notes open, then repeat with the right sidebar closed.",
   "checkGraphPreviewSteps": "Click several files in the graph. Choose View diff from the context menu and try the expanded file list. Close the preview, reopen it and leave the graph. Repeat with a branch comparison and open a source file using its icon.",
-  "checkGraphPreviewExpected": "Files displays one read-only diff at a time without changing the active graph tab. Closing the preview or leaving the graph restores the prior sidebar. Only the source icon opens an editor tab."
+  "checkGraphPreviewExpected": "Files displays one read-only diff at a time without changing the active graph tab. Closing the preview or leaving the graph restores the prior sidebar. Only the source icon opens an editor tab.",
+  "checkTerminalClearSwitch": "Keep cleared output hidden when switching terminals",
+  "checkTerminalClearSwitchNote": "Open two terminals. In the first, produce several screens of output and type a command without pressing Enter.",
+  "checkTerminalClearSwitchSteps": "Click the eraser, switch to the second terminal and switch back. Run the command and switch away and back again. Repeat using Clear terminal view from the context menu.",
+  "checkTerminalClearSwitchExpected": "Old output stays hidden. The pending command and new output remain visible. Other terminals and windows are unaffected."
 }

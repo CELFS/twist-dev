@@ -1897,5 +1897,9 @@
   "checkGraphPreview": "在文件侧栏预览提交图差异",
   "checkGraphPreviewNote": "选择包含多个变更文件的提交。先打开右侧笔记，再收起右栏重复检查。",
   "checkGraphPreviewSteps": "在提交图连续单击多个文件，再用右键查看差异，并从放大的列表选择文件。关闭预览，重新预览后离开提交图。在分支比较中重复操作，再点击查看源文件图标。",
-  "checkGraphPreviewExpected": "右侧文件面板原位替换只读差异，提交图标签保持选中。关闭预览或离开提交图后恢复原侧栏。仅查看源文件图标打开编辑标签。"
+  "checkGraphPreviewExpected": "右侧文件面板原位替换只读差异，提交图标签保持选中。关闭预览或离开提交图后恢复原侧栏。仅查看源文件图标打开编辑标签。",
+  "checkTerminalClearSwitch": "切换终端后保持清屏结果",
+  "checkTerminalClearSwitchNote": "打开两个终端，在第一个终端输出多屏内容，再输入一条命令，暂不回车。",
+  "checkTerminalClearSwitchSteps": "点橡皮擦，切到第二个终端再切回。执行刚才的命令，再切换一次。用右键菜单清屏后重复检查。",
+  "checkTerminalClearSwitchExpected": "旧输出不会重新出现，未提交的命令和清屏后的新输出都保留。其他终端和其他窗口的显示不受影响。"
 }
