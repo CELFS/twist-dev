@@ -14,25 +14,25 @@ export function terminalLinks(terminal: Terminal, directory: (row: number) => st
   const listeners = new AbortController();
   const { signal } = listeners;
   let held = false;
+  let focused = true;
   let hover: (ILink & { preview(): void }) | undefined;
   let probe: AbortController | undefined;
   let jump: AbortController | undefined;
-  let timer: number | undefined;
   let down: { token: Token; x: number; y: number } | undefined;
 
   function decorate(on: boolean) {
     if (!hover?.decorations) return;
     hover.decorations.underline = on;
-    hover.decorations.pointerCursor = on;
-  }
-  function cancelProbe() {
-    window.clearTimeout(timer);
-    probe?.abort();
-    probe = undefined;
+    hover.decorations.pointerCursor = on && held;
   }
   function clear() {
-    cancelProbe();
+    probe?.abort();
+    probe = undefined;
     decorate(false);
+  }
+  function leave() {
+    clear();
+    hover = undefined;
   }
   function cwd(token: Token) {
     return terminal.buffer.active.type === 'normal' ? directory(token.range.start.y - 1) : '';
@@ -46,17 +46,15 @@ export function terminalLinks(terminal: Terminal, directory: (row: number) => st
       hover() {
         hover = item;
         // xterm installs the live decoration setters after hover returns.
-        queueMicrotask(() => { if (hover === item && held) preview(); });
+        queueMicrotask(() => { if (hover === item && focused) preview(); });
       },
-      leave() { clear(); hover = undefined; },
+      leave,
     };
-    function preview() {
+    async function preview() {
       if ('href' in token) return decorate(true);
       const request = probe = new AbortController();
-      timer = window.setTimeout(async () => {
-        const target = await resolvePath(token.file, cwd(token), current(), request.signal);
-        if (!request.signal.aborted && hover === item) decorate(!!target);
-      }, 100);
+      const target = await resolvePath(token.file, cwd(token), current(), request.signal);
+      if (!request.signal.aborted && hover === item) decorate(!!target);
     }
     return item;
   }
@@ -65,12 +63,14 @@ export function terminalLinks(terminal: Terminal, directory: (row: number) => st
   const provider = terminal.registerLinkProvider({
     provideLinks(row, done) { done(terminalTokens(terminal, row).map(link)); },
   });
+  // xterm can skip leave when scrolling a link below the viewport.
+  const scroll = terminal.onScroll(leave);
   function update(event: KeyboardEvent | MouseEvent) {
     const active = modified(event);
     if (active === held) return;
     held = active;
-    if (!held) { down = undefined; clear(); }
-    else hover?.preview();
+    if (!held) down = undefined;
+    if (hover?.decorations) hover.decorations.pointerCursor = held && hover.decorations.underline;
   }
   function reset() {
     down = undefined;
@@ -99,7 +99,6 @@ export function terminalLinks(terminal: Terminal, directory: (row: number) => st
     if (event.button !== 0 || !modified(event)) return;
     const token = hit(event);
     if (!token) return;
-    cancelProbe();
     down = { token, x: event.clientX, y: event.clientY };
     event.preventDefault();
     event.stopPropagation();
@@ -126,12 +125,18 @@ export function terminalLinks(terminal: Terminal, directory: (row: number) => st
   screen.addEventListener('mouseleave', reset, { signal });
   window.addEventListener('keydown', update, { capture: true, signal });
   window.addEventListener('keyup', update, { capture: true, signal });
-  window.addEventListener('blur', () => { reset(); jump?.abort(); }, { signal });
+  window.addEventListener('blur', () => { focused = false; reset(); jump?.abort(); }, { signal });
+  window.addEventListener('focus', () => {
+    if (focused) return;
+    focused = true;
+    hover?.preview();
+  }, { signal });
   return () => {
     reset();
     hover = undefined;
     listeners.abort();
     jump?.abort();
+    scroll.dispose();
     provider.dispose();
     osc.dispose();
   };
