@@ -144,7 +144,7 @@ export async function createService(database: string, dev: boolean, clientsChang
     if (request.url.startsWith('/api/')) reply.header('Cache-Control', 'no-store');
     reply.header('X-Content-Type-Options', 'nosniff');
     reply.header('X-Frame-Options', 'DENY');
-    reply.header('Content-Security-Policy', "default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' ws://127.0.0.1:" + servicePort + "; frame-ancestors 'none'; base-uri 'none'; object-src 'none'");
+    reply.header('Content-Security-Policy', "default-src 'self'; img-src 'self' data: http: https:; style-src 'self' 'unsafe-inline'; connect-src 'self' ws://127.0.0.1:" + servicePort + "; frame-ancestors 'none'; base-uri 'none'; object-src 'none'");
   });
 
   let noteRevision = 0;

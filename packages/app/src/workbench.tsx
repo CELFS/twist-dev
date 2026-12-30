@@ -879,7 +879,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
                 paused={git.busy || git.stale} history={git.status?.history}
                 link={sourceLink} memory={memory} saved={memory.graphFile} open={previewGraphFile} />
             </Suspense>}
-            {active && <FileView models={models} metrics={metrics} reveal={files.reveal} key={JSON.stringify([visit, active.project, active.path, current?.branch])}
+            {active && <FileView open={open} models={models} metrics={metrics} reveal={files.reveal} key={JSON.stringify([visit, active.project, active.path, current?.branch])}
               autoSave={!!state?.preferences.autoSave} composing={fileComposing} setComposing={setFileComposing}
               jump={jump} trackText={leftVisible && tab === 'search'} draft={active.draft} position={active.position} editing={active.editing}
               id={active.project} path={active.path} connected={!!current && current.state !== 'missing'}

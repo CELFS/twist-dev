@@ -1955,5 +1955,17 @@
   "checkSearchTab": "Search results in an editor tab",
   "checkSearchTabNote": "Search for a term that occurs in multiple files.",
   "checkSearchTabSteps": "Open results in the editor. Change the sidebar query, return to the results tab, then click and double-click matches.",
-  "checkSearchTabExpected": "The tab keeps its original results. A click previews a file and a double-click keeps it open."
+  "checkSearchTabExpected": "The tab keeps its original results. A click previews a file and a double-click keeps it open.",
+  "releaseSummary71": "Preview Markdown drafts, tables, code blocks, links and images in the editor.",
+  "markdownPreview": "Preview Markdown",
+  "markdownSource": "Show Markdown source",
+  "markdownError": "Could not preview this Markdown file.",
+  "checkMarkdownView": "Markdown source and preview",
+  "checkMarkdownViewNote": "Open a README.md with headings, lists, a table and a code block.",
+  "checkMarkdownViewSteps": "With auto save off, edit a heading, preview the draft, then return to the source and undo the edit.",
+  "checkMarkdownViewExpected": "The preview reflects the edit and formats the document. Switching views keeps the draft and undo history without saving it.",
+  "checkMarkdownAssets": "Markdown images and links",
+  "checkMarkdownAssetsNote": "Use a Markdown file with project images, external images, links and a missing image.",
+  "checkMarkdownAssetsSteps": "Preview the file, follow a heading link and a project file link, then switch tabs.",
+  "checkMarkdownAssetsExpected": "Local and external images load automatically. Missing images leave the document readable. Links navigate to the matching heading or file."
 }

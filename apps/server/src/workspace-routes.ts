@@ -7,7 +7,7 @@ import type { FileMutation, FileRequest } from '@twist/types';
 import { ProjectError } from './directories.ts';
 import { searchFiles } from './search.ts';
 import { searchInWorker } from './search-dispatch.ts';
-import { htmlPreviews } from './html-preview.ts';
+import { asset, htmlPreviews } from './html-preview.ts';
 import { changeFile, inspectEntry } from './file-actions.ts';
 import { projectFiles } from './files.ts';
 import { ChangeError, projectChanges, clearDiffPages } from './git/changes.mjs';
@@ -18,7 +18,7 @@ type Body = Record<string, string>;
 const destination = ['path', 'to', 'version', 'projectVersion'];
 const actions = {
   create: ['path', 'projectVersion'], copy: destination, move: destination, inspect: ['path'], reveal: ['path'],
-  previewHtml: ['path'], list: ['path'], read: ['path', 'version'], save: ['path', 'version', 'text'],
+  previewHtml: ['path'], markdownImage: ['path'], list: ['path'], read: ['path', 'version'], save: ['path', 'version', 'text'],
 };
 
 export function workspaceRoutes(app: FastifyInstance, registry: () => ReturnType<typeof createProjects>, notify: (id: number) => void,
@@ -142,6 +142,10 @@ export function workspaceRoutes(app: FastifyInstance, registry: () => ReturnType
             observe(id, repo.gitDir);
             if (repo.common !== repo.gitDir) observe(id, repo.common);
           });
+          if (action === 'markdownImage') {
+            const image = await asset(project, null, data.path!);
+            return { src: 'data:' + image.type + ';base64,' + image.data.toString('base64') };
+          }
           if (action === 'previewHtml') return previews.launch(project, data.path!);
           if (mutate) return changeFile(project, data as FileMutation, (paths, work) => branches.run(id, work, paths));
           if (action === 'inspect' || action === 'reveal') return inspectEntry(project, data.path!, action === 'reveal');

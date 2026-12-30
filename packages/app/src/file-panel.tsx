@@ -1,5 +1,5 @@
 import { createRef, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Keyboard, RefreshCw, Save, WrapText, X } from 'lucide-react';
+import { BookOpen, CodeXml, Keyboard, RefreshCw, Save, WrapText, X } from 'lucide-react';
 import { workspaceRequest } from '@twist/client';
 import { commandHint, routes } from '@twist/core';
 import { useLocale } from '@twist/i18n';
@@ -13,6 +13,7 @@ import { useLiveRead } from './live';
 import type { EditorModels } from './editor-models';
 import type { ReportMetrics } from './editor-status';
 
+const MarkdownView = lazy(() => import('./markdown-view'));
 const CodeEditor = lazy(() => import('./code-editor'));
 
 export function useFilePanel({ actions, memory, id, branch, selected, open, expandedFolders, setExpandedFolders }: {
@@ -92,7 +93,8 @@ export function useFilePanel({ actions, memory, id, branch, selected, open, expa
   };
 }
 
-export function FileView({ autoSave, models, metrics, id, path, jump, trackText, connected, paused, close, report, reveal, wrapped, toggle, draft, position, editing, composing, setComposing, fileHistory }: {
+export function FileView({ open, autoSave, models, metrics, id, path, jump, trackText, connected, paused, close, report, reveal, wrapped, toggle, draft, position, editing, composing, setComposing, fileHistory }: {
+  open: (path: string) => void;
   autoSave: boolean;
   models: EditorModels;
   composing: boolean; setComposing: (active: boolean) => void;
@@ -127,6 +129,9 @@ export function FileView({ autoSave, models, metrics, id, path, jump, trackText,
   const auto = autoSave && editedWithAutoSave && !protectedDraft && !saveError;
   useLayoutEffect(() => { if (!autoSave) allowAutoSave(false); }, [autoSave]);
   const dirty = !!base && text !== base.text;
+  const [preview, setPreview] = useState(false);
+  useLayoutEffect(() => { setPreview(false); }, [jump, disk]);
+  const showMarkdown = preview && !disk && (readable || dirty);
   const latest = useRef({ dirty, saving, cancel });
   useLayoutEffect(() => {
     editing.current = dirty;
@@ -232,6 +237,11 @@ export function FileView({ autoSave, models, metrics, id, path, jump, trackText,
     <div className="editor-bar flex-wrap">
       <EditorPath path={path} dirty={dirty} />
       {fileHistory}
+      {/\.(md|markdown)$/i.test(path) && <IconButton label={t(showMarkdown ? 'markdownSource' : 'markdownPreview')}
+        aria-pressed={showMarkdown} disabled={!base || !!disk || (!readable && !dirty) || composing || paused || cancel || saving}
+        onClick={() => setPreview(!showMarkdown)}>
+        {showMarkdown ? <CodeXml size={16} /> : <BookOpen size={16} />}
+      </IconButton>}
       <HtmlPreview id={id} path={path} disabled={dirty || saving || !connected || paused} />
       {base && <>
         {dirty && <button className="action" disabled={paused || saving} onClick={() => {
@@ -245,9 +255,11 @@ export function FileView({ autoSave, models, metrics, id, path, jump, trackText,
           <Save size={16} />
         </IconButton>}
       </>}
-      <IconButton label={t('editorCommands')} hint="F1" disabled={!base || paused || cancel || composing}
-        onClick={() => commands.current?.()}><Keyboard size={16} /></IconButton>
-      <IconButton label={t('wordWrap')} aria-pressed={wrapped} onClick={toggle}><WrapText size={16} /></IconButton>
+      {!showMarkdown && <>
+        <IconButton label={t('editorCommands')} hint="F1" disabled={!base || paused || cancel || composing}
+          onClick={() => commands.current?.()}><Keyboard size={16} /></IconButton>
+        <IconButton label={t('wordWrap')} aria-pressed={wrapped} onClick={toggle}><WrapText size={16} /></IconButton>
+      </>}
       <IconButton label={t('close')} disabled={saving} onClick={close}><X size={16} /></IconButton>
     </div>
     {cancel && <Modal title={t('discardDraft')} description={t('discardHint')} closeLabel={t('close')} onDismiss={() => setCancel(false)}>
@@ -270,9 +282,10 @@ export function FileView({ autoSave, models, metrics, id, path, jump, trackText,
     {error && <p role="alert" className="error p-2 text-sm">{t(error)}
       <IconButton label={t('refresh')} onClick={() => setRetry(n => n + 1)}><RefreshCw size={14} /></IconButton></p>}
     {base ? <Suspense fallback={<Loading label={t('loading')} />}>
-      <CodeEditor project={id} models={models} commands={commands} setComposing={composition} metrics={metrics} path={path} jump={jump} text={text} compare={disk?.text} editable={!paused && !cancel && (readable || dirty)} wrap={wrapped} position={position}
-        reveal={readable && !disk ? () => reveal(true) : undefined}
-        change={value => { latest.current.dirty = value !== base.text; allowAutoSave(autoSave); setText(value); }} save={() => void save()} />
+      {showMarkdown ? <MarkdownView id={id} path={path} text={text} open={open} /> :
+        <CodeEditor project={id} models={models} commands={commands} setComposing={composition} metrics={metrics} path={path} jump={jump} text={text} compare={disk?.text} editable={!paused && !cancel && (readable || dirty)} wrap={wrapped} position={position}
+          reveal={readable && !disk ? () => reveal(true) : undefined}
+          change={value => { latest.current.dirty = value !== base.text; allowAutoSave(autoSave); setText(value); }} save={() => void save()} />}
     </Suspense> : !error && <Loading label={t('loading')} />}
   </div>;
 }

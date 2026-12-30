@@ -1,5 +1,5 @@
 // Run pnpm dev:desktop after pnpm dev, or pnpm start:desktop after pnpm build.
-import { app, BrowserWindow, dialog, session } from 'electron';
+import { app, BrowserWindow, dialog, session, shell } from 'electron';
 import { execFile } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
@@ -142,6 +142,14 @@ async function openWorkbench() {
       window.on('restore', replay);
       window.on('focus', refresh);
     }
+    window.webContents.ipc.on('open-markdown-link', (event, href: unknown) => {
+      if (event.senderFrame !== window.webContents.mainFrame || typeof href !== 'string' ||
+        new URL(window.webContents.mainFrame.url).origin !== origin) return;
+      const url = URL.parse(href);
+      if (url && (url.protocol === 'https:' || url.protocol === 'http:') && !url.username && !url.password) {
+        void shell.openExternal(url.href).catch(() => console.error('Could not open Markdown link'));
+      }
+    });
     window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     window.webContents.on('will-navigate', event => event.preventDefault());
     window.webContents.on('will-redirect', event => event.preventDefault());

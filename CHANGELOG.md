@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.71
+
+- Preview README and Markdown files in the editor, including unsaved edits, tables, code blocks, links and images.
+- Load external images automatically in Markdown previews and read local images within the project.
+
 ## 0.1.70
 
 - Group search matches by project and file, highlight matches and open results in a separate tab.

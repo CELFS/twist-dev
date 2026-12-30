@@ -1955,5 +1955,17 @@
   "checkSearchTab": "独立搜索结果标签",
   "checkSearchTabNote": "搜索多个文件都有的关键词。",
   "checkSearchTabSteps": "在编辑器中打开搜索结果，修改侧栏关键词，回到结果标签，单击和双击匹配项。",
-  "checkSearchTabExpected": "标签保留打开时的结果，单击预览文件，双击保留文件标签。"
+  "checkSearchTabExpected": "标签保留打开时的结果，单击预览文件，双击保留文件标签。",
+  "releaseSummary71": "在编辑器中预览 Markdown 草稿、表格、代码块、链接和图片。",
+  "markdownPreview": "预览 Markdown",
+  "markdownSource": "查看 Markdown 源码",
+  "markdownError": "无法预览此 Markdown 文件。",
+  "checkMarkdownView": "Markdown 源码与预览",
+  "checkMarkdownViewNote": "打开包含标题、列表、表格和代码块的 README.md。",
+  "checkMarkdownViewSteps": "关闭自动保存，修改标题，预览草稿，然后切回源码并撤销修改。",
+  "checkMarkdownViewExpected": "预览中能看到修改后的标题和排版。切换视图保留草稿和撤销记录，不触发保存。",
+  "checkMarkdownAssets": "Markdown 图片与链接",
+  "checkMarkdownAssetsNote": "使用包含项目内图片、外链图片、链接和缺失图片的 Markdown 文件。",
+  "checkMarkdownAssetsSteps": "预览文件，分别点击标题锚点和项目文件链接，然后切换标签页。",
+  "checkMarkdownAssetsExpected": "本地图片和外链图片自动加载。图片缺失时仍能阅读正文。链接跳转到对应标题或文件。"
 }

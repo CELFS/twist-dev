@@ -14,9 +14,9 @@ const types = new Map(Object.entries({
   '.svg': 'image/svg+xml', '.avif': 'image/avif', '.ico': 'image/x-icon', '.woff': 'font/woff', '.woff2': 'font/woff2',
 }));
 
-export async function asset(project: Pick<Checkout, 'path' | 'verify'>, page: string, path: string) {
+export async function asset(project: Pick<Checkout, 'path' | 'verify'>, page: string | null, path: string) {
   const type = types.get(extname(path).toLowerCase());
-  if (!type || (type === 'text/html' && path !== page) || !safePath(path) || sensitive(path) ||
+  if (!type || (page === null && !type.startsWith('image/')) || (type === 'text/html' && path !== page) || !safePath(path) || sensitive(path) ||
     path.split('/').some(part => part.startsWith('.') || part === 'node_modules')) throw new ProjectError('protectedFile');
   await project.verify();
   const target = join(project.path, path);

@@ -2,6 +2,13 @@ import { contextBridge, ipcRenderer } from 'electron';
 
 // Also used alone in unpackaged windows, without exposing the packaged app bridges.
 if (process.isMainFrame) {
+  document.addEventListener('click', event => {
+    if (!event.isTrusted || !navigator.userActivation.isActive || !(event.target instanceof Element)) return;
+    const link = event.target.closest<HTMLAnchorElement>('.markdown-view a[target="_blank"][href]');
+    if (!link) return;
+    event.preventDefault();
+    ipcRenderer.send('open-markdown-link', link.href);
+  });
   contextBridge.exposeInMainWorld('twistCopyNoteImage', (png: Uint8Array) => {
     if (!navigator.userActivation.isActive) throw new Error('copyFailed');
     return ipcRenderer.invoke('copy-note-image', png);
