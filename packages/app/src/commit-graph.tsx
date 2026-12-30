@@ -31,7 +31,7 @@ function ink(color: number) { return 'var(--graph-' + color + ')'; }
 
 export function CommitGraph({ memory, project, history, paused, open, saved, link, actions, target }: GraphFileView & {
   actions: GraphActionsProps;
-  target?: { history: string; oid: string };
+  target?: { history: string; oid: string; graphRange?: boolean };
   memory: Pick<ProjectView, 'graph' | 'graphTop' | 'graphLayout'>;
   project: Project; history?: string; paused: boolean;
 }) {
@@ -43,7 +43,9 @@ export function CommitGraph({ memory, project, history, paused, open, saved, lin
   const [anchor, move] = useState<Anchor>(() => {
     const saved = memory.graph ?? read(sessionStorage, key, first);
     // An editor selection belongs to HEAD, even if the last graph filtered another branch.
-    return pendingTarget.current ? { ...first, scope: saved.scope?.slice(0, 2) } : { ...saved };
+    // A diff can also refer to a commit reachable only from a remote branch.
+    const scope = saved.scope?.slice(0, 2);
+    return pendingTarget.current ? { ...first, scope: pendingTarget.current.graphRange ? scope?.replace('l', 'a') : scope } : { ...saved };
   });
   const [scope, setScope] = useState(anchor.scope ?? 'ta');
   const suffix = scope === 'ta' ? '' : '@' + scope;

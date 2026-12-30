@@ -2050,7 +2050,7 @@
   "checkLineSwitch": "Line details across tabs and branches",
   "checkLineSwitchNote": "Prepare two branches where the same path and line have different authors.",
   "checkLineSwitchSteps": "Quickly switch lines and tabs, switch branches and revisit the same path. Commit an external change and wait for refresh. Check a read-only diff, a draft conflict comparison and a project opened at a subfolder.",
-  "checkLineSwitchExpected": "Only results for the current file, branch and content appear. Late responses cannot overwrite them. External commits refresh the hint. Diffs, conflict comparisons and subfolder projects have no line annotations.",
+  "checkLineSwitchExpected": "Only results for the current file, branch and content appear. Late responses cannot overwrite them. External commits refresh the hint. Read-only diffs show line history for the selected versions. Conflict comparisons and subfolder projects have no line annotations.",
   "releaseSummary74": "Check JavaScript and TypeScript drafts, follow definitions into verified pnpm declarations and enable local ESLint for a trusted project. Hover for details or click a count to locate an issue.",
   "checkScriptSyntax": "Script syntax diagnostics",
   "checkScriptSyntaxNote": "Use isolated JS, JSX, TS and TSX samples on desktop and web with auto save off.",
@@ -2075,7 +2075,7 @@
   "checkDependencyTypesNote": "Use a declared dependency linked to the project’s pnpm store and a separate link outside the project.",
   "checkDependencyTypesSteps": "Assign an imported number to a string, follow the definition and return. Try an external link, a hard-linked declaration and a protected path.",
   "checkDependencyTypesExpected": "The type error points to the assignment. The verified declaration opens read-only. Blocked files remain inaccessible and missing module errors stay visible.",
-  "releaseSummary75": "Publish a local repository with no remotes to GitHub from the Git panel. Review the account, edit the name and choose private or public to push only the current branch and set its upstream.",
+  "releaseSummary75": "Publish a local repository with no remotes to GitHub from the Git panel. Review the account, edit the name and choose private or public to push only the current branch and set its upstream. Inspect line history in read-only diffs and open compact commit details in source or diffs.",
   "publishGitHub": "Publish to GitHub",
   "githubRepositoryName": "Repository name",
   "githubPrivate": "Publish to a private GitHub repository",
@@ -2102,5 +2102,13 @@
   "checkGitHubGuard": "Publication checks and partial failures",
   "checkGitHubGuardNote": "Use isolated repositories and simulate signed-out access, duplicate names, competing branch creation and connection loss.",
   "checkGitHubGuardSteps": "Check an unborn branch, a remote without tracking and a subfolder project. Switch project, account or branch or add a remote while the dialog is open. Interrupt creation, binding, push and tracking separately.",
-  "checkGitHubGuardExpected": "Only a repository root with commits and no remote can publish to a new repository. Existing remotes keep branch publication. Changes and conflicts stop publication without adopting a repository or overwriting a branch. Messages distinguish completed and unverified steps without exposing credentials or retrying."
+  "checkGitHubGuardExpected": "Only a repository root with commits and no remote can publish to a new repository. Existing remotes keep branch publication. Changes and conflicts stop publication without adopting a repository or overwriting a branch. Messages distinguish completed and unverified steps without exposing credentials or retrying.",
+  "checkDiffBlame": "Line history in diffs",
+  "checkDiffBlameNote": "Prepare a renamed, partially staged file with different authors for old and new lines, a long line spanning pages and uncommitted edits.",
+  "checkDiffBlameSteps": "Switch between hunks and full files in staged and working changes, history, historical documents and graph comparisons. Click removed, added and context lines. Scroll across pages, quickly change files, branches and revisions, then copy a line and a selection.",
+  "checkDiffBlameExpected": "Removed lines use the old side. Added and context lines use the new side. Authors, original paths and line numbers match the compared versions. Uncommitted lines have no author or commit actions. Late results never replace the current line. Copy, scrolling, navigation and read-only behavior are unchanged.",
+  "checkLineDetails": "Line details in source and diffs",
+  "checkLineDetailsNote": "Open a file with a long path in both languages and themes, including a narrow window.",
+  "checkLineDetailsSteps": "Hover over the hint and move into the card. Use the keyboard to inspect the full path, copy the hash, view the diff and locate the commit in the graph.",
+  "checkLineDetailsExpected": "The card opens immediately. The summary, author and time are clear, with the file name and line first. Copying the short hash gives the full hash. Both links open the same commit. Actions remain visible and the card clears the selected line."
 }

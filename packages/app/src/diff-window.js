@@ -29,7 +29,7 @@ function rowLayout(total, height) {
   return { top, measure, rowAt };
 }
 
-export async function showDiff(output, signal, load, position, fail, wrapButton, labels, navigate, ready, path, copyFailed) {
+export async function showDiff(output, signal, load, position, fail, wrapButton, labels, navigate, ready, path, copyFailed, selectLine) {
   const first = await load(0, '', signal);
   if (signal.aborted) return;
   const { total, pageSize, version } = first;
@@ -73,7 +73,7 @@ export async function showDiff(output, signal, load, position, fail, wrapButton,
     return result;
   }
   const paintCaret = output.dataset.diffMode ? focusDiffLines(output, signal, first,
-    async page => pages.get(page) ?? readPage(page, signal), copyFailed) : undefined;
+    async page => pages.get(page) ?? readPage(page, signal), copyFailed, selectLine) : undefined;
   ready({
     async *scan(abort) {
       for (let page = 0; page * pageSize < total; page++) {

@@ -104,11 +104,25 @@
 .file-history .history-line { padding: 0; }
 .file-history .muted { font-size: 12px; }
 .tip.commit-tip {
-  display: grid; gap: 5px; padding: 10px 12px; overflow: auto; overflow-wrap: anywhere;
-  max-width: min(360px, var(--radix-tooltip-content-available-width));
-  max-height: min(46dvh, var(--radix-tooltip-content-available-height));
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 10px 12px;
+  width: min(332px, var(--radix-tooltip-content-available-width)); overflow: auto; overflow-wrap: anywhere;
+  max-height: var(--radix-tooltip-content-available-height); line-height: 1.4;
 }
-.commit-tip > strong { font-size: 13px; }
+.commit-tip > strong { font-size: 14px; line-height: 1.35; }
+.commit-author, .commit-origin, .commit-links, .commit-tip button {
+  display: flex; align-items: center; gap: 5px; min-width: 0;
+}
+.commit-author, .commit-links { flex-wrap: wrap; }
+.commit-author time { margin-left: auto; font-size: 11px; }
+.commit-tip button { padding: 3px 5px; color: var(--accent); border-radius: 5px; cursor: pointer; }
+.commit-tip button:is(:hover, :focus-visible) { background: var(--selected); }
+.commit-origin { gap: 10px; }
+.commit-origin button { flex: none; background: var(--hover); }
+.commit-file { min-width: 0; display: grid; }
+.commit-file .muted { font-size: 11px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.commit-file:focus .muted { white-space: normal; font-size: 0; }
+.commit-file:focus .muted::after { content: attr(data-path); font-size: 11px; }
+.commit-links { padding-top: 5px; border-top: 1px solid var(--line); justify-content: space-between; }
 .commit-badge { border-radius: 4px; background: var(--selected); color: var(--accent); padding: 1px 5px; }
 .source-tools { padding-left: 4px; }
 .source-tools strong, .editor-bar > span { flex: 1; font-family: ui-monospace, monospace; }
@@ -198,7 +212,7 @@
 .file-default { color: var(--muted); }
 .change-row:hover, .file-entry:hover { background: var(--hover); }
 .file-entry[aria-pressed="true"] { background: var(--selected); color: var(--accent); }
-.editor-panel { display: flex; flex-direction: column; height: 100%; min-height: 260px; }
+.editor-panel { position: relative; display: flex; flex-direction: column; height: 100%; min-height: 260px; }
 .editor-bar {
   background: var(--panel);
   padding: 5px 8px;
@@ -218,11 +232,14 @@
 .conflict-bar p { margin-right: auto; }
 .monaco-host .monaco-editor .script-link { cursor: pointer; text-decoration: underline; }
 .monaco-host { position: relative; flex: 1; min-height: 0; overflow: hidden; background: var(--panel); }
-.monaco-host .line-blame {
-  display: block; margin-left: 24px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  font-size: 11px; color: var(--muted); opacity: .74; user-select: none;
+.line-blame {
+  display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 11px; color: var(--muted); opacity: .84; user-select: none;
 }
-.monaco-host .line-blame:hover { opacity: 1; }
+button.line-blame:is(:hover, :focus-visible) { opacity: 1; color: var(--accent); cursor: pointer; }
+.monaco-host .line-blame { margin-left: 24px; max-width: max(0px, 100% - 24px); }
+.diff-hint { min-width: 0; max-width: min(48%, 220px); z-index: 1; line-height: 20px; font-family: -apple-system, BlinkMacSystemFont, sans-serif; }
+.diff-hint:empty { display: none; }
 .git-diff {
   --gutter: 16px;
   background: var(--panel);

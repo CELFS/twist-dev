@@ -6,7 +6,7 @@ import {
 import { workspaceRequest } from '@twist/client';
 import { commandHint, contextCommands, routes, type CommandContext } from '@twist/core';
 import { useLocale } from '@twist/i18n';
-import type { Project } from '@twist/types';
+import type { HistorySelection, Project } from '@twist/types';
 import { ActionMenu } from '@twist/ui';
 import { writeClipboard } from './copy-gesture';
 import type { Notify } from './project-notices';
@@ -80,7 +80,11 @@ export function useContextMenu<T>(context: MenuContext) {
   return { bind, invoke, popup, dismiss: () => show(undefined) };
 }
 
-export const CommandWorkspace = createContext<{ projects: Project[]; notify: Notify } | null>(null);
+export const CommandWorkspace = createContext<{
+  projects: Project[]; notify: Notify;
+  openHistory: (selection: HistorySelection) => void;
+  locateCommit: (id: number, version: string, oid: string, graphRange?: boolean) => void;
+} | null>(null);
 
 export async function copyText(text: string, notify: Notify, project?: number) {
   if (!text) return;

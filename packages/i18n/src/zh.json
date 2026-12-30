@@ -2050,7 +2050,7 @@
   "checkLineSwitch": "切换文件与分支时的行信息",
   "checkLineSwitchNote": "准备两个分支，在相同路径和行号保留不同作者的提交。",
   "checkLineSwitchSteps": "快速切换行和文件标签，切换分支后返回同一路径。在外部提交修改并等待刷新。打开只读差异、草稿冲突对比和只添加了子目录的项目。",
-  "checkLineSwitchExpected": "只显示当前文件、分支和内容对应的结果，迟到的请求不会覆盖新结果。外部提交后信息更新。差异、冲突对比和子目录项目不会显示行提交信息。",
+  "checkLineSwitchExpected": "只显示当前文件、分支和内容对应的结果，迟到的请求不会覆盖新结果。外部提交后信息更新。只读差异按所选版本显示行历史，冲突对比和子目录项目不显示。",
   "releaseSummary74": "检查 JavaScript 和 TypeScript 草稿，跳转到已核实的 pnpm 依赖声明，为可信项目启用本地 ESLint。悬停查看详情，点击底栏计数定位问题。",
   "checkScriptSyntax": "脚本语法诊断",
   "checkScriptSyntaxNote": "在桌面端和网页端使用隔离的 JS、JSX、TS 和 TSX 样例，关闭自动保存。",
@@ -2075,7 +2075,7 @@
   "checkDependencyTypesNote": "准备已声明并链接到项目内 pnpm 存储目录的依赖，另准备指向项目外的链接。",
   "checkDependencyTypesSteps": "把导入的数值赋给字符串变量，跳转到定义后返回。再尝试项目外链接、带硬链接的声明文件和受保护路径。",
   "checkDependencyTypesExpected": "类型错误定位到赋值处，核实归属的声明以只读方式打开。受保护的文件不可访问，模块缺失错误仍可见。",
-  "releaseSummary75": "没有远程的本地 Git 仓库可从 Git 面板发布到 GitHub。核对账号、编辑仓库名并选择私有或公开后，仅推送当前分支并设置上游。",
+  "releaseSummary75": "没有远程的本地 Git 仓库可从 Git 面板发布到 GitHub。核对账号、编辑仓库名并选择私有或公开后，仅推送当前分支并设置上游。只读差异支持查看当前行历史，源码和差异共用紧凑的提交详情卡片。",
   "publishGitHub": "发布到 GitHub",
   "githubRepositoryName": "仓库名称",
   "githubPrivate": "发布到 GitHub 私有仓库",
@@ -2102,5 +2102,13 @@
   "checkGitHubGuard": "发布目标与失败状态",
   "checkGitHubGuardNote": "使用隔离仓库，模拟未登录、同名仓库、远程分支冲突和网络中断。",
   "checkGitHubGuardSteps": "检查无提交、已有远程但无上游、仅打开子目录的项目。打开发布窗口后切换项目、账号或分支，或新增远程。分别中断创建、绑定、推送和设置上游。",
-  "checkGitHubGuardExpected": "仅无远程且有提交的仓库根目录可发布到新仓库。已有远程仍按原流程发布分支。目标变化或冲突时停止，不接管已有仓库或覆盖分支。提示区分已完成与未确认的步骤，不泄露凭据或自动重试。"
+  "checkGitHubGuardExpected": "仅无远程且有提交的仓库根目录可发布到新仓库。已有远程仍按原流程发布分支。目标变化或冲突时停止，不接管已有仓库或覆盖分支。提示区分已完成与未确认的步骤，不泄露凭据或自动重试。",
+  "checkDiffBlame": "差异中的行历史",
+  "checkDiffBlameNote": "准备经过改名和部分暂存的文件，旧行和新行由不同作者提交，另有跨页长行和未提交的改动。",
+  "checkDiffBlameSteps": "在暂存区、工作区、提交历史、历史文档和提交图比较中切换片段与完整视图。点击删除、增加和上下文行，跨页滚动并快速切换文件、分支和比较版本。复制整行与选区。",
+  "checkDiffBlameExpected": "删除行来自旧侧，新增和上下文行来自新侧。作者、原路径与行号符合实际比较版本。未提交行没有作者和提交操作。过期结果不会覆盖当前行，复制、滚动、定位和只读状态保持不变。",
+  "checkLineDetails": "源码和差异的行详情",
+  "checkLineDetailsNote": "在中英文、深浅色和窄窗口中打开含长路径的文件。",
+  "checkLineDetailsSteps": "悬停行末提示并移入卡片，用键盘依次查看完整路径、复制提交号、查看差异和定位提交图。",
+  "checkLineDetailsExpected": "卡片立即显示，摘要、作者和时间清晰，优先显示文件名和行号。短哈希可复制完整提交号，两项跳转指向同一提交。卡片不遮挡目标行，操作均可见。"
 }

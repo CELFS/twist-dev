@@ -2,7 +2,9 @@ import { useLocale } from '@twist/i18n';
 import { Tooltip } from '@twist/ui';
 import { OutputCopy } from './output-copy';
 
-export function EditorPath({ path, original, dirty }: { path: string; original?: string; dirty?: boolean }) {
+export function EditorPath({ path, original, dirty, children }: {
+  path: string; original?: string; dirty?: boolean; children?: React.ReactNode;
+}) {
   const { t } = useLocale();
   const title = original ? original + ' → ' + path : path;
   return <span className="editor-path" key={path}>
@@ -19,5 +21,6 @@ export function EditorPath({ path, original, dirty }: { path: string; original?:
     </Tooltip.Root>
     {dirty && <span role="img" aria-label={t('unsavedChanges')}>*</span>}
     <OutputCopy label="copyRelativePath" read={() => path} />
+    {children}
   </span>;
 }

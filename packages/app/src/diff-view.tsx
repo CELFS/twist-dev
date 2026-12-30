@@ -9,6 +9,8 @@ import { ChangeButtons, type FileActions } from './change-files';
 import { EditorPath } from './editor-path';
 import { WorktreeSource, type SourceLink } from './worktree-source';
 import { showDiff, type DiffNavigation, type DiffSearch } from './diff-window.js';
+import { DiffHint } from './diff-hint';
+import type { DiffCursor } from './diff-lines';
 import { DiffFind } from './diff-find';
 import { CommandWorkspace } from './context-menu';
 
@@ -62,7 +64,9 @@ function visibleLine(output: HTMLElement) {
   return added ?? context;
 }
 
-export function DiffView({ id, file, side, history, name, close, wrapped, toggle, position, link, fileHistory, actions }: {
+export function DiffView({ id, file, side, history, name, close, wrapped, toggle, position, link, fileHistory, actions, version, review }: {
+  version?: string;
+  review?: { open: (selection: HistorySelection) => void; leave: (visit: () => void) => void };
   actions?: FileActions;
   fileHistory?: React.ReactNode;
   link?: SourceLink;
@@ -79,6 +83,7 @@ export function DiffView({ id, file, side, history, name, close, wrapped, toggle
   const [retry, setRetry] = useState(0);
   const [hasChanges, setHasChanges] = useState(false);
   const [navigation, navigate] = useState<DiffNavigation>({});
+  const [cursor, select] = useState<{ read: DiffCursor; request: Record<string, string> }>();
   const [search, setSearch] = useState<DiffSearch>();
   const fileId = history ? history.file : file.id;
   const stamp = file?.stamp ?? '';
@@ -132,7 +137,7 @@ export function DiffView({ id, file, side, history, name, close, wrapped, toggle
       }
       return result;
     }), position.current, fail, button.current!, { emptyFile, noDiff, noNewline }, navigate, setSearch, path,
-      () => notify('copyFailed', '', id))
+      () => notify('copyFailed', '', id), read => select(read ? { read, request: { ...request, file: fileId } } : undefined))
       .then(() => { if (!controller.signal.aborted) setLoading(false); }, fail);
     return () => {
       controller.abort();
@@ -142,7 +147,10 @@ export function DiffView({ id, file, side, history, name, close, wrapped, toggle
   return <div className="editor-panel">
     <div className="editor-bar diff-bar">
       {history && <strong className="accent max-w-1/2 truncate" title={name + ' · ' + history.label}>{name} · {history.label}</strong>}
-      <EditorPath path={path} original={original} />
+      <EditorPath path={path} original={original}>
+        <DiffHint output={output} project={id} cursor={cursor} version={history?.history ?? version}
+          file={file} review={review} />
+      </EditorPath>
       {canSwitch && <IconButton className="icon-button diff-switch"
         label={t('switchClient', { target: t(nextMode === 'full' ? 'diffFullFile' : 'diffHunks') })}
         onClick={() => chooseMode(nextMode)}>

@@ -523,7 +523,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
     return [];
   });
   const graphActive = source?.kind === 'graph';
-  const [graphTarget, setGraphTarget] = useState<{ project: number; history: string; oid: string }>();
+  const [graphTarget, setGraphTarget] = useState<{ project: number; history: string; oid: string; graphRange?: boolean; visit: number }>();
   useLayoutEffect(() => {
     if (!graphActive || selected !== graphTarget?.project) setGraphTarget(undefined);
   }, [graphActive, selected]);
@@ -625,15 +625,20 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
   const rename = active && git.status?.files.find(item => item.path === active.path && item.old && !item.blocked);
   const change = active && git.status?.files.find(item => item.path === active.path);
   const history = git.status?.history;
+  const openHistory = (selection: HistorySelection) => navigate(selection, selection.project);
+  function locateCommit(id: number, version: string, oid: string, graphRange?: boolean) {
+    const project = projects.find(item => item.id === id);
+    if (!project || project.git?.scoped || saving || pending || transferring) return;
+    if (graphPreview) previewGraphFile();
+    // A different preview can lead back to the same commit while the graph stays mounted.
+    setGraphTarget(last => ({ project: id, history: version, oid, graphRange, visit: (last?.visit ?? 0) + 1 }));
+    openGraph(project);
+  }
   const lineHistory = active && current?.commit && active.path !== localEnvFile && !change?.blocked && !current.git?.scoped &&
     history && git.status?.head === (current.branch || '(detached)') && git.status.hash === current.commit &&
     !git.busy && !git.stale && !saving && !transferring && !check && !fileComposing ? {
       version: history, old: rename?.old ?? '', change: change?.id,
-      open: (selection: HistorySelection) => navigate(selection, current.id),
-      graph(oid: string) {
-        setGraphTarget({ project: current.id, history, oid });
-        openGraph(current);
-      },
+      open: openHistory, graph: (oid: string) => locateCommit(current.id, history, oid),
     } : undefined;
   const logPath = rename?.old ?? active?.path ?? diff?.file.old ?? diff?.file.path;
   const fileHistory = logPath && logPath !== localEnvFile && current?.commit && !current.git?.scoped && git.status &&
@@ -811,7 +816,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
   const showAbout = window.twistAbout;
   const empty = (message: string) => <p className="empty">{message}</p>;
   return (
-    <CommandWorkspace value={{ projects, notify: notices.notify }}>
+    <CommandWorkspace value={{ projects, notify: notices.notify, openHistory, locateCommit }}>
     <div className="workbench" {...textMenu} {...peek.edges(sizes.gap)} style={{
       '--panel-gap': sizes.gap + 'px', '--inner-gap': sizes.innerGap + 'px', '--top-gap': sizes.topGap + 'px',
     } as React.CSSProperties}>
@@ -900,7 +905,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
               {t(git.error)} <button type="button" className="action" onClick={git.refresh}>{t('refresh')}</button>
             </p>}
             {graphActive && graph && current && git.status && <Suspense fallback={<Loading label={t('loading')} />}>
-              <CommitGraph key={graphKey + handoff} project={current} target={graphTarget?.project === current.id ? graphTarget : undefined}
+              <CommitGraph key={graphKey + handoff + ':' + (graphTarget?.visit ?? 0)} project={current} target={graphTarget?.project === current.id ? graphTarget : undefined}
                 actions={{ git, projects, checkoutNewBranch: !!state?.preferences.checkoutNewBranch, saveCheckout,
                   drafts: blocked(current.id), openGit: () => select(current.id, 'git'),
                   jump: search.disabled || replacing ? undefined : id => select(id, undefined, 'resume') }}
@@ -913,7 +918,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
               id={active.project} path={active.path} connected={!!current && current.state !== 'missing'}
               paused={!!pending || managing || replacing || affected(active.project) || git.progress?.action === 'switchBranch' || git.progress?.action === 'undoCommit'} report={report} {...viewer} close={() => close(active)} />}
             {diff && selected && <Suspense fallback={<Loading label={t('loading')} />}>
-              <DiffView actions={{ run: git.run, restore: restore.confirmRestore, editingPaths,
+              <DiffView version={!git.busy && !git.stale ? history : undefined} actions={{ run: git.run, restore: restore.confirmRestore, editingPaths,
                 disabled: git.stale || git.busy || !git.enabled, pending: git.operation?.action }}
                 key={JSON.stringify([visit, selected, current?.path, current?.branch, current?.commit, diff.file.id, diff.side])} link={diffLink} id={selected} position={position} {...diff} {...viewer} />
             </Suspense>}

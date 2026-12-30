@@ -204,7 +204,7 @@ export async function streamDiff(cwd, args, env, signal, consume) {
     for await (const data of child.stdout) {
       signal.throwIfAborted();
       idle.refresh();
-      consume(data);
+      await consume(data);
     }
     if (!await done) throw Error();
   } finally {

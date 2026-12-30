@@ -13,4 +13,5 @@ export function showDiff(
   ready: (search: DiffSearch) => void,
   path: string,
   copyFailed: () => void,
+  selectLine?: (cursor?: import('./diff-lines').DiffCursor) => void,
 ): Promise<void>;

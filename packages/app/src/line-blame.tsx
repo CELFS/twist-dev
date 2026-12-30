@@ -1,16 +1,12 @@
-import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { editor } from 'monaco-editor/editor';
 import { workspaceRequest } from '@twist/client';
 import { routes } from '@twist/core';
-import { useLocale } from '@twist/i18n';
-import type { HistoryFile, HistorySelection, LineBlame } from '@twist/types';
-import { Tooltip } from '@twist/ui';
-import { CommandWorkspace, copyText } from './context-menu';
+import type { LineBlame } from '@twist/types';
+import { LineHint, type LineActions } from './line-hint';
 
-export interface LineHistory {
-  version: string; old: string; change?: string;
-  open: (selection: HistorySelection) => void;
-  graph: (oid: string) => void;
+export interface LineHistory extends LineActions {
+  old: string; change?: string;
 }
 
 interface Hint extends LineBlame {
@@ -65,15 +61,12 @@ export function useLineBlame(instance: React.RefObject<editor.ICodeEditor | null
     return () => { cursor.dispose(); content.dispose(); clear(); };
   }, [instance, project, path, version, old, key]);
   if (!history || !hint || hint.key !== key || hint.signal.aborted) return null;
-  return <LineHint project={project} history={history} hint={hint} />;
+  return <EditorHint project={project} history={history} hint={hint} />;
 }
 
-function LineHint({ project, history, hint }: { project: number; history: LineHistory; hint: Hint }) {
-  const { t, i18n } = useLocale();
-  const { notify } = useContext(CommandWorkspace)!;
+function EditorHint({ project, history, hint }: { project: number; history: LineHistory; hint: Hint }) {
   const { view, line, signal, commit } = hint;
   const [node] = useState(() => document.createElement('div'));
-  const opening = useRef(false);
   useLayoutEffect(() => {
     const model = view.getModel()!;
     const column = model.getLineMaxColumn(line);
@@ -81,49 +74,17 @@ function LineHint({ project, history, hint }: { project: number; history: LineHi
       getId: () => 'twist.lineBlame', getDomNode: () => node, suppressMouseDown: true,
       getPosition: () => ({ position: { lineNumber: line, column }, preference: [editor.ContentWidgetPositionPreference.EXACT] }),
     };
+    function fit() {
+      const end = view.getScrolledVisiblePosition({ lineNumber: line, column });
+      if (!end) return;
+      const layout = view.getLayoutInfo();
+      node.style.width = Math.max(0, layout.contentLeft + layout.contentWidth - layout.verticalScrollbarWidth - end.left) + 'px';
+    }
     view.addContentWidget(widget);
-    return () => view.removeContentWidget(widget);
+    fit();
+    const layout = view.onDidLayoutChange(fit);
+    const scroll = view.onDidScrollChange(fit);
+    return () => { layout.dispose(); scroll.dispose(); view.removeContentWidget(widget); };
   }, [view, line, node]);
-  async function diff() {
-    if (!commit || signal.aborted || opening.current) return;
-    opening.current = true;
-    const { oid, path, target } = commit;
-    const selection = { history: history.version, target, logPage: 'f' + oid };
-    try {
-      const files = await workspaceRequest<HistoryFile[]>(routes.git, project, { action: 'viewHistoryFiles', ...selection }, signal);
-      if (signal.aborted) return;
-      const file = files.find(item => item.path === path && !item.blocked);
-      if (!file) throw new Error('sourceUnavailable');
-      history.open({ ...selection, kind: 'history', project, file: file.id, path, label: oid.slice(0, 8) });
-    } catch (error) {
-      if (!signal.aborted) notify((error as Error).message, path, project);
-    } finally { opening.current = false; }
-  }
-  if (!commit) return <Tooltip.Root>
-    <Tooltip.Portal forceMount container={node}><span className="line-blame">{t('lineUncommitted')}</span></Tooltip.Portal>
-  </Tooltip.Root>;
-  const { author, time, oid, subject } = commit;
-  const date = new Date(time);
-  const short = date.toLocaleString(i18n.language, { dateStyle: 'short', timeStyle: 'short' });
-  return <Tooltip.Root>
-    <Tooltip.Portal forceMount container={node}>
-      <Tooltip.Trigger asChild>
-        <span className="line-blame">{author} · {short} · {subject || oid.slice(0, 8)}</span>
-      </Tooltip.Trigger>
-    </Tooltip.Portal>
-    <Tooltip.Portal>
-      <Tooltip.Content side="bottom" align="start" sideOffset={6} collisionPadding={8} aria-label={subject || oid}
-        className="tip commit-tip custom-scrollbar">
-        <strong>{subject || oid.slice(0, 8)}</strong>
-        <span className="muted">{author} · {date.toLocaleString(i18n.language)}</span>
-        <code>{oid}</code>
-        <span>{commit.path}:{commit.line}</span>
-        <div className="flex flex-wrap gap-1">
-          <button type="button" className="action" onClick={() => void copyText(oid, notify, project)}>{t('copyFullHash')}</button>
-          <button type="button" className="action" onClick={diff}>{t('lineCommitDiff')}</button>
-          <button type="button" className="action" onClick={() => history.graph(oid)}>{t('lineCommitGraph')}</button>
-        </div>
-      </Tooltip.Content>
-    </Tooltip.Portal>
-  </Tooltip.Root>;
+  return <LineHint project={project} history={history} node={node} signal={signal} commit={commit} />;
 }

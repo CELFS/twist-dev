@@ -55,11 +55,17 @@ export async function git(cwd, args, index, { message, input = message, timeout 
     env.GIT_NO_REPLACE_OBJECTS = '1';
   }
   const command = run('git', argv, { cwd, env, timeout, signal, maxBuffer:2 * 1024 * 1024, encoding:'buffer' });
-  if (input !== undefined) {
-    command.child.stdin.on('error', () => {});
-    command.child.stdin.end(input);
+  const stdin = command.child.stdin;
+  if (input !== undefined) stdin.on('error', () => {});
+  // Stream large index and worktree snapshots to blame with backpressure.
+  async function feed() {
+    if (typeof input === 'function') {
+      try {
+        await input(chunk => new Promise((resolve, reject) => stdin.write(chunk, error => error ? reject(error) : resolve())));
+      } finally { stdin.end(); }
+    } else if (input !== undefined) stdin.end(input);
   }
-  const { stdout } = await command;
+  const [{ stdout }] = await Promise.all([command, feed()]);
   if (message !== undefined) return;
   return new TextDecoder('utf-8', { fatal:true }).decode(stdout);
 }
@@ -293,7 +299,7 @@ async function changeList(tree, state, previous, signal) {
   return { ...list, revision, commit:commitVersion(tree, state), remote };
 }
 
-async function workingFile(cwd, file, signal, { pages, cached, hashOnly } = {}) {
+async function workingFile(cwd, file, signal, { pages, cached, hashOnly, consume } = {}) {
   const path = join(cwd, file.path);
   if (deleted(file)) {
     const stat = await lstat(path).catch(e => { if (e.code !== 'ENOENT') throw e; });
@@ -318,6 +324,7 @@ async function workingFile(cwd, file, signal, { pages, cached, hashOnly } = {}) 
       check(size <= stat.size);
       const data = buffer.subarray(0, bytesRead);
       content.update(data);
+      if (consume) await consume(data);
       if (hashOnly) continue;
       check(!data.includes(0), 'binaryFile');
       const text = decoder.decode(data, { stream:true });
@@ -402,14 +409,15 @@ async function readPatch(cwd, { argv, env }, signal, patch, pages, blob = false)
 }
 
 async function selection(tree, request, signal) {
-  const { files, index } = await status(tree, signal);
+  const state = request.row === undefined ? await status(tree, signal) : await cursorStatus(tree, request, signal);
+  const { files, index } = state;
   const file = files.find(item => item.id === request.file);
   check(file);
   if (!file.blocked && (request.stamp || editable(file))) {
     check((await fileVersion(tree, file, index)).stamp === request.stamp);
   }
   const detail = await preview(tree, file, request, signal);
-  return { file, detail };
+  return { file, detail, state };
 }
 
 async function stagedEntries(cwd, index, signal) {
@@ -736,6 +744,14 @@ function historyFile(target, record, path, old) {
   return { id:digest(target, record, old, path), path, old, state, blocked };
 }
 
+async function cursorHead(tree, signal) {
+  // Read only the ref and its tip. Cursor movement must not refresh the whole worktree.
+  const [oid, ref] = (await historyGit(tree, ['rev-parse', 'HEAD', '--symbolic-full-name', 'HEAD'], signal)).split('\n');
+  check(objectId.test(oid) && (ref === 'HEAD' || ref.startsWith('refs/heads/')));
+  const head = ref === 'HEAD' ? '(detached)' : ref.slice(11);
+  return { head, oid };
+}
+
 async function viewLineBlame(project, tree, request, signal) {
   const { path, old, line, text, version } = request;
   const paths = old ? [old, path] : [path];
@@ -745,10 +761,7 @@ async function viewLineBlame(project, tree, request, signal) {
     await project.verify();
     const stat = await lstat(file);
     check(stat.isFile() && stat.nlink === 1 && await realpath(file) === file, restricted);
-    // Read only the ref and its tip. Cursor movement must not refresh the whole worktree.
-    const [oid, ref] = (await historyGit(tree, ['rev-parse', 'HEAD', '--symbolic-full-name', 'HEAD'], signal)).split('\n');
-    check(objectId.test(oid) && (ref === 'HEAD' || ref.startsWith('refs/heads/')));
-    const head = ref === 'HEAD' ? '(detached)' : ref.slice(11);
+    const { head, oid } = await cursorHead(tree, signal);
     check(historyVersion(tree, { head, oid }) === version && !writing.has(tree.common));
     return oid;
   }
@@ -769,9 +782,15 @@ async function viewLineBlame(project, tree, request, signal) {
     const [record, from, to, end] = raw.split('\0');
     check(/ R\d+$/.test(record) && from === old && to === path && end === '');
   }
-  const raw = await git(tree.cwd, ['-c', 'core.quotePath=false', 'blame', '--no-textconv', '--incremental',
-    '-L', line + ',' + line, '--contents', '-', '--', source], undefined, { input:text, signal, localOnly:true });
+  const result = await blameLine(tree, version, source, line, signal, { input:text });
   await verify();
+  return result;
+}
+
+async function blameLine(tree, version, source, line, signal, { revision, input }) {
+  const raw = await git(tree.cwd, ['-c', 'core.quotePath=false', 'blame', '--no-textconv', '--incremental',
+    '-L', line + ',' + line, ...(revision ? [revision] : ['--contents', '-']), '--', source],
+    undefined, { input, signal, localOnly:true });
   const [header, ...fields] = raw.split('\n');
   const [oid, original, current, count] = header.split(' ');
   check(objectId.test(oid) && current === line && count === '1' && /^[1-9]\d*$/.test(original));
@@ -784,6 +803,48 @@ async function viewLineBlame(project, tree, request, signal) {
   check(Number.isFinite(new Date(time).getTime()));
   return { commit:{ oid, target:digest('file', version, oid), path:origin, line:Number(original),
     author:value('author'), time, subject:value('summary') ?? '' } };
+}
+
+// Resolve a visual row only against the exact, versioned page the client read.
+function diffLine(result, request) {
+  const row = result.rows[Number(request.row)];
+  check(row && ['removed', 'added', 'context'].includes(row[0]));
+  const removed = row[0] === 'removed';
+  const line = row[removed ? 3 : 2];
+  check(Number.isSafeInteger(line) && line > 0);
+  return { removed, line:String(line) };
+}
+
+async function cursorStatus(tree, request, signal) {
+  // Limit status to the displayed file. The porcelain record (including HEAD and rename)
+  // must still match the ID returned by the original, unrestricted status.
+  const paths = request.old ? [request.old, request.path] : [request.path];
+  check(paths.every(path => safePath(path) && !sensitive(path)), restricted);
+  const raw = await historyGit(tree, ['status', '--porcelain=v2', '--branch', '--no-ahead-behind',
+    '-z', '-uall', '--ignore-submodules=none', '--', ...paths], signal);
+  const state = parseStatus(raw, tree.key);
+  check(state.files.some(file => file.id === request.file && file.path === request.path && (file.old ?? '') === request.old));
+  check(historyVersion(tree, state) === request.history && !writing.has(tree.common));
+  return state;
+}
+
+async function changeLine(tree, state, file, request, result, signal) {
+  const { line, removed } = diffLine(result, request);
+  const [before, indexed] = file.blobs;
+  if (!before || /^0+$/.test(before)) return {};
+  const source = file.old ?? file.path;
+  const staged = request.side === 'staged';
+  if (!staged && file.old) check(!(await filteredPaths(tree.cwd, [source], signal, true)).size, restricted);
+  if (removed && staged) return blameLine(tree, request.history, source, line, signal, { revision:state.oid });
+  // Staged additions/context and unstaged deletions are both from the index. In
+  // particular, a deleted, partially staged line need not have any commit at all.
+  async function input(consume) {
+    if (!staged && !removed) return workingFile(tree.cwd, file, signal, { consume });
+    check(objectId.test(indexed) && !/^0+$/.test(indexed));
+    const { argv, env } = patchCommand(['cat-file', 'blob', indexed]);
+    await streamDiff(tree.cwd, argv, env, signal, consume);
+  }
+  return blameLine(tree, request.history, source, line, signal, { input });
 }
 
 async function viewFileHistory(project, tree, request, signal) {
@@ -1092,7 +1153,8 @@ async function historyRange(tree, state, request, signal) {
 
 async function historyDetail(project, request, signal) {
   const tree = await worktree(project, signal);
-  const state = await historyHead(tree, signal);
+  const readHead = request.row === undefined ? historyHead : cursorHead;
+  const state = await readHead(tree, signal);
   check(historyVersion(tree, state) === request.history);
   if (request.action === 'viewHistoryRefs') {
     const result = await historyRefs(tree, state, signal, true);
@@ -1144,7 +1206,7 @@ async function historyDetail(project, request, signal) {
       check(!removed, 'sourceUnavailable');
     }
     await project.verify();
-    check(historyVersion(tree, await historyHead(tree, signal)) === request.history);
+    check(historyVersion(tree, await readHead(tree, signal)) === request.history);
     return { sourcePath };
   }
   const page = Number(request.page);
@@ -1152,7 +1214,18 @@ async function historyDetail(project, request, signal) {
   const key = digest(file.id, mode);
   const info = { sourcePath, oldPath:file.old };
   const hit = request.version && cachedPage(key, request.version, page);
-  if (hit) return { ...hit, ...info };
+  async function resultForPage(result) {
+    if (request.row === undefined) return { ...result, ...info };
+    const { removed, line } = diffLine(result, request);
+    const revision = removed ? range[0] : range[1];
+    check(revision !== '--root');
+    const resultLine = await blameLine(tree, request.history, removed ? file.old ?? file.path : file.path,
+      line, signal, { revision });
+    await project.verify();
+    check(historyVersion(tree, await readHead(tree, signal)) === request.history);
+    return resultLine;
+  }
+  if (hit) return resultForPage(hit);
   // Full context comes from the same commit range. Identical blobs (rename or mode only) have no patch.
   const blob = mode === 'full' && unchangedBlob;
   const command = blob ? patchCommand(['cat-file', 'blob', blob]) :
@@ -1162,8 +1235,8 @@ async function historyDetail(project, request, signal) {
   const version = digest(key, patch.digest('hex'));
   check(!request.version || request.version === version);
   await project.verify();
-  check(historyVersion(tree, await historyHead(tree, signal)) === request.history);
-  return { ...pages.finish(key, version), ...info };
+  check(historyVersion(tree, await readHead(tree, signal)) === request.history);
+  return resultForPage(pages.finish(key, version));
 }
 
 async function verifyRevert(project, tree, version) {
@@ -1593,9 +1666,9 @@ async function viewDiff(project, request, signal) {
   previews++;
   try {
     const tree = await worktree(project, signal);
-    const { file, detail } = await selection(tree, request, signal);
+    const { file, detail, state } = await selection(tree, request, signal);
     signal.throwIfAborted();
-    if (!detail.hit) {
+    if (!detail.hit && request.row === undefined) {
       const current = await worktree(project, signal);
       check(current.key === tree.key && (await status(current, signal)).files.some(item => item.id === file.id));
     }
@@ -1603,6 +1676,13 @@ async function viewDiff(project, request, signal) {
     signal.throwIfAborted();
     await project.verify();
     const result = detail.hit || detail.pages.finish(detail.key, detail.version, page);
+    if (request.row !== undefined) {
+      const blame = await changeLine(tree, state, file, request, result, signal);
+      await cursorStatus(tree, request, signal);
+      if (request.stamp) check((await fileVersion(tree, file)).stamp === request.stamp);
+      await project.verify();
+      return blame;
+    }
     const sourcePath = deleted(file) || (request.side === 'staged' && file.xy[0] === 'D') ? undefined : file.path;
     return { ...result, sourcePath };
   } finally {
@@ -1618,6 +1698,12 @@ export async function projectChanges(project, request, signal = new AbortControl
     const keys = ['id', 'action'];
     if ((action === 'viewHistoryDiff' || action === 'viewDiff') && Object.hasOwn(request, 'mode')) {
       keys.push('mode');
+      if (Object.hasOwn(request, 'row')) {
+        check(!project.git?.scoped, 'gitRootRequired');
+        check(/^(0|[1-9]\d{0,2})$/.test(request.row) && request.version && /^[0-9a-f]{64}$/.test(request.history), 'invalidRequest');
+        keys.push('row');
+        if (action === 'viewDiff') keys.push('history', 'path', 'old');
+      }
       check(request.side !== 'conflict' && ['hunks', 'full'].includes(request.mode), 'invalidRequest');
     }
     if (action === 'createBranch' || action === 'mergeBranch' || action === 'stashChanges') {

@@ -160,7 +160,7 @@ function ReviewCase({ filter, archive, runs, items, item, removed, version, proj
               <code>{item.scope} · {version} · {item.id} · #{item.revision}</code>
             </details>
             {project && (project.branch || project.commit) && <CommitLinks project={project} commits={feedback.commits}
-              change={commits => update({ commits })} />}
+              leave={visit => leave(() => { close(); visit(); })} change={commits => update({ commits })} />}
             <div className="review-options">
               {project && <button className="action" disabled={!!draft} onClick={() => showCapture(true)}>{t('noteCapture')}</button>}
               {!removed && <button className="action" onClick={copy}>{t('reviewCopy')}</button>}
@@ -182,7 +182,9 @@ function ReviewCase({ filter, archive, runs, items, item, removed, version, proj
   </Modal>;
 }
 
-function CommitLinks({ project, commits, change }: { project: Project; commits: string[]; change: (next: string[]) => void }) {
+function CommitLinks({ project, commits, change, leave }: {
+  project: Project; commits: string[]; change: (next: string[]) => void; leave: (visit: () => void) => void;
+}) {
   const { t } = useLocale();
   const [expanded, expand] = useState(false);
   const [selected, open] = useState<HistorySelection>();
@@ -218,6 +220,7 @@ function CommitLinks({ project, commits, change }: { project: Project; commits: 
     {selected && <Modal title={selected.path} description={selected.label} closeLabel={t('close')} onDismiss={() => open(undefined)}>
       <div className="review-diff"><Suspense fallback={<Loading label={t('loading')} />}>
         <Diff id={project.id} name={project.name} history={selected} close={() => open(undefined)}
+          review={{ open: value => { position.current = {}; open(value); }, leave: visit => { open(undefined); leave(visit); } }}
           position={position} wrapped={wrapped} toggle={() => wrap(!wrapped)} />
       </Suspense></div>
     </Modal>}
