@@ -1851,8 +1851,8 @@
   "checkFocusOrderExpected": "专注保留新顺序，项目列表的顺序和分组不变。单击选中和行内操作正常。",
   "checkBranchStart": "选择新建分支的起点",
   "checkBranchStartNote": "使用含多级本地和远端分支的仓库。",
-  "checkBranchStartSteps": "在提交图打开新建分支弹窗。展开、收起目录，改选远端分支，再次展开下拉列表。取消后重新打开弹窗。",
-  "checkBranchStartExpected": "弹窗默认选中当前本地分支。改选后勾选随起点移动，当前分支标记不变。再次展开列表时两条路径均展开。取消不改变仓库。",
+  "checkBranchStartSteps": "在提交图打开新建分支弹窗。展开、收起目录，改选远端分支，再次展开下拉列表。取消后重新打开弹窗。输入新分支名，切换目录，再选“无前缀”输入完整分支名。",
+  "checkBranchStartExpected": "弹窗默认选中当前本地分支。改选后勾选随起点移动，当前分支标记不变。再次展开列表时两条路径均展开。取消不改变仓库。默认沿用当前分支目录。目录与起点独立，重名检查使用完整名称。",
   "copyBranchName": "复制分支名",
   "graphUnpublished": "未发布（本地记录中没有上游和同名远端分支）",
   "checkGraphLabels": "分支树和提交节点标签",
@@ -1878,5 +1878,7 @@
   "checkCandidateFolder": "添加前查看项目目录",
   "checkCandidateFolderNote": "准备仓库根目录、工作树、子目录和普通文件夹。",
   "checkCandidateFolderSteps": "选择多个目录或工作空间。点击路径打开目录，检查长路径和分支名，再确认导入。",
-  "checkCandidateFolderExpected": "相同路径仅显示一次。仓库和分支标识清晰，子目录保留根路径和只读说明。打开文件夹不改变选择、不导入项目，也不启动服务。"
+  "checkCandidateFolderExpected": "相同路径仅显示一次。仓库和分支标识清晰，子目录保留根路径和只读说明。打开文件夹不改变选择、不导入项目，也不启动服务。",
+  "graphBranchFolder": "分支目录",
+  "graphNoPrefix": "无前缀"
 }

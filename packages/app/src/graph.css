@@ -127,6 +127,13 @@
   flex: 1; min-width: 0; padding: 6px 8px; background: var(--surface);
   border: 1px solid var(--line); border-radius: 6px;
 }
+.graph-branch-name > div { display: flex; align-items: center; flex: 1; min-width: 0; gap: 5px; }
+.graph-branch-name .select-menu { flex: 0 1 auto; max-width: 50%; }
+.graph-branch-name .select-menu svg { flex: none; }
+.graph-branch-name .select-menu .truncate { white-space: normal; text-align: left; overflow-wrap: anywhere; }
+@media (max-width: 420px) {
+  .graph-branch-name { flex-direction: column; align-items: stretch; }
+}
 .graph-action-panel label:has(input[type="checkbox"]), .graph-action-panel input[type="checkbox"] { cursor: pointer; }
 .graph-stash-files { max-height: 30vh; overflow-y: auto; }
 .graph-stash-files:empty { display: none; }
