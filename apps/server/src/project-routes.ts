@@ -24,6 +24,7 @@ export function projectRoutes(app: FastifyInstance, projects: () => ReturnType<t
     type: 'object', additionalProperties: false, required: ['name', 'collapsed', 'ids'],
     properties: { name: text, collapsed: { type: 'boolean' }, ids: { type: 'array', items: id, uniqueItems: true } },
   } };
+  const order = { type: 'array', minItems: 2, uniqueItems: true, items: id };
   const revision = { type: 'integer', minimum: 0 };
   app.post<{ Body: ProjectAction }>(routes.projects, {
     schema: { body: { oneOf: [
@@ -42,6 +43,7 @@ export function projectRoutes(app: FastifyInstance, projects: () => ReturnType<t
         token: text, indexes: { type: 'array', uniqueItems: true, minItems: 1, items: { type: 'integer', minimum: 0 } },
       }), required: ['action', 'token', 'indexes'] },
       command(['stop', 'reveal', 'open'], { id }),
+      command(['orderFocus'], { before: order, ids: order }),
       command(['focus'], { id, focused: { type: 'boolean' } }),
       command(['openHomepage'], { id, version, homepage: { type: 'string', maxLength: 262 } }),
       command(['start', 'remove', 'syncEnv', 'install'], { id, version }),

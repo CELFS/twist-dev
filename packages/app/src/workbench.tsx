@@ -873,7 +873,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
               <button disabled={saving || disabled} className="action" onClick={pending.run}>{t('discardDraft')}</button>
             </Modal>}
             <div className="overview" hidden={!!source || !!records.entry}>
-              <ProjectList key={space?.name} listRef={overview} onScroll={top => { if (!source) memory.listTop = Math.max(0, top); }}
+              <ProjectList focusOrder={state?.focusOrder ?? []} key={space?.name} listRef={overview} onScroll={top => { if (!source) memory.listTop = Math.max(0, top); }}
                 notify={notices.notify} drafts={blocked} groups={state?.groups} organize={space ? groups => setSpace(old => old && ({ ...old, groups })) : undefined}
                 added={space ? setAwaiting : undefined} deselect={() => navigate(undefined, null)} mutation={projectAction} projects={projects} selected={selected}
                 select={(id, tab) => select(id, tab, 'preview')} connected={!disabled}

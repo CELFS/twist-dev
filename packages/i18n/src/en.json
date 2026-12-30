@@ -1843,5 +1843,10 @@
   "releaseSummary66": "The usage panel requests terminal process details when open. Expanded folders in a project share refresh subscriptions.",
   "releaseSummary67": "File search, commit graph layout and terminal reading positions follow you between projects and clients.",
   "releaseSummary68": "Copy commit hashes and subjects from the graph. Use the partial badge to switch between staged and unstaged changes.",
-  "releaseSummary69": "Filter checks by status, see progress by group and resume focused reviews at the last selected check."
+  "releaseSummary69": "Filter checks by status, see progress by group and resume focused reviews at the last selected check. Hold and drag rows to reorder Focus.",
+  "moveFocusHint": "Hold and drag to reorder Focus",
+  "checkFocusOrder": "Reorder Focus projects",
+  "checkFocusOrderNote": "Add several projects to Focus.",
+  "checkFocusOrderSteps": "Hold a project name or empty row area and drag it above or below another project. Switch to Projects, then reopen Focus on the other client.",
+  "checkFocusOrderExpected": "Focus keeps the new order without changing Projects or its groups. Clicks and row actions still work."
 }

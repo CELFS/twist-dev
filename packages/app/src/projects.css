@@ -24,6 +24,9 @@
 @media (hover: hover) {
   .project-row:not(:hover, :focus-within) .project-focus:not([data-pinned]) { opacity: 0; pointer-events: none; }
 }
+.focused-rows [draggable="true"] { user-select: none; }
+.focused-rows [draggable="true"] :is(.project-row, .project-name) { cursor: grab; }
+.focused-rows [data-moving] .project-row { opacity: .55; cursor: grabbing; }
 .focused-rows .project-row:not([data-tree="true"]) .project-info { grid-column: 1 / -1; }
 @container (max-width: 410px) {
   .focus-view .truncate { display: none; }

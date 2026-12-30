@@ -19,6 +19,7 @@ import type { Review } from './review-panel';
 import { takeProjects, useFileDrop } from './project-drop';
 import { MoveProjects } from './move-projects';
 import { regroup, withGroup } from './group-order';
+import { useFocusDrag } from './focus-drag';
 import { useProjectGroups } from './project-groups';
 import { ChangeCounts, visibleChanges } from './project-changes';
 import { copyText, useContextMenu } from './context-menu';
@@ -45,6 +46,7 @@ interface RowProps extends OutputActions {
   gitWrites: ReturnType<typeof useGitWrites>;
   project: Project;
   focusView: boolean;
+  sortable?: boolean;
   connected: boolean;
   selected: boolean;
   deselect: () => void;
@@ -128,12 +130,12 @@ export function ProjectDetails({ project, mutation, client, homepage, open, open
   );
 }
 
-function ProjectTitle({ project, disabled, send, copy, dir, select, selected, children }: Pick<RowProps,
-  'project' | 'disabled' | 'send' | 'select' | 'selected' | 'children'> & { copy: () => void; dir: string }) {
+function ProjectTitle({ project, sortable, disabled, send, copy, dir, select, selected, children }: Pick<RowProps,
+  'project' | 'sortable' | 'disabled' | 'send' | 'select' | 'selected' | 'children'> & { copy: () => void; dir: string }) {
   const { t } = useLocale();
   return (
     <div className="project-title">
-      <InlineTip label={project.name + '\n' + project.path}>
+      <InlineTip label={[project.name, project.path, sortable && t('moveFocusHint')].filter(Boolean).join('\n')}>
         <button className="project-name truncate"
         onClick={() => select()} aria-pressed={selected}>{project.name}</button>
       </InlineTip>
@@ -198,7 +200,7 @@ function ProjectTracking({ project, notify, drafts, disabled }: Pick<RowProps, '
   return <TrackingCounts git={git} drafts={drafts(project.id)} disabled={disabled} />;
 }
 
-function ProjectRow({ project: p, focusView, notify, gitWrites, drafts, deselect, connected, selected, select, disabled, send, edit, hasShell, terminal, openGraph, children, onDrag, openReview, review, openService, hasOutput, showOutput, stopService }: RowProps) {
+function ProjectRow({ project: p, focusView, sortable, notify, gitWrites, drafts, deselect, connected, selected, select, disabled, send, edit, hasShell, terminal, openGraph, children, onDrag, openReview, review, openService, hasOutput, showOutput, stopService }: RowProps) {
   const { t } = useLocale();
   const menu = useContextMenu<null>('project');
   const request = useRef(0);
@@ -255,7 +257,7 @@ function ProjectRow({ project: p, focusView, notify, gitWrites, drafts, deselect
           </span>}
           {!!p.parent && <GitBranch className="tree-branch muted" size={14} aria-hidden />}
           <div className="project-info">
-            <ProjectTitle project={p} copy={copy} dir={dir} disabled={disabled} send={send} select={select} selected={selected}>
+            <ProjectTitle project={p} sortable={sortable} copy={copy} dir={dir} disabled={disabled} send={send} select={select} selected={selected}>
               {children}
             </ProjectTitle>
           </div>
@@ -319,9 +321,9 @@ function ProjectRow({ project: p, focusView, notify, gitWrites, drafts, deselect
   );
 }
 
-export function ProjectList({ listRef, onScroll, notify, drafts, mutation, projects, selected, select, connected, hasShell, terminal, openGraph, openReview, review, openService, hasOutput, showOutput, stopService,
+export function ProjectList({ focusOrder, listRef, onScroll, notify, drafts, mutation, projects, selected, select, connected, hasShell, terminal, openGraph, openReview, review, openService, hasOutput, showOutput, stopService,
   deselect, organize, added, groups: stored, expanded, setExpanded, filter, setFilter }: OutputActions & {
-  listRef: React.RefObject<HTMLDivElement | null>; onScroll: (top: number) => void;
+  focusOrder: number[]; listRef: React.RefObject<HTMLDivElement | null>; onScroll: (top: number) => void;
   deselect: () => void; groups?: ProjectGroup[]; organize?: (groups: ProjectGroup[]) => void; added?: (selection: { paths: string[]; group: string }) => void;
   expanded: number[]; setExpanded: (ids: number[]) => void; filter: string; setFilter: (value: string) => void;
   mutation: ProjectMutation; projects: Project[]; selected?: number; select: (id: number, tab?: 'files' | 'git') => void; connected: boolean;
@@ -332,7 +334,11 @@ export function ProjectList({ listRef, onScroll, notify, drafts, mutation, proje
   const [focus, setFocus] = useState(() => {
     try { return localStorage.getItem('twist.focusView') === '1'; } catch { return false; }
   });
-  const focused = projects.filter(project => project.focused);
+  const byId = new Map(projects.map(project => [project.id, project]));
+  const focused = focusOrder.flatMap(id => {
+    const project = byId.get(id);
+    return project ? [project] : [];
+  });
   const positions = useRef([0, 0]);
   function switchView() {
     const view = listRef.current;
@@ -397,6 +403,8 @@ export function ProjectList({ listRef, onScroll, notify, drafts, mutation, proje
     mutation.reset();
     setDialog(next);
   }
+  const focusDrag = useFocusDrag(focusOrder, focused, disabled || !focus, (before, ids) =>
+    send({ action: 'orderFocus', before, ids }));
   const organizer = useProjectGroups(sections, disabled, error, (before, groups, done) =>
     send({ action: 'organize', before, groups }, () => {
       if (activeFilter && !groups.some(g => g.name === activeFilter)) setFilter('');
@@ -447,8 +455,8 @@ export function ProjectList({ listRef, onScroll, notify, drafts, mutation, proje
             setMoving(undefined);
           })} />}
         {focus ? focused.length ? <div className="project-rows focused-rows">
-          {focused.map(p => <div className="project-block" key={p.id}>
-            <ProjectRow project={p} selected={selected === p.id} select={tab => select(p.id, tab)} {...common} />
+          {focused.map(p => <div className="project-block" key={p.id} {...focusDrag(p.id)}>
+            <ProjectRow project={p} sortable={!disabled && focused.length > 1} selected={selected === p.id} select={tab => select(p.id, tab)} {...common} />
           </div>)}
         </div> : <div className="project-empty rounded-lg border">
           {connected ? <button type="button" className="muted text-sm" onClick={switchView}>{t('focusEmpty')}</button> : <Loading label={t('connecting')} />}

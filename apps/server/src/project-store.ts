@@ -51,6 +51,16 @@ export function projectStore(db: DatabaseSync) {
   db.exec(`CREATE TABLE IF NOT EXISTS focused_projects (
     project INTEGER PRIMARY KEY REFERENCES projects(id) ON DELETE CASCADE
   ) STRICT`);
+  // Keep membership compatible with existing workspaces. Only a manual reorder writes ranks.
+  db.exec(`CREATE TABLE IF NOT EXISTS focus_order (
+    project INTEGER PRIMARY KEY REFERENCES focused_projects(project) ON DELETE CASCADE,
+    position INTEGER NOT NULL
+  ) STRICT`);
+  const focused = db.prepare(`SELECT f.project FROM focused_projects f
+    JOIN projects p ON p.id=f.project LEFT JOIN focus_order o ON o.project=f.project
+    ORDER BY o.position IS NULL, o.position, p.position, p.id`);
+  const focusOrder = () => focused.all().map(row => Number(row.project));
+  const rank = db.prepare('INSERT OR REPLACE INTO focus_order(project,position) VALUES (?,?)');
   const focus = db.prepare('INSERT OR IGNORE INTO focused_projects VALUES (?)');
   const unfocus = db.prepare('DELETE FROM focused_projects WHERE project=?');
   const list = db.prepare(`SELECT projects.*, main_reminders.project IS NOT NULL AS mainReminder,
@@ -85,7 +95,14 @@ export function projectStore(db: DatabaseSync) {
     }
   }
   return {
-    groups,
+    groups, focusOrder,
+    orderFocus(before: number[], ids: number[]) {
+      const members = new Set(ids);
+      if (members.size !== ids.length || before.length !== ids.length ||
+        !before.every(id => members.has(id)) || focusOrder().join() !== before.join()) return false;
+      transaction(() => ids.forEach((id, index) => rank.run(id, index)));
+      return true;
+    },
     focus(id: number, enabled: boolean) { (enabled ? focus : unfocus).run(id); },
     organize(before: ProjectGroup[], next: ProjectGroup[]) {
       const current = groups();

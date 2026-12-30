@@ -2,6 +2,7 @@
 
 ## 0.1.69
 
+- Press and hold a Focus row to reorder it independently of Projects.
 - Show checklist group progress, filter by status and resume focused reviews with guarded navigation.
 
 ## 0.1.68

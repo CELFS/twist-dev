@@ -154,6 +154,7 @@ export interface WorkspaceSnapshot {
   archiveRevision: number;
   noteRevision: number;
   groups: ProjectGroup[];
+  focusOrder: number[];
   projects: Project[];
   review: ReviewSettings;
   previews: PreviewTask[];
@@ -260,6 +261,7 @@ export type ReviewAction =
   | { action: 'stopSelected'; ids: number[] };
 export interface Selection { token: string; folders: Candidate[] }
 export type ProjectAction =
+  | { action: 'orderFocus'; before: number[]; ids: number[] }
   | { action: 'focus'; id: number; focused: boolean }
   | { action: 'openHomepage'; id: number; version: string; homepage: string }
   | ReviewAction
