@@ -35,9 +35,10 @@ export function installationOutput(info: TerminalSession, child: ChildProcess, c
   });
   return {
     info, pid: child.pid,
-    screen: () => ({ type: 'screen' as const, text: history, cols: 100, rows: 24 }),
+    screen: (): Extract<ConsoleFrame, { type: 'screen' }> =>
+      ({ type: 'screen', text: history, cols: 100, rows: 24, directories: [[0, info.path]] }),
     attach(send: Send) {
-      send({ type: 'screen', text: history, cols: 100, rows: 24 });
+      send(this.screen());
       if (info.exit) send({ type: 'exit' });
       else {
         listeners.add(send);

@@ -14,6 +14,7 @@ import { useLiveRead } from './live';
 
 export interface FileTarget {
   path: string; row: React.RefObject<HTMLButtonElement | null>; preserve?: boolean;
+  project?: number;
 }
 
 export function revealRow(item: HTMLButtonElement) {
@@ -95,7 +96,8 @@ export function FileTree({ path, ...tree }: {
     const expanded = expandedFolders.has(full);
     const ancestor = full === folder;
     return <div key={full}>
-      <button {...menu} className="file-entry change-folder" aria-expanded={expanded} title={full} ref={ancestor ? directory : undefined} onClick={() => toggle(full)}>
+      <button {...menu} className="file-entry change-folder" aria-expanded={expanded} title={full}
+        ref={ancestor ? directory : full === selected ? target?.row : undefined} onClick={() => toggle(full)}>
         <ChevronDown size={13} aria-hidden />{label}
       </button>
       <Disclosure open={expanded}><div className="change-children"><FileTree {...tree} target={ancestor ? target : undefined} path={full} /></div></Disclosure>

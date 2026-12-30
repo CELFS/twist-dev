@@ -2114,5 +2114,14 @@
   "checkWrappedTerminalClear": "Keep wrapped commands when clearing the terminal",
   "checkWrappedTerminalClearNote": "In a narrow terminal, produce several screens of output. Type a long command with Chinese characters that wraps several times without pressing Enter.",
   "checkWrappedTerminalClearSteps": "Move the cursor to the middle of the command and click the eraser twice. Switch terminals and return, then edit at the cursor and scroll up.",
-  "checkWrappedTerminalClearExpected": "The first click removes old output and keeps the prompt, directory, text on both sides of the cursor and cursor position. Editing resumes at the same position without running the command."
+  "checkWrappedTerminalClearExpected": "The first click removes old output and keeps the prompt, directory, text on both sides of the cursor and cursor position. Editing resumes at the same position without running the command.",
+  "shortcutTerminalLink": "Open a URL, file or folder in terminal output",
+  "checkTerminalLinks": "Open web links from the terminal",
+  "checkTerminalLinksNote": "In split shell and service panes, print colored HTTP and HTTPS URLs after Chinese text. Include a localhost port, parentheses, a query, a fragment and trailing punctuation.",
+  "checkTerminalLinksSteps": "Try both desktop link preferences and the web client. Hold ⌘ on macOS or Ctrl on Windows, hover and click a wrapped URL. Release the key or switch windows. Try a plain click, drag to select, copy, right-click, scroll and search. Switch sessions and revisit earlier output.",
+  "checkTerminalLinksExpected": "The pointer and underline appear while the key is held and clear on release or loss of focus. Each click opens once, following the desktop preference or opening a new browser tab on the web. Wraps preserve the URL. Trailing punctuation and the next line stay out. Other schemes and credentials are rejected. Selection, typing and shortcuts still work.",
+  "checkTerminalPaths": "Locate files and folders from the terminal",
+  "checkTerminalPathsNote": "Use two workspace projects with shared and unique file names and folders containing brackets and parentheses. Keep an unsaved draft open.",
+  "checkTerminalPathsSteps": "Print absolute and relative paths in different directories, with and without a project prefix. Add a line number or both line and column. Change directories, split panes and reconnect. Hold ⌘ or Ctrl and click earlier paths. Try missing entries, protected files, symbolic links and paths outside the workspace.",
+  "checkTerminalPathsExpected": "Files open at the requested position in the correct project with drafts intact. Folders expand in the file tree. Earlier output uses its original directory. Ambiguous paths never open automatically. Unavailable paths stay closed. No command is sent to the terminal."
 }

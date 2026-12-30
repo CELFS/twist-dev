@@ -1,12 +1,14 @@
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { useContext, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { connectStream, type StreamWrite } from '@twist/client';
-import { terminalScrollback } from '@twist/core';
+import { terminalDirectories, terminalScrollback } from '@twist/core';
 import { useLocale } from '@twist/i18n';
 import { ChevronDown, ChevronUp, X } from 'lucide-react';
 import { IconButton } from '@twist/ui';
 import { useTerminalMenu } from './terminal-menu';
+import { terminalLinks } from './terminal-links';
+import { TerminalNavigation } from './terminal-paths';
 import { animatePrompt, terminalText, findOutput } from './terminal-output';
 import type { TerminalPosition } from '@twist/types';
 import type { TerminalControls } from './terminal-panes';
@@ -58,6 +60,8 @@ export default function TerminalView({ positions, session, exited, floating, sel
   const isSelected = useEffectEvent(() => selected);
   const hasExited = useEffectEvent(() => exited);
   const isFloating = useEffectEvent(() => floating);
+  const workspace = useContext(TerminalNavigation)!;
+  const current = useEffectEvent(() => workspace);
   const fitPanel = useRef<() => void>(undefined);
   useEffect(() => {
     if (!floating) fitPanel.current?.();
@@ -77,6 +81,8 @@ export default function TerminalView({ positions, session, exited, floating, sel
     terminal.loadAddon(fit);
     screen.current = terminal;
     terminal.open(host);
+    const directories = terminalDirectories(terminal);
+    const removeLinks = terminalLinks(terminal, directories.at, current);
     const prompt = animatePrompt(terminal);
     if (isSelected() && !isFloating() && (document.activeElement === document.body ||
       document.activeElement?.closest('.terminal-workspace, .console-tools'))) terminal.focus();
@@ -128,6 +134,7 @@ export default function TerminalView({ positions, session, exited, floating, sel
         last = '';
         terminal.write(frame.text, () => {
           if (disposed || send !== transmit) return;
+          directories.restore(frame.directories);
           if (saved.query !== undefined) find(saved.query, saved.index);
           if (saved.top !== undefined && terminal.buffer.active.type === 'normal') terminal.scrollToLine(saved.top);
           restoring = false;
@@ -140,7 +147,12 @@ export default function TerminalView({ positions, session, exited, floating, sel
         terminal.write('', () => {
           if (!disposed && send === transmit) terminal.resize(frame.cols, frame.rows);
         });
-      } else if (frame.type === 'output') terminal.write(frame.text, () => transmit(['ack', frame.text.length]));
+      } else if (frame.type === 'output') terminal.write(frame.text, () => {
+        if (!disposed && send === transmit && frame.directories) {
+          for (const [offset, path] of frame.directories) directories.add(directories.cursor() + offset, path);
+        }
+        transmit(['ack', frame.text.length]);
+      });
     }, value => {
       if (value !== 'connected') { ready = false; send = undefined; }
       setStatus(value);
@@ -196,6 +208,7 @@ export default function TerminalView({ positions, session, exited, floating, sel
       scroll.dispose();
       input.dispose();
       prompt?.disconnect();
+      removeLinks();
       terminal.dispose();
     };
   }, [session, controls, positions]);

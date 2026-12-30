@@ -73,6 +73,7 @@ function shortcutGroups(client: ClientKind, platform: string, click: string): Gr
     ] },
     { title: 'terminal', note: mac ? 'shortcutTerminalMac' : 'shortcutTerminal', rows: [
       ...commands('terminal'),
+      ['shortcutTerminalLink', mod + click],
       ['shortcutInterrupt', 'Ctrl+C'],
       ['shortcutTerminalNext', 'Enter'],
       ['shortcutTerminalPrevious', shift + 'Enter'],

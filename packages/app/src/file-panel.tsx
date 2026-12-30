@@ -86,11 +86,15 @@ export function useFilePanel({ actions, memory, id, branch, selected, open, expa
   }
   return {
     reveal,
+    revealDirectory(project: number, path: string) {
+      if (path) toggle(path, true);
+      setTarget({ project, path, row: createRef<HTMLButtonElement>() });
+    },
     tools: id !== undefined && <>{actions.create}<IconButton label={t('refresh')} loading={pending > 0}
       onClick={() => setRetry(n => n + 1)}><RefreshCw size={14} /></IconButton></>,
     content: id !== undefined && <div ref={panel} className="source-panel">
       <FileTree menu={actions.menu} key={JSON.stringify([id, branch])} id={id} path="" open={open} expandedFolders={expandedFolders}
-        target={target?.row === row ? target : undefined}
+        target={target?.row === row || (!selected && target?.project === id) ? target : undefined}
         toggle={toggle} retry={retry} setPending={setPending} />
     </div>,
   };

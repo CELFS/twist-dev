@@ -2114,5 +2114,14 @@
   "checkWrappedTerminalClear": "清屏时保留跨行命令",
   "checkWrappedTerminalClearNote": "在窄终端输出多屏内容，输入一条包含中文、自动换行数次的长命令，暂不回车。",
   "checkWrappedTerminalClearSteps": "将光标移到命令中间，连续点击两次橡皮擦。切换终端再切回，在光标处继续编辑并向上滚动。",
-  "checkWrappedTerminalClearExpected": "第一次清屏就清除旧输出，提示符、目录、光标两侧的文字和光标位置均保留。切回后仍能在原处编辑，命令没有执行。"
+  "checkWrappedTerminalClearExpected": "第一次清屏就清除旧输出，提示符、目录、光标两侧的文字和光标位置均保留。切回后仍能在原处编辑，命令没有执行。",
+  "shortcutTerminalLink": "打开终端中的网址、文件或目录",
+  "checkTerminalLinks": "从终端打开网址",
+  "checkTerminalLinksNote": "在独立终端和项目服务分屏中输出带颜色和中文前缀的 HTTP、HTTPS 网址，包含本地端口、括号、查询参数、锚点和行尾标点。",
+  "checkTerminalLinksSteps": "在桌面端切换两种链接打开方式，再试网页端。按住 macOS 的 ⌘ 或 Windows 的 Ctrl，悬停后单击跨行网址。松键或切到其他窗口，再试普通单击、拖选复制、右键、滚动和搜索。切换会话后回看历史输出。",
+  "checkTerminalLinksExpected": "按键悬停时显示手形指针和下划线，松键或失焦后消失。每次只打开一次，桌面端遵循偏好，网页端打开新标签页。软换行不截断网址，不带入尾标点或下一行。其他协议和带凭据的网址不打开，选区、输入和快捷键正常。",
+  "checkTerminalPaths": "从终端定位文件和目录",
+  "checkTerminalPathsNote": "在两个工作区项目中准备同名文件、独有文件、带方括号和圆括号的目录。保留一份未保存的草稿。",
+  "checkTerminalPathsSteps": "在不同目录输出绝对路径、相对路径、带项目前缀和不带前缀的路径，分别附加行号和行列号。切换目录、分屏并重连后，用 ⌘ 或 Ctrl 单击历史路径。再试不存在的路径、受保护文件、符号链接和工作区外路径。",
+  "checkTerminalPathsExpected": "文件在对应项目中打开并定位行列，草稿保留。目录在文件树中展开。旧输出按当时的目录解析，项目和路径无法唯一确定时不自动跳转。不可用路径不打开，不向终端写入命令。"
 }

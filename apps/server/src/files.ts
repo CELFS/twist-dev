@@ -1,5 +1,5 @@
 import { constants, fstatSync, ftruncateSync, lstatSync, writeSync, type BigIntStats } from 'node:fs';
-import { open, readdir, realpath } from 'node:fs/promises';
+import { lstat, open, readdir, realpath } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { FileRequest } from '@twist/types';
 import { git, digest, noLinks, ProjectError, repository } from './directories.ts';
@@ -34,10 +34,17 @@ async function checkEnvironment(root: string) {
 
 export async function projectFiles(project: Checkout, request: FileRequest, signal: AbortSignal) {
   const { action, path } = request;
-  if (!(action === 'list' && !path) && !permitted(path)) throw new ProjectError('protectedFile');
+  if (!((action === 'list' || action === 'locate') && !path) && !permitted(path)) throw new ProjectError('protectedFile');
+  if (action === 'locate' && sensitive(path)) throw new ProjectError('protectedFile');
   await project.verify();
   const target = join(project.path, path);
   if (await realpath(target) !== target) throw new ProjectError('protectedFile');
+  if (action === 'locate') {
+    const stat = await lstat(target, { bigint: true });
+    if (!stat.isDirectory()) revision(target, stat);
+    await project.verify();
+    return { directory: stat.isDirectory() };
+  }
   if (path === '.env.local') await checkEnvironment(project.path);
   if (action === 'list') {
     const entries = await readdir(target, { withFileTypes: true });

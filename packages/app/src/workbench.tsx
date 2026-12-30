@@ -20,6 +20,7 @@ import { fitLayout, panelHint, panelKeys, quickOpenHint, shortcutPanel, visibili
 import { useRetained } from './disclosure';
 import { usePanelPreview } from './panel-preview';
 import { useConsole } from './console-panel';
+import { TerminalNavigation, type TerminalWorkspace } from './terminal-paths';
 import { useProjectNotices } from './project-notices';
 import { regroup, withGroup } from './group-order';
 import { ProjectDetails, ProjectList } from './project-list';
@@ -679,6 +680,15 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
     selected: active && source?.kind === 'file' ? source : undefined,
     open,
   });
+  const openTerminalPath: TerminalWorkspace['open'] = ({ project, path, directory }, point) => {
+    if (search.disabled || fileComposing || !projects.some(item => item.id === project.id &&
+      item.path === project.path && item.state !== 'missing' && !item.gitBusy)) return;
+    if (!directory) return navigate({ kind: 'file', path }, project.id, undefined, true, false, undefined, point);
+    navigate(undefined, project.id, () => {
+      save(peek.pinned('left') ? { leftTab: 'files' } : { leftOpen: true, leftTab: 'files' });
+      files.revealDirectory(project.id, path);
+    });
+  };
   const picker = projects.length > 0 && <div className="source-picker">
     <SelectMenu label={t('projects')} options={projects.map(p => {
       const counts = tab === 'git' && visibleChanges(p);
@@ -953,7 +963,10 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
                 if (peek.floating === 'bottom') peek.dismiss();
                 else save({ bottomOpen: false });
               }}><X size={15} /></IconButton></>} tabs={[
-              { id: 'terminal', label: t('terminal'), icon: Terminal, content: bottomVisible && output.terminal },
+              { id: 'terminal', label: t('terminal'), icon: Terminal, content: bottomVisible && state &&
+                <TerminalNavigation value={{ projects, review: state.review, foreground: reviewForeground, open: openTerminalPath }}>
+                  {output.terminal}
+                </TerminalNavigation> },
               { id: 'tasks', label: t('runTasks'), icon: Activity, content: tasks.length ?
                 <ul className="empty custom-scrollbar overflow-auto">{tasks.map(({ project, label }) => <li key={project.id}>
                   <button type="button" className="status-action" title={t('showOutput')} onClick={() => output.showOutput(project)}>

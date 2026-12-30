@@ -2,6 +2,20 @@ import { contextBridge, ipcRenderer } from 'electron';
 
 // Also used alone in unpackaged windows, without exposing the packaged app bridges.
 if (process.isMainFrame) {
+  // Only a modified left click inside a terminal can grant one open during dispatch.
+  let terminalClick: MouseEvent | undefined;
+  window.addEventListener('click', event => {
+    if (!event.isTrusted || event.button !== 0 || event.shiftKey || event.altKey ||
+      !(navigator.platform.startsWith('Mac') ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey) ||
+      !(event.target instanceof Element && event.target.closest('.shell-screen .xterm'))) return;
+    terminalClick = event;
+    setTimeout(() => { if (terminalClick === event) terminalClick = undefined; }, 0);
+  }, true);
+  contextBridge.exposeInMainWorld('twistTerminalLink', (href: string, foreground: boolean) => {
+    const event = terminalClick;
+    terminalClick = undefined;
+    if (event?.eventPhase && navigator.userActivation.isActive) ipcRenderer.send('open-terminal-link', href, foreground);
+  });
   document.addEventListener('click', event => {
     if (!event.isTrusted || !navigator.userActivation.isActive || !(event.target instanceof Element)) return;
     const link = event.target.closest<HTMLAnchorElement>('.markdown-view a[target="_blank"][href]');

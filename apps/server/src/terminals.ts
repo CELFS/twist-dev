@@ -10,7 +10,7 @@ import { installationOutput } from './installation-output.ts';
 import { terminalProcesses } from './terminal-processes.ts';
 import headless from '@xterm/headless';
 import serializer from '@xterm/addon-serialize';
-import { terminalScrollback } from '@twist/core';
+import { terminalDirectories, terminalScrollback } from '@twist/core';
 import en from '../../../packages/i18n/src/en.json' with { type: 'json' };
 import zh from '../../../packages/i18n/src/zh.json' with { type: 'json' };
 import type { ConsoleFrame, Language, TerminalSession } from '@twist/types';
@@ -85,7 +85,11 @@ function createSession(info: TerminalSession, changed: () => void, remove: (fina
   const snapshot = new serializer.SerializeAddon();
   screen.loadAddon(snapshot);
   // Restore rendered cells only. The fresh shell receives no history or pending input.
-  if (previous?.text) screen.write(previous.text + '\x1b[0m\r\n');
+  const directories = terminalDirectories(screen, previous?.text ? '' : info.path);
+  if (previous?.text) screen.write(previous.text + '\x1b[0m\r\n', () => {
+    directories.restore(previous.directories);
+    directories.add(directories.cursor(), info.path);
+  });
   let boundary: ReturnType<typeof screen.registerMarker>;
   // Restart history is shared, but each window clears its own live view.
   const cleared = new Map<string | undefined, NonNullable<typeof boundary>>();
@@ -121,7 +125,7 @@ function createSession(info: TerminalSession, changed: () => void, remove: (fina
     const start = boundary && !boundary.isDisposed ? boundary.line : 0;
     const end = lineOpen ? (prompt && !prompt.isDisposed ? prompt.line : lineStart()) - 1 : buffer.baseY + buffer.cursorY;
     const text = end < start ? '' : snapshot.serialize({ range: { start, end }, excludeModes: true, excludeAltBuffer: true });
-    return { type: 'screen', text, cols: screen.cols, rows: screen.rows };
+    return { type: 'screen', text, cols: screen.cols, rows: screen.rows, directories: directories.snapshot(start, end) };
   }
   const viewers = new Map<Send, { owner: string | Send; ready: boolean; size?: Size }>();
   const audience = () => new Set([...viewers.values()].map(view => view.owner)).size;
@@ -144,7 +148,7 @@ function createSession(info: TerminalSession, changed: () => void, remove: (fina
   let revision = 0;
   let editing = false;
   let lineOpen = false;
-  let directoryChanged = false;
+  const changes: { marker: ReturnType<typeof directories.add>; path: string }[] = [];
   // A builtin can run without a child process. Never infer an interactive shell is idle from ps alone.
   // ZLE reports an empty primary input buffer independently of the prompt or paste mode.
   if (!service) {
@@ -164,7 +168,7 @@ function createSession(info: TerminalSession, changed: () => void, remove: (fina
           !/[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/.test(value) ? value : '';
         if (info.cwd !== path) {
           info.cwd = path;
-          directoryChanged = true;
+          changes.push({ marker: directories.add(directories.cursor(), path), path });
         }
         return true;
       }
@@ -231,11 +235,9 @@ function createSession(info: TerminalSession, changed: () => void, remove: (fina
     screen.write(text, () => {
       if (exited && !service) return;
       buffered -= text.length;
-      if (directoryChanged) {
-        directoryChanged = false;
-        changed();
-      }
-      emit({ type: 'output', text });
+      if (changes.length) changed();
+      emit({ type: 'output', text, directories: changes.length ? changes.splice(0).map(({ marker, path }) =>
+        [Math.max(0, marker?.line ?? 0) - directories.cursor(), path]) : undefined });
       if (!service) tail = (tail + text.slice(-erase.length)).slice(-erase.length);
       if (resizePending) queueResize();
       if (!exited && paused && buffered < 64 * 1024) { shell.resume(); paused = false; }
@@ -333,7 +335,7 @@ function createSession(info: TerminalSession, changed: () => void, remove: (fina
         view.ready = true;
         const start = cleared.get(viewer)?.line;
         const text = visibleScreen(start);
-        send({ type: 'screen', text, cols: screen.cols, rows: screen.rows });
+        send({ type: 'screen', text, cols: screen.cols, rows: screen.rows, directories: directories.snapshot(start ?? 0) });
       });
       return {
         clearHistory() {

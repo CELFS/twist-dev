@@ -19,6 +19,7 @@ import type { createProjects } from './projects.ts';
 type Body = Record<string, string>;
 const destination = ['path', 'to', 'version', 'projectVersion'];
 const actions = {
+  locate: ['path'],
   readDeclaration: ['path', 'version'], lint: ['path', 'text', 'consent'],
   create: ['path', 'projectVersion'], copy: destination, move: destination, inspect: ['path'], reveal: ['path'],
   previewHtml: ['path'], markdownImage: ['path'], list: ['path'], read: ['path', 'version'], save: ['path', 'version', 'text'],
@@ -159,7 +160,7 @@ export function workspaceRoutes(app: FastifyInstance, registry: () => ReturnType
           if (mutate) return changeFile(project, data as FileMutation, (paths, work) => branches.run(id, work, paths));
           if (action === 'inspect' || action === 'reveal') return inspectEntry(project, data.path!, action === 'reveal');
           const result = await projectFiles(project, data as FileRequest, controller.signal);
-          if (!write) {
+          if (!write && action !== 'locate') {
             const path = join(project.path, data.path!);
             observe(id, action === 'list' ? path : dirname(path));
           }
@@ -167,6 +168,9 @@ export function workspaceRoutes(app: FastifyInstance, registry: () => ReturnType
         }, git && (action === 'commitStaged' || action === 'undoCommit' || action === 'switchBranch' || action === 'publishGitHub' ||
           action === 'createBranch' || action === 'mergeBranch' || action === 'stashChanges') ? { action } : remote);
       } catch (error) {
+        if (!git && action === 'locate' && ['ENOENT', 'ENOTDIR'].includes((error as NodeJS.ErrnoException).code ?? '')) {
+          return { directory: null };
+        }
         if (!git && ['read', 'readDeclaration', 'inspect', 'reveal'].includes(action) && (error as NodeJS.ErrnoException).code === 'ENOENT') {
           return reply.code(409).send({ error: 'fileMissing' });
         }

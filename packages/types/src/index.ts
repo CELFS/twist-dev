@@ -414,6 +414,7 @@ export type FileMutation = { projectVersion: string } & (
   | { action: 'move' | 'copy'; path: string; to: string; version: string }
 );
 export type FileRequest =
+  | { action: 'locate'; path: string }
   | { action: 'list'; path: string }
   | { action: 'read'; path: string; version: string }
   | { action: 'save'; path: string; version: string; text: string };
@@ -444,11 +445,12 @@ export type ConsoleAction =
   | { action: 'choose' | 'home' }
   | ({ action: 'attach' } & StreamTarget);
 
+export type TerminalDirectory = [row: number, path: string];
 export type ConsoleFrame =
   | { type: 'exit' }
-  | { type: 'screen'; text: string; cols: number; rows: number }
+  | { type: 'screen'; text: string; cols: number; rows: number; directories?: TerminalDirectory[] }
   | { type: 'resize'; cols: number; rows: number }
-  | { type: 'output'; text: string };
+  | { type: 'output'; text: string; directories?: TerminalDirectory[] };
 
 export type NoteBlock = { kind: 'text' | 'mark' | 'image' | 'task' | 'checked' | 'code'; value: string };
 export interface WorkflowStep {

@@ -6,6 +6,7 @@ import { opendir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { panelSpacing, routes, serviceOrigin, serviceStartExit, webOrigin } from '@twist/core';
+import { openTarget } from '../../../packages/platform/src/open-target.ts';
 import zh from '../../../packages/i18n/src/zh.json';
 import en from '../../../packages/i18n/src/en.json';
 import { appMeter } from './usage';
@@ -175,6 +176,14 @@ async function openWorkbench() {
       window.on('restore', replay);
       window.on('focus', refresh);
     }
+    window.webContents.ipc.on('open-terminal-link', (event, href: unknown, foreground: unknown) => {
+      if (event.senderFrame !== window.webContents.mainFrame || typeof href !== 'string' ||
+        typeof foreground !== 'boolean' || new URL(window.webContents.mainFrame.url).origin !== origin) return;
+      const url = URL.parse(href);
+      if (url && (url.protocol === 'https:' || url.protocol === 'http:') && !url.username && !url.password) {
+        void openTarget(url.href, { background: !foreground }).catch(() => console.error('Could not open terminal link'));
+      }
+    });
     window.webContents.ipc.on('open-markdown-link', (event, href: unknown) => {
       if (event.senderFrame !== window.webContents.mainFrame || typeof href !== 'string' ||
         new URL(window.webContents.mainFrame.url).origin !== origin) return;
