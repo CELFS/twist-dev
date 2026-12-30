@@ -19,6 +19,12 @@ if (process.isMainFrame) {
       return ipcRenderer.invoke('project-drop', paths);
     },
   });
+  if (process.platform === 'darwin') {
+    contextBridge.exposeInMainWorld('twistProjectAccess', (action: 'settings' | 'request') => {
+      if (!navigator.userActivation.isActive) throw new Error('projectAccessDenied');
+      return ipcRenderer.invoke('project-access', action, document.documentElement.lang);
+    });
+  }
   contextBridge.exposeInMainWorld('twistUsage', (pid: number) => ipcRenderer.invoke('tool-usage', pid));
   // Acknowledge after earlier input and draft-state IPC have reached the main process.
   ipcRenderer.on('close-check', (_, attempt) => ipcRenderer.send('close-checked', attempt));

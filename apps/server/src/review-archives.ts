@@ -283,6 +283,7 @@ const included = [
   ['0.1.70', 'checkSearchTab', 'search'],
   ['0.1.71', 'checkMarkdownView', 'files'],
   ['0.1.71', 'checkMarkdownAssets', 'files'],
+  ['0.1.71', 'checkProjectAccess', 'projects'],
 ] as const;
 
 export function archiveStore(db: DatabaseSync) {

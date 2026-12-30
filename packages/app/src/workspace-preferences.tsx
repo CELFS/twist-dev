@@ -3,8 +3,9 @@ import { Settings, ExternalLink, Monitor, Moon, Sun, SunMoon, Languages, Save, T
 import type { useWorkspace } from '@twist/client';
 import { languages, themes } from '@twist/core';
 import { i18n, useLocale } from '@twist/i18n';
-import type { ClientKind, Preferences } from '@twist/types';
+import type { ClientKind, Preferences, Project } from '@twist/types';
 import { Choice, IconButton, Modal } from '@twist/ui';
+import { ProjectAccess } from './project-access';
 import { ShortcutPanel } from './shortcut-panel';
 
 const icons = { dark: Moon, light: Sun, system: Monitor };
@@ -16,7 +17,7 @@ function reviewForeground() {
 }
 
 export function useWorkspacePreferences(client: ClientKind, preferences: Preferences | undefined,
-  update: ReturnType<typeof useWorkspace>['update'], connected: boolean) {
+  update: ReturnType<typeof useWorkspace>['update'], connected: boolean, projects: Project[]) {
   const { t } = useLocale();
   const { language = 'en', theme = 'dark' } = preferences ?? {};
   const disabled = !connected || update.isPending;
@@ -81,6 +82,9 @@ export function useWorkspacePreferences(client: ClientKind, preferences: Prefere
           choices={[{ value: 'background', label: t('reviewBackground') }, { value: 'foreground', label: t('reviewForeground') }]}
           onChange={value => saveForeground(value === 'foreground')} />
       </div>}
+      <div className={row}>
+        <ProjectAccess projects={projects} connected={connected} />
+      </div>
       <div className={row}>
         <ShortcutPanel client={client} />
       </div>

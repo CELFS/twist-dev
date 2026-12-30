@@ -24,7 +24,7 @@ function Workspace({ client }: { client: ClientKind }) {
   const { t } = useLocale();
   const connected = connection === 'connected';
   const layout = state?.preferences.layout ?? defaultLayout;
-  const { settings, reviewForeground } = useWorkspacePreferences(client, state?.preferences, update, connected);
+  const { settings, reviewForeground } = useWorkspacePreferences(client, state?.preferences, update, connected, state?.projects ?? []);
 
   return (
     <TooltipProvider delayDuration={0}>

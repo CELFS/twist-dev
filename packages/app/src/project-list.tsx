@@ -219,7 +219,7 @@ function ProjectRow({ project: p, focusView, sortable, notify, gitWrites, drafts
   const tracking = connected && p.state !== 'missing' && p.branch && p.tracking;
   const BranchIcon = p.unpublished ? CloudUpload : GitBranch;
   const counts = connected && visibleChanges(p);
-  const canStart = p.port && !p.changed && !p.needsInstall && !unavailable;
+  const canStart = p.port && !p.readIssue && !p.changed && !p.needsInstall && !unavailable;
   const row = { id: p.id, version: p.version };
   const progress = connected && (gitWrites.get(p.id) ?? p.gitProgress);
   const service = stopService(p.id);
@@ -280,6 +280,7 @@ function ProjectRow({ project: p, focusView, sortable, notify, gitWrites, drafts
       </div>
       <ProjectService project={p} focusView={focusView} edit={edit} send={send} disabled={disabled} task={opening ? undefined : task} hasOutput={hasOutput} showOutput={showOutput} />
       <div className="project-notices">
+        {p.readIssue && <span className="error">{t(p.readIssue)}</span>}
         {p.changed && p.state !== 'missing' && <span className="error">{t('changedScript')}</span>}
         {p.task && <button type="button" className="status-action" disabled={disabled || !hasOutput(p)} onClick={() => showOutput(p)}>{t(p.task)}</button>}
       </div>

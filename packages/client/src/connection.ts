@@ -7,9 +7,12 @@ type EventFrame = (Omit<WorkspaceSnapshot, 'review'> & { review?: WorkspaceSnaps
 // Correlate this page's terminal sockets across event-stream reconnects.
 export const viewer = Array.from(crypto.getRandomValues(new Uint8Array(16)), n => n.toString(16).padStart(2, '0')).join('');
 const changes = new EventTarget();
-let usagePanel: WebSocket | undefined;
+let workspaceSocket: WebSocket | undefined;
+export function refreshProjects() {
+  if (workspaceSocket?.readyState === WebSocket.OPEN) workspaceSocket.send('projects:refresh');
+}
 export function showUsageTree(open: boolean) {
-  if (usagePanel?.readyState === WebSocket.OPEN) usagePanel.send(open ? 'usage:open' : 'usage:close');
+  if (workspaceSocket?.readyState === WebSocket.OPEN) workspaceSocket.send(open ? 'usage:open' : 'usage:close');
 }
 export function watchUsage(notify: (value?: ServerUsage) => void) {
   const receive = (event: Event) => notify((event as CustomEvent<ServerUsage>).detail);
@@ -62,7 +65,7 @@ export function subscribeWorkspace(
     window.clearTimeout(retry);
     window.clearTimeout(firstSnapshot);
     const previous = socket;
-    if (usagePanel === previous) usagePanel = undefined;
+    if (workspaceSocket === previous) workspaceSocket = undefined;
     socket = undefined;
     respond = undefined;
     if (previous) {
@@ -76,7 +79,7 @@ export function subscribeWorkspace(
     if (suspended || socket) return;
     window.clearTimeout(retry);
     const current = socket = new WebSocket(url);
-    usagePanel = current;
+    workspaceSocket = current;
     let last: WorkspaceSnapshot | undefined;
     function reconnect() {
       if (current !== socket) return;

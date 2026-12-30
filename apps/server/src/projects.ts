@@ -1,12 +1,13 @@
 import { lastFetch, projectCounts, type Checkout, type GitSummary } from './git/changes.mjs';
 import { watch, type FSWatcher } from 'node:fs';
-import { basename, join } from 'node:path';
+import { homedir } from 'node:os';
+import { basename, join, sep } from 'node:path';
 import { servicePort, webPort } from '@twist/core';
 import type { Candidate, Project, ProjectAction, ReviewAction, ServiceSample } from '@twist/types';
 import { createPreviews } from './previews.ts';
 import { windows, openTarget } from './platform.ts';
 import { root } from './control.ts';
-import { choose, digest, environments, identity, importer, manifest, ProjectError, registered, run } from './directories.ts';
+import { accessDenied, choose, digest, environments, identity, importer, manifest, ProjectError, registered, run } from './directories.ts';
 import type { createTerminals } from './terminals.ts';
 import { availablePort, listening, processes } from './processes.ts';
 import { sameGroupOrder, type Entry, type ProjectStore } from './project-store.ts';
@@ -209,12 +210,16 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
     const paths = new Set(roots.map(e => e.path));
     const data = new Map<string, Tree>();
     const valid = new Set<number>();
+    const denied = new Set<number>();
     const watchPaths = new Set<string>();
     const repositories = new Map<string, Family>();
     const taken = new Set(entries.map(e => e.port ?? 0));
     for (const root of roots) {
       if (closing) return;
-      if (await identity(root.path).catch(() => '') !== root.identity) continue;
+      const key = await identity(root.path).catch(error => {
+        if (accessDenied(error)) denied.add(root.id);
+      });
+      if (key !== root.identity) continue;
       valid.add(root.id);
       watchPaths.add(root.path);
       const unverified = new Set<string>();
@@ -266,13 +271,20 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
       const live = owner ? valid.has(owner.id) && !!repo : valid.has(id);
       const info = live ? await manifest(path) : null;
       const automatic = !!info?.automatic && !script;
-      const changed = !!port && (script ? info?.signature !== entry.signature || !info?.names.includes(script) : !automatic);
+      const readIssue: Project['readIssue'] = denied.has(id) || info?.denied ? 'projectAccessDenied' :
+        info?.packageState === 'scanFailed' ? 'projectReadFailed' :
+        port && info?.packageState === 'fileAbsent' ? 'projectPackageMissing' :
+        port && info?.packageState === 'badPackage' ? 'projectPackageInvalid' : undefined;
+      const desktop = join(homedir(), 'Desktop');
+      const desktopAccessDenied = readIssue === 'projectAccessDenied' && process.platform === 'darwin' &&
+        (path === desktop || path.startsWith(desktop + sep));
+      const changed = !!port && !readIssue && (script ? info?.signature !== entry.signature || !info?.names.includes(script) : !automatic);
       const source = owner && automatic && data.get(owner.path)?.gitDir === join(owner.path, '.git')
         ? await environmentSource(owner.path, path).catch(() => '') : '';
       if (source) sources.set(id, source);
       const status = live ? await runner.status(entry) : { state: 'missing' as const };
       const version = digest([entry.identity, name, group, entry.mainReminder, port, manager, script, info?.signature,
-        info?.installVersion, repo?.branch, repo?.key, repo?.root, source]);
+        info?.installVersion, repo?.branch, repo?.key, repo?.root, source, ...(readIssue ? [readIssue] : [])]);
       const prior = previous.get(id);
       const same = repo && prior?.version === version && prior.commit === repo.commit;
       if (repo && !same) {
@@ -281,7 +293,7 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
       }
       next.push({
         id, name, path, parent, port, manager, script, group, version, focused: !!entry.focused,
-        mainReminder: !!entry.mainReminder, automatic: !!info?.automatic, changed,
+        mainReminder: !!entry.mainReminder, automatic: !!info?.automatic, changed, readIssue, desktopAccessDenied,
         changeCounts: same ? prior.changeCounts : undefined,
         tracking: same ? prior.tracking : undefined,
         unpublished: same ? prior.unpublished : undefined,
@@ -369,7 +381,7 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
       return;
     }
     if (action.action === 'restart') {
-      if (!runner.owns(id, action.session) || project.state !== 'running' || project.changed || project.needsInstall) {
+      if (!runner.owns(id, action.session) || project.state !== 'running' || project.readIssue || project.changed || project.needsInstall) {
         throw new ProjectError('outdated');
       }
       await runner.stop(id, true);
@@ -400,7 +412,7 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
       return;
     }
     if (action.action !== 'start' && action.action !== 'restart') throw new ProjectError('outdated');
-    if (!entry.port || project.changed || project.needsInstall || (entry.script ?
+    if (!entry.port || project.readIssue || project.changed || project.needsInstall || (entry.script ?
       info.signature !== entry.signature || !info.names.includes(entry.script) : !info.automatic)) throw new ProjectError('invalidSettings');
     if ((await runner.status(entry)).state === 'external' || await listening(entry.port)) throw new ProjectError('portBusy');
     await verify(entry, project);

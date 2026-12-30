@@ -258,11 +258,21 @@ export async function environments(path: string) {
   } catch { return null; }
 }
 
+export function accessDenied(error: NodeJS.ErrnoException) {
+  return error.code === 'EACCES' || error.code === 'EPERM';
+}
+
 export async function manifest(path: string) {
+  let denied = false;
   let packageState: 'packageFound' | 'fileAbsent' | 'badPackage' | 'scanFailed' = 'packageFound';
-  const raw = await plainFile(join(path, 'package.json')).catch((error: NodeJS.ErrnoException) => {
-    packageState = error.code === 'ENOENT' ? 'fileAbsent' : 'scanFailed';
-  });
+  let raw: string | undefined;
+  try {
+    raw = await plainFile(join(path, 'package.json'));
+  } catch (error) {
+    const cause = error as NodeJS.ErrnoException;
+    denied = accessDenied(cause);
+    packageState = cause.code === 'ENOENT' ? 'fileAbsent' : 'scanFailed';
+  }
   let data;
   if (raw !== undefined) {
     try {
@@ -281,7 +291,7 @@ export async function manifest(path: string) {
     !(await Promise.all(['package-lock.json', 'yarn.lock', 'bun.lock', 'bun.lockb'].map(name => exists(path, name)))).some(Boolean)
     ? version : '';
   const homepage = packageState === 'packageFound' ? siteRoot(data.homepage, true) : undefined;
-  return { packageState, homepage, automatic, manager, names: path === root ? [] : names, signature: digest(scripts), needsInstall, installVersion };
+  return { packageState, denied, homepage, automatic, manager, names: path === root ? [] : names, signature: digest(scripts), needsInstall, installVersion };
 }
 
 export function exists(path: string, name: string) {

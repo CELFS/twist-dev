@@ -233,6 +233,10 @@ export async function createService(database: string, dev: boolean, clientsChang
     connections.set(socket, request.query.client);
     if (request.query.viewer) viewers.set(socket, request.query.viewer);
     socket.on('message', data => {
+      if (data.toString() === 'projects:refresh') {
+        projects?.refresh();
+        return;
+      }
       if (meters.has(socket) && request.query.tree === 'panel') {
         if (data.toString() === 'usage:open') {
           details.add(socket);

@@ -2,7 +2,7 @@
 import { app, BrowserWindow, dialog, session, shell } from 'electron';
 import { execFile } from 'node:child_process';
 import { realpathSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
+import { opendir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { panelSpacing, routes, serviceOrigin, serviceStartExit, webOrigin } from '@twist/core';
@@ -72,6 +72,39 @@ async function startPackagedService() {
     });
     if (!retry || response !== 0) return;
   }
+}
+
+function enableProjectAccess(window: BrowserWindow) {
+  let busy = false;
+  const languages = new Map([['zh', zh], ['en', en]]);
+  window.webContents.ipc.handle('project-access', async (event, action, language) => {
+    const labels = languages.get(language);
+    const trusted = () => !window.isDestroyed() && event.senderFrame === window.webContents.mainFrame &&
+      new URL(window.webContents.mainFrame.url).origin === origin;
+    if (!trusted() || !window.isFocused() || !labels || busy) return 'failed';
+    busy = true;
+    try {
+      if (action === 'settings') {
+        await shell.openExternal('x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders');
+        return 'opened';
+      }
+      if (action !== 'request') return 'failed';
+      const { response } = await dialog.showMessageBox(window, {
+        type: 'question', message: labels.desktopAccessConfirm, detail: labels.desktopAccessDetail,
+        buttons: [labels.cancel, labels.desktopAccessRequest], cancelId: 0, defaultId: 0,
+      });
+      if (response !== 1 || !trusted()) return 'cancelled';
+      // Only reset this app's Desktop decision. The OS owns the next permission prompt.
+      await promisify(execFile)('/usr/bin/tccutil', ['reset', 'SystemPolicyDesktopFolder', 'dev.twist.desktop']);
+      const directory = await opendir(app.getPath('desktop'));
+      try { await directory.read(); } finally { await directory.close(); }
+      return 'requested';
+    } catch {
+      return 'failed';
+    } finally {
+      busy = false;
+    }
+  });
 }
 
 async function openWorkbench() {
@@ -156,6 +189,7 @@ async function openWorkbench() {
     const restart = app.isPackaged ? setupAbout(window, serviceCommand, startPackagedService, resources) : undefined;
     if (build) {
       enableProjectDrop(window, origin, build);
+      if (process.platform === 'darwin') enableProjectAccess(window);
       window.webContents.ipc.handle('tool-usage', (event, pid) =>
         event.senderFrame === window.webContents.mainFrame && new URL(window.webContents.mainFrame.url).origin === origin &&
         Number.isSafeInteger(pid) && pid > 0 ? sampleUsage(pid) : null);

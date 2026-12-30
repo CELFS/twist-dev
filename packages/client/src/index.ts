@@ -3,7 +3,7 @@ import { useMutation } from '@tanstack/react-query';
 import { routes } from '@twist/core';
 import type { ClientKind, Layout, PreferenceChange, ProjectAction, Selection, WorkspaceSnapshot } from '@twist/types';
 import { subscribeWorkspace } from './connection.ts';
-export { watchUsage, showUsageTree } from './connection.ts';
+export { watchUsage, showUsageTree, refreshProjects } from './connection.ts';
 
 export function useProjectAction() {
   return useMutation({

@@ -127,6 +127,7 @@ function ProjectSettings({ project, dialog, groups, busy, send, close, remove }:
           value={mainReminder ? 'on' : 'off'} onChange={value => remind(value === 'on')}
           choices={[{ value: 'off', label: t('reminderOff') }, { value: 'on', label: t('reminderOn') }]} />
       </div>}
+      {project.readIssue && <p className="error">{t(project.readIssue)}</p>}
       {project.changed && <p className="error">{t('changedScript')}</p>}
       <footer className="flex flex-wrap items-center gap-2">
         <RemoveProject project={project} busy={busy} remove={remove} />

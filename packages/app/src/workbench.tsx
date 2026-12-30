@@ -141,7 +141,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
   const rootProject = current?.git?.scoped ? projects.find(p => p.path === current.git?.root &&
     p.git?.root === p.path && p.state !== 'missing') : undefined;
   const projectAction = useProjectAction();
-  const notices = useProjectNotices(projects, !disabled);
+  const notices = useProjectNotices(projects, !disabled, registered);
   const textMenu = useTextMenu(notices.notify);
   const output = useConsole(state, current, () => {
     if (!bottomVisible) save({ bottomOpen: true });
@@ -852,7 +852,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
                 editingPaths={editingPaths} confirmRestore={restore.confirmRestore}
                 openFile={path => navigate({ kind: 'file', path })}
                 selected={source?.kind === 'diff' && diff ? { ...source, side: diff.side } : undefined} open={next => navigate(next)} /> :
-                <div className="git-changes custom-scrollbar">{empty(t('noRepository'))}</div>}
+                <div className="git-changes custom-scrollbar">{empty(t(current?.readIssue === 'projectAccessDenied' ? current.readIssue : 'noRepository'))}</div>}
               <HistoryTree memory={historyTree} link={sourceLink} currentId={current?.id} projects={projects} current={git} visible={leftVisible && tab === 'git'}
                 drafts={blocked}
                 selected={historical} open={next => navigate(next)} /></> },

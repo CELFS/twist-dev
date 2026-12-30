@@ -353,5 +353,8 @@ button.candidate-directory:enabled:hover { cursor: pointer; color: var(--accent)
   width: min(320px, 100vw - 2 * var(--panel-gap)); max-height: 50dvh;
   margin: 0; padding: 10px; color: var(--ink); white-space: normal; overflow-wrap: anywhere; font-size: 13px;
 }
-.script-reminders > div { border-top: 1px solid var(--line); margin-top: 6px; padding-top: 6px; }
+.script-reminders > .project-access { margin-bottom: 6px; }
+.project-access li { padding-block: 4px; border-top: 1px solid var(--line); }
+.project-access li > strong { font-size: 12px; min-width: 0; }
+.script-reminders > div:not(.project-access) { border-top: 1px solid var(--line); margin-top: 6px; padding-top: 6px; }
 .script-reminders small { display: block; }

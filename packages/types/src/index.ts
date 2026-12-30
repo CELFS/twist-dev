@@ -209,6 +209,8 @@ export interface Project {
   needsInstall: boolean;
   installVersion: string;
   canCopyEnv: boolean;
+  readIssue?: 'projectAccessDenied' | 'projectReadFailed' | 'projectPackageMissing' | 'projectPackageInvalid';
+  desktopAccessDenied?: boolean;
   packageState?: 'packageFound' | 'fileAbsent' | 'badPackage' | 'scanFailed';
   envFiles?: string[] | null;
   version: string;

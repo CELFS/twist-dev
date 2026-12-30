@@ -41,11 +41,12 @@ export function useReview(state: WorkspaceSnapshot | undefined, show: () => void
   const selected = roots.filter(p => choice.ids.includes(p.id));
   const pending = (p: Project) => tasks.some(task => task.id === p.id && task.state !== 'failed');
   const stoppable = (p: Project) => (p.managed || pending(p)) && p.state !== 'installing' && p.state !== 'stopping';
-  const startable = (p: Project) => !p.changed && !p.needsInstall && ['stopped', 'failed'].includes(p.state);
+  const startable = (p: Project) => !p.readIssue && !p.changed && !p.needsInstall && ['stopped', 'failed'].includes(p.state);
   const ready = (p: Project) => !pending(p) && (!!p.url || startable(p) || p.state === 'starting');
   function previewReason(p: Project) {
     if (ready(p)) return;
     if (pending(p)) return t('previewBusyProject');
+    if (p.readIssue) return t(p.readIssue);
     if (p.changed) return t('changedScript');
     if (p.needsInstall) return t('needsInstall');
     return t(p.state);
