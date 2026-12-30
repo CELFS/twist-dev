@@ -1675,8 +1675,8 @@
   "checkAddProjectPreviewExpected": "The drop area marks listed projects without checkboxes. If all projects are listed, no group or add controls appear. Only available new folders join the chosen group. No service starts.",
   "checkTopbarLayout": "Logo and left sidebar button",
   "checkTopbarLayoutNote": "Open a project on desktop and in the browser.",
-  "checkTopbarLayoutSteps": "Hover over the logo to check the name and version. Toggle the left sidebar beside the logo, then try its preview and the layout menu. Narrow the window and open search.",
-  "checkTopbarLayoutExpected": "The logo keeps its size and the tooltip shows the app name and version. The left sidebar button precedes Back and Forward. The bottom and right panel buttons stay on the right. Search and the buttons do not overlap.",
+  "checkTopbarLayoutSteps": "Hover over the logo to check the name and version. In the desktop app, click the logo and close About. Toggle the left sidebar beside the logo, then try its preview and the layout menu. Narrow the window and open search.",
+  "checkTopbarLayoutExpected": "The logo keeps its size and the tooltip shows the app name and version. On desktop, the cursor changes to a pointer and clicking opens About Twist Dev. The left sidebar button precedes Back and Forward. The bottom and right panel buttons stay on the right. Search and the buttons do not overlap.",
   "pinSidebar": "Pin sidebar",
   "recordLineBreak": "⇧ ↵ New line",
   "recordResize": "Resize note editor",
@@ -1987,5 +1987,6 @@
   "checkProjectAccess": "Project access and notifications",
   "checkProjectAccessNote": "Use a Mac with a project on the Desktop that Twist Dev cannot read.",
   "checkProjectAccessSteps": "Open the notification and the global File access settings. Cancel the request, then request Desktop access again and allow it. Check the project list and Git panel.",
-  "checkProjectAccessExpected": "Read errors are grouped in the bell and keep launch disabled. Cancel leaves permissions unchanged. Once access returns, the warning clears and branches reappear without editing project settings."
+  "checkProjectAccessExpected": "Read errors are grouped in the bell and keep launch disabled. Cancel leaves permissions unchanged. Once access returns, the warning clears and branches reappear without editing project settings.",
+  "aboutTwistDev": "About Twist Dev"
 }

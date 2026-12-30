@@ -48,6 +48,9 @@ import { FileSearch } from './file-search';
 import './source.css';
 
 declare const TWIST_VERSION: string;
+declare global {
+  interface Window { twistAbout?: () => void }
+}
 const Records = lazy(() => import('./records').then(module => ({ default: module.Records })));
 const CommitGraph = lazy(() => import('./commit-graph').then(module => ({ default: module.CommitGraph })));
 const DiffView = lazy(() => import('./diff-view').then(module => ({ default: module.DiffView })));
@@ -784,6 +787,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
     setVisit(v => v + 1);
   }
   const product = 'Twist Dev ' + TWIST_VERSION;
+  const showAbout = window.twistAbout;
   const empty = (message: string) => <p className="empty">{message}</p>;
   return (
     <CommandWorkspace value={{ projects, notify: notices.notify }}>
@@ -797,7 +801,10 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
       <header className="topbar flex items-center gap-2" data-native={native || undefined}>
         <Tooltip.Root>
           <Tooltip.Trigger asChild>
-            <img src="/twist-dev.svg" width="24" height="24" alt={product} className="shrink-0" tabIndex={0} />
+            {showAbout ? <button type="button" aria-label={t('aboutTwistDev')} onClick={() => showAbout()}
+              className="shrink-0 rounded-md hover:brightness-110 active:brightness-90">
+              <img src="/twist-dev.svg" width="24" height="24" alt="" draggable={false} />
+            </button> : <img src="/twist-dev.svg" width="24" height="24" alt={product} className="shrink-0" tabIndex={0} />}
           </Tooltip.Trigger>
           <Tooltip.Portal>
             <Tooltip.Content side="bottom" sideOffset={6} collisionPadding={8} className="tip">{product}</Tooltip.Content>

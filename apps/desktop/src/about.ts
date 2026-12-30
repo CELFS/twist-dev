@@ -171,10 +171,14 @@ export function setupAbout(window: BrowserWindow, command: (action: 'restart' | 
     }
   }
 
+  const showAbout = () => void restartWorkbench(true);
+  contents.ipc.on('show-about', event => {
+    if (event.senderFrame === contents.mainFrame && event.senderFrame.url === serviceOrigin + '/') showAbout();
+  });
   if (process.platform === 'win32') {
     Menu.setApplicationMenu(Menu.buildFromTemplate([
       { label: app.getName(), submenu: [
-        { label: t('appVersion'), click: () => void restartWorkbench(true) },
+        { label: t('appVersion'), click: showAbout },
         { label: t('restartApp'), click: () => void restartWorkbench(false) },
         { label: t('quitCompletely') + '…', click: () => void quitCompletely() },
       ] },
@@ -191,7 +195,7 @@ export function setupAbout(window: BrowserWindow, command: (action: 'restart' | 
     const restartItem = new MenuItem({ label: native?.restartApp ?? 'restartApp', click: () => void restartWorkbench(false) });
     const quitItem = new MenuItem({ label: (native?.quitCompletely ?? 'quitCompletely') + '…', click: () => void quitCompletely() });
     original.visible = false;
-    group.insert(0, new MenuItem({ label: original.label, click: () => void restartWorkbench(true) }));
+    group.insert(0, new MenuItem({ label: original.label, click: showAbout }));
     group.insert(1, restartItem);
     const quit = group.items.findIndex(item => item.role === 'quit');
     if (quit >= 0) group.insert(quit, quitItem);

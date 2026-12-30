@@ -1675,8 +1675,8 @@
   "checkAddProjectPreviewExpected": "选择区内标出已有项目，无需再次勾选。只有已有项目时不显示分组和添加按钮。混合选择时仅将可用的新目录添加到指定分组，不启动服务。",
   "checkTopbarLayout": "顶栏标志和左栏开关",
   "checkTopbarLayoutNote": "在桌面端和网页端打开项目。",
-  "checkTopbarLayoutSteps": "将鼠标悬停在标志上，查看名称和版本。点击标志旁的左栏开关，再试用悬浮预览和布局菜单。缩窄窗口并打开搜索。",
-  "checkTopbarLayoutExpected": "标志大小不变，名称和版本显示在悬浮提示中。左栏开关位于前进、后退按钮左侧，底栏和右栏开关仍在右侧。搜索与两侧按钮互不遮挡。",
+  "checkTopbarLayoutSteps": "将鼠标悬停在标志上，查看名称和版本。在桌面端点击标志，关闭「关于」窗口。点击标志旁的左栏开关，再试用悬浮预览和布局菜单。缩窄窗口并打开搜索。",
+  "checkTopbarLayoutExpected": "标志大小不变，名称和版本显示在悬浮提示中。桌面端悬停时显示手型光标，点击打开「关于 Twist Dev」。左栏开关位于前进、后退按钮左侧，底栏和右栏开关仍在右侧。搜索与两侧按钮互不遮挡。",
   "pinSidebar": "固定侧栏",
   "recordLineBreak": "⇧ ↵ 换行",
   "recordResize": "调整记录输入框高度",
@@ -1987,5 +1987,6 @@
   "checkProjectAccess": "项目访问权限与通知",
   "checkProjectAccessNote": "在 Mac 上使用 Twist Dev 无法读取的桌面项目。",
   "checkProjectAccessSteps": "分别打开底部通知和全局设置中的文件访问权限。先取消申请，再重新请求并允许访问。检查项目列表和 Git 面板。",
-  "checkProjectAccessExpected": "读取异常在铃铛中合并显示，启动保持禁用。取消不影响授权。恢复访问后告警消失，分支重新显示，无需修改项目配置。"
+  "checkProjectAccessExpected": "读取异常在铃铛中合并显示，启动保持禁用。取消不影响授权。恢复访问后告警消失，分支重新显示，无需修改项目配置。",
+  "aboutTwistDev": "关于 Twist Dev"
 }

@@ -26,6 +26,9 @@ if (process.isMainFrame) {
     });
   }
   contextBridge.exposeInMainWorld('twistUsage', (pid: number) => ipcRenderer.invoke('tool-usage', pid));
+  contextBridge.exposeInMainWorld('twistAbout', () => {
+    if (navigator.userActivation.isActive) ipcRenderer.send('show-about');
+  });
   // Acknowledge after earlier input and draft-state IPC have reached the main process.
   ipcRenderer.on('close-check', (_, attempt) => ipcRenderer.send('close-checked', attempt));
   const updates: UpdateBridge = {
