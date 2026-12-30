@@ -27,7 +27,7 @@ import { ChangeCounts, visibleChanges } from './project-changes';
 import { ReviewDraft } from './review-draft';
 import { useReview } from './review-panel';
 import { GitPanel, resolveDiff, useGit, useRestoreChanges } from './git-panel';
-import { HistoryTree } from './history-tree';
+import { HistoryTree, type HistoryTreeMemory } from './history-tree';
 import { FileHistory } from './file-history';
 import type { GraphFileState } from './graph-files';
 import { useTextMenu } from './text-menu';
@@ -179,6 +179,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
   });
 
   const tab = layout.leftTab ?? 'files';
+  const [historyTree] = useState<HistoryTreeMemory>(() => ({ repositories: new Set() }));
   const [expandedFolders, setExpandedFolders] = useState<Set<string>>(() => new Set());
   const [filter, setFilter] = useState('');
   const [expanded, setExpanded] = useState<number[]>([]);
@@ -824,7 +825,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
                 openFile={path => navigate({ kind: 'file', path })}
                 selected={source?.kind === 'diff' && diff ? { ...source, side: diff.side } : undefined} open={next => navigate(next)} /> :
                 <div className="git-changes custom-scrollbar">{empty(t('noRepository'))}</div>}
-              <HistoryTree link={sourceLink} currentId={current?.id} projects={projects} current={git} visible={leftVisible && tab === 'git'}
+              <HistoryTree memory={historyTree} link={sourceLink} currentId={current?.id} projects={projects} current={git} visible={leftVisible && tab === 'git'}
                 drafts={blocked}
                 selected={historical} open={next => navigate(next)} /></> },
           ]} />

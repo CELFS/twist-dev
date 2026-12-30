@@ -1870,5 +1870,9 @@
   "checkReviewVersionCopy": "Share a version checklist",
   "checkReviewVersionCopyNote": "Use nested groups, mixed statuses and saved feedback.",
   "checkReviewVersionCopySteps": "Switch versions, collapse groups and filter by status. Hover over the version and open Share. Copy the short version with the default port, change the port and copy the detailed version. Try an invalid port.",
-  "checkReviewVersionCopyExpected": "Both formats keep all groups, numbers and titles without personal feedback. Web links use localhost and the selected port (3000 by default). In-app pages keep their names. The detailed version adds notes, steps and expected results. Invalid ports disable copying. Project settings and review statuses stay unchanged."
+  "checkReviewVersionCopyExpected": "Both formats keep all groups, numbers and titles without personal feedback. Web links use localhost and the selected port (3000 by default). In-app pages keep their names. The detailed version adds notes, steps and expected results. Invalid ports disable copying. Project settings and review statuses stay unchanged.",
+  "checkHistoryTabs": "Keep commit history open across sidebar tabs",
+  "checkHistoryTabsNote": "Use two repositories with commits.",
+  "checkHistoryTabsSteps": "Expand Commit history and the current repository in Git. Switch to Files and Search, then return. Repeat with All projects, filtering and expanding repositories. Collapse a repository and the history panel and switch tabs again.",
+  "checkHistoryTabsExpected": "The panel and each repository keep their expanded or collapsed state. The history scope and repository filter stay unchanged."
 }

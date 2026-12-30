@@ -1870,5 +1870,9 @@
   "checkReviewVersionCopy": "分享整版验收清单",
   "checkReviewVersionCopyNote": "准备包含多级分组、多种状态和已保存反馈的验收清单。",
   "checkReviewVersionCopySteps": "切换版本、收起分组并筛选状态。悬停版本号打开分享弹窗，按默认端口复制精简版，再改端口复制详细版。尝试无效端口。",
-  "checkReviewVersionCopyExpected": "两版均保留全部分组、原编号和标题，不含个人反馈。网页链接使用 localhost 和指定端口（默认 3000），应用内页面保留名称。详细版另含说明、步骤和预期结果。无效端口不能复制，项目配置和验收状态不变。"
+  "checkReviewVersionCopyExpected": "两版均保留全部分组、原编号和标题，不含个人反馈。网页链接使用 localhost 和指定端口（默认 3000），应用内页面保留名称。详细版另含说明、步骤和预期结果。无效端口不能复制，项目配置和验收状态不变。",
+  "checkHistoryTabs": "切换侧栏后保留提交历史的展开状态",
+  "checkHistoryTabsNote": "准备两个有提交记录的仓库。",
+  "checkHistoryTabsSteps": "在 Git 侧栏展开提交历史和当前仓库，依次切到文件和搜索再返回。选择全部项目，筛选并展开仓库后重复操作。手动折叠仓库和历史面板再切换。",
+  "checkHistoryTabsExpected": "返回 Git 时保留面板和各仓库的展开或折叠状态，查看范围和仓库筛选不变。"
 }

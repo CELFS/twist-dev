@@ -1,5 +1,5 @@
 import { Disclosure } from './disclosure';
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronDown, Cloud, CloudUpload, Database, Filter, FolderGit2, GitCompare, Minus, RefreshCw } from 'lucide-react';
 import { watchProject, workspaceRequest } from '@twist/client';
@@ -11,18 +11,29 @@ import { useGit, type Git } from './git-panel';
 import { TrackingCounts } from './git-directions';
 import { ComparisonPicker, HistoryError, HistoryFiles, HistoryList, useCommitHistory, type HistoryView } from './git-history';
 
+export interface HistoryTreeMemory {
+  view?: { expanded: boolean; selected?: number; allProjects: boolean; hidden: number[] };
+  repositories: Set<number>;
+}
+
 interface TreeProps extends HistoryView {
+  memory: HistoryTreeMemory;
   currentId?: number; projects: Project[]; current: Git; drafts: (id: number) => boolean; visible: boolean;
 }
 
 export function HistoryTree({ currentId, projects, drafts, ...props }: TreeProps) {
   const { t } = useLocale();
-  const [expanded, expand] = useState(false);
-  const [selected, select] = useState<number>();
+  const { memory } = props;
+  const [expanded, expand] = useState(memory.view?.expanded ?? false);
+  const [selected, select] = useState(memory.view?.selected);
   const scope = useId();
-  const [allProjects, setAllProjects] = useState(false);
+  const [allProjects, setAllProjects] = useState(memory.view?.allProjects ?? false);
   const all = allProjects || currentId === undefined;
-  const [hidden, hide] = useState<number[]>([]);
+  const [hidden, hide] = useState<number[]>(memory.view?.hidden ?? []);
+  // Switching sidebar tabs unmounts the tree and its queries. Keep only the view state.
+  useLayoutEffect(() => {
+    memory.view = { expanded, selected, allProjects, hidden };
+  }, [memory, expanded, selected, allProjects, hidden]);
   const repos = projects.filter(p => !p.git?.scoped && p.state !== 'missing' && (p.branch || p.commit));
   const included = (p: Project) => all ? !hidden.includes(p.id) : p.id === currentId;
   const count = repos.filter(included).length;
@@ -81,9 +92,13 @@ function fetchedTime(stamp: number, locale: string) {
     minutes < 60 ? -minutes : -Math.floor(minutes / 60), minutes < 60 ? 'minute' : 'hour');
 }
 
-function RepositoryRow({ project, hidden, active, select, isolate, visible, current, editing, ...view }: RowProps) {
+function RepositoryRow({ project, memory, hidden, active, select, isolate, visible, current, editing, ...view }: RowProps) {
   const { t, i18n } = useLocale();
-  const [expanded, expand] = useState(false);
+  const [expanded, expand] = useState(() => memory.repositories.has(project.id));
+  useLayoutEffect(() => {
+    if (expanded) memory.repositories.add(project.id);
+    else memory.repositories.delete(project.id);
+  }, [memory, project.id, expanded]);
   const [compare, setCompare] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const live = expanded && visible && !hidden;
