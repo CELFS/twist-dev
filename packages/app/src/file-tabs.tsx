@@ -160,7 +160,11 @@ function FileGroup({ lists, list, records, path, graph, comparison, sidebar, sav
   useLayoutEffect(() => {
     const item = active.current;
     if (!item) return;
-    if (sidebar) return item.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    if (sidebar) {
+      // scrollIntoView can return a Promise, which React would call as effect cleanup.
+      item.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      return;
+    }
     const container = item.parentElement!;
     function reveal() {
       const bounds = container.getBoundingClientRect();

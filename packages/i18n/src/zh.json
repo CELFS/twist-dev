@@ -1925,5 +1925,9 @@
   "checkBranchPublication": "未发布分支图标",
   "checkBranchPublicationNote": "准备一个未发布分支和一个已跟踪分支。",
   "checkBranchPublicationSteps": "切换分支，对比项目列表、专注列表、底栏和提交图中的分支图标。再检查未设置上游但本地已有同名远端引用的分支。",
-  "checkBranchPublicationExpected": "只有未发布的分支显示云上传图标。切换后图标与提交图一致，原来的分支点击操作和同步计数保持不变。"
+  "checkBranchPublicationExpected": "只有未发布的分支显示云上传图标。切换后图标与提交图一致，原来的分支点击操作和同步计数保持不变。",
+  "checkFileTabSwitch": "打开源文件与切换文件标签",
+  "checkFileTabSwitchNote": "打开右侧笔记，在提交图选择包含两个可打开文件的提交。",
+  "checkFileTabSwitchSteps": "先单击文件预览差异，再从提交图文件行打开源文件。返回提交图，预览另一文件并从右侧打开源文件。选中右侧文件面板，反复切换两个文件标签。",
+  "checkFileTabSwitchExpected": "两个入口都打开对应源文件并恢复原侧栏。切换标签时文件列表跟随定位，工作区始终可见，无需重启。"
 }

@@ -1925,5 +1925,9 @@
   "checkBranchPublication": "Unpublished branch icons",
   "checkBranchPublicationNote": "Use an unpublished branch and a branch with an upstream.",
   "checkBranchPublicationSteps": "Switch branches and compare the icons in Projects, Focus, the status bar and the commit graph. Also check a branch with no upstream but a matching remote ref in the local snapshot.",
-  "checkBranchPublicationExpected": "Only unpublished branches show the cloud upload icon. Icons match the graph after switching. Branch clicks and sync counts work as before."
+  "checkBranchPublicationExpected": "Only unpublished branches show the cloud upload icon. Icons match the graph after switching. Branch clicks and sync counts work as before.",
+  "checkFileTabSwitch": "Open source files and switch file tabs",
+  "checkFileTabSwitchNote": "Open Notes in the right sidebar and select a commit with two available source files in the commit graph.",
+  "checkFileTabSwitchSteps": "Click a file to preview its diff, then open the source file from the graph row. Return to the graph, preview the other file and open it from the sidebar. Select Files in the sidebar and switch between the two file tabs several times.",
+  "checkFileTabSwitchExpected": "Both actions open the correct source file and restore the previous sidebar. The file list follows the active tab and the workspace stays visible without a restart."
 }
