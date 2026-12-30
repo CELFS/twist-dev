@@ -39,7 +39,7 @@ declare module 'monaco-editor/languages/features/typescript/lib/typescriptServic
   export const typescript: {
     DiagnosticCategory: { Error: number; Warning: number };
     flattenDiagnosticMessageText(message: unknown, newline: string): string;
-    preProcessFile(source: string, imports: boolean, js: boolean): { importedFiles: { fileName: string }[] };
+    preProcessFile(source: string, imports: boolean, js: boolean): { importedFiles: { fileName: string }[]; referencedFiles: { fileName: string }[]; typeReferenceDirectives: { fileName: string }[] };
     ScriptTarget: { Latest: number };
     createSourceFile(name: string, source: string, target: number): SourceFile;
     getJSXImplicitImportBase(options: object, file: SourceFile): string | undefined;
@@ -49,6 +49,8 @@ declare module 'monaco-editor/languages/features/typescript/lib/typescriptServic
     parseConfigFileTextToJson(name: string, text: string): { config?: object };
     parseJsonConfigFileContent(json: object, host: FileHost & { useCaseSensitiveFileNames: boolean; readDirectory(): string[] },
       directory: string, options: object, name: string): { options: CompilerOptions };
+    resolvePath(base: string, path: string): string;
+    resolveTypeReferenceDirective(name: string, from: string, options: object, host: FileHost): { resolvedTypeReferenceDirective?: { resolvedFileName?: string } };
     resolveModuleName(specifier: string, from: string, options: object, host: FileHost): { resolvedModule?: { resolvedFileName: string } };
     ScriptSnapshot: { fromString(text: string): object };
     JsxEmit: { Preserve: number };
@@ -96,6 +98,7 @@ declare module 'monaco-editor/languages/features/typescript/lib/typescriptServic
     }, registry: undefined, mode: number): {
       getSyntacticDiagnostics(name: string): Diagnostic[];
       getSemanticDiagnostics(name: string): Diagnostic[];
+      getReferencesAtPosition(name: string, offset: number): { fileName: string; textSpan: Span }[] | undefined;
       getDefinitionAtPosition(name: string, offset: number): { fileName: string; textSpan: Span; kind: string; failedAliasResolution?: boolean }[] | undefined;
       getProgram(): { getTypeChecker(): Checker; getSourceFile(name: string): SourceFile | undefined } | undefined;
       getEncodedSemanticClassifications(name: string, span: Span, format: string): { spans: number[] };

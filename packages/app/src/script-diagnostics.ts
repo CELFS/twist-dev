@@ -22,7 +22,6 @@ function markers(model: editor.ITextModel, issues: ScriptIssue[]): editor.IMarke
 
 export function scriptDiagnostics(model: editor.ITextModel, path: string, script: Script, project: number, tabs: () => FileTab[]) {
   if (!/\.[jt]sx?$/i.test(path)) return;
-  const typed = /\.tsx?$/i.test(path);
   let timer: number;
   let active: AbortController | undefined;
   function clear() {
@@ -30,7 +29,7 @@ export function scriptDiagnostics(model: editor.ITextModel, path: string, script
     active?.abort();
     if (model.isDisposed()) return;
     editor.setModelMarkers(model, 'twist-syntax', []);
-    if (typed) editor.setModelMarkers(model, 'twist-types', []);
+    editor.setModelMarkers(model, 'twist-types', []);
   }
   function schedule() {
     clear();
@@ -43,9 +42,8 @@ export function scriptDiagnostics(model: editor.ITextModel, path: string, script
       const analysis = await script.analyze(model);
       if (!analysis || !current()) return;
       editor.setModelMarkers(model, 'twist-syntax', markers(model, analysis.syntax));
-      if (!typed) return;
       const worker = new TypeWorker();
-      const port = serveScripts(scriptReader(project, tabs(), signal), signal);
+      const port = serveScripts(scriptReader(project, tabs(), signal, /\.jsx?$/i.test(path) ? 'readScript' : 'read'), signal);
       signal.addEventListener('abort', () => worker.terminate(), { once: true });
       worker.onmessage = ({ data }: MessageEvent<ScriptIssue[] | null>) => {
         if (data && current()) editor.setModelMarkers(model, 'twist-types', markers(model, data));
@@ -56,11 +54,13 @@ export function scriptDiagnostics(model: editor.ITextModel, path: string, script
     }, 250);
   }
   const change = model.onDidChangeContent(schedule);
-  const stop = typed ? watchProject(project, schedule) : undefined;
+  const stop = watchProject(project, schedule);
+  window.addEventListener('focus', schedule);
   schedule();
-  return () => {
-    stop?.();
+  return { schedule, dispose() {
+    window.removeEventListener('focus', schedule);
+    stop();
     change.dispose();
     clear();
-  };
+  } };
 }

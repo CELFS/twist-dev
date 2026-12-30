@@ -44,6 +44,7 @@ import { FileTabs, closeTab, fileTab, localEnvFile, openTab, pinTab, relocateTab
 import { fileSession, lastWorkspace } from './file-session';
 import { EditorModels } from './editor-models';
 import { comparison as comparisonSource, navigation, removeLocations, trail, visitLocation, type Direction, type EditorJump, type OpenDefinition, type Source } from './navigation';
+import { ScriptActions, useScriptPanel } from './script-panel';
 import { EditorStatus, type ReportMetrics } from './editor-status';
 import type { Replacement } from './search-replace';
 import { ResultDocument, SearchTab, type ResultSheet } from './search-results';
@@ -628,6 +629,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
       }, permanent);
     },
   };
+  const scripts = useScriptPanel(current, local, search.disabled || replacing || fileComposing, openDefinition);
   const rename = active && git.status?.files.find(item => item.path === active.path && item.old && !item.blocked);
   const change = active && git.status?.files.find(item => item.path === active.path);
   const history = git.status?.history;
@@ -831,6 +833,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
   const showAbout = window.twistAbout;
   const empty = (message: string) => <p className="empty">{message}</p>;
   return (
+    <ScriptActions value={scripts.actions}>
     <CommandWorkspace value={{ projects, notify: notices.notify, openHistory, locateCommit }}>
     <div className="workbench" {...textMenu} {...peek.edges(sizes.gap)} style={{
       '--panel-gap': sizes.gap + 'px', '--inner-gap': sizes.innerGap + 'px', '--top-gap': sizes.topGap + 'px',
@@ -933,7 +936,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
             </Suspense>}
             {active && <FileView open={open} tabs={tabs} openDefinition={openDefinition} models={models} metrics={metrics} reveal={files.reveal} lineHistory={lineHistory} key={JSON.stringify([visit, active.project, active.path, current?.branch])}
               autoSave={!!state?.preferences.autoSave} composing={fileComposing} setComposing={setFileComposing}
-              jump={jump} trackText={leftVisible && tab === 'search'} draft={active.draft} position={active.position} editing={active.editing}
+              jump={jump} trackText={scripts.tracking || leftVisible && tab === 'search'} draft={active.draft} position={active.position} editing={active.editing}
               id={active.project} path={active.path} connected={!!current && current.state !== 'missing'}
               paused={!!pending || managing || replacing || affected(active.project) || git.progress?.action === 'switchBranch' || git.progress?.action === 'undoCommit'} report={report} {...viewer} close={() => close(active)} />}
             {diff && selected && <Suspense fallback={<Loading label={t('loading')} />}>
@@ -965,6 +968,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
                 hasShell={id => shells.some(s => s.project === id)} terminal={output.openTerminal} openGraph={openGraph} />
             </div>
           </main>
+          {scripts.panel}
           <section id="bottom" {...peek.panel('bottom')} aria-label={t('bottom')} style={{ height: sizes.bottom.value }}>
             {handle('bottom')}
             <Pane label={t('bottom')} value={output.panel} onChange={output.setPanel}
@@ -1040,6 +1044,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
               output.setPanel('tasks');
               if (!layout.bottomOpen) save({ bottomOpen: true });
             }}><Activity size={14} aria-hidden />{running.length}</button></InlineTip>}
+          {scripts.button}
           {active && <EditorStatus key={JSON.stringify([visit, active.project, active.path])} report={metrics} />}
         </div>
         {notices.bell}
@@ -1048,5 +1053,6 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
       </footer>
     </div>
     </CommandWorkspace>
+    </ScriptActions>
   );
 }

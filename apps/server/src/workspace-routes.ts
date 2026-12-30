@@ -20,7 +20,7 @@ type Body = Record<string, string>;
 const destination = ['path', 'to', 'version', 'projectVersion'];
 const actions = {
   locate: ['path'],
-  readDeclaration: ['path', 'version'], lint: ['path', 'text', 'consent'],
+  readScript: ['path', 'version'], readDeclaration: ['path', 'version'], lint: ['path', 'text', 'consent'],
   create: ['path', 'projectVersion'], copy: destination, move: destination, inspect: ['path'], reveal: ['path'],
   previewHtml: ['path'], markdownImage: ['path'], list: ['path'], read: ['path', 'version'], save: ['path', 'version', 'text'],
 };
@@ -147,6 +147,12 @@ export function workspaceRoutes(app: FastifyInstance, registry: () => ReturnType
             observe(id, repo.gitDir);
             if (repo.common !== repo.gitDir) observe(id, repo.common);
           });
+          // Analysis reads must not acquire a directory watch for every file in the search results.
+          if (action === 'readScript') {
+            if (!/\.(?:json|[cm]?[jt]sx?)$/i.test(data.path!)) throw new ProjectError('protectedFile');
+            reply.header('Cache-Control', 'no-store');
+            return projectFiles(project, { action: 'read', path: data.path!, version: data.version! }, controller.signal);
+          }
           if (action === 'lint' || action === 'readDeclaration') {
             reply.header('Cache-Control', 'no-store');
             return action === 'lint' ? lint(project, data.path!, data.text!, data.consent!, controller.signal)
@@ -171,7 +177,7 @@ export function workspaceRoutes(app: FastifyInstance, registry: () => ReturnType
         if (!git && action === 'locate' && ['ENOENT', 'ENOTDIR'].includes((error as NodeJS.ErrnoException).code ?? '')) {
           return { directory: null };
         }
-        if (!git && ['read', 'readDeclaration', 'inspect', 'reveal'].includes(action) && (error as NodeJS.ErrnoException).code === 'ENOENT') {
+        if (!git && ['read', 'readScript', 'readDeclaration', 'inspect', 'reveal'].includes(action) && (error as NodeJS.ErrnoException).code === 'ENOENT') {
           return reply.code(409).send({ error: 'fileMissing' });
         }
         const code = error instanceof ProjectError || error instanceof ChangeError ? error.message : git ? 'gitFailed' : 'fileFailed';

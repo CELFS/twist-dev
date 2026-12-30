@@ -478,3 +478,13 @@ button.line-blame:is(:hover, :focus-visible) { opacity: 1; color: var(--accent);
   & .action.error:enabled:hover { outline-color: light-dark(#b42437, #ffa0a8); }
   & svg { flex: none; }
 }
+
+.script-panel {
+  flex: 0 1 auto; min-height: 0; max-height: 32%; margin: 4px var(--panel-gap);
+  padding: 5px 9px; overflow: auto; font-size: 12px; overflow-wrap: anywhere;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+}
+.script-panel > div:last-child > button {
+  display: block; width: 100%; padding: 4px; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.script-panel > div:last-child > button:is(:hover, [aria-current=true]) { background: var(--hover); }

@@ -1,6 +1,7 @@
 import { constants } from 'node:fs';
 import { lstat, open, opendir, realpath } from 'node:fs/promises';
 import { join, matchesGlob } from 'node:path';
+import { searchByteLimit } from '@twist/core';
 import type { FileMatch, FileResults } from '@twist/types';
 import { matcher, pathFilter, searchOptions } from './search-pattern.ts';
 import { revision } from './files.ts';
@@ -97,7 +98,7 @@ export async function searchFiles(project: Pick<Checkout, 'path' | 'verify'>, mo
   let next: FileResults['next'];
   let limited = false;
   let visited = 0;
-  let remaining = 64 * maxBytes;
+  let remaining = searchByteLimit;
   const deadline = Date.now() + 6000;
   await project.verify();
   const folders: { prefix: string; rules: Rule[] }[] = [{ prefix: '', rules: [] }];

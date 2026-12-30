@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.79
+
+- Review script problems across files, inspect the checked paths and jump between errors and warnings.
+- Find references with Shift+F12, including unopened callers in the search results and unsaved edits in other tabs.
+- Check JavaScript according to project settings and file directives. Refresh diagnostics after changes to type declarations.
+
 ## 0.1.78
 
 - Compare both sides of a text conflict, edit the result, save it and stage it separately.

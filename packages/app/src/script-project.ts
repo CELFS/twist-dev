@@ -9,6 +9,20 @@ export function scriptPath(name: string) {
   return path;
 }
 
+export async function scriptConfig(path: string, read: ScriptRead) {
+  const names = /\.[cm]?jsx?$/i.test(path) ? ['tsconfig.json', 'jsconfig.json'] : ['tsconfig.json'];
+  let dir = path;
+  while (dir) {
+    dir = dir.slice(0, dir.lastIndexOf('/') + 1);
+    for (const file of names) {
+      const name = dir + file;
+      const source = await read(name);
+      if (source !== undefined) return { name, source, dir };
+    }
+    dir = dir.slice(0, -1);
+  }
+}
+
 export async function scriptProject(path: string, text: string, read: ScriptRead) {
   const files = new Map([[path, text]]);
   const cache = new Map<string, string | undefined>(files);
@@ -41,23 +55,15 @@ export async function scriptProject(path: string, text: string, read: ScriptRead
     }
   }
 
-  async function config(): Promise<CompilerOptions> {
-    let dir = path;
-    while (dir) {
-      dir = dir.slice(0, dir.lastIndexOf('/') + 1);
-      const name = dir + 'tsconfig.json';
-      const source = await load(name);
-      if (source !== undefined) {
-        const json = ts.parseConfigFileTextToJson(root + name, source).config ?? {};
-        return lookup(host => ts.parseJsonConfigFileContent(json, {
-          ...host, useCaseSensitiveFileNames: true, readDirectory: () => [],
-        }, root + dir, {}, root + name).options);
-      }
-      dir = dir.slice(0, -1);
-    }
-    return {};
+  const config = await scriptConfig(path, load);
+  let options: CompilerOptions = {};
+  if (config) {
+    const { name, source, dir } = config;
+    const json = ts.parseConfigFileTextToJson(root + name, source).config ?? {};
+    options = await lookup(host => ts.parseJsonConfigFileContent(json, {
+      ...host, useCaseSensitiveFileNames: true, readDirectory: () => [],
+    }, root + dir, {}, root + name).options);
   }
-  const options = await config();
   const settings = { moduleResolution: ts.ModuleResolutionKind.Bundler, jsx: ts.JsxEmit.Preserve,
     ...options, allowJs: true, noLib: true, types: [] };
 
@@ -71,8 +77,17 @@ export async function scriptProject(path: string, text: string, read: ScriptRead
     return key;
   }
 
+  async function declaration(from: string, name: string, type: boolean) {
+    const file = type ? (await lookup(host => ts.resolveTypeReferenceDirective(name, root + from, settings, host)))
+      .resolvedTypeReferenceDirective?.resolvedFileName : ts.resolvePath(root + from.slice(0, from.lastIndexOf('/') + 1), name);
+    const key = file && scriptPath(file);
+    if (!key || !/\.d\.[cm]?ts$/i.test(key)) return;
+    const source = await load(key);
+    if (source !== undefined) files.set(key, source);
+  }
+
   function host() {
-    const snapshot = new Map(cache);
+    const snapshot = new Map([...cache, ...files]);
     const names = [...files.keys()];
     function readFile(name: string) {
       const key = scriptPath(name);
@@ -95,5 +110,5 @@ export async function scriptProject(path: string, text: string, read: ScriptRead
   function service() {
     return ts.createLanguageService(host(), undefined, ts.LanguageServiceMode.Semantic);
   }
-  return { files, options, resolve, host, service };
+  return { files, options, resolve, declaration, host, service };
 }

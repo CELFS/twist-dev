@@ -32,7 +32,7 @@ export function definitionLinks(view: editor.IStandaloneCodeEditor, project: num
     if (view.inComposition || model.isDisposed()) return;
     const worker = new ScriptWorker();
     const request = new AbortController();
-    const port = serveScripts(scriptReader(project, tabs, request.signal), request.signal);
+    const port = serveScripts(scriptReader(project, tabs, request.signal, 'read'), request.signal);
     const version = model.getVersionId();
     const finish = () => { request.abort(); worker.terminate(); };
     stop = finish;

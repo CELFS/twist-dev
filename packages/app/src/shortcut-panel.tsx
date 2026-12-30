@@ -56,6 +56,7 @@ function shortcutGroups(client: ClientKind, platform: string, click: string): Gr
       ['shortcutReplace', mac ? '⌘⌥F' : 'Ctrl+H'],
       ['shortcutLine', 'Ctrl+G'],
       ['goToDefinition', 'F12 / ' + mod + click],
+      ['findReferences', shift + 'F12'],
       ['shortcutBracket', shifted + '\\'],
       ['shortcutComment', mod + '/'],
       ['shortcutMoveLine', alt + '↑ / ↓'],

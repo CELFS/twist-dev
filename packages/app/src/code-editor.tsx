@@ -4,6 +4,7 @@ import { editor, languages, KeyCode, KeyMod, MarkerSeverity } from 'monaco-edito
 import 'monaco-editor/features/codicon/register.js';
 import 'monaco-editor/editor/contrib/folding/browser/folding.js';
 import 'monaco-editor/editor/contrib/semanticTokens/browser/documentSemanticTokens.js';
+import { ScriptActions } from './script-panel';
 import { scriptFeatures } from './script-folding';
 import { scriptDiagnostics } from './script-diagnostics';
 import { watchLint } from './editor-lint';
@@ -96,6 +97,8 @@ const selections = new WeakMap<Props['position'], NonNullable<ReturnType<editor.
 
 export default function CodeEditor({ project, tabs, openDefinition, models, metrics, commands, path, jump, text, compare, editable, wrap, change, save, setComposing, position, reveal, lineHistory }: Props) {
   const { t } = useLocale();
+  const actions = useContext(ScriptActions);
+  const diagnosticsRef = useRef<ReturnType<typeof scriptDiagnostics>>(undefined);
   const workspace = useContext(CommandWorkspace)!;
   const owner = workspace.projects.find(p => p.id === project);
   const host = useRef<HTMLDivElement>(null);
@@ -122,7 +125,7 @@ export default function CodeEditor({ project, tabs, openDefinition, models, metr
     if (modelText.current !== text) clearLastEdit(position);
     modelText.current = text;
     const script = scriptFeatures(model, path, !comparing);
-    const diagnostics = !comparing && script ? scriptDiagnostics(model, path, script, project, currentTabs) : undefined;
+    const diagnostics = diagnosticsRef.current = !comparing && script ? scriptDiagnostics(model, path, script, project, currentTabs) : undefined;
     let diskScript: ReturnType<typeof scriptFeatures>;
     const columns = (width: number) => width < 480 ? 30 : width < 760 ? 55 : 90;
     let maxColumn = columns(host.current!.clientWidth);
@@ -176,6 +179,12 @@ export default function CodeEditor({ project, tabs, openDefinition, models, metr
       function sync() {
         const version = model.getVersionId();
         const markers = editor.getModelMarkers({ resource: model.uri });
+        actions?.markers(markers.flatMap(item => (item.owner === 'twist-eslint' || model.getLanguageId() === 'json') &&
+          (item.severity === MarkerSeverity.Error || item.severity === MarkerSeverity.Warning) ? [{
+          path, lineNumber: item.startLineNumber, column: item.startColumn,
+          issue: { source: item.source ?? item.owner, code: typeof item.code === 'string' ? item.code : item.code?.value,
+            message: item.message, warning: item.severity === MarkerSeverity.Warning },
+        }] : []));
         if (diagnostics) markers.sort((a, b) => a.startLineNumber - b.startLineNumber || a.startColumn - b.startColumn);
         notify(([MarkerSeverity.Error, MarkerSeverity.Warning] as const).flatMap(severity => {
           const matches = markers.filter(item => item.severity === severity);
@@ -217,7 +226,9 @@ export default function CodeEditor({ project, tabs, openDefinition, models, metr
       stopTheme();
       stopMetrics?.();
       resizeMap?.dispose();
-      diagnostics?.();
+      actions?.markers([]);
+      diagnostics?.dispose();
+      diagnosticsRef.current = undefined;
       script?.dispose();
       diskScript?.dispose();
       cursor.dispose();
@@ -234,6 +245,21 @@ export default function CodeEditor({ project, tabs, openDefinition, models, metr
       models.release(position, model);
     };
   }, [path, comparing]);
+  useEffect(() => { if (actions?.refresh) diagnosticsRef.current?.schedule(); }, [actions?.refresh]);
+  const references = useEffectEvent(() => {
+    const view = instance.current;
+    const point = view?.getPosition();
+    if (!point || !view || view.inComposition) return;
+    actions?.references({ path, offset: view.getModel()!.getOffsetAt(point) });
+  });
+  useEffect(() => {
+    if (!actions || comparing || !/\.[cm]?[jt]sx?$/i.test(path)) return;
+    const command = instance.current!.addAction({
+      id: 'twist.references', label: t('findReferences'), contextMenuGroupId: 'navigation',
+      keybindings: [KeyMod.Shift | KeyCode.F12], keybindingContext: 'editorTextFocus', run: () => references(),
+    });
+    return () => command.dispose();
+  }, [path, comparing, t, !!actions]);
   useEffect(() => {
     if (comparing || !editable || !/\.[cm]?[jt]sx?$/i.test(path)) return;
     return definitionLinks(instance.current!, project, tabs, path, t('goToDefinition'), follow);
