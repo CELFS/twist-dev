@@ -175,6 +175,17 @@
 .change-actions:has([aria-busy="true"]) { width: auto; flex-shrink: 0; pointer-events: auto; }
 .change-actions .icon-button { width: 20px; height: 22px; color: var(--ink); }
 .change-actions .icon-button:enabled:hover { color: var(--accent); background: var(--surface); }
+/* Overlay the status slot and keep the partial-change target stationary. */
+.change-file { position: relative; }
+.change-file > .change-actions {
+  flex: 0 0 0; min-width: 0; align-items: center; justify-content: flex-end; overflow: visible; opacity: 0;
+}
+.change-file > .change-actions > .icon-button { flex: none; background: var(--hover); }
+.change-file > .change-actions > .icon-button:last-child { position: absolute; right: 3px; }
+.change-file:is(:hover, :focus-within, :has([aria-busy="true"])) {
+  & > .change-actions { opacity: 1; }
+  & > .change-actions:not(:empty) ~ .change-state { visibility: hidden; }
+}
 .change-state { min-width: 18px; flex-shrink: 0; color: var(--accent); text-align: right; font: 600 11px ui-monospace, monospace; }
 .change-state[data-state="M"] { color: light-dark(#954a04, #ffc174); }
 .change-state:is([data-state="D"], [data-state*="U"], [data-state="AA"], [data-state="DD"]) { color: light-dark(#b42437, #ffa0a8); }
@@ -254,6 +265,11 @@
   border-right: 1px solid var(--line); user-select: none;
 }
 .git-diff[data-diff-mode] [data-numbers][aria-current="true"]::before { color: var(--ink); }
+.git-diff [data-numbers] { cursor: text; }
+.git-diff:focus [data-caret]::after {
+  content: ''; position: absolute; left: var(--caret-x); top: var(--caret-y);
+  width: 1px; height: 1.2em; background: var(--ink); pointer-events: none;
+}
 .git-diff[data-diff-mode] .no-newline { color: var(--muted); padding-left: calc(var(--number-width) + .5ch); font-style: italic; }
 .git-diff[data-diff-mode="hunks"] > div > span:not(.hunk-end) { border-inline: 1px solid var(--line); }
 .git-diff[data-diff-mode="hunks"] .hunk {

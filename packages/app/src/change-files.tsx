@@ -176,7 +176,7 @@ export function ChangeFiles({ project, files, all, jump, readOnly, tree, side, s
     const readable = readableChange(file);
     const other = counterpart(all, file, side);
     const hint = other ? t(stage ? 'viewStagedSide' : 'viewWorkingSide') : t('partialIndex');
-    return <div className="change-row" key={id}>
+    return <div className="change-row change-file" key={id}>
       <InlineTip label={file.old ? file.old + ' → ' + path : path}>
       <button className="file-entry" {...menu.bind(id)} ref={selected === path ? target : undefined}
         disabled={file.blocked} aria-pressed={selected === path} onClick={() => open(path)}>

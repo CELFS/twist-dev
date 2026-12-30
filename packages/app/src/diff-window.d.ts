@@ -12,4 +12,5 @@ export function showDiff(
   navigate: (actions: DiffNavigation) => void,
   ready: (search: DiffSearch) => void,
   path: string,
+  copyFailed: () => void,
 ): Promise<void>;

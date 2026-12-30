@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useContext, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ArrowRightLeft, ChevronDown, ChevronUp, FileText, RefreshCw, Rows3, WrapText, X } from 'lucide-react';
 import { routes } from '@twist/core';
 import { workspaceRequest } from '@twist/client';
@@ -10,6 +10,7 @@ import { EditorPath } from './editor-path';
 import { WorktreeSource, type SourceLink } from './worktree-source';
 import { showDiff, type DiffNavigation, type DiffSearch } from './diff-window.js';
 import { DiffFind } from './diff-find';
+import { CommandWorkspace } from './context-menu';
 
 const modeKey = 'twist.diffMode';
 let sessionMode: HistoryMode | undefined;
@@ -70,6 +71,7 @@ export function DiffView({ id, file, side, history, name, close, wrapped, toggle
 } & ({ file: Change; side: ChangeSide; history?: never; name?: never } |
   { history: HistorySelection; name: string; file?: never; side?: never })) {
   const { t } = useLocale();
+  const { notify } = useContext(CommandWorkspace)!;
   const output = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const [error, setError] = useState('');
@@ -129,13 +131,14 @@ export function DiffView({ id, file, side, history, name, close, wrapped, toggle
         setOldPath(result.oldPath);
       }
       return result;
-    }), position.current, fail, button.current!, { emptyFile, noDiff, noNewline }, navigate, setSearch, path)
+    }), position.current, fail, button.current!, { emptyFile, noDiff, noNewline }, navigate, setSearch, path,
+      () => notify('copyFailed', '', id))
       .then(() => { if (!controller.signal.aborted) setLoading(false); }, fail);
     return () => {
       controller.abort();
       target.replaceChildren();
     };
-  }, [id, path, fileId, stamp, side, history, retry, mode, canSwitch, noDiff, emptyFile, noNewline]);
+  }, [id, path, fileId, stamp, side, history, retry, mode, canSwitch, noDiff, emptyFile, noNewline, notify]);
   return <div className="editor-panel">
     <div className="editor-bar diff-bar">
       {history && <strong className="accent max-w-1/2 truncate" title={name + ' · ' + history.label}>{name} · {history.label}</strong>}

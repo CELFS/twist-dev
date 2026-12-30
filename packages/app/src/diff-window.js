@@ -1,3 +1,5 @@
+import { focusDiffLines } from './diff-lines.ts';
+
 const overscan = 12;
 const maxHeight = 16000000;
 
@@ -27,7 +29,7 @@ function rowLayout(total, height) {
   return { top, measure, rowAt };
 }
 
-export async function showDiff(output, signal, load, position, fail, wrapButton, labels, navigate, ready, path) {
+export async function showDiff(output, signal, load, position, fail, wrapButton, labels, navigate, ready, path, copyFailed) {
   const first = await load(0, '', signal);
   if (signal.aborted) return;
   const { total, pageSize, version } = first;
@@ -70,6 +72,8 @@ export async function showDiff(output, signal, load, position, fail, wrapButton,
     if (result.version !== version || result.total !== total || result.page !== page) throw Error('staleGit');
     return result;
   }
+  const paintCaret = output.dataset.diffMode ? focusDiffLines(output, signal, first,
+    async page => pages.get(page) ?? readPage(page, signal), copyFailed) : undefined;
   ready({
     async *scan(abort) {
       for (let page = 0; page * pageSize < total; page++) {
@@ -220,6 +224,7 @@ export async function showDiff(output, signal, load, position, fail, wrapButton,
     const ratio = scale();
     const top = offset / ratio;
     for (const span of box.children) span.style.top = (layout.top(Number(span.dataset.row)) + top - offset) + 'px';
+    paintCaret?.();
     output.scrollTop = top;
     if (selected !== undefined) selectedTop = output.scrollTop;
     if (!wrapped && wrappedPosition) wrappedPosition.top ??= output.scrollTop;
