@@ -10,6 +10,7 @@ import { installationOutput } from './installation-output.ts';
 import { terminalProcesses } from './terminal-processes.ts';
 import headless from '@xterm/headless';
 import serializer from '@xterm/addon-serialize';
+import { terminalScrollback } from '@twist/core';
 import en from '../../../packages/i18n/src/en.json' with { type: 'json' };
 import zh from '../../../packages/i18n/src/zh.json' with { type: 'json' };
 import type { ConsoleFrame, Language, TerminalSession } from '@twist/types';
@@ -80,7 +81,7 @@ async function stopShell(info: TerminalSession, shell: IPty, exited: () => boole
 
 function createSession(info: TerminalSession, changed: () => void, remove: (final?: Promise<Screen>) => void, service?: ServiceBinding, previous?: Screen) {
   const size = previous ? { cols: previous.cols, rows: previous.rows } : { cols: 100, rows: 24 };
-  const screen = new headless.Terminal({ ...size, scrollback: 2000, allowProposedApi: true });
+  const screen = new headless.Terminal({ ...size, scrollback: terminalScrollback, allowProposedApi: true });
   const snapshot = new serializer.SerializeAddon();
   screen.loadAddon(snapshot);
   // Restore rendered cells only. The fresh shell receives no history or pending input.

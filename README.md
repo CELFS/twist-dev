@@ -209,7 +209,7 @@ Choose **Standalone terminal** or the terminal button on a project or worktree. 
 
 - Select a terminal tab to join its live session from the browser or desktop. Both windows can type into the same shell. The shared screen fits the smaller viewport. Use **+** to create another session and choose its starting directory.
 - The eraser and **Clear terminal view** remove earlier output from the current view, including scrollback. The current input line stays in place. Other live windows keep their output. Cleared shell history is excluded from the next restart.
-- Switching tabs, hiding the panel, or disconnecting a window leaves the shell running. Reconnecting restores the screen and up to 2,000 lines of scrollback. **End session** stops the shell for all connected windows. Stopping the local service ends all sessions.
+- Switching tabs, hiding the panel, or disconnecting a window leaves the shell running. Reconnecting restores the screen and up to 10,000 lines of scrollback. **End session** stops the shell for all connected windows. Stopping the local service ends all sessions.
 - Split the current terminal directly in its working directory when available. Use the split button on another session to show it alongside the current one. Drag a pane title to an edge to arrange panes vertically or horizontally. A line connects grouped sessions in the list. Drag to reorder or choose **Remove from split group** to separate them.
 - Removing a session takes effect immediately in all connected windows. It stops the shell or service and discards pending input. Closing a pane leaves its session running.
 - The terminal runs interactive zsh as the local user with a minimal environment and without user startup files. Only connect trusted clients.

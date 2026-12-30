@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { connectStream, type StreamWrite } from '@twist/client';
+import { terminalScrollback } from '@twist/core';
 import { useLocale } from '@twist/i18n';
 import { ChevronDown, ChevronUp, X } from 'lucide-react';
 import { IconButton } from '@twist/ui';
@@ -69,7 +70,7 @@ export default function TerminalView({ positions, session, exited, floating, sel
     const host = container.current!;
     const fit = new FitAddon();
     const terminal = new Terminal({
-      cursorBlink: !hasExited(), disableStdin: hasExited(), fontFamily: 'ui-monospace, monospace', fontSize: 13, scrollback: 2000,
+      cursorBlink: !hasExited(), disableStdin: hasExited(), fontFamily: 'ui-monospace, monospace', fontSize: 13, scrollback: terminalScrollback,
       allowProposedApi: false, allowTransparency: false,
       theme: { background: '#0d1015', foreground: '#e8edf4', cursor: '#6de3c3', selectionBackground: '#395571' },
     });
