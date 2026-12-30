@@ -1,26 +1,54 @@
 <p align="center">
-  <img src="apps/web/public/twist-dev.svg" width="128" alt="Twist Dev icon">
+  <img src="apps/web/public/twist-dev.svg" width="80" alt="Twist Dev icon">
 </p>
 
 <h1 align="center">Twist Dev</h1>
 
-<p align="center">Twist Dev is a local development workspace for the browser and desktop. Both clients use the same React interface and connect to one local service.</p>
+<p align="center">A local workspace for managing Git worktrees, running development servers and reviewing changes across projects. Use it on your desktop or in your browser.</p>
 
-## Open the workspace on macOS
+[Download and install](#download-and-install) · [Get started](#get-started) · [User guide](#user-guide) · [Build from source](#build-from-source) · [MIT License](LICENSE)
 
-1. Open **Twist Dev.app**. If you have the ZIP, extract it first. The app starts the local service automatically.
-2. Use **Desktop ⇄ Browser** in the top bar to continue in your default browser. Use **Browser ⇄ Desktop** to return to the app.
-3. Choose **Add project** and select a trusted folder or workspace file. Projects stay stopped until you start or preview them.
+## Why Twist Dev?
 
-While the service is running, you can also open [127.0.0.1:4311](http://127.0.0.1:4311) directly. Closing the desktop window leaves active projects, terminals and other clients running. See [Package for macOS](#package-for-macos) for build and shutdown commands.
+I often work on several projects at once. Every time I switched repositories, I’d find myself asking the same questions. Which branch am I on? Which terminal is running the server? Which browser tab shows the page I just changed? When a fix came back for another round of review, I had to piece it all together again.
 
-## Open the workspace on Windows
+I built Twist Dev so I could keep just the projects I’m working on in view. I can tuck away panels to make room for the code and save memory by running only the servers I need. When I come back to a fix, I can check the diff, reopen the affected page and repeat the steps I saved with my feedback.
 
-Run the x64 installer and open **Twist Dev**. The installer is unsigned. The app includes Node.js and uses Windows PowerShell for terminals. Add Git and your project's package manager to PATH. Choose **Add project** or drop folders and workspace files on the desktop app.
+I’ve enjoyed building Twist Dev. I hope it makes it easier for you to pick up where you left off, too.
 
-Desktop and browser share the same local service. Workspace data lives in `%LOCALAPPDATA%\Twist Dev\workspace`. Use **Quit completely** before uninstalling from Windows Settings.
+## Highlights
 
-## Workbench
+- **Projects and worktrees.** Keep a short list in Focus. See each checkout’s branch, port and service status together.
+- **Git and editing.** Compare staged and unstaged changes, inspect a line’s history and jump to the commit that changed it.
+- **Shared terminals.** Split panes or switch between desktop and browser while the same local service keeps your shells running.
+- **Page reviews.** Open the same path across selected projects, record what went wrong and revisit the steps after a fix.
+
+![A partially staged file in Twist Dev with Git history for a single line in the read-only diff](docs/images/partial-staging.png)
+
+## Download and install
+
+**0.1.76 is planned as the first stable open-source release of Twist Dev under the [MIT License](LICENSE).** Check [GitHub Releases](https://github.com/CELFS/twist-dev/releases) for available builds and installation notes. Choose the download for your operating system and CPU under **Assets**.
+
+On a **Mac with Apple silicon**, download the ZIP ending in `-mac-arm64.zip`, extract it and open **Twist Dev.app**. The app includes Node.js and starts the local service automatically. Make sure Git and your project’s package manager are on your PATH.
+
+**Coming from 0.1.75?** The only app download for [v0.1.75](https://github.com/CELFS/twist-dev/releases/tag/v0.1.75) is an Apple silicon ZIP. The app is ad hoc signed and has no Apple notarization. It cannot update itself. When a release that supports in-app updates becomes available, quit the old app and install the new one manually. After that, follow the prompts in the app when it offers an update.
+
+The [Windows x64 build instructions](#package-for-windows-x64) cover creating an installer from source.
+
+## Get started
+
+1. Choose **Add project** and select a trusted folder or `.code-workspace` file. Adding a project leaves its services stopped.
+2. Check the branch and [service settings](#running-services). Choose **Open in browser** to start a configured service and preview the page. Open the project terminal to run commands in that checkout.
+3. Select the branch to inspect changes in **Git**. To check a page across projects, choose **Review**, select the projects and path, then choose **Open selected**.
+4. Use **Switch to Browser** or **Switch to Desktop** in the top bar to continue in the other client. You can also open [the local workspace](http://127.0.0.1:4311) while the service is running.
+
+## User guide
+
+[Projects](#projects-and-worktrees) · [Git and files](#git-and-files) · [Services](#running-services) · [Reviews](#reviewing-multiple-projects) · [Notes](#project-notes) · [Terminals](#terminals) · [Local data](#local-data)
+
+This guide covers the source code for the upcoming 0.1.76 release. The v0.1.75 download predates the line history and compact commit details shown above, the fix that preserves wrapped input when clearing the terminal, and the links that underline on hover in terminal output.
+
+### Workbench
 
 The workspace shows the host, operating system, CPU architecture, Node.js version, and number of connected browser and desktop clients. Language, theme, panel sizes, and panel visibility sync across connected windows.
 
@@ -42,7 +70,7 @@ Use the gear button to change the language or theme. Use the three panel buttons
 | Bottom panel | ⌘J | Ctrl+J |
 | Right sidebar | ⌘⌥B | Ctrl+Alt+B |
 
-## Projects and worktrees
+### Projects and worktrees
 
 On macOS, choose **Add project** and select one or more local folders or a `.code-workspace` file. On desktop you can also drop folders and workspace files onto the project list. Review the paths, Git roots and branches in the drop area. Choose a group and add the available folders in one step. Duplicate and unavailable entries are marked and excluded. The importer reads local folder entries only. Adding a project leaves its services stopped.
 
@@ -61,7 +89,8 @@ When you add a subfolder, files, terminals and commands use that folder. Git sho
 Select the branch in a project row to open **Git**. The sidebar lists staged, unstaged, and conflicting files for that checkout. Use the status bar branch menu to switch branches in place or open the worktree using a branch. Compatible local edits follow the switch. Resolve conflicting edits and save drafts in other windows first. Project settings can highlight main in orange.
 
 - Use **+** to stage the current file and **−** to unstage it while keeping the working copy. A partially staged file appears in both groups. The buttons beside the group counts apply to all eligible entries in that group.
-- Select a file to view its diff. Use the two-way arrow in the toolbar to switch between hunks and the full file in staged changes, unstaged changes or commit history. The file and pencil icon opens the current working copy. The service streams the patch and returns pages of 128 display rows. The viewer renders the visible rows with a small margin.
+- Select a file to view its diff. Use the two-way arrow in the toolbar to switch between hunks and the full file in staged changes, unstaged changes or commit history. The file and pencil icon opens the current working copy.
+- Click a line in a read-only diff to see its history. Removed lines show the earlier version. Added and unchanged lines use the newer version. Hover over the hint for a compact view of the commit, author, time and original file location. Select the short hash to copy the full one, or open the commit diff or graph. Uncommitted lines have no commit links.
 - Both diff views use the editor’s syntax colors for supported languages. Search matches stay visible when you switch themes.
 - In the Git sidebar, project list, history and status bar, select the count or arrow to pull (↓) or push (↑). Use the commit graph for read-only comparisons. Refresh reads local data. Fetch updates tracking information for the selected remote. Hover or focus the remote actions to see the last fetch time, the pull target and the push destination with its own counts. When the working tree is clean, **Sync Changes** is available only for one unambiguous direction with matching upstream and push targets.
 - Discard restores the listed tracked files from the index and moves the listed untracked files to the Trash or Recycle Bin after confirmation. Staged versions stay intact. Unstage protected paths before committing here.
@@ -108,14 +137,14 @@ Projects with a `dev` script of exactly `next dev` receive an available port sta
 
 For a custom service, select a package manager, script, and listening port in project settings. The service runs the selected script without extra arguments. Check the script, hooks, and network binding before starting it. Changes to package scripts require another review in settings.
 
-Choose **Start** on a project row to run its service or **Open in browser** to start it if needed and open the selected preview page. Choose **Stop** to end a managed service. Memory shows the listening process's resident size in MiB. External listeners with a verified directory can be opened but cannot be stopped from the workbench. Closing a window keeps managed services running. Stopping the local service ends its managed process groups.
+Choose **Start** on a project row to run its service or **Open in browser** to start it if needed and open the selected preview page. Choose **Stop** to end a managed service. Memory shows the listening process's resident size in MiB. External listeners with a verified directory can be opened but cannot be stopped from the workbench. Stopping the local service ends its managed process groups.
 
 ### Reviewing multiple projects
 
 Choose **Review** to select projects by group or individually. The project list filter does not change this selection. Only main projects with a configured service participate in group actions. Individual project and worktree open buttons use the same page and language as the review panel.
 
 - Choose **Home** or enter a path such as `/about/?tab=info`. The default page language has no prefix. Other languages add their code before the path.
-- **Open selected** starts stopped services as needed and reuses verified listeners. The local service processes up to two projects at a time and asks macOS to open each page in the default browser without bringing the browser forward. Browser settings determine tab placement.
+- **Open selected** starts stopped services as needed and reuses verified listeners. The local service processes up to two projects at a time. On desktop, your preview preference controls whether the browser comes to the foreground. Browser settings determine tab placement.
 - **Start selected** starts services without opening pages. **Stop selected** cancels pending previews and stops managed services for the selection. **Stop all managed services** includes worktrees. External services and terminal sessions are left running.
 - Expand a checklist and choose a page under a check to select its projects and page. Opening the pages is a separate action. Checked points and page selections stay in this window until reload or a change to review settings.
 
@@ -148,7 +177,7 @@ Add trusted projects first. Check the suggested matches by folder name and selec
 
 Checks can reference groups, individual sites, or both. Each project is selected once. Use an empty `versions` array when there is no checklist. **Export JSON** saves the review definitions without local project bindings. Review names, folder names, paths and notes before sharing the file.
 
-#### Project notes
+### Project notes
 
 Open **Notes** in the right sidebar. The selected sidebar tab stays the same across projects. Choose **Current project** or **All projects** to scope the list and its count. Use the pencil to edit a card in place, or click the body to open it in an editor tab. Editing a note keeps it in its original project.
 
@@ -156,7 +185,7 @@ Write a new note for the selected project at the bottom. The editor grows from a
 
 Search by content or group by **Created** or **Updated**. An older journal date can be edited and does not establish when a note was created. The sidebar menu opens archived notes, image notes, workflows and the weekly report. Choose **Collect notes** to copy or download selected notes or blocks as Markdown in selection order. Images are embedded. Private notes stay out of this selection and the weekly report.
 
-#### Page reviews and preflight checks
+### Page reviews and preflight checks
 
 Open a release in **Review**. Use the page icon to visit a sample or expand the row for its prerequisites, steps, expected results and sources. **Not started**, **In progress** and **Completed** apply to the whole row. Save feedback in **Focus review** and use the linked capture notebook to add screenshots. Keep an issue in progress through rework and retesting. Only a person marks it completed. Earlier feedback and retest events remain in the history.
 
@@ -215,23 +244,26 @@ For automatic Next.js worktrees, review the target and branch before confirming 
 Choose **Standalone terminal** or the terminal button on a project or worktree. Check the starting directory before launching a shell. Standalone sessions start in your home folder unless you choose a different default in terminal settings. A changed default applies to new sessions only.
 
 - Select a terminal tab to join its live session from the browser or desktop. Both windows can type into the same shell. The shared screen fits the smaller viewport. Use **+** to create another session and choose its starting directory.
-- The eraser and **Clear terminal view** remove earlier output from the current view, including scrollback. The current input line stays in place. Other live windows keep their output. Cleared shell history is excluded from the next restart.
+- The eraser and **Clear terminal view** remove earlier output and scrollback from this window. At the macOS zsh prompt, even a command that wraps across several lines keeps its prompt, text and cursor position. Other live windows keep their output. Cleared output stays out of the next restored session.
+- Hover over an HTTP or HTTPS URL or a uniquely matched workspace path to underline it. Hold Command on macOS or Ctrl on Windows to see a hand pointer, then click to open the link. A file path such as `src/index.ts:12:4` opens at the specified line and column. A folder expands in the file tree. A plain click leaves the link closed.
 - Switching tabs, hiding the panel, or disconnecting a window leaves the shell running. Reconnecting restores the screen and up to 10,000 lines of scrollback. **End session** stops the shell for all connected windows. Stopping the local service ends all sessions.
 - Split the current terminal directly in its working directory when available. Use the split button on another session to show it alongside the current one. Drag a pane title to an edge to arrange panes vertically or horizontally. A line connects grouped sessions in the list. Drag to reorder or choose **Remove from split group** to separate them.
 - Removing a session takes effect immediately in all connected windows. It stops the shell or service and discards pending input. Closing a pane leaves its session running.
-- The terminal runs interactive zsh as the local user with a minimal environment and without user startup files. Only connect trusted clients.
+- Terminals run as the local user. macOS uses interactive zsh with a minimal environment and without user startup files. Windows uses Windows PowerShell. Only connect trusted clients.
 - **Run tasks** opens the corresponding service or installation output in **Terminal**. When a service stops, its tab shows the final output and status, then accepts shell commands. Starting the service again opens a new tab. The commit graph button in each Git project row opens its history.
 - **Restore open terminals and output on startup** is on by default in **Workspace preferences**. After a normal quit or restart, open shells start in their last working directory with previous output above a new prompt. Commands are never replayed. Service output also ends with a fresh shell prompt. Services stay stopped until you start them again. Removing a session deletes its history.
 
-## Requirements
+## Build from source
 
-- macOS for development and local desktop packaging
-- Node.js 24.22.1 or a newer 24.x release
+### Requirements
+
+- macOS with the Xcode Command Line Tools for development and local desktop packaging
+- Node.js 24.22.1 or a newer 24.x release with Node.js headers
 - pnpm 10.34.7
 
 Run the following commands from the repository root.
 
-## Development
+### Development
 
 Install the dependencies and start the local service and Vite together.
 
@@ -250,7 +282,7 @@ pnpm dev:desktop
 
 The desktop app checks the local service before opening its window. The first launch may need to download the Electron binary.
 
-### Check synchronization
+#### Check synchronization
 
 1. Open the browser and desktop clients. The connection counts should reflect both windows.
 2. Open workspace preferences and switch from English to Simplified Chinese. The other window should update without a refresh.
@@ -258,7 +290,7 @@ The desktop app checks the local service before opening its window. The first la
 4. Resize a sidebar and hide the bottom panel. Both clients should reflect the changes.
 5. Close and reopen a client. The service keeps running and restores the saved preferences.
 
-## Run a local build
+### Run a local build
 
 Stop the development processes with Ctrl+C before starting the built service. Both modes use port `4311`. Build once, then launch the desktop app.
 
@@ -269,7 +301,7 @@ pnpm start:desktop
 
 The desktop command starts the service in the background or reuses the running build. Open [the web app](http://127.0.0.1:4311) to connect to the same workspace. Closing every window leaves the service running.
 
-### Manage the service
+#### Manage the service
 
 | Command | Behavior |
 | --- | --- |
@@ -282,7 +314,7 @@ Stop the background service before switching to development mode or replacing a 
 
 `pnpm build` checks TypeScript and builds the web app, local service, and Electron main process. Run `pnpm typecheck` for a type check alone.
 
-## Package for Windows x64
+### Package for Windows x64
 
 On macOS, use the Node.js version in `.nvmrc`, Clang and a Rust toolchain with LLD.
 
@@ -290,9 +322,11 @@ On macOS, use the Node.js version in `.nvmrc`, Clang and a Rust toolchain with L
 pnpm package:win
 ```
 
-The build verifies the Windows Node.js and Electron downloads, compiles the process helper and creates an unsigned per-user NSIS installer under `dist/<version>/`. Test installation, PowerShell, service restart and uninstall on Windows x64.
+The build verifies the Windows Node.js and Electron downloads, compiles the process helper and creates an unsigned per-user NSIS installer under `dist/<version>/`.
 
-## Package for macOS
+To test the installer on Windows x64, run it and open **Twist Dev**. The app includes Node.js. Add Git and your project's package manager to PATH. Try adding a folder, opening a PowerShell terminal and restarting the service. Workspace data lives in `%LOCALAPPDATA%\Twist Dev\workspace`. Use **Quit completely** before uninstalling from Windows Settings.
+
+### Package for macOS
 
 Run the following from the workspace root on a Mac using the official Node.js distribution with its license file. The build uses the current Node.js executable and CPU architecture.
 
@@ -300,13 +334,13 @@ Run the following from the workspace root on a Mac using the official Node.js di
 pnpm package:mac
 ```
 
-The `dist` directory contains an application bundle and a ZIP. The local build uses an ad hoc signature and has no Apple notarization. Quit the desktop app and stop its background service before replacing the bundle.
+The build prints the paths to the launcher, application bundle and ZIP. Use `dist/current/Twist Dev.app` to launch the current local build. The app bundle and ZIP are under `dist/<version>/`. The local build uses an ad hoc signature and has no Apple notarization. Quit the desktop app and stop its background service before replacing the bundle.
 
 Open **Twist Dev** to start the packaged service. Open [the workspace](http://127.0.0.1:4311) in a browser to join it. The app includes its own Node.js runtime, web assets and terminal helper. Git and project package managers must be available on the host.
 
 The packaged service stores its workspace under `~/Library/Application Support/Twist Dev/workspace`. Source builds keep their own workspace in `local/`. Both use the same port, so stop one before starting the other. Installing an update leaves the packaged workspace in place.
 
-Choose **Restart Twist Dev** in the app menu or About to end the workspace’s terminals, running commands and managed services in one step. Unsubmitted terminal input is discarded. **Restart and install** uses the same checks. Save edits in all connected windows first. Pending writes, installations and workspace transfers must finish before the app can restart. Connected browsers reconnect when the service returns.
+Choose **Restart Twist Dev** in the app menu or About to end the workspace’s terminals, running commands and managed services in one step. Unsubmitted terminal input is discarded. Save edits in all connected windows first. Pending writes, installations and workspace transfers must finish before the app can restart. Connected browsers reconnect when the service returns.
 
 Closing the last desktop window ends idle shells and stops managed services. Active shell commands and unsubmitted input still block an ordinary quit. If another client is connected, closing the window leaves the workspace running.
 
@@ -314,7 +348,7 @@ After the last client disconnects, the packaged background service checks for wo
 
 Opening a different build replaces an idle packaged service, even when both builds have the same version number. If the service is busy, the app alerts you and keeps the existing workspace available. Finish the work, close all clients and reopen the new app after the service exits. For older builds without idle detection, stop the old service manually once.
 
-To check or stop the packaged service, run these commands from the folder containing `Twist Dev.app`. Stopping the service ends its managed processes and terminal sessions.
+To check or stop the packaged service, run these commands from the folder containing the actual app bundle. For the local launcher, use `dist/current/build/`. Stopping the service ends its managed processes and terminal sessions.
 
 ```sh
 runtime="$PWD/Twist Dev.app/Contents/Resources/runtime"
@@ -322,7 +356,7 @@ runtime="$PWD/Twist Dev.app/Contents/Resources/runtime"
 "$runtime/bin/node" "$runtime/apps/server/dist/cli.js" stop
 ```
 
-## Workspace layout
+### Workspace layout
 
 | Path | Role |
 | --- | --- |
@@ -337,7 +371,7 @@ runtime="$PWD/Twist Dev.app/Contents/Resources/runtime"
 | `packages/platform` | Browser and desktop identification |
 | `packages/i18n` | English and Simplified Chinese resources |
 
-## Local data
+### Local data
 
 The service listens on `127.0.0.1:4311`. During development, Vite forwards API requests and WebSocket connections from port `4312`. The command line uses a private Unix socket at `local/twist-dev.sock` to check status and stop the service.
 
@@ -346,3 +380,9 @@ Language, theme, layout, project paths, groups, display order, service settings,
 With terminal restoration enabled, the local database stores terminal screens between shutdown and the next connection. Output may contain sensitive information. Session order and split layout are stored in each client. Only attached clients receive terminal output.
 
 See the [changelog](CHANGELOG.md) for updates.
+
+## License
+
+Twist Dev is released under the [MIT License](LICENSE). Copyright © 2026 CELFS.
+
+Third-party components retain their own licenses and copyright notices.

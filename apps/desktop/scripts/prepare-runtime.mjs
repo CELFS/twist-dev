@@ -16,7 +16,7 @@ export async function prepare({ app, runtime, version, arch, productName, releas
   await copyFile(join(desktop, 'dist/main.cjs'), join(app, 'main.cjs'));
   await copyFile(join(desktop, 'dist/preload.cjs'), join(app, 'preload.cjs'));
   await writeFile(join(app, 'package.json'), JSON.stringify({
-    name: 'twist-dev', productName, version, main: 'main.cjs', private: true,
+    name: 'twist-dev', productName, version, main: 'main.cjs', private: true, license: 'MIT',
     description: 'A local development workspace for browser and desktop.',
   }));
   const bin = join(runtime, 'bin');
@@ -30,6 +30,7 @@ export async function prepare({ app, runtime, version, arch, productName, releas
     execFileSync('/usr/bin/strip', ['-x', node]);
     execFileSync('/usr/bin/codesign', ['--force', '--sign', '-', node]);
   }
+  await copyFile(join(root, 'LICENSE'), join(runtime, 'LICENSE'));
   await copyFile(resolve(dirname(process.execPath), '../LICENSE'), join(runtime, 'LICENSE.node'));
   await cp(join(root, 'apps/web/dist'), join(runtime, 'apps/web/dist'), { recursive: true });
 
