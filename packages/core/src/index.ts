@@ -32,6 +32,10 @@ export const languages = ['en', 'zh'] as const satisfies readonly Language[];
 export const clockModes = ['off', 'fullscreen', 'always'] as const satisfies readonly ClockMode[];
 export const clients = ['web', 'desktop'] as const satisfies readonly ClientKind[];
 
+export function githubRepositoryName(name: string) {
+  return /^[a-zA-Z0-9._-]{1,100}$/.test(name) && name !== '.' && name !== '..' && !/\.git$/i.test(name);
+}
+
 export const defaultLayout: Layout = {
   left: 244, right: 268, bottom: 208,
   leftOpen: true, rightOpen: true, bottomOpen: true,

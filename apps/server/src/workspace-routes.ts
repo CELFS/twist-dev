@@ -121,7 +121,7 @@ export function workspaceRoutes(app: FastifyInstance, registry: () => ReturnType
         if (Object.keys(data).length !== keys.length + 1 || keys.some(k => !Object.hasOwn(data, k))) return reply.code(400).send();
       }
       const mutate = !git && (action === 'create' || action === 'move' || action === 'copy');
-      const write = git ? !['viewChanges', 'viewUndo', 'viewGraph', 'viewBranches', 'viewDiff', 'viewHistory', 'viewHistoryRefs',
+      const write = git ? !['viewChanges', 'viewGitHub', 'viewUndo', 'viewGraph', 'viewBranches', 'viewDiff', 'viewHistory', 'viewHistoryRefs',
         'viewFileHistory', 'viewLineBlame', 'viewHistoryFiles', 'viewHistoryDiff', 'viewHistorySource'].includes(action) : mutate || action === 'save';
       const remote = git && data.remote && (action === 'fetchRemote' || action === 'pullBranch' || action === 'pullRebase' ||
         action === 'pushBranch' || action === 'publishBranch') ?
@@ -164,7 +164,7 @@ export function workspaceRoutes(app: FastifyInstance, registry: () => ReturnType
             observe(id, action === 'list' ? path : dirname(path));
           }
           return result;
-        }, git && (action === 'commitStaged' || action === 'undoCommit' || action === 'switchBranch' ||
+        }, git && (action === 'commitStaged' || action === 'undoCommit' || action === 'switchBranch' || action === 'publishGitHub' ||
           action === 'createBranch' || action === 'mergeBranch' || action === 'stashChanges') ? { action } : remote);
       } catch (error) {
         if (!git && ['read', 'readDeclaration', 'inspect', 'reveal'].includes(action) && (error as NodeJS.ErrnoException).code === 'ENOENT') {
@@ -178,7 +178,7 @@ export function workspaceRoutes(app: FastifyInstance, registry: () => ReturnType
           const rows = registry().snapshot();
           const owner = rows.find(p => p.id === id);
           const family = owner?.parent ?? id;
-          const shared = git && ['fetchRemote', 'pullBranch', 'pullRebase', 'pushBranch', 'publishBranch', 'commitStaged', 'undoCommit', 'revertCommit', 'switchBranch',
+          const shared = git && ['fetchRemote', 'pullBranch', 'pullRebase', 'pushBranch', 'publishBranch', 'publishGitHub', 'commitStaged', 'undoCommit', 'revertCommit', 'switchBranch',
             'createBranch', 'mergeBranch', 'stashChanges'].includes(action);
           for (const p of rows) {
             if (p.id !== id && !(shared && (p.parent ?? p.id) === family) &&

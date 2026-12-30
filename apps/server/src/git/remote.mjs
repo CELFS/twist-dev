@@ -8,7 +8,7 @@ function requireTarget(condition, message = 'remoteChanged') {
   if (!condition) throw new TargetError(message);
 }
 
-async function config(git, key) {
+export async function config(git, key) {
   try {
     const values = (await git(['config', '--null', '--get-all', key])).split('\0');
     values.pop();
@@ -142,7 +142,7 @@ async function ancestor(git, from, to) {
   }
 }
 
-export async function runRemote(request, git, inspect, checkAdditions) {
+export async function runRemote(request, git, inspect, checkAdditions, publication) {
   const { action, remote:name, version } = request;
   const rebase = action === 'pullRebase';
   const pull = action === 'pullBranch' || rebase;
@@ -184,16 +184,19 @@ export async function runRemote(request, git, inspect, checkAdditions) {
     const mapping = await config(git, 'remote.' + name + '.fetch');
     requireTarget(mapping.some(spec => ['refs/heads/*:refs/remotes/' + name + '/*', ref + ':' + tracking].includes(spec.replace(/^\+/, ''))),
       'noMapping');
-    requireTarget(await advertised(git, name, ref) === null, 'alreadyPublished');
+    const network = publication?.network ?? git;
+    requireTarget(await advertised(network, name, ref) === null, 'alreadyPublished');
+    await publication?.verify();
     await verify();
     // 空期望值只允许创建引用，即使检查后远端刚出现同名分支也不能更新它。
-    const result = await git(['-c', 'remote.' + name + '.mirror=false', 'push', '--porcelain', '--no-follow-tags',
+    const result = await network(['-c', 'remote.' + name + '.mirror=false', 'push', '--porcelain', '--no-follow-tags',
       '--recurse-submodules=no', '--force-with-lease=' + ref + ':', '--', name, target.oid + ':' + ref]);
     requireTarget(result.split('\n').some(line => line.startsWith('*\t') && line.split('\t')[1]?.endsWith(':' + ref)),
       'publishUnknown');
     try {
-      requireTarget(await advertised(git, name, ref) === target.oid);
+      requireTarget(await advertised(network, name, ref) === target.oid);
       requireTarget((await git(['rev-parse', '--verify', tracking])).trim() === target.oid);
+      await publication?.verify();
       await verify(target.binding);
       await git(['branch', '--set-upstream-to=' + tracking, '--', target.head]);
     } catch {

@@ -1,9 +1,10 @@
 import { execFile } from 'node:child_process';
 import { createHash, hash } from 'node:crypto';
 import { access, constants, copyFile, link, lstat, mkdir, mkdtemp, open, realpath, rename, rm, unlink } from 'node:fs/promises';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { promisify } from 'node:util';
 import { remoteActions, remoteState, runRemote, undoRemotes, TargetError } from './remote.mjs';
+import { githubAccount, githubEnvironment, publishGitHub } from './github.mjs';
 import { locateRepository, repository, noLinks } from '../directories.ts';
 import { trashFile, trashTarget } from '../platform.ts';
 import { graphCounts } from './graph-relations.mjs';
@@ -40,8 +41,14 @@ function gitCommand(args, index) {
   ] };
 }
 
-export async function git(cwd, args, index, { message, input = message, timeout = 5000, signal, localOnly, readRemote } = {}) {
+export async function git(cwd, args, index, { message, input = message, timeout = 5000, signal, localOnly, readRemote, github } = {}) {
   const { env, argv } = gitCommand(args, index);
+  if (github) {
+    githubEnvironment(env);
+    env.GIT_ALLOW_PROTOCOL = github;
+    if (github === 'https') argv.unshift('-c', 'http.followRedirects=false', '-c', 'credential.helper=',
+      '-c', 'credential.https://github.com.helper=!gh auth git-credential');
+  }
   if (readRemote) env.GIT_ALLOW_PROTOCOL = 'https:http:ssh:file';
   if (localOnly) {
     env.GIT_ALLOW_PROTOCOL = '';
@@ -671,6 +678,8 @@ changeActions.add('viewHistoryFiles');
 changeActions.add('viewHistoryDiff');
 changeActions.add('viewHistorySource');
 changeActions.add('viewUndo');
+changeActions.add('viewGitHub');
+changeActions.add('publishGitHub');
 changeActions.add('undoCommit');
 changeActions.add('revertCommit');
 for (const action of remoteActions) changeActions.add(action);
@@ -1499,6 +1508,41 @@ async function checkRebaseAdditions(tree, paths) {
   }
 }
 
+async function githubOperation(project, tree, request, signal) {
+  const write = request.action === 'publishGitHub';
+  check(!writing.has(tree.common), 'repositoryBusy');
+  const release = write && lockRepository(tree);
+  const local = args => git(tree.cwd, args, undefined, { signal, localOnly:true });
+  const network = (args, github) => git(tree.cwd, args, undefined, { github, timeout:30000 });
+  async function inspect(bound = false) {
+    const current = await worktree(project, signal);
+    check(current.key === tree.key && !current.prefix);
+    await checkOperation(current);
+    const state = await status(current, signal, undefined, true);
+    check(state.head !== '(detached)' && state.head !== 'HEAD', 'detached');
+    check(objectId.test(state.oid), 'githubNoCommit');
+    check(historyVersion(current, state) === request.version);
+    check(!state.files.some(file => file.conflict), 'operationPending');
+    check(await local(['remote']) === (bound ? 'origin\n' : ''), 'remoteChanged');
+    return { tree:current, state };
+  }
+  try {
+    await inspect();
+    if (!write) {
+      const { login, proof } = await githubAccount(request, signal);
+      await inspect();
+      return { login, proof, name:basename(tree.root) };
+    }
+    await publishGitHub(request, local, network, inspect);
+    return {};
+  } catch (error) {
+    if (error instanceof TargetError) throw new ChangeError(error.message);
+    throw error;
+  } finally {
+    if (release) release();
+  }
+}
+
 async function remoteOperation(project, tree, request) {
   const release = lockRepository(tree);
   try {
@@ -1613,6 +1657,11 @@ export async function projectChanges(project, request, signal = new AbortControl
       }
     }
     if (action === 'viewChanges' && Object.hasOwn(request, 'version')) keys.push('version');
+    if (action === 'viewGitHub' || action === 'publishGitHub') {
+      keys.push('projectVersion', 'version');
+      check(request.projectVersion === project.version && /^[a-f0-9]{64}$/.test(request.version));
+      if (action === 'publishGitHub') keys.push('name', 'visibility', 'login', 'proof');
+    }
     if (remoteActions.has(action)) keys.push('remote', 'version');
     if (action === 'commitStaged') keys.push('message', 'version');
     if (action === 'viewLineBlame') {
@@ -1674,6 +1723,7 @@ export async function projectChanges(project, request, signal = new AbortControl
     check(Object.keys(request).length === keys.length && keys.every(k => typeof request[k] === 'string'), 'invalidRequest');
     if (action === 'viewDiff') return await viewDiff(project, request, signal);
     const tree = await worktree(project, signal);
+    if (action === 'viewGitHub' || action === 'publishGitHub') return await githubOperation(project, tree, request, signal);
     if (action === 'viewUndo') {
       const { proof } = await undoSnapshot(project, tree, request, false, signal);
       return { proof };

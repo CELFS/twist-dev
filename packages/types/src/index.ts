@@ -205,7 +205,7 @@ export interface Project {
   changeCounts?: { staged: number; changes: number };
   fetchedAt?: number;
   gitBusy?: boolean;
-  gitProgress?: { action: 'commitStaged' | 'undoCommit' | 'switchBranch' | 'createBranch' | 'mergeBranch' | 'stashChanges' } | { action: Extract<GitAction, { remote: string }>['action']; remote: string };
+  gitProgress?: { action: 'commitStaged' | 'undoCommit' | 'switchBranch' | 'createBranch' | 'mergeBranch' | 'stashChanges' | 'publishGitHub' } | { action: Extract<GitAction, { remote: string }>['action']; remote: string };
   tracking?: { upstream: string; ahead: number; behind: number };
   unpublished?: boolean;
   needsInstall: boolean;
@@ -387,6 +387,7 @@ export interface LocalBranch {
   checkout?: string; create?: boolean; unavailable?: boolean;
 }
 export type GitAction =
+  | { action: 'publishGitHub'; name: string; login: string; proof: string; visibility: 'private' | 'public'; version: string; projectVersion: string }
   | { action: 'createBranch'; name: string; checkout: string; target: string; version: string; projectVersion: string }
   | { action: 'mergeBranch'; target: string; noFastForward: string; version: string; projectVersion: string }
   | { action: 'stashChanges'; message: string; untracked: string; keepIndex: string; version: string; projectVersion: string }

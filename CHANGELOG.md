@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.75
+
+- Publish a local Git repository with no remotes to GitHub from the Git panel.
+- Review the signed-in account and edit the repository name before choosing private or public. Only the current branch is pushed and set to track its upstream.
+
 ## 0.1.74
 
 - Check JavaScript and TypeScript syntax and TypeScript types as you edit, including unsaved drafts.

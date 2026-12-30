@@ -12,6 +12,7 @@ import { ChangeFiles, ChangeViewButton, type ChangeActions } from './change-file
 import { DiscardDialog } from './discard-dialog';
 import { useCommitHistory } from './git-history';
 import { useGitRemote } from './git-remote';
+import { GitHubPublish } from './github-publish';
 import { useCommitMessage } from './commit-message';
 import { DirectionButton, trackedAction, useRebasePrompt, type Direction } from './git-directions';
 
@@ -34,11 +35,12 @@ export const progressLabels = {
   createBranch: 'graphCreating', mergeBranch: 'graphMerging', stashChanges: 'graphStashing',
   switchBranch: 'switchingBranch', undoCommit: 'undoingCommit',
   commitStaged: 'committing', pushBranch: 'pushing', pullBranch: 'pulling', pullRebase: 'rebasing',
-  fetchRemote: 'fetchingRemote', publishBranch: 'publishing',
+  fetchRemote: 'fetchingRemote', publishBranch: 'publishing', publishGitHub: 'publishing',
 };
 
 function progressOf(write?: Write): Project['gitProgress'] {
   const action = write?.action;
+  if (action?.action === 'publishGitHub') return { action: action.action };
   if (action?.action === 'createBranch' || action?.action === 'mergeBranch' || action?.action === 'stashChanges')
     return { action: action.action };
   if (action?.action === 'commitStaged' || action?.action === 'switchBranch' || action?.action === 'undoCommit') return { action: action.action };
@@ -318,6 +320,9 @@ export function GitPanel({ git, openRoot, selected, open, openFile, editingPaths
     request.version === target.version && request.destination === destination;
   const input = useCommitMessage(history, git.message, git.edit);
   const canCommit = !stale && !input.composing && !input.loading && status?.commit && input.value.trim();
+  const github = !scope?.scoped && project && status?.remote?.targets.length === 0 && !progress &&
+    <GitHubPublish key={JSON.stringify([project.id, project.version, status.history])} project={project} status={status}
+      disabled={stale || !git.enabled || status.files.some(file => file.conflict)} run={run} />;
   return <div className="source-panel git-changes custom-scrollbar">
     <div className="source-tools">
       <strong className="flex min-w-0 items-center gap-1">
@@ -399,9 +404,11 @@ export function GitPanel({ git, openRoot, selected, open, openFile, editingPaths
               pending.ahead && t('outgoingCommits', { count: pending.ahead }),
             ].filter(Boolean).join(' ') })}
           </button> :
+          github && !status.files.length && status.hash ? github :
           <button type="submit" className="action primary" disabled={!canCommit}>
             <Check size={14} />{t('commitStaged')}
           </button>}
+        {(!!status.files.length || !status.hash) && github}
       </form>}
       {(['conflict', 'staged', 'changes'] as const).map(side => <Group project={git.project!.id} key={side} side={side} readOnly={scope?.scoped}
         tree={git.tree} editingPaths={editingPaths} openFile={openFile} restore={confirmRestore} pending={action}
