@@ -94,6 +94,9 @@
 .graph-line > .icon-button { height: 20px; width: 24px; }
 .graph-line time, .graph-line code { font-size: 11px; font-variant-numeric: tabular-nums; }
 .graph-pills { display: flex; align-items: center; flex: none; width: max-content; gap: 4px; font-size: 11px; padding: 1px; }
+.graph-sheet[data-sized-description] .graph-pills { flex-shrink: 1; min-width: 0; overflow-x: auto; }
+.graph-pills.no-scrollbar { scrollbar-width: none; }
+.graph-sheet[data-sized-description] .graph-pills + .graph-node { min-width: 56px; }
 .graph-branch[data-kind="remote"] { --ref-color: var(--graph-1); }
 .graph-branch[data-kind="local"] { --ref-color: var(--graph-3); }
 .graph-branch[data-kind="current"] { --ref-color: var(--accent); }

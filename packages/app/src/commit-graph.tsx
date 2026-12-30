@@ -386,7 +386,7 @@ export function CommitGraph({ memory, project, history, paused, open, saved, lin
                   </svg>
                   <div className="graph-description" {...menu.bind(entry)}>
                     {outgoing?.has(entry.oid) && <OutgoingIcon />}
-                    {!!entry.labels.length && <div ref={fitLabels} className="graph-pills">
+                    {!!entry.labels.length && <div ref={fitLabels} className="graph-pills no-scrollbar">
                       {entry.labels.toSorted((a, b) => priority(a) - priority(b)).map(label => {
                         const key = label.kind + '/' + label.name;
                         const branch = branches.labels.get(key);

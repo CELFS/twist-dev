@@ -192,12 +192,14 @@ export function GraphTable({ children, sizes, resize, revision }: {
   const widths = columns.map(([key, initial]) => preview?.key === key ? preview.width : sizes[key] ?? initial);
   const bookmark = 30;
   const base = columns.reduce((sum, [, initial]) => sum + initial, bookmark);
-  if (!sizes.graphDescription && preview?.key !== 'graphDescription') widths[1] = widths[1]! + Math.max(0, width - base);
-  const descriptionMin = columns[1][2] + (labels && labels.revision === revision ? labels.width : 0);
-  widths[1] = Math.max(descriptionMin, widths[1]!);
+  const automatic = !sizes.graphDescription && preview?.key !== 'graphDescription';
+  const fitWidth = columns[1][2] + (labels && labels.revision === revision ? labels.width : 0);
+  const descriptionMin = Math.min(192, fitWidth);
+  widths[1] = automatic ? Math.max(fitWidth, widths[1]! + Math.max(0, width - base))
+    : Math.max(descriptionMin, widths[1]!);
   const total = widths.reduce((a, b) => a + b, bookmark);
   return <div ref={outer} className="graph-table custom-scrollbar">
-    <div id={id} className="graph-sheet" style={{ width: Math.max(total, width),
+    <div id={id} className="graph-sheet" data-sized-description={!automatic || undefined} style={{ width: Math.max(total, width),
       '--graph-columns': widths.map(n => n + 'px').join(' ') + ' ' + bookmark + 'px' } as React.CSSProperties}>
       <div className="graph-columns">
         {columns.map(([key, , min], i) => <div key={key}>
