@@ -10,6 +10,7 @@ import type { Git } from './git-panel';
 import { useGitRemote } from './git-remote';
 
 export interface GraphActionsProps {
+  checkoutNewBranch: boolean; saveCheckout: (checked: boolean) => void;
   git: Git; projects: Project[]; drafts: boolean; openGit: () => void; jump?: (id: number) => void;
 }
 
@@ -59,7 +60,7 @@ export function GraphActions(props: Props) {
   </div>;
 }
 
-function OperationPanel({ git, projects, jump, project, status, drafts, branches, panel, ready, show }: Props & {
+function OperationPanel({ git, checkoutNewBranch, saveCheckout, projects, jump, project, status, drafts, branches, panel, ready, show }: Props & {
   project: Project; status: GitStatus; panel: Panel; ready: boolean; show: (panel?: Panel) => void;
 }) {
   const { t } = useLocale();
@@ -67,7 +68,7 @@ function OperationPanel({ git, projects, jump, project, status, drafts, branches
   const [name, rename] = useState('');
   const [source, choose] = useState<string>();
   const [folder, setFolder] = useState<string>();
-  const [checkout, switchAfter] = useState(false);
+  const [checkout, switchAfter] = useState(checkoutNewBranch);
   const [noFastForward, forceCommit] = useState(false);
   const [untracked, include] = useState(false);
   const [keepIndex, keep] = useState(false);
@@ -117,7 +118,10 @@ function OperationPanel({ git, projects, jump, project, status, drafts, branches
             options={options} onChange={choose} />}
         {selected && <code className="muted">{selected.oid.slice(0, 8)}</code>}
       </div>
-      {create ? <label><input type="checkbox" checked={checkout} onChange={e => switchAfter(e.target.checked)} />{t('graphCheckout')}</label> :
+      {create ? <label><input type="checkbox" checked={checkout} onChange={e => {
+        switchAfter(e.target.checked);
+        saveCheckout(e.target.checked);
+      }} />{t('graphCheckout')}</label> :
         <label><input type="checkbox" checked={noFastForward} onChange={e => forceCommit(e.target.checked)} />{t('graphMergeCommit')}</label>}
     </>;
   } else if (panel === 'graphStash') {

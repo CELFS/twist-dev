@@ -30,6 +30,7 @@ function Workspace({ client }: { client: ClientKind }) {
     <TooltipProvider delayDuration={0}>
       <Workbench client={client} reviewForeground={reviewForeground} ticket={ticket} state={connected ? state : undefined}
         layout={pendingLayouts.reduce<Layout>((next, patch) => ({ ...next, ...patch }), layout)}
+        saveCheckout={checkoutNewBranch => update.mutate({ checkoutNewBranch })}
         save={saveLayout} settings={settings}
         status={showOutput => <>
           {update.isError && <span className="error truncate" role="alert">{t('saveFailed')}</span>}

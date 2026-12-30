@@ -284,6 +284,7 @@ export async function createService(database: string, dev: boolean, clientsChang
         properties: {
           language: { enum: languages },
           resetConfirmations: { const: true },
+          checkoutNewBranch: { type: 'boolean' },
           autoSave: { type: 'boolean' },
           restoreTerminals: { type: 'boolean' },
           theme: { enum: themes },

@@ -66,6 +66,7 @@ const useView = create<{
 }>(() => ({ width: window.innerWidth, height: window.innerHeight }));
 
 interface WorkbenchProps {
+  saveCheckout: (checked: boolean) => void;
   state?: WorkspaceSnapshot;
   layout: Layout;
   client: ClientKind; reviewForeground: boolean;
@@ -75,7 +76,7 @@ interface WorkbenchProps {
   save: (change: Partial<Layout>) => void;
 }
 
-export function Workbench({ state: original, layout: shared, client, reviewForeground, ticket, settings, status, save: saveShared }: WorkbenchProps) {
+export function Workbench({ state: original, layout: shared, client, reviewForeground, ticket, settings, status, saveCheckout, save: saveShared }: WorkbenchProps) {
   const [space, setSpace] = useState<(Resolved & { name: string })>();
   const home = useRef<WorkspacePanels | undefined>(undefined);
   const registered = original?.projects ?? [];
@@ -842,7 +843,8 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
             </p>}
             {graphActive && graph && current && git.status && <Suspense fallback={<Loading label={t('loading')} />}>
               <CommitGraph key={graphKey + handoff} project={current}
-                actions={{ git, projects, drafts: blocked(current.id), openGit: () => select(current.id, 'git'),
+                actions={{ git, projects, checkoutNewBranch: !!state?.preferences.checkoutNewBranch, saveCheckout,
+                  drafts: blocked(current.id), openGit: () => select(current.id, 'git'),
                   jump: search.disabled || replacing ? undefined : id => select(id, undefined, 'resume') }}
                 paused={git.busy || git.stale} history={git.status?.history}
                 link={sourceLink} memory={memory} saved={memory.graphFile} open={next => {
