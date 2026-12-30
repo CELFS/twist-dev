@@ -10,7 +10,7 @@ import { installationOutput } from './installation-output.ts';
 import { terminalProcesses } from './terminal-processes.ts';
 import headless from '@xterm/headless';
 import serializer from '@xterm/addon-serialize';
-import { terminalDirectories, terminalScrollback } from '@twist/core';
+import { terminalCommands, terminalDirectories, terminalScrollback } from '@twist/core';
 import en from '../../../packages/i18n/src/en.json' with { type: 'json' };
 import zh from '../../../packages/i18n/src/zh.json' with { type: 'json' };
 import type { ConsoleFrame, Language, TerminalSession } from '@twist/types';
@@ -86,8 +86,11 @@ function createSession(info: TerminalSession, changed: () => void, remove: (fina
   screen.loadAddon(snapshot);
   // Restore rendered cells only. The fresh shell receives no history or pending input.
   const directories = terminalDirectories(screen, previous?.text ? '' : info.path);
+  const commands = terminalCommands(screen);
+  const completed: NonNullable<ReturnType<typeof commands.add>>[] = [];
   if (previous?.text) screen.write(previous.text + '\x1b[0m\r\n', () => {
     directories.restore(previous.directories);
+    for (const row of previous.commands ?? []) commands.add(row);
     directories.add(directories.cursor(), info.path);
   });
   let boundary: ReturnType<typeof screen.registerMarker>;
@@ -125,14 +128,35 @@ function createSession(info: TerminalSession, changed: () => void, remove: (fina
     const start = boundary && !boundary.isDisposed ? boundary.line : 0;
     const end = lineOpen ? (prompt && !prompt.isDisposed ? prompt.line : lineStart()) - 1 : buffer.baseY + buffer.cursorY;
     const text = end < start ? '' : snapshot.serialize({ range: { start, end }, excludeModes: true, excludeAltBuffer: true });
-    return { type: 'screen', text, cols: screen.cols, rows: screen.rows, directories: directories.snapshot(start, end) };
+    return { type: 'screen', text, cols: screen.cols, rows: screen.rows, directories: directories.snapshot(start, end),
+      commands: commands.snapshot(start, end + 1) };
   }
   const viewers = new Map<Send, { owner: string | Send; ready: boolean; size?: Size }>();
   const audience = () => new Set([...viewers.values()].map(view => view.owner)).size;
   const marker = randomBytes(16).toString('hex');
-  const windowsPrompt = "function global:prompt { $p = $executionContext.SessionState.Path.CurrentLocation.Path; " +
-    "[Console]::Write(([char]27).ToString() + ']633;" + marker + ":cwd:' + $p + [char]7 + [char]27 + ']633;" +
-    marker + ":idle' + [char]7); 'PS ' + $p + '> ' }";
+  // The host reader returns only after editing. Keep PSReadLine in charge of input,
+  // and capture PowerShell success before any prompt code changes $?.
+  const windowsPrompt = `
+    function global:Write-TwistMarker($value) {
+      [Console]::Write(([char]27).ToString() + ']633;${marker}:' + $value + [char]7)
+    }
+    if (Test-Path Function:PSConsoleHostReadLine) {
+      $global:TwistReader = $function:PSConsoleHostReadLine
+      function global:PSConsoleHostReadLine {
+        $line = & $global:TwistReader
+        if (![string]::IsNullOrWhiteSpace($line)) { Write-TwistMarker 'start' }
+        return $line
+      }
+    }
+    function global:prompt {
+      $ok = $?
+      if ($ok) { Write-TwistMarker 'end:0' } else { Write-TwistMarker 'end:1' }
+      $p = $executionContext.SessionState.Path.CurrentLocation.Path
+      Write-TwistMarker ('cwd:' + $p)
+      Write-TwistMarker 'idle'
+      'PS ' + $p + '> '
+    }
+  `;
   const shell = service?.child ?? (windows ? pty.spawn(powershell,
     ['-NoLogo', '-NoProfile', '-NoExit', '-EncodedCommand', Buffer.from(windowsPrompt, 'utf16le').toString('base64')],
     { ...size, cwd: info.path, name: 'xterm-256color' }) : pty.spawn('/bin/zsh', ['-d', '-i'], {
@@ -148,6 +172,7 @@ function createSession(info: TerminalSession, changed: () => void, remove: (fina
   let revision = 0;
   let editing = false;
   let lineOpen = false;
+  let running: { start: typeof prompt; output: typeof prompt; tail?: number } | undefined;
   const changes: { marker: ReturnType<typeof directories.add>; path: string }[] = [];
   // A builtin can run without a child process. Never infer an interactive shell is idle from ps alone.
   // ZLE reports an empty primary input buffer independently of the prompt or paste mode.
@@ -156,6 +181,37 @@ function createSession(info: TerminalSession, changed: () => void, remove: (fina
     screen.parser.registerOscHandler(windows ? 633 : 6971, data => {
       if (!data.startsWith(marker + ':')) return false;
       const state = data.slice(marker.length + 1);
+      if (state === 'tail') {
+        const buffer = screen.buffer.active;
+        if (running && buffer.type === 'normal' && buffer.cursorX > 0) {
+          // Count cells from the logical line start so resizing cannot include zsh's padding.
+          let cells = buffer.cursorX;
+          for (let row = directories.cursor(); row > 0 && buffer.getLine(row)?.isWrapped; row--) {
+            const pad = buffer.getLine(row)?.getCell(0)?.getWidth() === 2 && !buffer.getLine(row - 1)?.getCell(screen.cols - 1)?.getChars();
+            cells += screen.cols - Number(pad);
+          }
+          running.tail = cells;
+        }
+        return true;
+      }
+      if (state === 'start' || /^end:\d+$/.test(state)) {
+        const buffer = screen.buffer.active;
+        if (buffer.type === 'normal' && buffer.cursorX === 0) {
+          if (state === 'start') {
+            running?.output?.dispose();
+            running = { start: prompt, output: mark(directories.cursor()) };
+            lineOpen = editing = false;
+            return true;
+          }
+          if (running?.start && !running.start.isDisposed && running.output && !running.output.isDisposed) {
+            const entry = commands.add([running.start.line, running.output.line, directories.cursor(), state !== 'end:0', running.tail]);
+            if (entry) completed.push(entry);
+          }
+        }
+        running?.output?.dispose();
+        running = undefined;
+        return true;
+      }
       if (!windows && state === 'prompt') {
         // ZLE can redraw the prompt on a different row after the terminal reflows.
         drawnPrompt?.dispose();
@@ -174,6 +230,10 @@ function createSession(info: TerminalSession, changed: () => void, remove: (fina
       }
       if (state !== 'idle' && state !== 'pending' && state !== 'busy') return false;
       if (state === 'busy') {
+        if (drawnPrompt && !drawnPrompt.isDisposed) {
+          prompt?.dispose();
+          prompt = mark(drawnPrompt.line);
+        }
         drawnPrompt?.dispose();
         drawnPrompt = undefined;
       }
@@ -236,7 +296,10 @@ function createSession(info: TerminalSession, changed: () => void, remove: (fina
       if (exited && !service) return;
       buffered -= text.length;
       if (changes.length) changed();
-      emit({ type: 'output', text, directories: changes.length ? changes.splice(0).map(({ marker, path }) =>
+      const cursor = directories.cursor();
+      emit({ type: 'output', text, commands: completed.length ? completed.splice(0).filter(item => commands.entries.has(item))
+        .map(({ start, output, end, failed, tail }) => [start.line - cursor, output.line - cursor, end.line - cursor, failed, tail]) : undefined,
+        directories: changes.length ? changes.splice(0).map(({ marker, path }) =>
         [Math.max(0, marker?.line ?? 0) - directories.cursor(), path]) : undefined });
       if (!service) tail = (tail + text.slice(-erase.length)).slice(-erase.length);
       if (resizePending) queueResize();
@@ -335,7 +398,8 @@ function createSession(info: TerminalSession, changed: () => void, remove: (fina
         view.ready = true;
         const start = cleared.get(viewer)?.line;
         const text = visibleScreen(start);
-        send({ type: 'screen', text, cols: screen.cols, rows: screen.rows, directories: directories.snapshot(start ?? 0) });
+        send({ type: 'screen', text, cols: screen.cols, rows: screen.rows, directories: directories.snapshot(start ?? 0),
+          commands: commands.snapshot(start) });
       });
       return {
         clearHistory() {

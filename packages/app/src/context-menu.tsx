@@ -1,6 +1,6 @@
 import { createContext, useContext, useLayoutEffect, useState } from 'react';
 import {
-  Clipboard, ClipboardPaste, Copy, CopyX, Eraser, FileDiff, FilePlus2, Files, FileSymlink, Folder, FolderInput, FolderSearch,
+  ArrowUp, ArrowDown, CircleAlert, FoldVertical, Clipboard, ClipboardPaste, Copy, CopyX, Eraser, FileDiff, FilePlus2, Files, FileSymlink, Folder, FolderInput, FolderSearch,
   FolderTree, GitBranch, GitGraph, History, Link, Pencil, Pin, PinOff, Scan, Search, Settings, Terminal, TextCursorInput, X,
 } from 'lucide-react';
 import { workspaceRequest } from '@twist/client';
@@ -19,13 +19,15 @@ const icons = {
   copyName: Copy, copyEntryName: TextCursorInput, copyRelativePath: Link, copyAbsolutePath: Clipboard,
   openFolder: Folder, showInFinder: FolderSearch, contextOpenDiff: FileDiff, contextOpenFile: FileSymlink,
   contextCopy: Copy, contextPaste: ClipboardPaste, editorSelectAll: Scan, searchOutput: Search,
+  previousCommand: ArrowUp, nextCommand: ArrowDown, failedCommand: CircleAlert,
+  selectCommandOutput: Scan, copyCommandOutput: Copy, foldCommandOutput: FoldVertical,
   clearScreen: Eraser, close: X,
 };
 
 type MenuContext = Exclude<CommandContext, 'editor' | 'text'>;
 type Actions = Partial<Record<(typeof contextCommands)[MenuContext][number], (() => void) | false>>;
 const clipboardCommands = new Set<keyof Actions>([
-  'copyEntryName', 'copyRelativePath', 'copyAbsolutePath', 'copyName', 'contextCopy',
+  'copyCommandOutput', 'copyEntryName', 'copyRelativePath', 'copyAbsolutePath', 'copyName', 'contextCopy',
   'copyFullHash', 'copyShortHash', 'copySubject', 'copyCommitLine',
 ]);
 type Anchor = { target: HTMLElement; left: number; top: number };

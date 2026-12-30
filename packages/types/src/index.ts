@@ -445,12 +445,13 @@ export type ConsoleAction =
   | { action: 'choose' | 'home' }
   | ({ action: 'attach' } & StreamTarget);
 
+export type TerminalCommand = [start: number, output: number, end: number, failed: boolean, tail?: number | null];
 export type TerminalDirectory = [row: number, path: string];
 export type ConsoleFrame =
   | { type: 'exit' }
-  | { type: 'screen'; text: string; cols: number; rows: number; directories?: TerminalDirectory[] }
+  | { type: 'screen'; text: string; cols: number; rows: number; directories?: TerminalDirectory[]; commands?: TerminalCommand[] }
   | { type: 'resize'; cols: number; rows: number }
-  | { type: 'output'; text: string; directories?: TerminalDirectory[] };
+  | { type: 'output'; text: string; directories?: TerminalDirectory[]; commands?: TerminalCommand[] };
 
 export type NoteBlock = { kind: 'text' | 'mark' | 'image' | 'task' | 'checked' | 'code'; value: string };
 export interface WorkflowStep {

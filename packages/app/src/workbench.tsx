@@ -964,7 +964,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
                 else save({ bottomOpen: false });
               }}><X size={15} /></IconButton></>} tabs={[
               { id: 'terminal', label: t('terminal'), icon: Terminal, content: bottomVisible && state &&
-                <TerminalNavigation value={{ projects, review: state.review, foreground: reviewForeground, open: openTerminalPath }}>
+                <TerminalNavigation value={{ platform: state.runtime.platform, projects, review: state.review, foreground: reviewForeground, open: openTerminalPath }}>
                   {output.terminal}
                 </TerminalNavigation> },
               { id: 'tasks', label: t('runTasks'), icon: Activity, content: tasks.length ?

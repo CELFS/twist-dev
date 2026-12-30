@@ -11,7 +11,8 @@ export const contextCommands = {
   history: ['contextOpenDiff', ...locations],
   editor: [...editing, ...locations, 'save', 'editorCommands', 'editorLastEdit'],
   text: editing,
-  terminal: ['contextCopy', 'contextPaste', 'editorSelectAll', 'searchOutput', 'clearScreen'],
+  terminal: ['contextCopy', 'contextPaste', 'editorSelectAll', 'searchOutput', 'clearScreen',
+    'previousCommand', 'nextCommand', 'failedCommand', 'selectCommandOutput', 'copyCommandOutput', 'foldCommandOutput'],
 } as const;
 
 export type CommandContext = keyof typeof contextCommands;

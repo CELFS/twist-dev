@@ -2,10 +2,12 @@ import { useContext, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import { connectStream, type StreamWrite } from '@twist/client';
-import { terminalDirectories, terminalScrollback } from '@twist/core';
+import { terminalCommands, terminalDirectories, terminalScrollback } from '@twist/core';
 import { useLocale } from '@twist/i18n';
 import { ChevronDown, ChevronUp, X } from 'lucide-react';
 import { IconButton } from '@twist/ui';
+import { TerminalHistory } from './terminal-history';
+import { useTerminalPicker } from './terminal-picker';
 import { useTerminalMenu } from './terminal-menu';
 import { terminalLinks } from './terminal-links';
 import { TerminalNavigation } from './terminal-paths';
@@ -40,8 +42,14 @@ export default function TerminalView({ positions, session, exited, floating, sel
   const position = useRef<TerminalPosition>({ session });
   const search = useRef<HTMLInputElement>(null);
   const screen = useRef<Terminal>(undefined);
-  const menu = useTerminalMenu(screen, session, controls, selected, floating, exited);
-  const { canPaste } = menu;
+  const menu = useTerminalMenu(screen, session, controls, selected, floating, exited, onFocus);
+  const { canPaste, history, showHistory } = menu;
+  const { choose, picker } = useTerminalPicker();
+  const wasReading = useRef(false);
+  useEffect(() => {
+    if (wasReading.current && !history && selected && !floating) screen.current?.focus();
+    wasReading.current = !!history;
+  }, [history, selected, floating]);
   const [match, setMatch] = useState({ index: 0, count: 0 });
   function find(value: string, index = 0) {
     setQuery(value);
@@ -82,7 +90,8 @@ export default function TerminalView({ positions, session, exited, floating, sel
     screen.current = terminal;
     terminal.open(host);
     const directories = terminalDirectories(terminal);
-    const removeLinks = terminalLinks(terminal, directories.at, current);
+    const commands = menu.commands.current = terminalCommands(terminal);
+    const removeLinks = terminalLinks(terminal, directories.at, current, choose);
     const prompt = animatePrompt(terminal);
     if (isSelected() && !isFloating() && (document.activeElement === document.body ||
       document.activeElement?.closest('.terminal-workspace, .console-tools'))) terminal.focus();
@@ -128,6 +137,8 @@ export default function TerminalView({ positions, session, exited, floating, sel
       } else if (frame.type === 'screen') {
         restoring = true;
         ready = false;
+        showHistory(undefined);
+        commands.clear();
         terminal.reset();
         terminal.resize(frame.cols, frame.rows);
         send = transmit;
@@ -135,6 +146,7 @@ export default function TerminalView({ positions, session, exited, floating, sel
         terminal.write(frame.text, () => {
           if (disposed || send !== transmit) return;
           directories.restore(frame.directories);
+          for (const item of frame.commands ?? []) commands.add(item);
           if (saved.query !== undefined) find(saved.query, saved.index);
           if (saved.top !== undefined && terminal.buffer.active.type === 'normal') terminal.scrollToLine(saved.top);
           restoring = false;
@@ -151,6 +163,9 @@ export default function TerminalView({ positions, session, exited, floating, sel
         if (!disposed && send === transmit && frame.directories) {
           for (const [offset, path] of frame.directories) directories.add(directories.cursor() + offset, path);
         }
+        if (!disposed && send === transmit && frame.commands) {
+          for (const item of frame.commands) commands.add(item, directories.cursor());
+        }
         transmit(['ack', frame.text.length]);
       });
     }, value => {
@@ -160,11 +175,13 @@ export default function TerminalView({ positions, session, exited, floating, sel
     controls.current.set(session, {
       clear() {
         if (!ready || disposed || terminal.buffer.active.type !== 'normal') return;
+        showHistory(undefined);
+        commands.clear();
         clearViewport(terminal);
         if (!hasExited() && !ended) send?.(['clear']);
       },
       focus() { if (!disposed && !isFloating()) terminal.focus(); },
-      search() { saved.query ??= ''; setQuery(saved.query); search.current?.select(); },
+      search() { showHistory(undefined); saved.query ??= ''; setQuery(saved.query); search.current?.select(); },
       text() { return terminalText(terminal); },
     });
     function write(data: string) {
@@ -220,9 +237,11 @@ export default function TerminalView({ positions, session, exited, floating, sel
     }
   }, [focusRequest, session, controls]);
   return <div className="shell-body" onFocus={onFocus}>
-    <div ref={container} className="shell-screen" {...menu.handlers} />
+    <div ref={container} inert={!!history} className="shell-screen" {...menu.handlers} />
+    {picker}
     {menu.popup}
-    {query !== undefined && <div className="terminal-find find-tools console-tools">
+    {history && <TerminalHistory view={history} close={() => showHistory(undefined)} />}
+    {!history && query !== undefined && <div className="terminal-find find-tools console-tools">
       <label><input type="search" autoFocus={selected && !floating} ref={search} aria-label={t('searchOutput')} placeholder={t('searchOutput')}
         value={query} onChange={event => find(event.target.value)} onKeyDown={event => {
           if (event.nativeEvent.isComposing) return;

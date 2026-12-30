@@ -63,3 +63,16 @@ autoload -Uz add-zle-hook-widget
 add-zle-hook-widget line-init _twist_edit_state
 add-zle-hook-widget line-pre-redraw _twist_edit_state
 add-zle-hook-widget line-finish _twist_finish
+
+# Bracket actual execution, including builtins. Capture $? before other precmd hooks.
+_twist_command_start() {
+  print -rn -- $'\e]6971;'"${_twist_marker}:start"$'\a' > /dev/tty
+}
+_twist_command_end() {
+  local code=$?
+  print -rn -- $'\e]6971;'"${_twist_marker}:end:$code"$'\a' > /dev/tty
+}
+add-zsh-hook preexec _twist_command_start
+precmd_functions=(_twist_command_end $precmd_functions)
+# Report the cursor before zsh fills an unterminated line with its end-of-line mark.
+PROMPT_EOL_MARK=$'%{\e]6971;'"${_twist_marker}:tail"$'\a%}%B%S%#%s%b'

@@ -21,7 +21,7 @@ export function enableEditMenu(window: BrowserWindow, origin: string) {
     const frame = event.senderFrame;
     const text = labels.get(language);
     if (active || !frame || frame !== contents.mainFrame || new URL(frame.url).origin !== origin || !window.isFocused() ||
-      !text || (kind !== 'text' && kind !== 'terminal' && kind !== 'record') || !Array.isArray(enabled) || enabled.length > contextCommands.text.length ||
+      !text || (kind !== 'text' && kind !== 'terminal' && kind !== 'record') || !Array.isArray(enabled) || enabled.length > (kind === 'terminal' ? contextCommands.terminal : contextCommands.text).length ||
       !Number.isFinite(x) || !Number.isFinite(y)) return;
     const commands = kind === 'terminal' ? contextCommands.terminal : contextCommands.text;
     return new Promise<void | ContextCommand>(resolve => {

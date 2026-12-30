@@ -54,7 +54,7 @@ Windows checks for updates only. Install a new version manually from GitHub Rele
 
 [Projects](#projects-and-worktrees) · [Git and files](#git-and-files) · [Services](#running-services) · [Reviews](#reviewing-multiple-projects) · [Notes](#project-notes) · [Terminals](#terminals) · [Local data](#local-data)
 
-This guide covers Twist Dev 0.1.76. The v0.1.75 download predates the line history and compact commit details shown above, the fix that preserves wrapped input when clearing the terminal, and the links that underline on hover in terminal output.
+This guide covers Twist Dev 0.1.77. The v0.1.75 download predates the line history and compact commit details shown above, the fix that preserves wrapped input when clearing the terminal, and the links that underline on hover in terminal output.
 
 ### Workbench
 
@@ -253,7 +253,11 @@ Choose **Standalone terminal** or the terminal button on a project or worktree. 
 
 - Select a terminal tab to join its live session from the browser or desktop. Both windows can type into the same shell. The shared screen fits the smaller viewport. Use **+** to create another session and choose its starting directory.
 - The eraser and **Clear terminal view** remove earlier output and scrollback from this window. At the macOS zsh prompt, even a command that wraps across several lines keeps its prompt, text and cursor position. Other live windows keep their output. Cleared output stays out of the next restored session.
-- Hover over an HTTP or HTTPS URL or a uniquely matched workspace path to underline it. Hold Command on macOS or Ctrl on Windows to see a hand pointer, then click to open the link. A file path such as `src/index.ts:12:4` opens at the specified line and column. A folder expands in the file tree. A plain click leaves the link closed.
+- Hover over an HTTP or HTTPS URL or a matching workspace path to underline it. Hold Command on macOS or Ctrl on Windows to see a hand pointer, then click to open the link. A file path such as `src/index.ts:12:4` opens at the specified line and column. A folder expands in the file tree. A plain click leaves the link closed.
+- A single exact match opens directly. If several projects match or a report uses an unknown project prefix, choose a project and path or cancel. For an unknown prefix, Twist Dev checks the entire remaining path in each workspace project. Even a single suggestion requires confirmation.
+- Drag a file or folder from the file tree into a shell to insert its quoted path at the cursor. Desktop also accepts files and folders from Finder or File Explorer. Press Enter yourself when ready.
+- Right-click a completed command or its output to jump between commands, find a failed command, select or copy its output, or fold it in a read-only snapshot of this pane. Use the disclosure arrows to toggle individual outputs. Choose **Back to terminal** or press Esc to resume typing. Live output continues in the background.
+- Command actions require shell markers and a complete command in scrollback. They are unavailable for unmarked logs, including service output, or after the command scrolls out of history.
 - Switching tabs, hiding the panel, or disconnecting a window leaves the shell running. Reconnecting restores the screen and up to 10,000 lines of scrollback. **End session** stops the shell for all connected windows. Stopping the local service ends all sessions.
 - Split the current terminal directly in its working directory when available. Use the split button on another session to show it alongside the current one. Drag a pane title to an edge to arrange panes vertically or horizontally. A line connects grouped sessions in the list. Drag to reorder or choose **Remove from split group** to separate them.
 - Removing a session takes effect immediately in all connected windows. It stops the shell or service and discards pending input. Closing a pane leaves its session running.

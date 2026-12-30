@@ -8,10 +8,11 @@ export interface TerminalPath {
   point?: { lineNumber: number; column: number };
 }
 type Candidate = { project: Project; path: string };
-type Target = Candidate & { directory: boolean };
+export type Target = Candidate & { directory: boolean };
 export interface TerminalWorkspace {
   projects: Project[];
   review: ReviewSettings;
+  platform: string;
   foreground: boolean;
   open(target: Target, point?: TerminalPath['point']): void;
 }
@@ -21,7 +22,7 @@ function slash(path: string) {
   return path.replaceAll('\\', '/');
 }
 
-function candidates(value: string, cwd: string, { projects, review }: TerminalWorkspace) {
+function candidates(value: string, cwd: string, { projects, review }: TerminalWorkspace, suffix = false) {
   const path = slash(value).replace(/\/$/, '');
   const roots = new Map(projects.map(project => [slash(project.path).replace(/\/$/, ''), project]));
   const found = new Map<string, Candidate>();
@@ -38,7 +39,12 @@ function candidates(value: string, cwd: string, { projects, review }: TerminalWo
       root = root.slice(0, separator);
     }
   }
-  if (/^(?:[a-z]:)?\//i.test(path)) {
+  if (suffix) {
+    const [prefix, ...rest] = path.split('/');
+    if (!prefix || prefix.includes(':') || prefix.startsWith('.') || !rest.length ||
+      rest.some(part => !part || part.startsWith('.'))) return [];
+    for (const root of roots.keys()) absolute([root, ...rest].join('/'));
+  } else if (/^(?:[a-z]:)?\//i.test(path)) {
     absolute(path);
   } else {
     const [first, ...rest] = path.split('/');
@@ -73,7 +79,7 @@ export async function resolvePath(file: TerminalPath, cwd: string, workspace: Te
   const matches: Target[] = [];
   let uncertain = false;
   async function check() {
-    while (queue.length && !signal.aborted && !uncertain && matches.length < 2) {
+    while (queue.length && !signal.aborted && !uncertain) {
       const item = queue.shift()!;
       try {
         const { directory } = await workspaceRequest<{ directory: boolean | null }>(routes.files, item.project.id,
@@ -84,13 +90,24 @@ export async function resolvePath(file: TerminalPath, cwd: string, workspace: Te
     }
   }
   await Promise.all(Array.from({ length: Math.min(4, queue.length) }, check));
-  if (!signal.aborted && !uncertain && matches.length === 1 && !matches[0]!.project.gitBusy) return matches[0];
+  if (uncertain || signal.aborted) return;
+  if (matches.length === 1) return matches[0]!.project.gitBusy ? undefined : matches[0];
+  if (!matches.length) {
+    // A report may abbreviate its project prefix. Strip only that one segment.
+    queue.push(...candidates(file.path, cwd, workspace, true));
+    await Promise.all(Array.from({ length: Math.min(4, queue.length) }, check));
+  }
+  if (!uncertain && !signal.aborted && matches.some(item => !item.project.gitBusy)) return matches;
 }
 
-export async function openPath(file: TerminalPath, cwd: string, current: () => TerminalWorkspace, signal: AbortSignal) {
-  const workspace = current();
-  const target = await resolvePath(file, cwd, workspace, signal);
-  if (!target) return;
+export type ChoosePath = (targets: Target[], file: TerminalPath, signal: AbortSignal) => Promise<Target | undefined>;
+
+export async function openPath(file: TerminalPath, cwd: string, current: () => TerminalWorkspace,
+  signal: AbortSignal, choose: ChoosePath) {
+  const result = await resolvePath(file, cwd, current(), signal);
+  const target = Array.isArray(result) ? await choose(result, file, signal) : result;
+  if (!target || signal.aborted || !current().projects.some(item => item.id === target.project.id &&
+    item.path === target.project.path && item.state !== 'missing' && !item.gitBusy)) return;
   const { project, path, directory } = target;
   try {
     // The editor reuses its own tab and draft. Never seed it from terminal text.

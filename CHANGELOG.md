@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.77
+
+- Choose between matching workspace paths in terminal output, including reports that abbreviate a project name. Keep line and column information when opening the file.
+- Drag files and folders into a terminal to insert quoted paths without running a command.
+- Jump between completed commands, find failures, select or copy an entire output and fold individual outputs in a read-only history for each pane.
+
 ## 0.1.76
 
 - Introduce the first stable open-source version under the MIT License, with a link to the repository on first launch.

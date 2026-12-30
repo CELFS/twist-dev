@@ -10,14 +10,21 @@ if (process.isMainFrame) {
     drop = event;
     setTimeout(() => { if (drop === event) drop = undefined; }, 0);
   }, true);
+  function takePaths() {
+    const event = drop;
+    drop = undefined;
+    if (!event?.eventPhase || !event.dataTransfer || event.dataTransfer.files.length > 32) return null;
+    return Array.from(event.dataTransfer.files, file => webUtils.getPathForFile(file));
+  }
   contextBridge.exposeInMainWorld('twistProjectDrop', {
     take() {
-      const event = drop;
-      drop = undefined;
-      if (!event?.eventPhase || !event.dataTransfer || event.dataTransfer.files.length > 32) return null;
-      const paths = Array.from(event.dataTransfer.files, file => webUtils.getPathForFile(file));
-      return ipcRenderer.invoke('project-drop', paths);
+      const paths = takePaths();
+      return paths && ipcRenderer.invoke('project-drop', paths);
     },
+  });
+  contextBridge.exposeInMainWorld('twistTerminalDrop', () => {
+    if (drop?.target instanceof Element && drop.target.closest('.shell-screen')) return takePaths();
+    return null;
   });
   if (process.platform === 'darwin') {
     contextBridge.exposeInMainWorld('twistProjectAccess', (action: 'settings' | 'request') => {

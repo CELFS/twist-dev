@@ -1,20 +1,28 @@
 import { useContext, useLayoutEffect, useRef, useState } from 'react';
 import type { Terminal } from '@xterm/xterm';
-import { contextCommands } from '@twist/core';
+import { acceptsPaths, droppedPaths } from './terminal-drop';
+import { TerminalNavigation } from './terminal-paths';
+import { commandActions, type HistoryView } from './terminal-history';
+import { contextCommands, type terminalCommands } from '@twist/core';
 import { useLocale } from '@twist/i18n';
 import { Modal } from '@twist/ui';
 import { CommandWorkspace, copyText, menuAnchor, menuKey, useContextMenu } from './context-menu';
 import type { TerminalControls } from './terminal-panes';
 
 export function useTerminalMenu(screen: React.RefObject<Terminal | undefined>, session: string,
-  controls: React.RefObject<TerminalControls>, selected: boolean, floating: boolean, exited: boolean) {
+  controls: React.RefObject<TerminalControls>, selected: boolean, floating: boolean, exited: boolean,
+  onFocus: () => void) {
   const { t } = useLocale();
   const { notify } = useContext(CommandWorkspace)!;
-  const menu = useContextMenu<string>('terminal');
+  const workspace = useContext(TerminalNavigation)!;
+  const commands = useRef<ReturnType<typeof terminalCommands>>(undefined);
+  const [history, showHistory] = useState<HistoryView>();
+  const menu = useContextMenu<ReturnType<typeof actions>>('terminal');
   const composing = useRef(false);
   const canPaste = useRef<() => boolean>(undefined);
   const request = useRef(0);
   const [pending, ask] = useState<string>();
+  const [drop, setDrop] = useState<{ terminal: Terminal; text: string }>();
   const confirmed = useRef<string>(undefined);
   useLayoutEffect(() => {
     if (!selected || floating || exited) ask(undefined);
@@ -39,6 +47,14 @@ export function useTerminalMenu(screen: React.RefObject<Terminal | undefined>, s
     if (/[\r\n]/.test(text) && (!terminal.modes.bracketedPasteMode || text.includes('\x1b'))) ask(text);
     else terminal.paste(text);
   }
+  // Selecting the destination pane and restoring its editor focus precede the paste.
+  useLayoutEffect(() => {
+    if (!drop) return;
+    setDrop(undefined);
+    if (!selected || exited || floating || history || drop.terminal !== screen.current) return;
+    drop.terminal.focus();
+    paste(drop.terminal, drop.text);
+  }, [drop]);
   async function read() {
     const terminal = screen.current;
     if (!terminal || !writable(terminal)) return;
@@ -48,8 +64,9 @@ export function useTerminalMenu(screen: React.RefObject<Terminal | undefined>, s
       if (request.current === id) paste(terminal, text);
     } catch { if (request.current === id) notify('contextPasteFailed', ''); }
   }
-  function actions(selection: string) {
+  function actions(selection: string, terminal: Terminal, y?: number) {
     return {
+      ...commandActions(terminal, commands.current!, y, text => copyText(text, notify), showHistory),
       contextCopy: !!selection && (() => copyText(selection, notify)),
       contextPaste: !!canPaste.current?.() && !exited && !floating && read,
       editorSelectAll: () => screen.current?.selectAll(),
@@ -64,9 +81,9 @@ export function useTerminalMenu(screen: React.RefObject<Terminal | undefined>, s
     if (!terminal?.textarea || composing.current || floating) return;
     const selection = terminal.getSelection();
     terminal.focus();
-    if (!window.twistEditMenu) return menu.invoke(event, selection, terminal.textarea);
+    const items = actions(selection, terminal, 'clientY' in event && event.clientY ? event.clientY : undefined);
+    if (!window.twistEditMenu) return menu.invoke(event, items, terminal.textarea);
     const { left, top } = menuAnchor(event, terminal.textarea);
-    const items = actions(selection);
     const enabled = contextCommands.terminal.filter(id => items[id]);
     const command = await window.twistEditMenu('terminal', enabled, left, top).catch(() => {
       notify('contextMenuFailed', '');
@@ -77,8 +94,25 @@ export function useTerminalMenu(screen: React.RefObject<Terminal | undefined>, s
     if (run) run();
   }
   return {
-    canPaste,
+    canPaste, commands, history, showHistory,
     handlers: {
+      onDragOverCapture(event: React.DragEvent) {
+        if (!acceptsPaths(event)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        event.dataTransfer.dropEffect = 'copy';
+      },
+      onDropCapture(event: React.DragEvent) {
+        if (!acceptsPaths(event)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        const terminal = screen.current;
+        if (!terminal || floating || exited || history || composing.current || !canPaste.current?.()) return;
+        const text = droppedPaths(event, workspace);
+        if (!text) return notify(window.twistTerminalDrop ? 'invalidDrop' : 'terminalDropTree', '');
+        onFocus();
+        setDrop({ terminal, text });
+      },
       onCompositionStartCapture() { composing.current = true; },
       onCompositionEndCapture() { composing.current = false; },
       onBlur() { request.current++; },
@@ -98,7 +132,7 @@ export function useTerminalMenu(screen: React.RefObject<Terminal | undefined>, s
       },
     },
     popup: <>
-      {menu.popup(actions)}
+      {menu.popup(items => items)}
       {pending && <Modal title={t('contextPaste')} description={t('contextMultiline')}
         closeLabel={t('close')} onDismiss={() => ask(undefined)}>
         <div className="flex justify-end gap-2">

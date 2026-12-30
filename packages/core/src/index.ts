@@ -4,6 +4,7 @@ export * from './homepage.ts';
 export * from './update.ts';
 export * from './context-commands.ts';
 export * from './terminal-directories.ts';
+export * from './terminal-commands.ts';
 export type { DesktopUsage, ProcessUsage, ToolUsage } from '@twist/types';
 
 export const loopback = '127.0.0.1';

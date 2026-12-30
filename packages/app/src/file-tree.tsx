@@ -1,3 +1,4 @@
+import { terminalFileDrag } from './terminal-drop';
 import { Disclosure } from './disclosure';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { ChevronDown } from 'lucide-react';
@@ -78,6 +79,7 @@ export function FileTree({ path, ...tree }: {
   return entries.map(item => {
     const full = path ? path + '/' + item.name : item.name;
     const menu = {
+      ...terminalFileDrag(id, full),
       onContextMenu: (event: React.MouseEvent) => tree.menu(event, full, item.directory),
       onKeyDown: (event: React.KeyboardEvent) => {
         if (menuKey(event)) tree.menu(event, full, item.directory);

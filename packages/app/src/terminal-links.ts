@@ -1,12 +1,12 @@
 import type { ILink, Terminal } from '@xterm/xterm';
-import { openPath, resolvePath, type TerminalWorkspace } from './terminal-paths';
+import { openPath, resolvePath, type ChoosePath, type TerminalWorkspace } from './terminal-paths';
 import { terminalTokens, type Token } from './terminal-tokens';
 
 declare global {
   interface Window { twistTerminalLink?: (href: string, foreground: boolean) => void }
 }
 
-export function terminalLinks(terminal: Terminal, directory: (row: number) => string, current: () => TerminalWorkspace) {
+export function terminalLinks(terminal: Terminal, directory: (row: number) => string, current: () => TerminalWorkspace, choose: ChoosePath) {
   const screen = terminal.element!.querySelector<HTMLElement>('.xterm-screen')!;
   const mac = navigator.platform.startsWith('Mac');
   const modified = (event: KeyboardEvent | MouseEvent) => !event.shiftKey && !event.altKey &&
@@ -119,7 +119,7 @@ export function terminalLinks(terminal: Terminal, directory: (row: number) => st
       else window.open(token.href, '_blank', 'noopener,noreferrer');
     } else {
       jump = new AbortController();
-      void openPath(token.file, cwd(token), current, jump.signal);
+      void openPath(token.file, cwd(token), current, jump.signal, choose);
     }
   }, { capture: true, signal });
   screen.addEventListener('mouseleave', reset, { signal });
