@@ -93,11 +93,27 @@
 .graph-line time, .graph-line code { font-size: 11px; font-variant-numeric: tabular-nums; }
 .graph-pills { display: flex; max-width: 56%; gap: 4px; overflow: auto hidden; scrollbar-width: none; font-size: 11px; padding: 1px; }
 .graph-pills::-webkit-scrollbar { display: none; }
+.graph-pills.graph-strip { max-width: max(76%, calc(100% - 90px)); overflow: hidden; align-items: center; }
+.graph-visible { min-width: 0; display: flex; gap: inherit; align-items: center; overflow: clip; overflow-clip-margin: 1px; }
+.graph-label { flex: none; display: flex; }
+.graph-label[inert] { visibility: hidden; }
+.graph-more { flex: none; }
+.graph-more[data-visible="false"] { position: absolute; visibility: hidden; }
+.graph-more > button { color: var(--accent); background: var(--hover); padding: 0 4px; border-radius: 4px; cursor: pointer; }
+.graph-overflow.popup {
+  position: fixed; inset: auto; margin: 0; max-height: 45dvh; color: var(--ink);
+  padding: 6px; font-size: 12px;
+}
+.graph-overflow:popover-open { display: flex; flex-direction: column; gap: 5px; align-items: flex-start; }
+.graph-overflow .graph-branch { max-width: 100%; }
+.graph-overflow .graph-branch .graph-ref { flex-shrink: 1; }
+.graph-pills .graph-overflow .graph-ref { max-width: 100%; white-space: normal; text-align: left; overflow-wrap: anywhere; }
+.graph-overflow .graph-ref .truncate { white-space: normal; }
 .graph-branch[data-kind="remote"] { --ref-color: var(--graph-1); }
 .graph-branch[data-kind="local"] { --ref-color: var(--graph-3); }
 .graph-branch[data-kind="current"] { --ref-color: var(--accent); }
-.graph-pills > .graph-ref { --ref-color: var(--graph-2); padding-inline: 4px; border-radius: 4px; }
-.graph-pills > :is(.graph-branch, .graph-ref) { background: color-mix(in srgb, var(--ref-color) 12%, transparent); }
+.graph-pills .graph-ref:not(button) { --ref-color: var(--graph-2); padding-inline: 4px; border-radius: 4px; }
+.graph-pills :is(.graph-branch, .graph-ref:not(button)) { background: color-mix(in srgb, var(--ref-color) 12%, transparent); }
 .graph-pills .graph-ref { color: var(--ref-color); max-width: min(142px, 14cqw); }
 .graph-pills .graph-counts button, .graph-pills .graph-relation { padding-block: 0; }
 .graph-heading.graph-toolbar { flex-wrap: nowrap; overflow-x: auto; flex: none; gap: 3px; }

@@ -12,6 +12,7 @@ import { IconButton, Loading, SelectMenu } from '@twist/ui';
 import { ComparisonPicker, HistoryError, OutgoingIcon, outgoingIds } from './git-history';
 import { GraphFiles, type GraphFileView } from './graph-files';
 import { GraphComparison, GraphRef, GraphSync, branchSummary, type Comparison } from './graph-branches';
+import { GraphLabels } from './graph-labels';
 import { GraphActions, type GraphActionsProps } from './graph-actions';
 import { BranchTree, GraphTable, GraphTools } from './graph-browser';
 import { GraphSearch, findCommit } from './graph-search';
@@ -125,6 +126,10 @@ export function CommitGraph({ memory, project, history, paused, open, saved, lin
       summaries: new Map(list.map(item => [item.target, branchSummary(item, t)])),
     };
   }, [data, t, i18n.language]);
+  function priority(label: GraphEntry['labels'][number]) {
+    if (label.kind === 'heads' && label.name === branches.head?.name) return 0;
+    return label.kind === 'remotes' ? 1 : label.kind === 'heads' ? 2 : 3;
+  }
   const head = branches.head?.name ?? (project.branch || project.commit);
   const selected = anchor.base && branches.targets.get(anchor.base);
   const base = !changed && !query.error && selected &&
@@ -379,8 +384,8 @@ export function CommitGraph({ memory, project, history, paused, open, saved, lin
                   </svg>
                   <div className="graph-description" {...menu.bind(entry)}>
                     {outgoing?.has(entry.oid) && <OutgoingIcon />}
-                    {!!entry.labels.length && <div className="graph-pills no-scrollbar">
-                      {entry.labels.map(label => {
+                    {!!entry.labels.length && <GraphLabels>
+                      {entry.labels.toSorted((a, b) => priority(a) - priority(b)).map(label => {
                         const key = label.kind + '/' + label.name;
                         const branch = branches.labels.get(key);
                         return branch ? <GraphRef key={key} branch={branch} head={head} choose={compare} disabled={paused}
@@ -388,7 +393,7 @@ export function CommitGraph({ memory, project, history, paused, open, saved, lin
                             item.upstream?.target === branch.target || branch.upstream?.target === item.target)} /> :
                           <InlineTip key={key} label={label.name}><span className="graph-ref"><Tag size={12} /><span className="truncate">{label.name}</span></span></InlineTip>;
                       })}
-                    </div>}
+                    </GraphLabels>}
                     <InlineTip label={[entry.subject, entry.labels.map(item => item.name).join(' · '),
                       entry.author + ' · ' + dates.full.format(time), entry.oid].filter(Boolean).join('\n')}>
                     <button type="button" className="graph-node" disabled={paused}

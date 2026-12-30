@@ -2,6 +2,7 @@
 
 ## 0.1.69
 
+- Highlight the current branch, remember collapsed folders per project, copy branch names and show shared commit labels and unpublished branches.
 - Start new branches from the current branch by default and browse local and remote branches by folder.
 - Press and hold a Focus row to reorder it independently of Projects.
 - Show checklist group progress, filter by status and resume focused reviews with guarded navigation.

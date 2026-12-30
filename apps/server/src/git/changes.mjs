@@ -854,6 +854,26 @@ function graphSnapshot(tree, state, raw) {
 // The scope travels with page tokens so details and comparisons use the identical revision walk.
 // Topological or date order, all or local refs, then an optional server-issued branch ID.
 const graphScope = /^[td][al](?:[0-9a-f]{64})?$/;
+
+function graphPublication(branches, names) {
+  const keys = names?.split('\0') ?? [];
+  const configured = new Set(keys);
+  const remotes = [...configured].filter(key => key.startsWith('remote.')).map(key => key.slice(7, -4));
+  const tips = new Set(branches.filter(item => !item.local).map(item => item.name));
+  const bindings = new Map();
+  for (const key of keys) {
+    if (key.endsWith('.remote')) bindings.set(key, (bindings.get(key) ?? 0) + 1);
+  }
+  for (const item of branches) {
+    if (!item.local || item.upstream) continue;
+    const prefix = 'branch.' + item.name;
+    item.unresolved = names === undefined || configured.has(prefix + '.merge');
+    // Check the full local snapshot before the display scope hides remote refs.
+    if (!item.unresolved && remotes.length && (bindings.get(prefix + '.remote') ?? 0) <= 1 &&
+        !remotes.some(remote => tips.has(remote + '/' + item.name))) item.unpublished = true;
+  }
+}
+
 async function graphPage(tree, state, page, signal, mode = 'page', scope = 'ta') {
   const before = await graphRefs(tree, signal);
   const { labels, branches, pairs, tracked } = graphSnapshot(tree, state, before);
@@ -881,12 +901,9 @@ async function graphPage(tree, state, page, signal, mode = 'page', scope = 'ta')
     if (tracked && tracked === state.upstream) outgoing = result.outgoing;
     // A removed remote may leave branch.*.merge configured but no resolvable upstream.
     if (branches.some(item => item.local && !item.upstream)) {
-      const names = await run(['config', '--null', '--name-only', '--get-regexp', '^branch\\..*\\.merge$'])
+      const names = await run(['config', '--null', '--name-only', '--get-regexp', '^(branch\\..*\\.(merge|remote)|remote\\..*\\.url)$'])
         .catch(error => error.code === 1 ? '' : undefined);
-      const configured = new Set(names?.split('\0'));
-      for (const item of branches) {
-        if (item.local && !item.upstream) item.unresolved = names === undefined || configured.has('branch.' + item.name + '.merge');
-      }
+      graphPublication(branches, names);
     }
   }
   check(before === await graphRefs(tree, signal) && historyVersion(tree, await historyHead(tree, signal)) === historyVersion(tree, state));

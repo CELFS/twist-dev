@@ -1843,7 +1843,7 @@
   "releaseSummary66": "The usage panel requests terminal process details when open. Expanded folders in a project share refresh subscriptions.",
   "releaseSummary67": "File search, commit graph layout and terminal reading positions follow you between projects and clients.",
   "releaseSummary68": "Copy commit hashes and subjects from the graph. Use the partial badge to switch between staged and unstaged changes.",
-  "releaseSummary69": "Filter checks by status, see progress by group and resume focused reviews at the last selected check. Hold and drag rows to reorder Focus. New branches default to the current branch.",
+  "releaseSummary69": "Filter checks by status, see progress by group and resume focused reviews at the last selected check. Hold and drag rows to reorder Focus. New branches default to the current branch. The graph remembers collapsed folders and shows branches sharing a commit.",
   "moveFocusHint": "Hold and drag to reorder Focus",
   "checkFocusOrder": "Reorder Focus projects",
   "checkFocusOrderNote": "Add several projects to Focus.",
@@ -1853,5 +1853,11 @@
   "checkBranchStartNote": "Use a repository with nested local and remote branches.",
   "checkBranchStartSteps": "Open the branch creation dialog in the commit graph. Expand and collapse folders, choose a remote branch, then reopen the list. Cancel and reopen the dialog.",
   "checkBranchStartExpected": "The dialog starts on the current local branch. Its label stays in place when the checkmark moves to another branch. Both paths expand when the list reopens. Cancelling leaves the repository unchanged.",
-  "copyBranchName": "Copy branch name"
+  "copyBranchName": "Copy branch name",
+  "graphUnpublished": "Unpublished in the local snapshot. No upstream or matching remote branch.",
+  "graphMoreRefs": "Show all branches and tags ({{count}} more)",
+  "checkGraphLabels": "Branch tree and commit labels",
+  "checkGraphLabelsNote": "Use a project with a new local branch and several local and remote branches pointing to the same commit.",
+  "checkGraphLabelsSteps": "Open the graph, scroll the tree and refresh. Collapse folders, switch projects and reopen the graph. Hover over the branch name in the toolbar to copy it. Resize Description and inspect the extra labels.",
+  "checkGraphLabelsExpected": "The dot marks the current branch. The tree centers it on first entry if visible and remembers collapsed folders per project. Copy returns the full branch name. The current label comes first. An upload icon marks the unpublished branch. All labels on the commit remain accessible."
 }

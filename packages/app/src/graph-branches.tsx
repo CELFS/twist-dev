@@ -1,7 +1,7 @@
 import { InlineTip } from './inline-tip';
 import { useLayoutEffect, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ChevronLeft, ChevronRight, Cloud, GitBranch } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Cloud, CloudUpload, GitBranch } from 'lucide-react';
 import { workspaceRequest } from '@twist/client';
 import { routes } from '@twist/core';
 import { useLocale } from '@twist/i18n';
@@ -22,11 +22,12 @@ export function relationText(pair: GraphPair | undefined, t: Translate) {
 
 export function branchSummary(branch: GraphBranch, t: Translate) {
   const relation = relationText(branch.relation, t);
+  if (branch.unpublished) return branch.current ? t('graphUnpublished') : relation + ' · ' + t('graphUnpublished');
   if (!branch.local) return relation;
   const { sync } = branch;
   const status = sync?.ahead === undefined || sync.behind === undefined ? syncText(branch, t) :
     t('historyAhead', { count: sync.ahead }) + ' ' + t('historyBehind', { count: sync.behind });
-  return relation + ' · ' + status;
+  return branch.current ? status : relation + ' · ' + status;
 }
 
 function syncText(branch: GraphBranch, t: Translate) {
@@ -63,7 +64,7 @@ export function GraphRef({ branch, head, choose, disabled, selected, linked }: B
   selected: boolean; linked: boolean;
 }) {
   const { t } = useLocale();
-  const Icon = branch.local ? GitBranch : Cloud;
+  const Icon = branch.unpublished ? CloudUpload : branch.local ? GitBranch : Cloud;
   const status = branch.current ? t('graphCurrent') : relationText(branch.relation, t);
   const title = [branch.current ? branch.name : t('compareBranches', { branch: head, base: branch.name }),
     branch.current && status, branchSummary(branch, t),

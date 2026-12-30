@@ -344,7 +344,7 @@ export interface GraphPair {
 export interface GraphBranch {
   refId: string;
   target: string; name: string; local: boolean; current: boolean; oid: string;
-  relation?: GraphPair;
+  relation?: GraphPair; unpublished?: boolean;
   upstream?: { name: string; target?: string }; sync?: GraphPair; unresolved?: boolean;
 }
 export interface GraphPage extends Pick<HistoryRefs, 'upstream' | 'outgoing'> {
