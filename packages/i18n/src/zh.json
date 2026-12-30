@@ -1859,9 +1859,16 @@
   "checkGraphLabelsNote": "使用新建本地分支和多个本地、远端分支指向同一提交的项目。",
   "checkGraphLabelsSteps": "打开提交图，滚动分支树并刷新。收起当前分支所在目录和其他目录，切换项目再重新打开提交图。悬停顶部当前分支名并复制。在窄窗口下查看同一提交上的多个标签。在未发布和已发布分支上分别悬停顶部推送按钮并打开弹窗。",
   "checkGraphLabelsExpected": "圆点标记当前分支，进入时自动展开当前分支所在路径并尽量居中。其他目录按项目保留折叠状态。复制得到完整分支名。当前分支标签排在最前，云上传图标标记未发布分支。同一提交的全部标签直接并排显示在提交说明前，无需手动拖宽列。顶部云上传图标提示发布分支，向上箭头提示推送。弹窗标题与确认按钮一致。",
-  "copyReviewVersion": "复制整版验收清单",
-  "checkReviewVersionCopy": "复制整版验收清单",
+  "shareReviewVersion": "分享整版验收清单",
+  "reviewShareLocal": "链接在接收者的电脑上打开，请填写对方运行项目的端口。",
+  "reviewSharePortError": "请输入 1 到 65535 之间的整数。",
+  "reviewCopyBrief": "复制精简版",
+  "reviewBriefLinks": "按分组列出验收项标题和页面链接",
+  "reviewBriefPages": "列出验收项标题和应用内页面名称",
+  "reviewCopyDetailed": "复制详细版",
+  "reviewDetailedHint": "在精简版基础上附上说明、操作步骤和预期结果",
+  "checkReviewVersionCopy": "分享整版验收清单",
   "checkReviewVersionCopyNote": "准备包含多级分组、多种状态和已保存反馈的验收清单。",
-  "checkReviewVersionCopySteps": "在当前项目和全部项目中，切换版本、收起分组并筛选状态。悬停版本号或用键盘聚焦复制按钮，复制后粘贴到文本框。",
-  "checkReviewVersionCopyExpected": "项目和版本正确。所有验收项按原编号与分组排列，包含标题、说明、页面路径、步骤和预期结果，不含个人反馈。筛选、折叠和验收状态保持不变。"
+  "checkReviewVersionCopySteps": "切换版本、收起分组并筛选状态。悬停版本号打开分享弹窗，按默认端口复制精简版，再改端口复制详细版。尝试无效端口。",
+  "checkReviewVersionCopyExpected": "两版均保留全部分组、原编号和标题，不含个人反馈。网页链接使用 localhost 和指定端口（默认 3000），应用内页面保留名称。详细版另含说明、步骤和预期结果。无效端口不能复制，项目配置和验收状态不变。"
 }

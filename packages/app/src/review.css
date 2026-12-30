@@ -85,6 +85,10 @@
   font: 12px/1.55 ui-monospace, monospace;
   width: 100%;
 }
+.review-share .review-path { width: 8ch; padding-inline: 6px; }
+.review-share .action { display: flex; align-items: center; justify-content: space-between; gap: 8px; text-align: left; }
+.review-share .action svg { flex: none; }
+.review-share small { display: block; margin-top: 3px; font-size: 12px; font-weight: 400; }
 .review-form textarea { height: 27dvh; resize: vertical; }
 .review-map { justify-content: space-between; }
 .review-map .select-menu { min-width: 0; max-width: 60%; }

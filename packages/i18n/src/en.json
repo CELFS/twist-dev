@@ -1859,9 +1859,16 @@
   "checkGraphLabelsNote": "Use a project with a new local branch and several local and remote branches pointing to the same commit.",
   "checkGraphLabelsSteps": "Open the graph, scroll the tree and refresh. Collapse the current branch folder and another folder, switch projects and reopen the graph. Hover over the branch name in the toolbar to copy it. Inspect the labels on a shared commit in a narrow window. Hover over the push action and open its dialog on both unpublished and published branches.",
   "checkGraphLabelsExpected": "The dot marks the current branch. On entry, the tree opens the path to the current branch and centers it where possible. Other folders keep their state per project. Copy returns the full branch name. The current label comes first. An upload icon marks the unpublished branch. All labels appear together before the subject without manually widening the column. The toolbar shows a cloud upload icon for Publish Branch and an up arrow for Push. The dialog title matches the confirmation button.",
-  "copyReviewVersion": "Copy full version checklist",
-  "checkReviewVersionCopy": "Copy a version checklist",
+  "shareReviewVersion": "Share version checklist",
+  "reviewShareLocal": "Links open on the recipient’s computer. Enter the port they use to run the project.",
+  "reviewSharePortError": "Enter a whole number from 1 to 65535.",
+  "reviewCopyBrief": "Copy short version",
+  "reviewBriefLinks": "Check titles and page links by group",
+  "reviewBriefPages": "Check titles and in-app page names",
+  "reviewCopyDetailed": "Copy detailed version",
+  "reviewDetailedHint": "Includes the short version plus notes, steps and expected results",
+  "checkReviewVersionCopy": "Share a version checklist",
   "checkReviewVersionCopyNote": "Use nested groups, mixed statuses and saved feedback.",
-  "checkReviewVersionCopySteps": "In Current project and All projects, switch versions, collapse groups and filter by status. Hover over the version or tab to the copy button. Copy and paste into a text field.",
-  "checkReviewVersionCopyExpected": "The project and version match. All checks retain their numbers and groups, including titles, notes, page paths, steps and expected results. Personal feedback is excluded. Filters, collapsed groups and statuses stay unchanged."
+  "checkReviewVersionCopySteps": "Switch versions, collapse groups and filter by status. Hover over the version and open Share. Copy the short version with the default port, change the port and copy the detailed version. Try an invalid port.",
+  "checkReviewVersionCopyExpected": "Both formats keep all groups, numbers and titles without personal feedback. Web links use localhost and the selected port (3000 by default). In-app pages keep their names. The detailed version adds notes, steps and expected results. Invalid ports disable copying. Project settings and review statuses stay unchanged."
 }

@@ -81,13 +81,16 @@ export function useReview(state: WorkspaceSnapshot | undefined, show: () => void
     }
     return (group ? linked(group.sites) : projects.filter(p => 'project:' + p.id === scope && p.port)).filter(ready);
   }
+  function pagePath(page: string, target?: ReviewTarget) {
+    const language = target?.language ?? choice.language;
+    const prefix = language && language !== config.defaultLanguage ? '/' + language : '';
+    return prefix + page;
+  }
   function openPage(scope: string, page: string, target?: ReviewTarget) {
     if (scope === 'app') return visit(page);
     const rows = recommendations(scope, target);
     if (!rows.length || busy) return;
-    const language = target?.language ?? choice.language;
-    const prefix = language && language !== config.defaultLanguage ? '/' + language : '';
-    mutation.mutate({ action: preview, revision, path: prefix + page,
+    mutation.mutate({ action: preview, revision, path: pagePath(page, target),
       targets: rows.map(({ id, version }) => ({ id, version })) }, { onError: show });
   }
   const error = mutation.error?.message;
@@ -104,7 +107,7 @@ export function useReview(state: WorkspaceSnapshot | undefined, show: () => void
     </Suspense>,
     panel: <div className="review-panel">
       {state && <ReviewChecklist revision={state.archiveRevision} settings={revision} current={current} projects={projects} groups={state.groups}
-        choice={choice} choose={update} positions={positions} expandedGroups={expandedGroups} busy={busy} visit={openPage}
+        choice={choice} choose={update} positions={positions} expandedGroups={expandedGroups} busy={busy} visit={openPage} pagePath={pagePath}
         available={(scope, target) => scope === 'app' || !!recommendations(scope, target).length} />}
       {error && <p className="error" role="alert">{t(error)}</p>}
       <details className="review-batch">
