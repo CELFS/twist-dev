@@ -101,7 +101,9 @@
 .graph-pills .graph-ref { color: var(--ref-color); max-width: min(142px, 14cqw); }
 .graph-pills .graph-counts button, .graph-pills .graph-relation { padding-block: 0; }
 .graph-heading.graph-toolbar { flex-wrap: nowrap; overflow-x: auto; flex: none; gap: 3px; }
-.graph-toolbar strong { min-width: 68px; }
+.graph-toolbar .graph-head { display: flex; min-width: 92px; align-items: center; margin-right: auto; }
+.graph-toolbar .graph-head strong { margin-right: 0; }
+.graph-head:not(:hover, :focus-within) .icon-button { opacity: 0; pointer-events: none; }
 .graph-toolbar > span.truncate { flex-shrink: 2; }
 .graph-toolbar .icon-button { width: 28px; height: 28px; flex: none; }
 .graph-actions {

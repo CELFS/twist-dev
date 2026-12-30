@@ -1852,5 +1852,6 @@
   "checkBranchStart": "Choose a starting branch",
   "checkBranchStartNote": "Use a repository with nested local and remote branches.",
   "checkBranchStartSteps": "Open the branch creation dialog in the commit graph. Expand and collapse folders, choose a remote branch, then reopen the list. Cancel and reopen the dialog.",
-  "checkBranchStartExpected": "The dialog starts on the current local branch. Its label stays in place when the checkmark moves to another branch. Both paths expand when the list reopens. Cancelling leaves the repository unchanged."
+  "checkBranchStartExpected": "The dialog starts on the current local branch. Its label stays in place when the checkmark moves to another branch. Both paths expand when the list reopens. Cancelling leaves the repository unchanged.",
+  "copyBranchName": "Copy branch name"
 }

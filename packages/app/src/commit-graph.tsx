@@ -1,8 +1,9 @@
 import { CommandWorkspace, copyText, useContextMenu } from './context-menu';
+import { copyGesture } from './copy-gesture';
 import { InlineTip } from './inline-tip';
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeftRight, Search, Bookmark, GitCompare, RefreshCw, Tag, X } from 'lucide-react';
+import { ArrowLeftRight, Search, Bookmark, Copy, GitCompare, RefreshCw, Tag, X } from 'lucide-react';
 import { workspaceRequest, watchProject } from '@twist/client';
 import { routes } from '@twist/core';
 import { useLocale } from '@twist/i18n';
@@ -271,7 +272,16 @@ export function CommitGraph({ memory, project, history, paused, open, saved, lin
     }))}
     <div className="graph-heading graph-toolbar custom-scrollbar">
       <GraphActions {...actions} branches={filter.branches} />
-      <strong className="truncate" title={head}>{head}</strong>
+      <div className="graph-head">
+        <strong className="truncate" title={head}>{head}</strong>
+        {branches.head && !changed && !query.error && <IconButton label={t('copyBranchName')}
+          onClick={async () => {
+            try {
+              if (!copyGesture(head)) await navigator.clipboard.writeText(head);
+              notify('fileCopied', '', id);
+            } catch { notify('copyFailed', '', id); }
+          }}><Copy size={14} aria-hidden /></IconButton>}
+      </div>
       {scope[1] === 'a' && branches.head && !query.error && !changed && <>
         {branches.head.upstream && <span className="truncate" title={branches.head.upstream.name}>{branches.head.upstream.name}</span>}
         <GraphSync branch={branches.head} choose={compare} disabled={paused} />

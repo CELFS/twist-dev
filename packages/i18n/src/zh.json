@@ -1852,5 +1852,6 @@
   "checkBranchStart": "选择新建分支的起点",
   "checkBranchStartNote": "使用含多级本地和远端分支的仓库。",
   "checkBranchStartSteps": "在提交图打开新建分支弹窗。展开、收起目录，改选远端分支，再次展开下拉列表。取消后重新打开弹窗。",
-  "checkBranchStartExpected": "弹窗默认选中当前本地分支。改选后勾选随起点移动，当前分支标记不变。再次展开列表时两条路径均展开。取消不改变仓库。"
+  "checkBranchStartExpected": "弹窗默认选中当前本地分支。改选后勾选随起点移动，当前分支标记不变。再次展开列表时两条路径均展开。取消不改变仓库。",
+  "copyBranchName": "复制分支名"
 }
