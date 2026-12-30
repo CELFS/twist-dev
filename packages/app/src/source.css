@@ -284,7 +284,7 @@
 .open-files > div:hover { background: var(--hover); }
 .open-files > div[data-selected="true"] { background: var(--selected); }
 .open-files > div[data-preview="true"] span { font-style: italic; }
-.open-files > div > button:first-child { flex: 1; gap: 6px; height: 29px; cursor: pointer; }
+.open-files > div > button:first-child { flex: 1; gap: 6px; height: 29px; }
 .open-files svg { flex-shrink: 0; }
 .open-files .icon-button { flex-shrink: 0; width: 22px; height: 24px; }
 .file-strip {

@@ -136,6 +136,20 @@ export function FileTabs(props: TabProps) {
   </>;
 }
 
+export function middleClose(run: () => void) {
+  return {
+    onMouseDown(event: React.MouseEvent) {
+      if (event.button === 1) event.preventDefault();
+    },
+    onAuxClick(event: React.MouseEvent) {
+      if (event.button !== 1) return;
+      event.preventDefault();
+      event.stopPropagation();
+      run();
+    },
+  };
+}
+
 function FileGroup({ lists, list, records, path, graph, comparison, sidebar, saving, open, pin, close, closeUnpinned, closeOthers, reopen, locate }: TabProps & { list: List }) {
   const { t } = useLocale();
   const visible = lists[list];
@@ -164,18 +178,8 @@ function FileGroup({ lists, list, records, path, graph, comparison, sidebar, sav
   const source = comparison && [t('readOnly'), comparison.path, marker ?? comparison.label].join(' · ');
   if (!records?.length && !visible.length && !graph && !comparison && !reopen) return null;
   const heading = t(list === 'pinned' ? 'pinnedFiles' : 'openFiles');
-  function middleClose(run: () => void) {
-    return sidebar ? {} : {
-      onMouseDown(event: React.MouseEvent) {
-        if (event.button === 1) event.preventDefault();
-      },
-      onAuxClick(event: React.MouseEvent) {
-        if (event.button !== 1) return;
-        event.preventDefault();
-        event.stopPropagation();
-        if (!saving) run();
-      },
-    };
+  function tabClose(run: () => void) {
+    return sidebar ? {} : middleClose(() => { if (!saving) run(); });
   }
   function closeButton(onClick: () => void) {
     return <button type="button" className="icon-button" aria-label={t('close')} title="" disabled={saving} onClick={onClick}>
@@ -205,7 +209,7 @@ function FileGroup({ lists, list, records, path, graph, comparison, sidebar, sav
     {!sidebar && reopen && <IconButton label={t('reopenFile')} disabled={saving} onClick={reopen}><History size={15} /></IconButton>}
     {comparison && <div ref={comparison.show ? undefined : active} data-selected={!comparison.show} className="diff-tab"
       {...menu.bind({ project: comparison.project, path: comparison.path, comparison: true })} aria-current={comparison.show ? undefined : 'page'}
-      role="group" {...middleClose(comparison.close)} title={source} aria-label={source}>
+      role="group" {...tabClose(comparison.close)} title={source} aria-label={source}>
       <button type="button" disabled={saving} aria-label={source} aria-pressed={!comparison.show} onClick={comparison.show}>
         <LockKeyhole size={13} aria-hidden /><span className="truncate">{comparison.path.split('/').pop()}</span>
         {marker && !comparison.show ? <Circle size={10} fill={comparison.side === 'staged' ? 'currentColor' : 'none'} aria-hidden /> :
@@ -213,7 +217,7 @@ function FileGroup({ lists, list, records, path, graph, comparison, sidebar, sav
       </button>
       {closeButton(comparison.close)}
     </div>}
-    {!sidebar && graph && <div ref={graph.active ? active : undefined} data-selected={graph.active} {...middleClose(graph.close)}>
+    {!sidebar && graph && <div ref={graph.active ? active : undefined} data-selected={graph.active} {...tabClose(graph.close)}>
       <button type="button" aria-pressed={graph.active} onClick={graph.show} disabled={saving}>
         <GitGraph size={14} />{t('commitGraph')}
       </button>
@@ -226,7 +230,7 @@ function FileGroup({ lists, list, records, path, graph, comparison, sidebar, sav
       return <div key={name} ref={name === path && (list !== 'opened' || !pinned) ? active : undefined}
         data-file={name} data-selected={name === path} data-preview={preview}
         data-drop={drag.edge?.path === name ? drag.edge.after ? 'after' : 'before' : undefined}
-        {...middleClose(() => close(tab))}
+        {...tabClose(() => close(tab))}
         {...menu.bind({ project: tab.project, path: name })}>
         <button type="button" {...drag.handle(name)} title={label} aria-label={label} aria-pressed={name === path} disabled={saving}
           aria-haspopup="menu"

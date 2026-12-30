@@ -84,7 +84,7 @@ export function RecordEditor({ draft, disabled, project, finish, center, discard
     requestAnimationFrame(() => {
       const editor = root.current;
       const line = editor?.querySelectorAll('.record-line')[i];
-      (line?.querySelector<HTMLElement>('textarea, canvas') ?? editor)?.focus();
+      (line?.querySelector<HTMLElement>('textarea, .record-image') ?? editor)?.focus();
     });
   }
   function remove(i: number) {

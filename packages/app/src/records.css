@@ -34,6 +34,19 @@
 .record-line { display: flex; align-items: start; gap: 6px; min-width: 0; }
 .record-line + .record-line { margin-top: 5px; }
 .record-line canvas { min-width: 0; height: auto; }
+.record-image { min-width: 0; max-width: 100%; position: relative; overflow: hidden; border-radius: 5px; }
+.record-image canvas { display: block; max-width: 100%; }
+.record-image[data-collapsed="true"] { max-height: 112px; align-content: start; }
+.record-image-loading { height: 112px; width: 100%; justify-content: center; background: var(--surface); border-radius: 5px; }
+.record-image[data-collapsed="false"] { cursor: zoom-in; }
+.record-image > svg {
+  position: absolute; top: 6px; right: 6px; padding: 5px; border-radius: 6px;
+  background: #04080fc9; color: white; opacity: 0; pointer-events: none;
+}
+.record-image:is(:hover, :focus-visible) > svg { opacity: 1; }
+.dialog:has(> .record-image-view) { width: fit-content; max-width: 94vw; }
+.dialog:has(> .record-image-view) > p { display: none; }
+.record-image-view { margin: 8px auto 0; max-width: 100%; max-height: calc(92dvh - 68px); object-fit: contain; }
 .record-line > .icon-button { flex: none; }
 .record-line input { margin-top: 4px; }
 .record-line p { min-width: 0; white-space: pre-wrap; }
@@ -69,7 +82,7 @@
   grid-column: 1 / -1;
   display: grid; place-items: center;
   margin: 0 -6px -6px; min-height: 24px;
-  cursor: pointer; color: var(--muted);
+  color: var(--muted);
 }
 .record-disclosure[aria-expanded="true"] svg { transform: rotate(180deg); }
 .record-body:has(+ .record-disclosure[aria-expanded="false"]) {
@@ -101,7 +114,6 @@
 .record-owner { max-width: 28%; font-size: 11px; }
 .record-card:not(:hover, :focus-within) .record-open { display: none; }
 .record-body { min-width: 0; min-height: 20px; }
-.record-card[data-readable] .record-body { cursor: pointer; }
 .record-body .record-line { margin-top: 4px; }
 .record-body .record-line:first-child p[data-kind="text"] { font-weight: 500; }
 .record-inline { margin-block: 3px; }
@@ -115,7 +127,6 @@
 .record-tools .icon-button { width: 23px; height: 24px; }
 .record-next { border-radius: 5px; padding: 4px 5px; }
 .record-next:enabled { background: var(--selected); }
-.record-entry + .record-tools .record-next:enabled { cursor: pointer; }
 .record-tools .select-menu { padding: 3px; font-size: 12px; }
 .record-line [data-kind="code"], textarea.review-path[data-kind="code"] {
   padding: 7px 8px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel);

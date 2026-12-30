@@ -1,6 +1,6 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Archive, ArchiveRestore, ChevronDown, Ellipsis, FilePenLine, Image, Pencil, SquareArrowOutUpRight, Trash2 } from 'lucide-react';
+import { Archive, ArchiveRestore, ChevronDown, Ellipsis, FilePenLine, Pencil, SquareArrowOutUpRight, Trash2 } from 'lucide-react';
 import { ActionMenu, IconButton } from '@twist/ui';
 import { useLocale } from '@twist/i18n';
 import type { Note, NoteIndex } from '@twist/types';
@@ -18,10 +18,27 @@ export function RecordCard({ row, owner, open, active, disabled, picking, chosen
   const [expanded, expand] = useState(false);
   const [removing, confirm] = useState<number>();
   const { id, project, revision } = row;
-  const current = useQuery({ queryKey: ['record', project, id, revision, expanded], enabled: expanded, gcTime: 0, retry: false,
+  const card = useRef<HTMLElement>(null);
+  const [visible, setVisible] = useState(false);
+  const firstImage = row.preview?.findIndex(b => b.kind === 'image') ?? -1;
+  const hasImage = firstImage >= 0;
+  // The index deliberately omits PNGs. Share the expanded read only for visible image cards.
+  useEffect(() => {
+    if (!hasImage || !card.current) return;
+    const observer = new IntersectionObserver(entries => {
+      for (const entry of entries) setVisible(entry.isIntersecting);
+    });
+    observer.observe(card.current);
+    return () => observer.disconnect();
+  }, [hasImage]);
+  const read = expanded || hasImage && visible;
+  const current = useQuery({ queryKey: ['record', project, id, revision, read], enabled: read, gcTime: 0, retry: false,
     queryFn: ({ signal }) => notes<Note>({ action: 'read', project, id }, signal) });
-  const full = expanded && current.data?.revision === revision ? current.data : undefined;
+  const loaded = current.data?.revision === revision ? current.data : undefined;
+  const full = expanded ? loaded : undefined;
   const blocks = full?.blocks ?? row.preview;
+  // Keep the four-block preview and reserve its last slot for a later screenshot.
+  const previewLimit = firstImage >= 4 ? 3 : 4;
   const expandable = !row.preview || row.preview.length > 4 ||
     row.preview.some(b => b.kind === 'image' || b.value.length > 48 || b.value.split('\n').length > 3);
   const picked = chosen.get(id)?.revision === revision ? chosen.get(id) : undefined;
@@ -45,7 +62,7 @@ export function RecordCard({ row, owner, open, active, disabled, picking, chosen
     select(next);
   }
   const readable = !picking && !row.archived && !disabled;
-  return <article className="record-card" data-current={active || undefined} data-readable={readable || undefined}>
+  return <article ref={card} className="record-card" data-current={active || undefined} data-readable={readable || undefined}>
     <div className="record-bar muted">
       {picking && !restricted && <input type="checkbox" aria-label={t('recordAll')} checked={!!picked && !picked.blocks}
         aria-checked={picked?.blocks ? 'mixed' : !!picked} disabled={disabled} onChange={() => choose()} />}
@@ -90,16 +107,22 @@ export function RecordCard({ row, owner, open, active, disabled, picking, chosen
       }}>
     {row.title && <strong>{row.title}</strong>}
     {!blocks && <p className="record-preview">{row.words}</p>}
-    {(expanded || picking ? blocks : blocks?.slice(0, 4))?.map((b, i) =>
-      <div key={i} className="record-line">
+    {blocks?.map((b, i) => {
+      if (!expanded && !picking && i >= previewLimit && i !== firstImage) return null;
+      const image = loaded?.blocks[i];
+      return <div key={i} className="record-line">
         {picking && !restricted && <input type="checkbox" aria-label={t('recordBlock') + ' ' + (i+1)} disabled={disabled}
           checked={!!picked && (!picked.blocks || picked.blocks.includes(i))} onChange={() => choose(i)} />}
         {isTask(b) && <input type="checkbox" aria-label={b.value} checked={b.kind === 'checked'}
           disabled={disabled || picking || row.archived} onChange={() => toggle(i)} />}
-        {b.kind === 'image' ? full ? <Screenshot value={b.value} /> :
-          <button className="record-link" onClick={() => expand(true)}><Image size={14} />{t('noteImage')}</button> :
+        {b.kind === 'image' ? image?.kind === 'image' ?
+          <Screenshot value={image.value} expand={expanded ? undefined : () => expand(true)} /> :
+          !expanded && <button type="button" className="record-link record-image-loading" onClick={() => expand(true)}>
+            {t(current.isError || current.data ? 'noteError' : 'loading')}
+          </button> :
           <p className={full || !expandable ? '' : 'record-preview'} data-kind={b.kind}>{b.kind === 'code' ? <RecordCode value={b.value} /> : b.value}</p>}
-      </div>)}
+      </div>;
+    })}
     </div>
     {expanded && !full && <p role="status">{t(current.isFetching ? 'loading' : 'noteError')}</p>}
     {(expanded || expandable) && <button type="button" className="record-disclosure" aria-expanded={expanded}

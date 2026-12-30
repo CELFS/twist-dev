@@ -7,6 +7,7 @@ import type { Note, NoteIndex, Project } from '@twist/types';
 import { notes } from './notebook';
 import { useRecordDraft } from './record-draft';
 import { RecordEditor } from './record-editor';
+import { middleClose } from './file-tabs';
 import './records.css';
 
 export function RecordDocument({ row, owner, close, center, back, bottom }: {
@@ -94,7 +95,7 @@ export function useRecordTabs(projects: Project[], revision: number, current: Pr
   const strip = tabs.map(row => {
     const title = row.title || row.words?.trim().slice(0, 80).split('\n')[0] || row.day;
     const name = projects.find(p => p.id === row.project)?.name;
-    return <div key={row.id} data-selected={row.id === active} className="record-tab">
+    return <div key={row.id} data-selected={row.id === active} className="record-tab" {...middleClose(() => close(row.id))}>
       <button type="button" title={name + ' / ' + title} aria-pressed={row.id === active} onClick={() => open(row)}
         ref={row.id === active ? focused : undefined}>
         <NotebookPen size={14} /><span className="truncate">{title}</span>

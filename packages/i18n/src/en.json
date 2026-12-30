@@ -1912,5 +1912,14 @@
   "checkNoteImageMenu": "Copy and remove note screenshots",
   "checkNoteImageMenuNote": "Paste two different screenshots, one wider than 1,200 pixels.",
   "checkNoteImageMenuSteps": "Right-click the wide image in an expanded note, copy it and paste it into an image editor. Edit the note in place. Open the image options, dismiss them, then remove an image. Wait for autosave, undo and redo.",
-  "checkNoteImageMenuExpected": "The copy retains the original dimensions. Read-only images offer only Copy image. Both menus allow removal while editing. Dismissing a menu changes nothing. Undo restores the image in its original position."
+  "checkNoteImageMenuExpected": "The copy retains the original dimensions. Read-only images offer only Copy image. Both menus allow removal while editing. Dismissing a menu changes nothing. Undo restores the image in its original position.",
+  "notePreviewImage": "Preview screenshot",
+  "checkNoteImagePreview": "Screenshot thumbnails and full previews",
+  "checkNoteImagePreviewNote": "Prepare one note with a tall screenshot and another with both text and images.",
+  "checkNoteImagePreviewSteps": "Click a thumbnail in a collapsed card. Hover over the expanded image and click it. Dismiss the preview with Escape, the backdrop and the close button. Repeat in the inline editor and a note tab.",
+  "checkNoteImagePreviewExpected": "Collapsed images have a height limit. Expanded images show a magnifier on hover. The entire screenshot fits over the workspace. Closing the preview preserves edits and the card’s expanded state.",
+  "checkNoteControls": "Control cursors and closing note tabs",
+  "checkNoteControlsNote": "Open two note tabs and edit another note in place.",
+  "checkNoteControlsSteps": "Hover over a date group, Done, a checkbox and a disabled button. Check file tabs, drag handles and pane dividers. Right-click a note tab, then middle-click the background and active note tabs in turn.",
+  "checkNoteControlsExpected": "Clickable controls show a pointer and disabled controls do not. Drag and resize cursors stay intact. Right-click leaves tabs open. Middle-click closes only the target note without activating a background tab."
 }

@@ -1912,5 +1912,14 @@
   "checkNoteImageMenu": "复制和移除笔记截图",
   "checkNoteImageMenuNote": "粘贴两张不同的截图，其中一张宽度超过 1200 像素。",
   "checkNoteImageMenuSteps": "在展开的笔记中右键复制宽图并粘贴到图片编辑器。在原地编辑中打开图片的更多菜单，取消一次，再移除一张图。等到保存后撤销，再重做。",
-  "checkNoteImageMenuExpected": "复制的图片保留原始尺寸。只读时只能复制，编辑时右键和更多菜单都可以移除图片。关闭菜单不会删除图片，撤销能恢复原图和顺序。"
+  "checkNoteImageMenuExpected": "复制的图片保留原始尺寸。只读时只能复制，编辑时右键和更多菜单都可以移除图片。关闭菜单不会删除图片，撤销能恢复原图和顺序。",
+  "notePreviewImage": "预览截图",
+  "checkNoteImagePreview": "截图缩略图与大图预览",
+  "checkNoteImagePreviewNote": "准备一条只有长截图的笔记和一条混排文字、图片的笔记。",
+  "checkNoteImagePreviewSteps": "点击折叠卡片的缩略图，移到展开的截图上并点击。分别用 Esc、遮罩和关闭按钮退出。在原地编辑和笔记标签页中再试一次。",
+  "checkNoteImagePreviewExpected": "折叠时显示限高缩略图，展开后悬停显示放大镜。大图在全窗口遮罩上完整显示，退出后保留原来的编辑内容和展开状态。",
+  "checkNoteControls": "操作光标与笔记标签关闭",
+  "checkNoteControlsNote": "打开两条笔记的标签页，在侧栏原地编辑另一条。",
+  "checkNoteControlsSteps": "悬停日期分组、完成按钮、复选框和禁用按钮，再检查文件标签、拖动手柄和面板边界。右键点击笔记标签，然后用中键依次关闭后台和当前笔记标签。",
+  "checkNoteControlsExpected": "可点击控件显示手型，禁用控件不显示手型。拖动和调整大小的光标保持不变。右键不关闭标签，中键只关闭点中的笔记，关闭后台标签不会切换当前标签。"
 }

@@ -1,9 +1,9 @@
 import { writeClipboard } from './copy-gesture';
 import { useContext, useEffect, useRef, useState } from 'react';
-import { ArrowDown, ArrowUp, Copy, Ellipsis, Trash2, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, Copy, Ellipsis, Trash2, X, ZoomIn } from 'lucide-react';
 import type { NoteBlock } from '@twist/types';
 import { useLocale } from '@twist/i18n';
-import { ActionMenu, IconButton } from '@twist/ui';
+import { ActionMenu, IconButton, Modal } from '@twist/ui';
 import { CommandWorkspace, menuAnchor, menuKey } from './context-menu';
 
 declare global {
@@ -58,7 +58,24 @@ function pngBytes(value: string) {
   return bytes;
 }
 
-export function Screenshot({ value, remove, disabled }: { value: string; remove?: () => void; disabled?: boolean }) {
+type ImageProps = { value: string; remove?: () => void; disabled?: boolean; expand?: () => void };
+
+export function Screenshot(props: ImageProps) {
+  const { t } = useLocale();
+  const [viewing, view] = useState(false);
+  const close = () => view(false);
+  return <>
+    <ImageSurface {...props} zoom={() => view(true)} />
+    {viewing && <div className="contents" onClick={e => e.stopPropagation()} onKeyDown={e => e.stopPropagation()}
+      onPaste={e => e.stopPropagation()} onDrop={e => e.stopPropagation()}>
+      <Modal title={t('notePreviewImage')} description="" closeLabel={t('close')} onDismiss={close} onOverlayClick={close}>
+        <ImageSurface value={props.value} />
+      </Modal>
+    </div>}
+  </>;
+}
+
+function ImageSurface({ value, remove, disabled, expand, zoom }: ImageProps & { zoom?: () => void }) {
   const { t } = useLocale();
   const workspace = useContext(CommandWorkspace);
   const [menu, show] = useState<ReturnType<typeof menuAnchor>>();
@@ -67,7 +84,7 @@ export function Screenshot({ value, remove, disabled }: { value: string; remove?
   function open(event: React.MouseEvent | React.KeyboardEvent) {
     event.preventDefault();
     event.stopPropagation();
-    show(menuAnchor(event, event.currentTarget as HTMLCanvasElement));
+    show(menuAnchor(event, event.currentTarget as HTMLElement));
   }
   async function copy() {
     try {
@@ -82,6 +99,7 @@ export function Screenshot({ value, remove, disabled }: { value: string; remove?
     { label: t('noteCopyImage'), icon: <Copy size={14} />, immediate: true, disabled: failed, run: copy },
     ...(remove ? [{ label: t('noteRemoveImage'), icon: <Trash2 size={14} />, disabled, run: remove }] : []),
   ];
+  const maxWidth = expand ? 480 : zoom ? 1200 : undefined;
   useEffect(() => {
     let live = true;
     setFailed(false);
@@ -91,16 +109,20 @@ export function Screenshot({ value, remove, disabled }: { value: string; remove?
     void createImageBitmap(new Blob([bytes], { type: 'image/png' })).then(bitmap => {
       if (live && target.current) {
         const canvas = target.current;
-        canvas.width = Math.min(bitmap.width, 1200);
-        canvas.height = Math.round(bitmap.height * canvas.width / bitmap.width);
+        canvas.width = maxWidth ? Math.min(bitmap.width, maxWidth) : bitmap.width;
+        canvas.height = Math.max(1, Math.round(bitmap.height * canvas.width / bitmap.width));
         canvas.getContext('2d')?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
       }
       bitmap.close();
     }).catch(() => { if (live) setFailed(true); });
     return () => { live = false; };
-  }, [value]);
-  return <><canvas hidden={failed} ref={target} aria-label={t('noteImage')} className="max-w-full"
-      tabIndex={0} onContextMenu={open} onKeyDown={e => { if (menuKey(e)) open(e); }} />
+  }, [value, maxWidth]);
+  const events = { onContextMenu: open, onKeyDown: (e: React.KeyboardEvent) => { if (menuKey(e)) open(e); } };
+  return <>{zoom ? <button type="button" hidden={failed} className="record-image" data-collapsed={!!expand}
+      aria-label={t(expand ? 'recordMore' : 'notePreviewImage')} onClick={expand ?? zoom} {...events}>
+      <canvas ref={target} aria-label={t('noteImage')} className="max-w-full" />
+      {!expand && <ZoomIn size={26} aria-hidden />}
+    </button> : <canvas hidden={failed} ref={target} aria-label={t('noteImage')} className="record-image-view" tabIndex={0} {...events} />}
     {failed && <span role="alert">{t('noteError')}</span>}
     {remove && <ActionMenu items={items} trigger={
       <IconButton label={t('noteImageOptions')}><Ellipsis size={15} /></IconButton>} />}
