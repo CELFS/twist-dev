@@ -293,6 +293,7 @@ export interface Change {
   partial?: boolean;
   blocked?: boolean;
   restorable?: boolean;
+  trash?: 'trash' | 'recycle';
   unstage?: string;
   version?: string;
   stamp?: string;
@@ -385,8 +386,8 @@ export type GitAction =
   | { action: 'mergeBranch'; target: string; noFastForward: string; version: string; projectVersion: string }
   | { action: 'stashChanges'; message: string; untracked: string; keepIndex: string; version: string; projectVersion: string }
   | { action: 'switchBranch'; target: string; version: string; projectVersion: string }
-  | { action: 'restoreFile'; file: string; side: 'changes'; version: string; projectVersion: string }
-  | { action: 'restoreGroup'; side: 'changes'; version: string; projectVersion: string }
+  | { action: 'restoreFile'; file: string; side: 'changes'; version: string; projectVersion: string; trashCount?: string }
+  | { action: 'restoreGroup'; side: 'changes'; version: string; projectVersion: string; trashCount?: string }
   | { action: 'stageFile' | 'unstageFile'; file: string; side: ChangeSide; version: string }
   | { action: 'stageGroup' | 'unstageGroup'; side: ChangeSide; version: string }
   | { action: 'stageDirectory' | 'unstageDirectory'; side: 'staged' | 'changes'; file: string; depth: string; version: string }

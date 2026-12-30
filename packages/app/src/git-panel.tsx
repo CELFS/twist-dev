@@ -209,7 +209,7 @@ function Group({ side, project, status, selected, open, readOnly, ...actions }: 
         <ChevronDown size={14} aria-hidden /><span className="truncate">{t(sideLabel[side])}</span>
       </button>
       {!readOnly && stage && <IconButton label={t('restoreGroup')} loading={actions.pending?.action === 'restoreGroup'}
-        disabled={disabled || !files.some(file => file.restorable)}
+        disabled={disabled || !files.some(file => file.restorable || file.trash)}
         onClick={() => actions.restore()}><Undo2 size={15} /></IconButton>}
       {!readOnly && side !== 'conflict' && <IconButton label={t(stage ? 'stageAll' : 'unstageAll', { count })}
         loading={actions.pending?.action === (stage ? 'stageGroup' : 'unstageGroup')}
@@ -257,21 +257,32 @@ export function useRestoreChanges(git: Git, editingPaths: string[]) {
   }, [git.project?.id, restore]);
   function confirmRestore(file?: Change) {
     if (!status || !git.project || disabled) return;
-    const files = status.files.filter(item => item.restorable && (!file || item.id === file.id));
+    const files = status.files.filter(item => (item.restorable || item.trash) && (!file || item.id === file.id));
     if (!files.length) return;
-    const snapshot = { side: 'changes' as const, version: status.version, projectVersion: git.project.version };
+    const trashCount = files.filter(item => item.trash).length;
+    const snapshot = { side: 'changes' as const, version: status.version, projectVersion: git.project.version,
+      ...(trashCount ? { trashCount: String(trashCount) } : {}) };
     setRestore({ project: git.project.id, files, action: file ? { ...snapshot, action: 'restoreFile', file: file.id } :
       { ...snapshot, action: 'restoreGroup' } });
   }
   const editing = restore?.files.some(file => editingPaths.includes(file.path));
   const canRestore = restore && !disabled && !editing && status?.version === restore.action.version &&
     git.project?.version === restore.action.projectVersion;
+  const added = restore?.files.filter(file => file.trash) ?? [];
+  const tracked = restore?.files.filter(file => file.restorable) ?? [];
+  const recycle = added[0]?.trash === 'recycle';
+  const move = t(recycle ? 'moveToRecycleBin' : 'moveToTrash');
   const dialog = restore && status && git.project?.id === restore.project &&
-    <Modal title={t(restore.action.action)} description={t('restoreFileHint', { count: restore.files.length })}
+    <Modal title={added.length && !tracked.length
+      ? t(added.length === 1 ? 'trashOneTitle' : 'trashManyTitle', { count: added.length }) : t(restore.action.action)}
+      description={!added.length ? t('restoreFileHint', { count: tracked.length })
+        : tracked.length ? t(recycle ? 'discardMixedRecycle' : 'discardMixedTrash', { tracked: tracked.length, added: added.length })
+        : t(recycle ? 'recoverRecycleBin' : 'recoverTrash')}
       closeLabel={t('close')} onDismiss={() => setRestore(undefined)}>
       <p className="mb-1 break-all text-sm">{git.project.path} · {status.head}</p>
       <ul className="custom-scrollbar mb-3 max-h-[35dvh] overflow-auto break-all text-sm">
-        {restore.files.map(file => <li key={file.id}>{file.path}</li>)}
+        {tracked.map(file => <li key={file.id}>{file.path}</li>)}
+        {added.map(file => <li key={file.id}>{tracked.length > 0 && <strong>{move} · </strong>}{file.path}</li>)}
       </ul>
       {!canRestore && <p className="error mb-3 text-sm">{t(editing ? 'restoreDrafts' : 'staleGit')}</p>}
       <div className="flex justify-end gap-2">
@@ -280,7 +291,7 @@ export function useRestoreChanges(git: Git, editingPaths: string[]) {
           if (!canRestore) return;
           setRestore(undefined);
           run(restore.action);
-        }}>{t(restore.action.action)}</button>
+        }}>{added.length && !tracked.length ? move : t(restore.action.action)}</button>
       </div>
     </Modal>;
   return { confirmRestore, dialog };

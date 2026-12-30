@@ -55,7 +55,9 @@ export async function prepare({ app, runtime, version, arch, productName, releas
   if (windowsNode) {
     const native = 'prebuilds/win32-x64';
     await mkdir(join(outdir, native), { recursive: true });
-    await copyFile(join(server, 'dist', native, 'process.node'), join(outdir, native, 'process.node'));
+    for (const file of ['process.node', 'trash-helper.exe']) {
+      await copyFile(join(server, 'dist', native, file), join(outdir, native, file));
+    }
     // ConPTY starts workers by path. Preserve the library layout outside ASAR.
     const target = join(runtime, 'apps/server/node_modules/node-pty');
     for (const name of ['lib', 'package.json', 'LICENSE', native]) {
@@ -67,11 +69,12 @@ export async function prepare({ app, runtime, version, arch, productName, releas
     const native = 'prebuilds/darwin-' + arch;
     await mkdir(join(outdir, native), { recursive: true });
     await copyFile(join(server, 'dist/pty.cjs'), join(outdir, 'pty.cjs'));
-    for (const file of ['pty.node', 'spawn-helper', 'preview-helper']) {
+    for (const file of ['pty.node', 'spawn-helper', 'preview-helper', 'trash-helper']) {
       await copyFile(join(server, 'dist', native, file), join(outdir, native, file));
     }
     await access(join(outdir, native, 'spawn-helper'), constants.X_OK);
     await access(join(outdir, native, 'preview-helper'), constants.X_OK);
+    await access(join(outdir, native, 'trash-helper'), constants.X_OK);
   }
   // esbuild inserts the banner outside its name resolution. Check the final entry points with the matching Node version.
   const entries = ['cli.js', 'main.js', 'search-worker.js'];

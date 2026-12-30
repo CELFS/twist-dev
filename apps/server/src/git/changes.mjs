@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { remoteActions, remoteState, runRemote, undoRemotes, TargetError } from './remote.mjs';
 import { locateRepository, repository, noLinks } from '../directories.ts';
+import { trashFile, trashTarget } from '../platform.ts';
 import { graphCounts } from './graph-relations.mjs';
 export { clearDiffPages } from './diff.mjs';
 import { cachedPage, diffPages, streamDiff } from './diff.mjs';
@@ -217,7 +218,7 @@ async function fileVersion(tree, file, index) {
     parts = [String(stat.dev), String(stat.ino), String(stat.ctimeNs), String(stat.size)];
   }
   // 暂存操作校验整个索引，差异只跟随当前文件。
-  return { version:digest(file.id, index, ...parts), stamp:digest(...parts) };
+  return { version:digest(file.id, index, ...parts), stamp:digest(...parts), stat };
 }
 
 async function restorePath(tree, file, create = false) {
@@ -254,6 +255,9 @@ async function changeSnapshot(tree, state, signal) {
         item.stamp = current.stamp;
         if (writable) {
           item.version = current.version;
+          if (!conflicted && file.xy === '.?' && trashTarget && await restorePath(tree, file).catch(() => false)) {
+            item.trash = trashTarget;
+          }
           if (!conflicted && ['.M', '.D', 'MM', 'MD', 'AM', 'AD'].includes(file.xy) && /^[0-9a-f]{40,64}$/.test(blobs[1]) &&
               !/^0+$/.test(blobs[1]) && await restorePath(tree, file).catch(() => false)) item.restorable = true;
         }
@@ -269,7 +273,7 @@ async function changeSnapshot(tree, state, signal) {
   // 同一文件再次保存时，porcelain 记录可能没变，暂存操作的版本仍须更新。
   const config = await lstat(join(tree.common, 'config'), { bigint:true }).catch(() => null);
   const version = digest(draft, state.oid, state.upstream, state.counts, String(config?.ctimeNs),
-    files.map(file => [file.id, file.stamp, file.version, file.restorable]));
+    files.map(file => [file.id, file.stamp, file.version, file.restorable, file.trash]));
   return { head:state.head, files, draft, version };
 }
 
@@ -527,19 +531,21 @@ async function restoreChanges(project, tree, request, signal) {
     try {
       await handle.close();
       const stat = await indexStat(index);
-      check(stat);
       // Hold the real index stable. Any index refresh by restore stays in the disposable copy.
-      await copyFile(index, lock);
+      if (stat) await copyFile(index, lock);
       async function inspect() {
         const current = await worktree(project, signal);
         check(tree.key === current.key);
         await checkOperation(current, ['BISECT_START']);
-        const state = await status(current, signal, lock, true);
+        const state = await status(current, signal, stat ? lock : undefined, true);
+        check(stat || state.oid === '(initial)');
         check(!state.files.some(file => file.conflict), 'operationPending');
         const snapshot = await changeSnapshot(current, state, signal);
         check(snapshot.version === request.version);
-        const files = snapshot.files.filter(file => file.restorable &&
+        const files = snapshot.files.filter(file => (file.restorable || file.trash) &&
           (request.action === 'restoreGroup' || file.id === request.file));
+        // A client confirming a tracked-only restore must never implicitly trash new files.
+        check(String(files.filter(file => file.trash).length) === (request.trashCount ?? '0'));
         check(files.length && new Set(files.map(file => file.path)).size === files.length);
         return files;
       }
@@ -547,32 +553,41 @@ async function restoreChanges(project, tree, request, signal) {
       const paths = files.map(file => file.path);
       total = files.length;
       // Materialize the exact index entries before the last check, without touching the working tree.
-      const stage = await mkdtemp(join(tree.gitDir, 'restore-'));
+      const tracked = files.filter(file => file.restorable).map(file => file.path);
+      const stage = tracked.length ? await mkdtemp(join(tree.gitDir, 'restore-')) : undefined;
       try {
-        await git(tree.cwd, ['checkout-index', '--prefix=' + stage + '/', '-z', '--stdin'], lock,
-          { input:paths.join('\0') + '\0', signal, localOnly:true, timeout:120000 });
-        for (const path of paths) check((await lstat(join(stage, path))).isFile(), restricted);
+        if (stage) {
+          await git(tree.cwd, ['checkout-index', '--prefix=' + stage + '/', '-z', '--stdin'], lock,
+            { input:tracked.join('\0') + '\0', signal, localOnly:true, timeout:120000 });
+          for (const path of tracked) check((await lstat(join(stage, path))).isFile(), restricted);
+        }
         await project.guardRestore(paths, async verify => {
           await inspect();
           await project.verify();
           await checkOperation(tree, ['BISECT_START']);
           const latest = await indexStat(index);
-          check(stat.ino === latest?.ino && stat.ctimeNs === latest.ctimeNs);
+          check(stat?.ino === latest?.ino && stat?.ctimeNs === latest?.ctimeNs);
           verify();
           for (const file of files) {
-            const path = await restorePath(tree, file, true);
-            const source = join(stage, file.path);
+            const path = await restorePath(tree, file, !file.trash);
+            const current = await fileVersion(tree, file);
+            check(current.stamp === file.stamp);
             verify();
-            check((await fileVersion(tree, file)).stamp === file.stamp);
             signal.throwIfAborted();
-            // A file recreated after confirmation must never be replaced by a deletion restore.
-            if (deleted(file)) await link(source, path);
-            else await rename(source, path);
+            if (file.trash) {
+              const { dev, ino, ctimeNs } = current.stat;
+              await trashFile(path, dev, ino, ctimeNs).catch(() => { throw new ChangeError('trashFailed'); });
+            } else {
+              const source = join(stage, file.path);
+              // A file recreated after confirmation must never be replaced by a deletion restore.
+              if (deleted(file)) await link(source, path);
+              else await rename(source, path);
+            }
             restored++;
           }
         });
       } finally {
-        await rm(stage, { recursive:true, force:true });
+        if (stage) await rm(stage, { recursive:true, force:true });
       }
     } finally {
       await unlink(lock);
@@ -1597,6 +1612,7 @@ export async function projectChanges(project, request, signal = new AbortControl
     if (['stageFile', 'unstageFile', 'restoreFile'].includes(action)) keys.push('file', 'side', 'version');
     const restore = action === 'restoreFile' || action === 'restoreGroup';
     if (restore) keys.push('projectVersion');
+    if (restore && Object.hasOwn(request, 'trashCount')) keys.push('trashCount');
     if (action === 'stageGroup' || action === 'unstageGroup' || action === 'restoreGroup') keys.push('side', 'version');
     if (action === 'stageDirectory' || action === 'unstageDirectory') keys.push('side', 'version', 'file', 'depth');
     check(Object.keys(request).length === keys.length && keys.every(k => typeof request[k] === 'string'), 'invalidRequest');

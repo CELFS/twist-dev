@@ -54,7 +54,9 @@ if (process.platform === 'darwin') {
       target: 'node24', outfile: join(stage, 'pty.cjs') });
     execFileSync('/usr/bin/clang', ['-O2', '-fobjc-arc', '-framework', 'AppKit', '-framework', 'CoreGraphics',
       join(import.meta.dirname, 'preview.m'), '-o', join(stage, 'preview-helper')], { env: { ...process.env, TMPDIR: stage } });
-    for (const file of ['pty.node', 'spawn-helper', 'preview-helper']) await rename(join(stage, file), join(dist, native, file));
+    execFileSync('/usr/bin/clang', ['-O2', '-fobjc-arc', '-framework', 'Foundation',
+      join(import.meta.dirname, 'trash.m'), '-o', join(stage, 'trash-helper')], { env: { ...process.env, TMPDIR: stage } });
+    for (const file of ['pty.node', 'spawn-helper', 'preview-helper', 'trash-helper']) await rename(join(stage, file), join(dist, native, file));
     await rename(join(stage, 'pty.cjs'), join(dist, 'pty.cjs'));
   } finally {
     await rm(stage, { recursive: true, force: true });

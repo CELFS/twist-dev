@@ -37,3 +37,13 @@ export function managerCommand(manager: string, args: string[]): [string, string
   const script = '& ' + manager + '.cmd ' + args.map(arg => "'" + arg + "'").join(' ') + '; exit $LASTEXITCODE';
   return [powershell, ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', script]];
 }
+
+// Both the desktop and web clients use the local service's native trash.
+export const trashTarget = windows ? 'recycle' : process.platform === 'darwin' ? 'trash' : undefined;
+
+export async function trashFile(path: string, dev: bigint, ino: bigint, ctimeNs: bigint) {
+  if (!trashTarget) throw new Error('trashFailed');
+  const helper = join(import.meta.dirname, '../dist/prebuilds', process.platform + '-' + process.arch,
+    windows ? 'trash-helper.exe' : 'trash-helper');
+  await run(helper, [path, String(dev), String(ino), String(ctimeNs)], { windowsHide: true });
+}

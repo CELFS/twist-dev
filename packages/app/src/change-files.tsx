@@ -100,8 +100,9 @@ export function ChangeButtons({ file, side, disabled, editingPaths, run, restore
   const stage = side === 'changes';
   const Icon = stage ? Plus : Minus;
   return <>
-    {stage && file.restorable && version &&
-      <IconButton label={t(editing ? 'saveBeforeRestore' : 'restoreFile')} disabled={disabled || editing}
+    {stage && (file.restorable || file.trash) && version &&
+      <IconButton label={t(editing ? 'saveBeforeRestore' : file.trash === 'trash' ? 'moveToTrash'
+        : file.trash === 'recycle' ? 'moveToRecycleBin' : 'restoreFile')} disabled={disabled || editing}
         loading={pending?.action === 'restoreFile' && pending.file === id}
         onClick={() => restore(file)}><Undo2 size={15} /></IconButton>}
     {version && !file.conflict &&
@@ -196,7 +197,7 @@ export function ChangeFiles({ project, files, all, jump, readOnly, tree, side, s
         <button type="button" className="partial-state truncate muted" disabled={disabled || !other}
           aria-label={hint} onClick={() => other && jump(other.side, other.path)}>{t('partialShort')}</button>
       </InlineTip>}
-      <b className="change-state" data-state={state} title={untracked ? t('restoreUntracked') : !version ? t('readOnly') : undefined}>
+      <b className="change-state" data-state={state} title={untracked && !file.trash ? t('restoreUntracked') : !version ? t('readOnly') : undefined}>
         {untracked ? 'U' : state}
       </b>
     </div>;
