@@ -47,10 +47,11 @@ export async function showDiff(output, signal, load, position, fail, wrapButton,
   output.replaceChildren(box);
   let layout = rowLayout(total, height);
   let wrapped, width, frame, start = -1, end = -1;
-  let restore = position;
+  let selected = output.dataset.diffMode === 'full' && position.row === undefined ? first.changes[0] : undefined;
+  let restore = selected === undefined ? position : { row: selected };
   let left = position.left || 0;
   let wrappedPosition;
-  let selected, selectedTop, previous, next;
+  let selectedTop, previous, next;
   let highlight, revealMatch;
   let paint;
   if (output.dataset.diffMode) {
