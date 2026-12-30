@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.82
+
+- Reduce CPU and memory use when refreshing background Git counts for projects and worktrees with many changed files.
+
 ## 0.1.81
 
 - Save panel sizes and visibility under a name and apply them from the Layout menu.

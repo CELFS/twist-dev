@@ -2286,5 +2286,13 @@
   "checkWindowResume": "Resume windows and terminals",
   "checkWindowResumeNote": "Connect two windows with live terminals and unsaved edits.",
   "checkWindowResumeSteps": "Choose different files and bottom tabs. Reload the saved window. Switch clients twice, cancel discarding edits on arrival, then end the terminal and reopen the window.",
-  "checkWindowResumeExpected": "Windows keep separate locations and share panel sizes and visibility. Older transfers cannot replace newer views. Cancel preserves drafts. Restoring never replays commands or starts services."
+  "checkWindowResumeExpected": "Windows keep separate locations and share panel sizes and visibility. Older transfers cannot replace newer views. Cancel preserves drafts. Restoring never replays commands or starts services.",
+  "checkBackgroundCounts": "Check background Git counts",
+  "checkBackgroundCountsNote": "Use a repository with many untracked files, a worktree and a subfolder added separately.",
+  "checkBackgroundCountsSteps": "Check partial staging, renames, a deleted file recreated at the same path and conflicts. Wait for a refresh and compare the Git overview with the sidebar and local Git status.",
+  "checkBackgroundCountsExpected": "Each path counts once in the total. Partially staged files appear in both groups. Conflicts count separately. Subfolder counts stay in scope and protected files keep their restrictions.",
+  "checkProjectResources": "Monitor background activity across projects",
+  "checkProjectResourcesNote": "Use the same machine, projects and changes before and after the update.",
+  "checkProjectResourcesSteps": "Switch between projects and worktrees repeatedly. Leave the project list open and monitor the local service’s CPU, memory and Git processes for several refresh cycles. Edit a file and wait for a refresh.",
+  "checkProjectResourcesExpected": "Background counts use less CPU and memory when many files have changed. Git processes exit when finished and counts continue to update for each project after switching."
 }

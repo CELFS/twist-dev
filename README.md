@@ -54,7 +54,7 @@ Windows checks for updates only. Install a new version manually from GitHub Rele
 
 [Projects](#projects-and-worktrees) · [Git and files](#git-and-files) · [Services](#running-services) · [Reviews](#reviewing-multiple-projects) · [Notes](#project-notes) · [Terminals](#terminals) · [Local data](#local-data)
 
-This guide covers Twist Dev 0.1.81. The v0.1.75 download predates the line history and compact commit details shown above, the fix that preserves wrapped input when clearing the terminal, and the links that underline on hover in terminal output.
+This guide covers Twist Dev 0.1.82. The v0.1.75 download predates the line history and compact commit details shown above, the fix that preserves wrapped input when clearing the terminal, and the links that underline on hover in terminal output.
 
 ### Workbench
 
@@ -95,6 +95,8 @@ Right-click a project, tree item, file tab, search result or Git file to see its
 ### Git and files
 
 Choose **Git** beside **Projects** and **Focus** to compare branches, package versions, changed file counts, recent commits and upstream counts across projects and worktrees. Filter by changes, incoming or outgoing commits, conflicts, issues or missing upstreams. Select a name or file count to open its Git sidebar. The arrows use local tracking data and the same pull and push checks as the project list. Opening this view does not fetch.
+
+Background refreshes count changed paths without building file details for every project. A partially staged file appears in both groups but counts once in the total. Open the Git sidebar to inspect individual changes.
 
 When you add a subfolder, files, terminals and commands use that folder. Git shows only changes and diffs inside it. A rename across the folder boundary appears as an addition or deletion. Other worktrees are not added automatically. Choose **Open root project** or add the displayed root to view history, switch branches or write Git changes.
 

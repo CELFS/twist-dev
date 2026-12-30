@@ -2286,5 +2286,13 @@
   "checkWindowResume": "恢复独立窗口和终端",
   "checkWindowResumeNote": "连接两个窗口，准备可用终端和未保存的编辑。",
   "checkWindowResumeSteps": "分别选择文件和底部面板，刷新已保存的窗口。连续切换客户端，在接收端取消放弃编辑，再结束终端并重新打开窗口。",
-  "checkWindowResumeExpected": "各窗口保留各自的浏览位置，共享面板尺寸和显隐。旧交接不会覆盖新视图，取消后草稿仍在，恢复不会重放命令或启动服务。"
+  "checkWindowResumeExpected": "各窗口保留各自的浏览位置，共享面板尺寸和显隐。旧交接不会覆盖新视图，取消后草稿仍在，恢复不会重放命令或启动服务。",
+  "checkBackgroundCounts": "核对后台 Git 统计",
+  "checkBackgroundCountsNote": "准备含大量未跟踪文件的仓库、工作树和单独添加的子目录。",
+  "checkBackgroundCountsSteps": "分别检查部分暂存、重命名、删除后同名重建和冲突。等待后台刷新，将 Git 总览与侧栏和本地 Git 状态逐项对照。",
+  "checkBackgroundCountsExpected": "总数按路径去重，部分暂存同时计入暂存和更改，冲突单独计数。子目录只统计范围内的文件，受保护文件的操作限制不变。",
+  "checkProjectResources": "观察多项目后台资源占用",
+  "checkProjectResourcesNote": "在同一台设备上用相同的项目和变更对比升级前后。",
+  "checkProjectResourcesSteps": "在项目和工作树之间反复切换，再停留在项目列表，观察多个刷新周期内本地服务的 CPU、内存和 Git 子进程。修改文件并等待刷新。",
+  "checkProjectResourcesExpected": "变更文件较多时，后台统计的 CPU 和内存开销降低。Git 子进程执行完毕后退出，切换项目后各项目的计数仍会更新。"
 }

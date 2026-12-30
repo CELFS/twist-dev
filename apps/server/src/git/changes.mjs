@@ -104,7 +104,21 @@ function scopePrefix(cwd, root) {
   return cwd === root ? '' : cwd.slice(root.length + 1).replaceAll('\\', '/') + '/';
 }
 
-function parseStatus(raw, key, prefix = '') {
+function changeTotals() {
+  const paths = new Set();
+  let staged = 0, changes = 0, conflicts = 0;
+  return {
+    add(path, inIndex, inWorktree, conflict) {
+      paths.add(path);
+      if (inIndex) staged++;
+      if (inWorktree) changes++;
+      if (conflict) conflicts++;
+    },
+    read:() => ({ staged, changes, total:paths.size, conflicts }),
+  };
+}
+
+function parseStatus(raw, key, prefix = '', totals) {
   const records = raw.split('\0');
   check(records.pop() === '');
   const head = records.find(r => r.startsWith('# branch.head '))?.slice(14);
@@ -136,6 +150,11 @@ function parseStatus(raw, key, prefix = '') {
     const conflict = type === 'u';
     const staged = !conflict && xy[0] !== '.';
     const changes = !conflict && xy[1] !== '.';
+    // Background counts need distinct paths, but no file actions or index fingerprints.
+    if (totals) {
+      totals.add(path, staged, changes, conflict);
+      continue;
+    }
     const modes = type === '?' ? [] : fields.slice(3, conflict ? 7 : 6);
     const blobs = type === '?' ? [] : conflict ? fields.slice(7, 10) : fields.slice(6, 8);
     const blocked = !safePath(full) || !safePath(path) || sensitive(full) || (type === '2' && (!safePath(old) || sensitive(old))) ||
@@ -150,30 +169,31 @@ function parseStatus(raw, key, prefix = '') {
     }
     files.push(file);
   }
+  if (totals) return { head, oid, upstream, counts, totals:totals.read() };
   const index = digest(files.filter(file => file.staged || file.conflict).map(file => file.id));
   return { head, oid, upstream, counts, files, index };
 }
 
-export async function status(tree, signal, index, localOnly = false) {
+export async function status(tree, signal, index, localOnly = false, totals) {
   // Split renames at the project boundary. Never follow the other side outside the selected folder.
   const scope = tree.prefix ? ['--ignore-submodules=all', '--no-renames', '--', '.'] : ['--ignore-submodules=none'];
   const raw = await git(tree.cwd, ['status', '--porcelain=v2', '--branch', '--ahead-behind', '-z', '-uall', ...scope],
     index, { timeout:signal ? 60000 : 5000, signal, localOnly:localOnly || !!tree.prefix });
-  const state = parseStatus(raw, tree.key, tree.prefix);
+  const state = parseStatus(raw, tree.key, tree.prefix, totals);
   if (tree.prefix) state.upstream = undefined;
   return state;
 }
 
-async function summary(tree, { files, head, oid, upstream, counts }, signal) {
+async function summary(tree, { files, head, oid, upstream, counts, totals }, signal) {
   const branch = head === '(detached)' ? '' : head;
   const commit = oid === '(initial)' ? '' : oid.slice(0, 7);
-  const changeCounts = { staged:0, changes:0, total:new Set(files.map(file => file.path)).size,
-    conflicts:files.filter(file => file.conflict).length, missing:!!upstream && !counts,
-    history:!tree.prefix && commit ? historyVersion(tree, { head, oid }) : undefined };
-  for (const file of files) {
-    if (file.staged) changeCounts.staged++;
-    if (file.changes) changeCounts.changes++;
+  if (files) {
+    const current = changeTotals();
+    for (const file of files) current.add(file.path, file.staged, file.changes, file.conflict);
+    totals = current.read();
   }
+  const changeCounts = { ...totals, missing:!!upstream && !counts,
+    history:!tree.prefix && commit ? historyVersion(tree, { head, oid }) : undefined };
   const tracking = branch && commit && upstream && counts ? { upstream, ...counts } : undefined;
   const result = { branch, commit, changeCounts, tracking };
   if (tree.prefix || !branch || !commit || upstream) return result;
@@ -193,7 +213,7 @@ export async function projectCounts(cwd, gitKey, id) {
   const repo = await locateRepository(cwd);
   check(repo.key === gitKey);
   const tree = { cwd, key:digest(id, cwd, repo.key, repo.gitDir, repo.common), prefix:scopePrefix(cwd, repo.root) };
-  return summary(tree, await status(tree, undefined, undefined, true));
+  return summary(tree, await status(tree, undefined, undefined, true, changeTotals()));
 }
 
 function editable(file) {
