@@ -52,7 +52,7 @@ export interface TerminalPosition { session: string; top?: number; query?: strin
 export interface ProjectView {
   search?: { mode: 'names' | 'contents'; scope: string; input: string; filter: string; expanded: boolean;
     settings: Omit<SearchOptions, 'tabs'>; selected: number; top: number };
-  graphLayout?: { tree: boolean; treeWidth?: number; compact: boolean; sizes: Record<string, number>; search?: string };
+  graphLayout?: { tree: boolean; treeWidth?: number; closed?: string[]; compact: boolean; sizes: Record<string, number>; search?: string };
   project: number; expandedFolders: string[]; treeTop: number; listTop: number;
   last?: WorkbenchLocation['source']; treePath?: string;
   right: string; bottom: string; filter: string; expanded: number[];

@@ -28,11 +28,23 @@ export function branchTree(branches: GraphBranch[]) {
   return root;
 }
 
-export function BranchTree({ scope, branches, disabled, change, jump, width, resize }: Filter & {
+export function BranchTree({ scope, branches, disabled, change, jump, width, resize, closed, toggle }: Filter & {
+  closed: Set<string>; toggle: (path: string) => void;
   jump: (oid: string) => void; width?: number; resize: (width: number) => void;
 }) {
   const id = useId();
   const pane = useRef<HTMLDivElement>(null);
+  const tree = useRef<HTMLElement>(null);
+  const centered = useRef(false);
+  useLayoutEffect(() => {
+    const list = tree.current;
+    if (centered.current || !list || disabled || !branches.length) return;
+    centered.current = true;
+    const current = list.querySelector<HTMLElement>('[data-current="true"]');
+    if (!current || !current.offsetHeight || !list.clientHeight) return;
+    list.scrollTop += current.getBoundingClientRect().top - list.getBoundingClientRect().top
+      + (current.offsetHeight - list.clientHeight) / 2;
+  }, [branches, disabled]);
   const [total, measure] = useState(0);
   const [preview, show] = useState<number | null>(null);
   useLayoutEffect(() => {
@@ -49,30 +61,32 @@ export function BranchTree({ scope, branches, disabled, change, jump, width, res
   const { t } = useLocale();
   const [local, remote] = useMemo(() => [branchTree(branches.filter(b => b.local)),
     branchTree(branches.filter(b => !b.local))] as const, [branches]);
-  function items(group: Group): ReactNode {
-    return <>
-      {[...group.folders].map(([name, folder]) => <details key={name} open>
-        <summary title={name}><ChevronRight size={12} /><Folder size={13} /><span className="truncate">{name}</span></summary>
-        {items(folder)}
-      </details>)}
+  function folder(group: Group, path: string, name: string, Icon: typeof Folder): ReactNode {
+    return <details key={path} open={!closed.has(path)}>
+      <summary title={name} onClick={event => { event.preventDefault(); toggle(path); }}>
+        <ChevronRight size={12} /><Icon size={13} aria-hidden /><span className="truncate">{name}</span>
+      </summary>
+      {[...group.folders].map(([part, child]) => folder(child, path + '/' + part, part, Folder))}
       {group.refs.map(branch => <InlineTip key={branch.refId} label={branch.name + '\n' + t('jumpWithoutCheckout')}>
-        <button type="button" disabled={disabled} aria-label={branch.name + ' · ' + t('jumpWithoutCheckout')} data-current={branch.current}
-        onClick={() => jump(branch.oid)}>
-        {branch.local ? <GitBranch size={13} /> : <Cloud size={13} />}
+        <button type="button" disabled={disabled} aria-label={branch.name + ' · ' + t('jumpWithoutCheckout')}
+          aria-current={branch.current} data-current={branch.current} onClick={() => jump(branch.oid)}>
+        {branch.current ? <span className="grid w-[13px] shrink-0 place-items-center" aria-hidden>
+          <span className="size-2 rounded-full bg-[var(--accent)]" />
+        </span> : branch.local ? <GitBranch size={13} /> : <Cloud size={13} />}
         <span className="truncate">{branch.name.split('/').at(-1)}</span>
         {branch.sync?.ahead ? <small>{branch.sync.ahead}↑</small> : null}
         {branch.sync?.behind ? <small>{branch.sync.behind}↓</small> : null}
       </button></InlineTip>)}
-    </>;
+    </details>;
   }
   return <div ref={pane} className="graph-tree-pane" style={{ width: value }}>
     <ResizeHandle label={t('resize', { panel: t('graphTree') })} axis="x" reverse={false} target={id}
       min={min} max={max} value={value} disabled={max === min} onPreview={show} onCommit={resize} />
-    <nav id={id} className="graph-tree custom-scrollbar" aria-label={t('graphTree')}>
+    <nav ref={tree} id={id} className="graph-tree custom-scrollbar" aria-label={t('graphTree')}>
       <button type="button" aria-pressed={scope.length === 2} disabled={disabled}
         onClick={() => change(scope.slice(0, 2))}>{t('graphAll')}</button>
-      <details open><summary><ChevronRight size={12} />{t('graphLocal')}</summary>{items(local)}</details>
-      {scope[1] === 'a' && <details open><summary><ChevronRight size={12} />{t('graphRemote')}</summary>{items(remote)}</details>}
+      {folder(local, 'heads', t('graphLocal'), GitBranch)}
+      {scope[1] === 'a' && folder(remote, 'remotes', t('graphRemote'), Cloud)}
     </nav>
   </div>;
 }

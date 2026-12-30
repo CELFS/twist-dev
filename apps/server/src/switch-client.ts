@@ -81,6 +81,7 @@ const view = fields({
         ['directory', 'include', 'exclude', 'opened', 'caseSensitive', 'wholeWord', 'regex']),
     }),
     graphLayout: fields({ tree: flag, treeWidth: number, compact: flag, search: text,
+      closed: { type: 'array', items: text, uniqueItems: true },
       sizes: fields({ graphColumn: number, graphDescription: number, graphHash: number, graphAuthor: number, graphDate: number }, []),
     }, ['tree', 'compact', 'sizes']),
     graphFiles: fields({ target: digest, tree: flag, height: number, closed: { type: 'array', items: text, uniqueItems: true } },

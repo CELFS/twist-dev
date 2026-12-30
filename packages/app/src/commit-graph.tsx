@@ -41,6 +41,9 @@ export function CommitGraph({ memory, project, history, paused, open, saved, lin
   const suffix = scope === 'ta' ? '' : '@' + scope;
   const layout = memory.graphLayout;
   const [tree, showTree] = useState(layout?.tree ?? true);
+  const [error, setError] = useState('');
+  const foldersKey = 'twist.graphFolders:' + project.path;
+  const [closed, setClosed] = useState(() => new Set(layout?.closed ?? read<string[]>(localStorage, foldersKey, [])));
   const [treeWidth, resizeTree] = useState(layout?.treeWidth);
   const [compact, condense] = useState(layout?.compact ?? false);
   const [sizes, resize] = useState<Record<string, number>>(layout?.sizes ?? {});
@@ -68,10 +71,20 @@ export function CommitGraph({ memory, project, history, paused, open, saved, lin
   const [searching, search] = useState(layout?.search !== undefined);
   const [text, edit] = useState(layout?.search ?? '');
   useLayoutEffect(() => {
-    memory.graphLayout = { tree, treeWidth, compact, sizes, search: searching ? text : undefined };
-  }, [memory, tree, treeWidth, compact, sizes, searching, text]);
+    memory.graphLayout = { tree, treeWidth, closed: [...closed], compact, sizes, search: searching ? text : undefined };
+  }, [memory, tree, treeWidth, closed, compact, sizes, searching, text]);
+  useEffect(() => {
+    try { localStorage.setItem(foldersKey, JSON.stringify([...closed])); }
+    catch { setError('saveFailed'); }
+  }, [foldersKey, closed]);
+  function toggleFolder(path: string) {
+    setClosed(previous => {
+      const next = new Set(previous);
+      if (!next.delete(path)) next.add(path);
+      return next;
+    });
+  }
   const [bookmarks, toggle] = useState(false);
-  const [error, setError] = useState('');
   const trailKey = key + ':pages';
   const [pages] = useState(() => new Map<number, Boundary>(read<[number, Boundary][]>(sessionStorage, trailKey, [])));
   const trail = useRef(pages);
@@ -323,7 +336,7 @@ export function CommitGraph({ memory, project, history, paused, open, saved, lin
     </div>}
     {error && <p role="alert" className="error">{t(error)}</p>}
     <div className="graph-browser">
-      {tree && <BranchTree {...filter} jump={jumpTo} width={treeWidth} resize={resizeTree} />}
+      {tree && <BranchTree {...filter} closed={closed} toggle={toggleFolder} jump={jumpTo} width={treeWidth} resize={resizeTree} />}
       <div className="graph-body">
         <GraphTable sizes={sizes} resize={resize}>
           {graphWidth => query.error ? <HistoryError message={query.error.message} retry={() => query.refetch()} /> :
