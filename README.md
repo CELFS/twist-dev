@@ -54,7 +54,7 @@ Windows checks for updates only. Install a new version manually from GitHub Rele
 
 [Projects](#projects-and-worktrees) · [Git and files](#git-and-files) · [Services](#running-services) · [Reviews](#reviewing-multiple-projects) · [Notes](#project-notes) · [Terminals](#terminals) · [Local data](#local-data)
 
-This guide covers Twist Dev 0.1.77. The v0.1.75 download predates the line history and compact commit details shown above, the fix that preserves wrapped input when clearing the terminal, and the links that underline on hover in terminal output.
+This guide covers Twist Dev 0.1.78. The v0.1.75 download predates the line history and compact commit details shown above, the fix that preserves wrapped input when clearing the terminal, and the links that underline on hover in terminal output.
 
 ### Workbench
 
@@ -92,6 +92,8 @@ Right-click a project, tree item, file tab, search result or Git file to see its
 
 ### Git and files
 
+Choose **Git** beside **Projects** and **Focus** to compare branches, package versions, changed file counts, recent commits and upstream counts across projects and worktrees. Filter by changes, incoming or outgoing commits, conflicts, issues or missing upstreams. Select a name or file count to open its Git sidebar. The arrows use local tracking data and the same pull and push checks as the project list. Opening this view does not fetch.
+
 When you add a subfolder, files, terminals and commands use that folder. Git shows only changes and diffs inside it. A rename across the folder boundary appears as an addition or deletion. Other worktrees are not added automatically. Choose **Open root project** or add the displayed root to view history, switch branches or write Git changes.
 
 Select the branch in a project row to open **Git**. The sidebar lists staged, unstaged, and conflicting files for that checkout. Use the status bar branch menu to switch branches in place or open the worktree using a branch. Compatible local edits follow the switch. Resolve conflicting edits and save drafts in other windows first. Project settings can highlight main in orange.
@@ -104,7 +106,9 @@ Select the branch in a project row to open **Git**. The sidebar lists staged, un
 - Discard restores the listed tracked files from the index and moves the listed untracked files to the Trash or Recycle Bin after confirmation. Staged versions stay intact. Unstage protected paths before committing here.
 - If a local Git repository has commits and no remotes, click **Publish to GitHub**. Check the account signed in to GitHub CLI on this machine and edit the suggested repository name. Choose the private or public option to create the repository immediately, add `origin` and push the current branch with upstream tracking. Uncommitted changes stay local. Cancel to leave both GitHub and the local repository unchanged.
 - Click **Commit** once to commit the staged snapshot. If the index changes before the commit, check the refreshed list and retry. Commit drafts stay in the current window, separately for each checkout and branch. Fetch, pull, push, and branch publication require explicit actions. Click **Publish Branch** once to publish to the selected remote. Pushing to the matching upstream runs directly. Pushing to a different target requires confirmation. Undo checks all remotes before moving the latest unpublished commit back to the index. Revert commit in the history menu creates a separate commit.
-- Pull requires a clean working tree and index. It fast-forwards when possible. If the branch has diverged, confirm **Pull with Rebase** to replay unshared local commits on the upstream. This rewrites commit IDs and leaves pushing to you. If Git pauses for conflicts, resolve and stage the files, then run `git rebase --continue` in the terminal or cancel with `git rebase --abort`.
+- Pull requires a clean working tree and index. It fast-forwards when possible. If the branch has diverged, confirm **Pull with Rebase** to replay unshared local commits on the upstream. This rewrites commit IDs and leaves pushing to you. If Git pauses, open **Resolve conflict** beside a conflicted file. During a rebase the first side is the new base including commits already replayed. The second side is the commit being replayed.
+- Compare both versions and edit the working copy in **Result**. Taking a side replaces the entire draft. **Save result** writes only the file. Reopen it and choose **Stage saved result** after reviewing it. Handle binary, deletion and unsupported conflicts in Git.
+- For a paused pick, review the staged files and confirm **Continue rebase**. Repeat for each stop. **Abort rebase** discards conflict resolutions and returns to the original branch after confirmation. Save drafts and set aside unrelated changes first. Use the terminal for other rebase operations.
 - Select the project name to browse **Files**. Type directly in a source file, then use the save icon or press ⌘S or Ctrl+S. Source file auto save is off by default. Enable it in **Workspace preferences** for subsequent edits. If another editor changes the file, compare the disk version with your draft before saving or discarding it.
 - In TypeScript and JavaScript files, including TSX and JSX, hold Command on macOS or Ctrl on other platforms to highlight a link. Click an import path to open the module or a symbol to go to its definition. F12 follows the link at the cursor. Use Back and Forward to return to earlier selections and scroll positions.
 - In a Git project, move the cursor to a line to see who last changed it, when and in which commit. Hover over the hint to copy the full hash, view the file diff or locate the commit in the graph. The hint follows unsaved edits and marks new or modified lines as **Uncommitted**.

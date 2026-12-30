@@ -202,7 +202,8 @@ export interface Project {
   scripts: string[];
   automatic: boolean;
   changed: boolean;
-  changeCounts?: { staged: number; changes: number };
+  packageVersion?: string;
+  changeCounts?: { staged: number; changes: number; total: number; conflicts: number; missing: boolean; history?: string };
   fetchedAt?: number;
   gitBusy?: boolean;
   gitProgress?: { action: 'commitStaged' | 'undoCommit' | 'switchBranch' | 'createBranch' | 'mergeBranch' | 'stashChanges' | 'publishGitHub' } | { action: Extract<GitAction, { remote: string }>['action']; remote: string };
@@ -300,7 +301,9 @@ export interface Change {
   version?: string;
   stamp?: string;
 }
+export interface ConflictContent { ours: string; theirs: string; text: string }
 export interface GitStatus {
+  rebase?: { branch?: string; pick?: string };
   revision?: string;
   version: string;
   history: string;
@@ -387,6 +390,9 @@ export interface LocalBranch {
   checkout?: string; create?: boolean; unavailable?: boolean;
 }
 export type GitAction =
+  | { action: 'saveConflict'; file: string; text: string; version: string; projectVersion: string }
+  | { action: 'stageConflict'; file: string; version: string; projectVersion: string }
+  | { action: 'continueRebase' | 'abortRebase'; version: string; projectVersion: string }
   | { action: 'publishGitHub'; name: string; login: string; proof: string; visibility: 'private' | 'public'; version: string; projectVersion: string }
   | { action: 'createBranch'; name: string; checkout: string; target: string; version: string; projectVersion: string }
   | { action: 'mergeBranch'; target: string; noFastForward: string; version: string; projectVersion: string }

@@ -1,0 +1,11 @@
+.dialog:has(.conflict-editor) { width: min(960px, 94vw); }
+.conflict-editor, .conflict-sides, .conflict-sides section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; min-width: 0; font-size: 13px; }
+.conflict-sides { grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); }
+.conflict-sides section { grid-template-rows: 1fr auto auto; }
+.conflict-sides .action { justify-self: start; }
+.conflict-editor pre, .conflict-editor textarea {
+  display: block; width: 100%; min-width: 0; height: 22dvh; padding: 8px; overflow: auto;
+  font: 12px/1.5 monospace; white-space: pre; border: 1px solid var(--line); border-radius: 5px;
+}
+.conflict-editor pre { background: var(--hover); user-select: text; }
+.conflict-editor textarea { margin-top: 5px; resize: vertical; }

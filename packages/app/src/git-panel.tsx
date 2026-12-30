@@ -1,3 +1,4 @@
+import { RebaseControls } from './git-conflict';
 import { Disclosure } from './disclosure';
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { useMutation, useMutationState, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
@@ -179,11 +180,11 @@ export function useGit(project: Project | undefined, visible: boolean, footer = 
       report(undefined);
       mutation.mutate({ id, family, draft: '', tracked: { project, direction } });
     },
-    run: (action: GitAction) => {
+    run: (action: GitAction, onSuccess?: () => void) => {
       if (project?.git?.scoped || !enabled || !family || !draft || query.isError || busy || writing()) return;
       setErrors(old => ({ ...old, [id]: '' }));
       report(undefined);
-      mutation.mutate({ id, family, draft, action });
+      mutation.mutate({ id, family, draft, action }, { onSuccess });
     },
   };
 }
@@ -283,6 +284,7 @@ export function useRestoreChanges(git: Git, editingPaths: string[]) {
 }
 
 interface PanelProps {
+  resolve: (file: Change) => void;
   openRoot?: () => void;
   confirmRestore: ChangeActions['restore'];
   git: Git; selected?: DiffSelection; open: (diff: DiffSelection) => void;
@@ -290,7 +292,7 @@ interface PanelProps {
   graph: () => void; openFile: (path: string) => void; editingPaths?: string[];
 }
 
-export function GitPanel({ git, openRoot, selected, open, openFile, editingPaths, graph, drafts, confirmRestore }: PanelProps) {
+export function GitPanel({ git, resolve, openRoot, selected, open, openFile, editingPaths, graph, drafts, confirmRestore }: PanelProps) {
   const scope = git.project?.git;
   const history = useCommitHistory(git.project?.id, git.status?.history, !scope?.scoped && git.enabled && !git.busy && !git.stale);
   const { t } = useLocale();
@@ -370,7 +372,8 @@ export function GitPanel({ git, openRoot, selected, open, openFile, editingPaths
       {status.files.some(file => file.conflict) && <p className="error" role="status">{t('gitConflictHint')}</p>}
       {!scope?.scoped && !error && remoteIssue && <p className="error" role="status">{t(remoteIssue)}</p>}
       {!scope?.scoped && staged.some(file => file.blocked) && <p className="error" role="status">{t('protectedStaged')}</p>}
-      {!scope?.scoped && <form onSubmit={e => {
+      {status.rebase && <RebaseControls git={git} drafts={drafts} />}
+      {!scope?.scoped && !status.rebase && <form onSubmit={e => {
         e.preventDefault();
         if (canCommit) run({ action: 'commitStaged', message: input.value, version: status.commit! });
       }}>
@@ -411,7 +414,7 @@ export function GitPanel({ git, openRoot, selected, open, openFile, editingPaths
         {(!!status.files.length || !status.hash) && github}
       </form>}
       {(['conflict', 'staged', 'changes'] as const).map(side => <Group project={git.project!.id} key={side} side={side} readOnly={scope?.scoped}
-        tree={git.tree} editingPaths={editingPaths} openFile={openFile} restore={confirmRestore} pending={action}
+        tree={git.tree} resolve={resolve} editingPaths={editingPaths} openFile={openFile} restore={confirmRestore} pending={action}
         status={status} disabled={disabled} selected={selected} open={open} run={run} />)}
       {rebase.dialog}
       {request && <PushConfirmation branch={request.branch} destination={request.destination} project={project} allowed={!!canConfirm}

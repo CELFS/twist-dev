@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.78
+
+- Compare both sides of a text conflict, edit the result, save it and stage it separately.
+- Review staged files before continuing a paused rebase or confirm an abort to return to the original branch.
+- Filter projects and worktrees by Git status and jump to changes or history from the project list.
+
 ## 0.1.77
 
 - Choose between matching workspace paths in terminal output, including reports that abbreviate a project name. Keep line and column information when opening the file.

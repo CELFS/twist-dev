@@ -1,7 +1,7 @@
 import { Disclosure } from './disclosure';
 import { InlineTip } from './inline-tip';
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ChevronDown, FileSymlink, FolderTree, List, Minus, Plus, Undo2 } from 'lucide-react';
+import { ChevronDown, GitMerge, FileSymlink, FolderTree, List, Minus, Plus, Undo2 } from 'lucide-react';
 import { useLocale } from '@twist/i18n';
 import type { Change, ChangeSide, GitAction, HistoryFile } from '@twist/types';
 import { IconButton } from '@twist/ui';
@@ -79,6 +79,7 @@ export function readableChange(file: Change) {
 }
 
 export interface ChangeActions {
+  resolve?: (file: Change) => void;
   tree: boolean;
   pending?: GitAction;
   disabled: boolean;
@@ -122,7 +123,7 @@ export function counterpart(files: Change[], file: Change, side: ChangeSide) {
   if (match && !match.blocked) return { side: opposite as ChangeSide, path: match.path };
 }
 
-export function ChangeFiles({ project, files, all, jump, readOnly, tree, side, selected, disabled, editingPaths, open, openFile, restore, run, pending, version }: ChangeActions & {
+export function ChangeFiles({ project, resolve, files, all, jump, readOnly, tree, side, selected, disabled, editingPaths, open, openFile, restore, run, pending, version }: ChangeActions & {
   all: Change[]; jump: (side: ChangeSide, path: string) => void;
   project: number; readOnly?: boolean; files: Change[]; side: ChangeSide; selected?: string; open: (path: string) => void; version: string;
 }) {
@@ -186,6 +187,10 @@ export function ChangeFiles({ project, files, all, jump, readOnly, tree, side, s
         {file.blocked && <small className="muted">{t('readOnly')}</small>}
         {!tree && path !== name && <small className="truncate muted">{path.slice(0, -name.length - 1)}</small>}
       </button></InlineTip>
+      {resolve && file.conflict && !readOnly && !file.blocked &&
+          <IconButton label={t('resolveConflict') + ' · ' + path} disabled={disabled} onClick={() => resolve(file)}>
+            <GitMerge size={15} />
+          </IconButton>}
       <div className="change-actions">
         {readable && <IconButton label={t('openChangedFile', { path })} onClick={() => openFile(path)}>
           <FileSymlink size={14} />

@@ -124,7 +124,7 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
         const apply = beginRead(project);
         const key = await identity(entry.path).catch(() => null);
         const tree = checkouts.get(entry.path);
-        const counts = tree && key === entry.identity.split('/')[0] ? await projectCounts(entry.path, tree.key).catch(() => undefined) : undefined;
+        const counts = tree && key === entry.identity.split('/')[0] ? await projectCounts(entry.path, tree.key, id).catch(() => undefined) : undefined;
         results.set(id, p => apply(p, counts));
       }));
       await serial(async () => {
@@ -301,7 +301,7 @@ export function createProjects(store: ProjectStore, broadcast: (samples?: Servic
         fetchedAt: repo && !repo.git.scoped ? await lastFetch(repo) : undefined,
         scripts: info?.names ?? [], branch: repo?.branch ?? '', commit: repo?.commit ?? '',
         needsInstall: !!info?.needsInstall && automatic, installVersion: parent && automatic ? info?.installVersion ?? '' : '',
-        homepage: info?.homepage, packageState: info?.packageState, envFiles: live ? await environments(path) : undefined,
+        homepage: info?.homepage, packageVersion: info?.packageVersion, packageState: info?.packageState, envFiles: live ? await environments(path) : undefined,
         canCopyEnv: !!source, pid: undefined, memory: undefined, url: undefined, task: undefined,
         ...status, managed: runner.active(id),
       });

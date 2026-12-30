@@ -9,6 +9,7 @@ import { workspaceRequest, type useProjectAction } from '@twist/client';
 import { routes } from '@twist/core';
 import { useLocale } from '@twist/i18n';
 import type { ClientKind, PreviewTask, Project, ProjectAction, ProjectGroup, Selection } from '@twist/types';
+import { GitOverview } from './git-overview';
 import { useGit, useGitWrites } from './git-panel';
 import { TrackingCounts } from './git-directions';
 import { ActionMenu, IconButton, Loading, SelectMenu, Spinner } from '@twist/ui';
@@ -334,6 +335,7 @@ export function ProjectList({ focusOrder, listRef, onScroll, notify, drafts, mut
   const { t } = useLocale();
   const [moving, setMoving] = useState<ProjectGroup[]>();
   const [dialog, setDialog] = useState<DialogState>();
+  const [overview, setOverview] = useState(false);
   const [focus, setFocus] = useState(() => {
     try { return localStorage.getItem('twist.focusView') === '1'; } catch { return false; }
   });
@@ -425,16 +427,20 @@ export function ProjectList({ focusOrder, listRef, onScroll, notify, drafts, mut
       {drop.over && !dialog && <span className="drop-hint">{t(typeof window !== 'undefined' && window.twistProjectDrop ? 'dropProject' : 'dropPickerOnly')}</span>}
       <div className="project-heading">
         <h1 className="flex items-center gap-1 text-base font-semibold">
-          <button type="button" className="focus-view" aria-label={t('projects')} aria-pressed={!focus} onClick={() => focus && switchView()}>
+          <button type="button" className="focus-view" aria-label={t('projects')} aria-pressed={!overview && !focus} onClick={() => { setOverview(false); if (focus) switchView(); }}>
             <FolderOpen size={18} aria-hidden /><span className="truncate">{t('projects')}</span>
             <span className="change-group-count">{roots.length}</span>
           </button>
-          <button type="button" className="focus-view" aria-label={t('focusView')} aria-pressed={focus} onClick={() => !focus && switchView()}>
+          <button type="button" className="focus-view" aria-label={t('focusView')} aria-pressed={!overview && focus} onClick={() => { setOverview(false); if (!focus) switchView(); }}>
             <Focus size={16} aria-hidden /><span className="truncate">{t('focusView')}</span>
             <span className="change-group-count">{focused.length}</span>
           </button>
+          <button type="button" className="focus-view" aria-label={t('gitOverview')} title={t('gitOverview')}
+            aria-pressed={overview} onClick={() => setOverview(true)}>
+            <GitBranch size={16} aria-hidden /><span className="truncate">{t('git')}</span>
+          </button>
         </h1>
-        {!focus && groups.length > 0 && <SelectMenu label={t('groupFilter')} value={activeFilter} onChange={setFilter}
+        {!overview && !focus && groups.length > 0 && <SelectMenu label={t('groupFilter')} value={activeFilter} onChange={setFilter}
           options={[{ label: t('allGroups'), value: '' }, ...groups.map(value => ({ label: value, value }))]} />}
         <IconButton label={t('standaloneTerminal')} disabled={disabled} onClick={() => terminal()}>
           <Terminal size={15} aria-hidden />
@@ -457,7 +463,8 @@ export function ProjectList({ focusOrder, listRef, onScroll, notify, drafts, mut
             if (activeFilter && activeFilter !== name) setFilter('');
             setMoving(undefined);
           })} />}
-        {focus ? focused.length ? <div className="project-rows focused-rows">
+        {overview ? <GitOverview projects={projects} disabled={disabled} selected={selected}
+          drafts={drafts} select={select} openGraph={openGraph} /> : focus ? focused.length ? <div className="project-rows focused-rows">
           {focused.map(p => <div className="project-block" key={p.id} {...focusDrag(p.id)}>
             <ProjectRow project={p} sortable={!disabled && focused.length > 1} selected={selected === p.id} select={tab => select(p.id, tab)} {...common} />
           </div>)}

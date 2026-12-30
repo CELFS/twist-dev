@@ -1,3 +1,4 @@
+import { conflictActions, conflictOperation, conflictSelection, operationState } from './conflicts.mjs';
 import { execFile } from 'node:child_process';
 import { createHash, hash } from 'node:crypto';
 import { access, constants, copyFile, link, lstat, mkdir, mkdtemp, open, realpath, rename, rm, unlink } from 'node:fs/promises';
@@ -19,7 +20,7 @@ const stale = 'staleGit';
 const restricted = 'protectedFile';
 
 export class ChangeError extends Error {}
-function check(ok, message = stale) {
+export function check(ok, message = stale) {
   if (!ok) throw new ChangeError(message);
 }
 
@@ -166,7 +167,9 @@ export async function status(tree, signal, index, localOnly = false) {
 async function summary(tree, { files, head, oid, upstream, counts }, signal) {
   const branch = head === '(detached)' ? '' : head;
   const commit = oid === '(initial)' ? '' : oid.slice(0, 7);
-  const changeCounts = { staged: 0, changes: 0 };
+  const changeCounts = { staged:0, changes:0, total:new Set(files.map(file => file.path)).size,
+    conflicts:files.filter(file => file.conflict).length, missing:!!upstream && !counts,
+    history:!tree.prefix && commit ? historyVersion(tree, { head, oid }) : undefined };
   for (const file of files) {
     if (file.staged) changeCounts.staged++;
     if (file.changes) changeCounts.changes++;
@@ -186,10 +189,10 @@ async function summary(tree, { files, head, oid, upstream, counts }, signal) {
   return result;
 }
 
-export async function projectCounts(cwd, gitKey) {
+export async function projectCounts(cwd, gitKey, id) {
   const repo = await locateRepository(cwd);
   check(repo.key === gitKey);
-  const tree = { cwd, key:cwd, prefix:scopePrefix(cwd, repo.root) };
+  const tree = { cwd, key:digest(id, cwd, repo.key, repo.gitDir, repo.common), prefix:scopePrefix(cwd, repo.root) };
   return summary(tree, await status(tree, undefined, undefined, true));
 }
 
@@ -202,7 +205,7 @@ function deleted(file) {
   return (file.xy === 'D.' && !file.partial) || (!file.conflict && file.xy.endsWith('D'));
 }
 
-async function filteredPaths(cwd, paths, signal, localOnly = false) {
+export async function filteredPaths(cwd, paths, signal, localOnly = false) {
   const filtered = new Set();
   if (!paths.length) return filtered;
   const raw = await git(cwd, ['check-attr', '-z', '--stdin', 'filter'], undefined,
@@ -253,7 +256,7 @@ async function restorePath(tree, file, create = false) {
   return path;
 }
 
-async function changeSnapshot(tree, state, signal) {
+export async function changeSnapshot(tree, state, signal) {
   const files = [];
   const conflicted = state.files.some(file => file.conflict);
   const paths = tree.prefix || state.head === '(detached)' ? [] : state.files.filter(editable).map(file => file.path);
@@ -285,9 +288,11 @@ async function changeSnapshot(tree, state, signal) {
   const draft = digest(tree.key, state.head);
   // 同一文件再次保存时，porcelain 记录可能没变，暂存操作的版本仍须更新。
   const config = await lstat(join(tree.common, 'config'), { bigint:true }).catch(() => null);
-  const version = digest(draft, state.oid, state.upstream, state.counts, String(config?.ctimeNs),
+  const operation = await operationState(tree, state);
+  const rebase = operation?.rebase ? { branch:operation.ref?.slice(11), pick:operation.pick } : undefined;
+  const version = digest(draft, state.oid, operation, state.upstream, state.counts, String(config?.ctimeNs),
     files.map(file => [file.id, file.stamp, file.version, file.restorable, file.trash]));
-  return { head:state.head, files, draft, version };
+  return { head:state.head, files, draft, version, rebase };
 }
 
 async function changeList(tree, state, previous, signal) {
@@ -430,7 +435,11 @@ async function stagedEntries(cwd, index, signal) {
   return entries;
 }
 
-async function indexSelection(tree, request, signal) {
+async function indexSelection(tree, request, signal, project) {
+  if (request.action === 'stageConflict') {
+    const { file, oid } = await conflictSelection(project, tree, request, signal);
+    return { files:[file], stage:true, oid };
+  }
   const state = await status(tree, signal);
   const { action, side, version } = request;
   const stage = action === 'stageFile' || action === 'stageGroup' || action === 'stageDirectory';
@@ -476,10 +485,10 @@ async function indexStat(index) {
   }
 }
 
-async function changeIndex(project, tree, request, signal) {
+export async function changeIndex(project, tree, request, signal) {
   const release = lockRepository(tree);
   try {
-    const { files, stage, oid } = await indexSelection(tree, request, signal);
+    const { files, stage, oid } = await indexSelection(tree, request, signal, project);
     const names = files.flatMap(file => !stage && file.xy.startsWith('R') ? [file.old, file.path] : [file.path]);
     const paths = new Set(names);
     check(paths.size === names.length);
@@ -496,7 +505,7 @@ async function changeIndex(project, tree, request, signal) {
         check(oid === '(initial)');
         await git(tree.cwd, ['read-tree', '--empty'], lock, { signal });
       }
-      await indexSelection(tree, request, signal);
+      await indexSelection(tree, request, signal, project);
       const before = await stagedEntries(tree.cwd, undefined, signal);
       const input = [...paths].join('\0') + '\0';
       // 首次提交前没有可供 restore 使用的 HEAD，只从索引副本移除指定条目。
@@ -518,11 +527,12 @@ async function changeIndex(project, tree, request, signal) {
       const current = await worktree(project, signal);
       check(tree.key === current.key);
       if (stage) check(await indexRevision(current, files, signal) === revision);
-      await indexSelection(current, request, signal);
+      await indexSelection(current, request, signal, project);
       const latest = await indexStat(index);
       check(stat?.ino === latest?.ino && stat?.ctimeNs === latest?.ctimeNs);
       await project.verify();
       signal.throwIfAborted();
+      if (request.action === 'stageConflict') project.check();
       await rename(lock, index);
     } catch (error) {
       await unlink(lock);
@@ -669,6 +679,7 @@ async function commitStaged(project, tree, { version, message }) {
     release();
   }
 }
+for (const action of conflictActions) changeActions.add(action);
 changeActions.add('commitStaged');
 changeActions.add('stageDirectory');
 changeActions.add('unstageDirectory');
@@ -1564,7 +1575,7 @@ export async function lastFetch(tree) {
   return Math.max(disk, fetchTimes.get(tree.key) ?? 0) || undefined;
 }
 
-async function checkRebaseAdditions(tree, paths) {
+export async function checkRebaseAdditions(tree, paths) {
   const directories = new Set();
   for (const path of paths) {
     check(safePath(path), restricted);
@@ -1696,6 +1707,11 @@ export async function projectChanges(project, request, signal = new AbortControl
     check(project && request.id === String(project.id) && changeActions.has(action), 'invalidProject');
     if (project.git?.scoped) check(action === 'viewChanges' || action === 'viewDiff', 'gitRootRequired');
     const keys = ['id', 'action'];
+    if (conflictActions.has(action)) {
+      keys.push('projectVersion', 'version');
+      if (action.endsWith('Conflict')) keys.push('file');
+      if (action === 'saveConflict') keys.push('text');
+    }
     if ((action === 'viewHistoryDiff' || action === 'viewDiff') && Object.hasOwn(request, 'mode')) {
       keys.push('mode');
       if (Object.hasOwn(request, 'row')) {
@@ -1809,6 +1825,7 @@ export async function projectChanges(project, request, signal = new AbortControl
     check(Object.keys(request).length === keys.length && keys.every(k => typeof request[k] === 'string'), 'invalidRequest');
     if (action === 'viewDiff') return await viewDiff(project, request, signal);
     const tree = await worktree(project, signal);
+    if (conflictActions.has(action)) return await conflictOperation(project, tree, request, signal);
     if (action === 'viewGitHub' || action === 'publishGitHub') return await githubOperation(project, tree, request, signal);
     if (action === 'viewUndo') {
       const { proof } = await undoSnapshot(project, tree, request, false, signal);
@@ -1872,7 +1889,7 @@ export async function projectChanges(project, request, signal = new AbortControl
     await changeIndex(project, tree, request, signal);
     return {};
   } catch (error) {
-    if (error instanceof ChangeError || error.message === 'branchClients' || error.message === 'restoreDrafts') throw new ChangeError(error.message);
+    if (error instanceof ChangeError || error.message === 'branchClients' || ['restoreDrafts', 'binaryFile', 'diskChanged', 'protectedFile', 'branchDrafts'].includes(error.message)) throw new ChangeError(error.message);
     if (error.code === 'EEXIST') throw new ChangeError('indexLocked');
     throw new ChangeError('gitFailed');
   }

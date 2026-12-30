@@ -14,7 +14,7 @@
   gap: 6px;
 }
 .project-heading { flex: none; margin-bottom: 8px; }
-.project-heading h1 { margin-right: auto; min-width: 0; }
+.project-heading h1 { flex-wrap: wrap; margin-right: auto; min-width: 0; }
 .focus-view { display: flex; align-items: center; gap: 5px; padding: 4px; color: var(--muted); font-size: 13px; border-radius: 6px; }
 .focus-view[aria-pressed="true"] { color: var(--accent); background: var(--selected); }
 .focus-view[aria-pressed="false"]:hover { background: var(--hover); }
@@ -358,3 +358,19 @@ button.candidate-directory:enabled:hover { cursor: pointer; color: var(--accent)
 .project-access li > strong { font-size: 12px; min-width: 0; }
 .script-reminders > div:not(.project-access) { border-top: 1px solid var(--line); margin-top: 6px; padding-top: 6px; }
 .script-reminders small { display: block; }
+.git-overview-row {
+  display: grid; align-items: center; gap: 6px 12px; padding: 7px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(160px, 35%);
+  border-bottom: 1px solid var(--line); font-size: 12px;
+}
+.git-overview-row:is(:hover, :focus-within) { background: var(--hover); }
+.git-overview-row[data-selected="true"] { background: var(--selected); }
+.git-overview-row .action { padding: 3px 5px; font-size: 12px; }
+.git-overview-row > .error { grid-column: 1 / -1; }
+@container (max-width: 540px) {
+  .git-overview-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .git-overview-row > div:last-of-type { grid-column: 1 / -1; }
+}
+@container (max-width: 300px) {
+  .git-overview-row { grid-template-columns: minmax(0, 1fr); }
+}

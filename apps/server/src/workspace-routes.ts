@@ -122,7 +122,7 @@ export function workspaceRoutes(app: FastifyInstance, registry: () => ReturnType
         if (Object.keys(data).length !== keys.length + 1 || keys.some(k => !Object.hasOwn(data, k))) return reply.code(400).send();
       }
       const mutate = !git && (action === 'create' || action === 'move' || action === 'copy');
-      const write = git ? !['viewChanges', 'viewGitHub', 'viewUndo', 'viewGraph', 'viewBranches', 'viewDiff', 'viewHistory', 'viewHistoryRefs',
+      const write = git ? !['viewChanges', 'viewConflict', 'viewGitHub', 'viewUndo', 'viewGraph', 'viewBranches', 'viewDiff', 'viewHistory', 'viewHistoryRefs',
         'viewFileHistory', 'viewLineBlame', 'viewHistoryFiles', 'viewHistoryDiff', 'viewHistorySource'].includes(action) : mutate || action === 'save';
       const remote = git && data.remote && (action === 'fetchRemote' || action === 'pullBranch' || action === 'pullRebase' ||
         action === 'pushBranch' || action === 'publishBranch') ?
@@ -134,11 +134,11 @@ export function workspaceRoutes(app: FastifyInstance, registry: () => ReturnType
       }
       try {
         return await registry().access(id, git && write ? 'git' : write, async project => {
-          if (git && ['switchBranch', 'createBranch', 'mergeBranch', 'stashChanges', 'pullBranch', 'pullRebase', 'undoCommit', 'revertCommit'].includes(action)) {
+          if (git && ['continueRebase', 'abortRebase', 'switchBranch', 'createBranch', 'mergeBranch', 'stashChanges', 'pullBranch', 'pullRebase', 'undoCommit', 'revertCommit'].includes(action)) {
             if (action === 'switchBranch' && project.version !== data.projectVersion) throw new ProjectError('outdated');
             return branches.run(id, check => projectChanges({ ...project, check }, { ...data, id: raw }, controller.signal));
           }
-          if (git && (action === 'restoreFile' || action === 'restoreGroup')) {
+          if (git && (action === 'saveConflict' || action === 'stageConflict' || action === 'restoreFile' || action === 'restoreGroup')) {
             return projectChanges({ ...project, guardRestore: (paths, work) => branches.run(id, work, paths) },
               { ...data, id: raw }, controller.signal);
           }
@@ -182,7 +182,7 @@ export function workspaceRoutes(app: FastifyInstance, registry: () => ReturnType
           const rows = registry().snapshot();
           const owner = rows.find(p => p.id === id);
           const family = owner?.parent ?? id;
-          const shared = git && ['fetchRemote', 'pullBranch', 'pullRebase', 'pushBranch', 'publishBranch', 'publishGitHub', 'commitStaged', 'undoCommit', 'revertCommit', 'switchBranch',
+          const shared = git && ['continueRebase', 'abortRebase', 'fetchRemote', 'pullBranch', 'pullRebase', 'pushBranch', 'publishBranch', 'publishGitHub', 'commitStaged', 'undoCommit', 'revertCommit', 'switchBranch',
             'createBranch', 'mergeBranch', 'stashChanges'].includes(action);
           for (const p of rows) {
             if (p.id !== id && !(shared && (p.parent ?? p.id) === family) &&

@@ -28,6 +28,7 @@ import { readableChange } from './change-files';
 import { ChangeCounts, visibleChanges } from './project-changes';
 import { ReviewDraft } from './review-draft';
 import { useReview } from './review-panel';
+import { ConflictEditor, type ConflictTarget } from './git-conflict';
 import { GitPanel, resolveDiff, useGit, useRestoreChanges } from './git-panel';
 import { HistoryTree, type HistoryTreeMemory } from './history-tree';
 import { FileHistory } from './file-history';
@@ -286,7 +287,9 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
   const saving = fileSaving || replacing || managing;
   const [reviewDraft, reportReview] = useState(false);
   const recordPending = useRecordPending();
-  const dirty = recordPending || reviewDraft || tabs.some(item => item.draft.current);
+  const [conflict, setConflict] = useState<ConflictTarget>();
+  const conflictDraft = conflict?.result !== undefined;
+  const dirty = conflictDraft || recordPending || reviewDraft || tabs.some(item => item.draft.current);
   const report = useCallback((dirty: boolean, saving: boolean) => {
     setSaving(saving);
     // Re-render the dirty indicators after the editor has updated its own draft ref.
@@ -300,7 +303,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
   useLayoutEffect(() => {
     if (client === 'web') return guardRestart(() => restartDrafts || saving || !!pending || transferring);
   }, [client, restartDrafts, saving, pending, transferring]);
-  const blocked = (id: number) => replacing || !!pending || transferring || git.draftFor(id) ||
+  const blocked = (id: number) => (conflictDraft && conflict.project.id === id) || replacing || !!pending || transferring || git.draftFor(id) ||
     tabs.some(item => item.project === id && (item.draft.current || ((saving || fileComposing) && item === active)));
   const normalized = (path: string) => path.normalize().toLowerCase();
   // The same file can be open through the checkout and one or more registered subfolders.
@@ -309,7 +312,9 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
   const affected = (id: number) => !!check && (id === check.id ||
     !!checkedProject?.git && registered.some(p => p.id === id && p.git?.root === checkedProject.git?.root));
   const guarded = !!check && (check.restorePaths
-    ? replacing || !!pending || transferring || tabs.some(item => {
+    ? replacing || !!pending || transferring ||
+      (conflictDraft && affected(conflict.project.id) && git.operation?.action?.action !== 'saveConflict' &&
+        check.restorePaths.some(file => normalized(file) === normalized(conflict.file.path))) || tabs.some(item => {
       if (!affected(item.project) || !(item.draft.current || ((fileSaving || fileComposing) && item === active))) return false;
       const path = registered.find(p => p.id === item.project)?.path;
       return !path || !checkedRoot || check.restorePaths!.some(file => normalized(checkedRoot + '/' + file) === normalized(path + '/' + item.path));
@@ -891,6 +896,10 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
               {showLeft && tab === 'search' && <FileSearch key={graphKey + handoff} memory={memory} {...search} />}</> },
             { id: 'git', label: t('git'), icon: GitBranch, content: <>{picker}
               {current && (current.branch || current.commit) ? <GitPanel key={current.id} git={git} graph={showGraph} drafts={blocked(current.id)}
+                resolve={file => {
+                  git.clearError();
+                  if (git.status) setConflict({ project: current, file, status: git.status });
+                }}
                 openRoot={rootProject ? () => select(rootProject.id, 'git') : undefined}
                 editingPaths={editingPaths} confirmRestore={restore.confirmRestore}
                 openFile={path => navigate({ kind: 'file', path })}
@@ -1010,6 +1019,8 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
           ]} />
         </aside>
       </div>
+      {conflict && <ConflictEditor target={conflict} update={setConflict} git={git} locked={!!check || disabled}
+        blocked={editingPaths.includes(conflict.file.path)} />}
       {notices.banners}
       <footer className="statusbar flex items-center gap-2 text-xs">
         {client === 'desktop' && <UpdateButton drafts={restartDrafts}

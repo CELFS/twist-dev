@@ -291,7 +291,8 @@ export async function manifest(path: string) {
     !(await Promise.all(['package-lock.json', 'yarn.lock', 'bun.lock', 'bun.lockb'].map(name => exists(path, name)))).some(Boolean)
     ? version : '';
   const homepage = packageState === 'packageFound' ? siteRoot(data.homepage, true) : undefined;
-  return { packageState, denied, homepage, automatic, manager, names: path === root ? [] : names, signature: digest(scripts), needsInstall, installVersion };
+  const packageVersion = packageState === 'packageFound' && typeof data.version === 'string' ? data.version : undefined;
+  return { packageState, packageVersion, denied, homepage, automatic, manager, names: path === root ? [] : names, signature: digest(scripts), needsInstall, installVersion };
 }
 
 export function exists(path: string, name: string) {
