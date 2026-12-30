@@ -32,6 +32,12 @@ export function useFocusDrag(order: number[], projects: Project[], disabled: boo
     mark(undefined);
   }
   useEffect(clear, [enabled, visible.join(), order.join()]);
+  function markTarget(id: number, event: DragEvent) {
+    if (!enabled || !drag || drag.from === id) return;
+    event.preventDefault();
+    const side = edge(event);
+    if (drop?.id !== id || drop.edge !== side) mark({ id, edge: side });
+  }
   return (id: number) => ({
     draggable: enabled,
     'data-moving': drag?.from === id || undefined,
@@ -40,13 +46,14 @@ export function useFocusDrag(order: number[], projects: Project[], disabled: boo
       const target = event.target as Element;
       press.current = enabled && event.isPrimary && event.button === 0 && !event.ctrlKey &&
         event.currentTarget.contains(target) && !target.closest('button:not(.project-name), input, a, [role="button"]')
-        ? { id, at: event.timeStamp } : undefined;
+        ? { id, at: performance.now() } : undefined;
     },
     onPointerUp() { press.current = undefined; },
     onDragStart(event: DragEvent) {
       const held = press.current;
       press.current = undefined;
-      if (!enabled || held?.id !== id || event.timeStamp - held.at < holdMs) {
+      // Chromium can reuse the press timestamp for dragstart, even after a long hold.
+      if (!enabled || held?.id !== id || performance.now() - held.at < holdMs) {
         event.preventDefault();
         return;
       }
@@ -54,12 +61,8 @@ export function useFocusDrag(order: number[], projects: Project[], disabled: boo
       event.dataTransfer.setData('application/x-twist-project', String(id));
       start({ from: id, before: order });
     },
-    onDragOver(event: DragEvent) {
-      if (!enabled || !drag || drag.from === id) return;
-      event.preventDefault();
-      const side = edge(event);
-      if (drop?.id !== id || drop.edge !== side) mark({ id, edge: side });
-    },
+    onDragEnter(event: DragEvent) { markTarget(id, event); },
+    onDragOver(event: DragEvent) { markTarget(id, event); },
     onDragLeave(event: DragEvent) {
       if (drop?.id === id && !event.currentTarget.contains(event.relatedTarget as Node | null)) mark(undefined);
     },
