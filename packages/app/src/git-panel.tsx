@@ -9,6 +9,7 @@ import type { Change, ChangeSide, GitAction, GitStatus, Project } from '@twist/t
 import { IconButton, Loading, Modal, SelectMenu, Spinner } from '@twist/ui';
 import { useLiveRead } from './live';
 import { ChangeFiles, ChangeViewButton, type ChangeActions } from './change-files';
+import { DiscardDialog } from './discard-dialog';
 import { useCommitHistory } from './git-history';
 import { useGitRemote } from './git-remote';
 import { useCommitMessage } from './commit-message';
@@ -268,32 +269,14 @@ export function useRestoreChanges(git: Git, editingPaths: string[]) {
   const editing = restore?.files.some(file => editingPaths.includes(file.path));
   const canRestore = restore && !disabled && !editing && status?.version === restore.action.version &&
     git.project?.version === restore.action.projectVersion;
-  const added = restore?.files.filter(file => file.trash) ?? [];
-  const tracked = restore?.files.filter(file => file.restorable) ?? [];
-  const recycle = added[0]?.trash === 'recycle';
-  const move = t(recycle ? 'moveToRecycleBin' : 'moveToTrash');
   const dialog = restore && status && git.project?.id === restore.project &&
-    <Modal title={added.length && !tracked.length
-      ? t(added.length === 1 ? 'trashOneTitle' : 'trashManyTitle', { count: added.length }) : t(restore.action.action)}
-      description={!added.length ? t('restoreFileHint', { count: tracked.length })
-        : tracked.length ? t(recycle ? 'discardMixedRecycle' : 'discardMixedTrash', { tracked: tracked.length, added: added.length })
-        : t(recycle ? 'recoverRecycleBin' : 'recoverTrash')}
-      closeLabel={t('close')} onDismiss={() => setRestore(undefined)}>
-      <p className="mb-1 break-all text-sm">{git.project.path} · {status.head}</p>
-      <ul className="custom-scrollbar mb-3 max-h-[35dvh] overflow-auto break-all text-sm">
-        {tracked.map(file => <li key={file.id}>{file.path}</li>)}
-        {added.map(file => <li key={file.id}>{tracked.length > 0 && <strong>{move} · </strong>}{file.path}</li>)}
-      </ul>
-      {!canRestore && <p className="error mb-3 text-sm">{t(editing ? 'restoreDrafts' : 'staleGit')}</p>}
-      <div className="flex justify-end gap-2">
-        <button type="button" className="action" autoFocus onClick={() => setRestore(undefined)}>{t('cancel')}</button>
-        <button type="button" className="action error" disabled={!canRestore} onClick={() => {
-          if (!canRestore) return;
-          setRestore(undefined);
-          run(restore.action);
-        }}>{added.length && !tracked.length ? move : t(restore.action.action)}</button>
-      </div>
-    </Modal>;
+    <DiscardDialog files={restore.files} project={git.project.path} branch={status.head}
+      error={canRestore ? undefined : t(editing ? 'restoreDrafts' : 'staleGit')}
+      dismiss={() => setRestore(undefined)} confirm={() => {
+        if (!canRestore) return;
+        setRestore(undefined);
+        run(restore.action);
+      }} />;
   return { confirmRestore, dialog };
 }
 
