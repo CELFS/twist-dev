@@ -67,9 +67,8 @@ export function GraphActions(props: Props) {
   </div>;
 }
 
-export function branchOperationIssue(create: boolean, drafts: boolean, status: GitStatus, selected?: GraphBranch, current?: GraphBranch) {
+export function branchOperationIssue(create: boolean, drafts: boolean, selected?: GraphBranch, current?: GraphBranch) {
   if (drafts) return 'branchDrafts';
-  if (!create && status.files.length) return 'graphMergeDirty';
   if (!create && selected && (selected.oid === current?.oid || selected.relation?.behind === 0)) return 'graphAlreadyMerged';
   return '';
 }
@@ -118,7 +117,7 @@ export function OperationPanel({ git, checkoutNewBranch, saveCheckout, projects,
     const selected = create && source === undefined ? current : candidates.find(b => b.target === source);
     const options = create ? [] : candidates.map(item => ({ value: item.target, label: item.name,
       leading: item.local ? <GitBranch size={14} /> : <Cloud size={14} />, trailing: <code>{item.oid.slice(0, 8)}</code> }));
-    issue = branchOperationIssue(create, drafts, status, selected, current);
+    issue = branchOperationIssue(create, drafts, selected, current);
     if (!issue && !duplicate && selected && (!create || name.trim())) action = create ?
       { action: 'createBranch', version, projectVersion, name: branchName, target: selected.target, checkout: String(Number(checkout)) } :
       { action: 'mergeBranch', version, projectVersion, target: selected.target, noFastForward: String(Number(noFastForward)) };

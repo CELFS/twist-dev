@@ -106,8 +106,8 @@ export function useGraphBranchMenu({ actions, project, history, data, scope, cha
     graphCompareUpstream: !branch.current ? undefined : !!branch.sync && run(() => compare({ base: branch.target, sync: branch.sync?.target })),
     switchBranch: branch.current ? undefined : !!canSwitch && !!items && run(() => checkout(branch, items)),
     jumpWorktree: tree && jump && run(() => jump(tree.id)),
-    graphCreateFrom: ready && !branchOperationIssue(true, drafts, status) && run(() => show({ panel: 'branch', target: active })),
-    graphMergeIntoCurrent: branch.current ? undefined : ready && !!current && !branchOperationIssue(false, drafts, status, branch, current) &&
+    graphCreateFrom: ready && !branchOperationIssue(true, drafts) && run(() => show({ panel: 'branch', target: active })),
+    graphMergeIntoCurrent: branch.current ? undefined : ready && !!current && !branchOperationIssue(false, drafts, branch, current) &&
       run(() => show({ panel: 'graphMerge', target: active })),
     renameBranch: !branch.local ? undefined : !!editable &&
       run(() => show({ panel: 'renameBranch', target: active, token: editable.target })),

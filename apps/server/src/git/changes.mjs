@@ -1380,7 +1380,6 @@ async function graphOperation(project, tree, request, signal) {
       check(source && objectId.test(source.oid));
       if (request.action === 'mergeBranch') {
         check(!source.current && source.oid !== state.oid);
-        check(!state.files.length, 'graphMergeDirty');
       } else {
         const name = await historyGit(tree, ['check-ref-format', '--branch', request.name], signal)
           .catch(() => { throw new ChangeError('graphInvalidBranch'); });

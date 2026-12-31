@@ -1740,7 +1740,6 @@
   "graphCreating": "Creating branch…",
   "graphMerging": "Merging…",
   "graphStashing": "Stashing changes…",
-  "graphMergeDirty": "Commit or stash your changes before merging.",
   "graphAlreadyMerged": "The current branch already contains these commits.",
   "graphNothingToStash": "No changes to stash.",
   "graphInvalidBranch": "Enter a valid, unused branch name.",

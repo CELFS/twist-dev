@@ -1740,7 +1740,6 @@
   "graphCreating": "正在新建分支…",
   "graphMerging": "正在合并…",
   "graphStashing": "正在贮藏更改…",
-  "graphMergeDirty": "请先提交或贮藏更改，再合并分支。",
   "graphAlreadyMerged": "当前分支已包含这些提交。",
   "graphNothingToStash": "没有可贮藏的更改。",
   "graphInvalidBranch": "请输入有效且未被使用的分支名称。",
