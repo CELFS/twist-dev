@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Cloud, GitBranch } from 'lucide-react';
-import { workspaceRequest } from '@twist/client';
+import { reportGitError, workspaceRequest } from '@twist/client';
 import { routes } from '@twist/core';
 import { useLocale } from '@twist/i18n';
 import type { GraphBranch, LocalBranch } from '@twist/types';
@@ -16,7 +16,7 @@ export function checkoutBranch(items: LocalBranch[], ref: GraphBranch) {
   return items.find(item => item.name === ref.name && (item.checkout === undefined) === ref.local && item.refOid === ref.oid);
 }
 
-export function useGraphCheckout({ git, drafts }: GraphActionsProps, report: (message: string) => void, invalid: boolean, revision?: string) {
+export function useGraphCheckout({ git, drafts }: GraphActionsProps, clear: () => void, invalid: boolean, revision?: string) {
   const { t } = useLocale();
   const [pending, confirm] = useState<TrackingRequest>();
   const request = useRef<AbortController>(undefined);
@@ -35,26 +35,26 @@ export function useGraphCheckout({ git, drafts }: GraphActionsProps, report: (me
   async function start(ref: GraphBranch, loaded?: LocalBranch[]) {
     request.current?.abort();
     if (ref.current || !ready || !id || !version || !projectVersion) return;
-    if (drafts) return report('branchDrafts');
-    report('');
+    if (drafts) return reportGitError(id, 'branchDrafts');
+    clear();
     const controller = request.current = new AbortController();
     try {
       const items = loaded ?? await workspaceRequest<LocalBranch[]>(routes.git, id,
         { action: 'viewBranches', version, projectVersion }, controller.signal);
       if (controller.signal.aborted) return;
       const branch = checkoutBranch(items, ref);
-      if (!branch) return report('staleGit');
+      if (!branch) return reportGitError(id, 'staleGit');
       if (branch.current) return;
       if (branch.unavailable) {
         const conflict = items.some(item => !item.checkout && item.name === branch.checkout);
-        return report(conflict ? 'graphTrackingConflict' : 'branchAmbiguous');
+        return reportGitError(id, conflict ? 'graphTrackingConflict' : 'branchAmbiguous');
       }
-      if (branch.occupied) return report('branchOccupied');
+      if (branch.occupied) return reportGitError(id, 'branchOccupied');
       const action = { branch, version, projectVersion, revision: loaded && revision };
       if (branch.create) confirm(action);
       else submit(action);
     } catch (error) {
-      if (!controller.signal.aborted) report(error instanceof Error ? error.message : 'gitFailed');
+      if (!controller.signal.aborted) reportGitError(id, error);
     }
   }
 

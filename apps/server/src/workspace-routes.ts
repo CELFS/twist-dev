@@ -1,3 +1,4 @@
+import { gitDiagnostic } from './git/diagnostic.ts';
 import { constants } from 'node:buffer';
 import { lstatSync, watch, type FSWatcher } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -181,6 +182,8 @@ export function workspaceRoutes(app: FastifyInstance, registry: () => ReturnType
           return reply.code(409).send({ error: 'fileMissing' });
         }
         const code = error instanceof ProjectError || error instanceof ChangeError ? error.message : git ? 'gitFailed' : 'fileFailed';
+        const diagnostic = git && gitDiagnostic(error);
+        if (diagnostic) return reply.header('Cache-Control', 'no-store').code(409).send({ error: code, diagnostic });
         return reply.code(409).send({ error: code });
       } finally {
         reads.delete(controller);

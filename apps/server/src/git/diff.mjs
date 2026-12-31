@@ -1,3 +1,4 @@
+import { captureGit } from './diagnostic.ts';
 import { spawn } from 'node:child_process';
 
 // 只缓存有限的连续页。页被淘汰后重新生成，并核对完整版本再返回。
@@ -192,13 +193,14 @@ export function diffPages(page, added, mode) {
 // 按流计算完整补丁的版本，避免 execFile 缓冲整个补丁。
 export async function streamDiff(cwd, args, env, signal, consume) {
   signal.throwIfAborted();
-  const child = spawn('git', args, { cwd, env, stdio:['ignore', 'pipe', 'ignore'] });
+  const child = spawn('git', args, { cwd, env, stdio:['ignore', 'pipe', 'pipe'] });
+  const fail = captureGit(child, ['diff']);
   const stop = () => child.kill('SIGKILL');
   signal.addEventListener('abort', stop, { once:true });
   const idle = setTimeout(stop, 60000);
   const done = new Promise(resolve => {
-    child.once('error', () => resolve(false));
-    child.once('close', code => resolve(code === 0));
+    child.once('error', resolve);
+    child.once('close', (code, signal) => resolve(code === 0 ? null : Object.assign(new Error(), { code, signal })));
   });
   try {
     for await (const data of child.stdout) {
@@ -206,7 +208,8 @@ export async function streamDiff(cwd, args, env, signal, consume) {
       idle.refresh();
       await consume(data);
     }
-    if (!await done) throw Error();
+    const error = await done;
+    if (error) fail(error);
   } finally {
     clearTimeout(idle);
     signal.removeEventListener('abort', stop);

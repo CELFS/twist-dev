@@ -1,3 +1,4 @@
+import { GitErrorDialog } from './git-error-dialog';
 import { StatusClock } from './status-clock';
 import { InlineTip } from './inline-tip';
 import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -939,7 +940,6 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
             { id: 'git', label: t('git'), icon: GitBranch, content: <>{picker}
               {current && (current.branch || current.commit) ? <GitPanel key={current.id} git={git} graph={showGraph} drafts={blocked(current.id)}
                 resolve={file => {
-                  git.clearError();
                   if (git.status) setConflict({ project: current, file, status: git.status });
                 }}
                 openRoot={rootProject ? () => select(rootProject.id, 'git') : undefined}
@@ -961,9 +961,9 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
             {readingResults && sheet && <ResultDocument sheet={sheet} projects={projects} disabled={search.disabled} open={search.open} />}
             {records.entry && records.owner && <RecordDocument key={records.entry.id} row={records.entry} owner={records.owner}
               center close={records.close} back={records.back} bottom={() => save({ bottomOpen: !layout.bottomOpen })} />}
-            {(source?.kind === 'diff' || graphActive) && !git.status && !git.error && <Loading label={t('loading')} />}
-            {(source?.kind === 'diff' || graphActive) && !git.status && git.error && <p role="alert" className="error">
-              {t(git.error)} <button type="button" className="action" onClick={git.refresh}>{t('refresh')}</button>
+            {(source?.kind === 'diff' || graphActive) && !git.status && !git.stale && <Loading label={t('loading')} />}
+            {(source?.kind === 'diff' || graphActive) && !git.status && git.stale && <p>
+              <button type="button" className="action" onClick={git.refresh}>{t('refresh')}</button>
             </p>}
             {graphActive && graph && current && git.status && <Suspense fallback={<Loading label={t('loading')} />}>
               <CommitGraph key={graphKey + handoff + ':' + (graphTarget?.visit ?? 0)} project={current} target={graphTarget?.project === current.id ? graphTarget : undefined}
@@ -1066,6 +1066,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
       </div>
       {conflict && <ConflictEditor target={conflict} update={setConflict} git={git} locked={!!check || disabled}
         blocked={editingPaths.includes(conflict.file.path)} />}
+      <GitErrorDialog projects={registered} review={id => select(id, 'git')} />
       {notices.banners}
       <footer className="statusbar flex items-center gap-2 text-xs">
         {client === 'desktop' && <UpdateButton drafts={restartDrafts}

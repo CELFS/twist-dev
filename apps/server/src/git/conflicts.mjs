@@ -147,9 +147,9 @@ async function resume(project, tree, request, signal) {
   try {
     await git(tree.cwd, ['-c', 'submodule.recurse=false', '-c', 'rebase.updateRefs=false', '-c', 'core.editor=true',
       'rebase', abort ? '--abort' : '--continue'], undefined, { localOnly:true, timeout:30000 });
-  } catch {
-    if (!abort && await exists(join(tree.gitDir, 'rebase-merge'))) throw new ChangeError('rebaseStopped');
-    throw new ChangeError('rebaseFailed');
+  } catch (error) {
+    if (!abort && await exists(join(tree.gitDir, 'rebase-merge'))) throw new ChangeError('rebaseStopped', { cause:error });
+    throw new ChangeError('rebaseFailed', { cause:error });
   }
   return {};
 }

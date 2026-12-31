@@ -1,3 +1,4 @@
+import { captureGit } from './git/diagnostic.ts';
 import { execFile } from 'node:child_process';
 import { hash, randomBytes } from 'node:crypto';
 import { constants } from 'node:fs';
@@ -195,8 +196,9 @@ export async function git(cwd: string, ...args: string[]) {
   const env = { ...process.env };
   for (const key of Object.keys(env)) if (key.startsWith('GIT_')) delete env[key];
   env.GIT_NO_LAZY_FETCH = '1';
-  const { stdout } = await run('git', ['--no-optional-locks', '-c', 'core.fsmonitor=false', ...args],
+  const command = run('git', ['--no-optional-locks', '-c', 'core.fsmonitor=false', ...args],
     { cwd, env, timeout: 4000, encoding: 'buffer' });
+  const { stdout } = await command.catch(captureGit(command.child, args));
   return new TextDecoder('utf-8', { fatal: true }).decode(stdout);
 }
 

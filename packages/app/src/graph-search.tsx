@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { Search, X } from 'lucide-react';
-import { workspaceRequest } from '@twist/client';
+import { reportGitError, workspaceRequest } from '@twist/client';
 import { routes } from '@twist/core';
 import { useLocale } from '@twist/i18n';
 import type { GraphPage } from '@twist/types';
@@ -63,7 +63,7 @@ export function GraphSearch({ text, edit, id, version, scope, revision, selectio
       if (hit) locate(hit.boundary, hit.oid);
       else report(cursor ? 'graphEnd' : 'noMatches');
     } catch (error) {
-      if (!signal.aborted) report(error instanceof Error ? error.message : 'gitFailed');
+      if (!signal.aborted) reportGitError(id, error);
     } finally {
       if (controller === active.current) wait(false);
     }

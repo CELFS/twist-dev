@@ -38,7 +38,7 @@ export function ConflictEditor({ target, git, update, blocked, locked }: {
     confirm(false);
     update({ ...target, result: text === data?.text ? undefined : text });
   };
-  const issue = error?.message || (stale ? 'staleGit' : blocked ? 'restoreDrafts' : git.error);
+  const issue = stale && !git.stale ? 'staleGit' : blocked ? 'restoreDrafts' : undefined;
   return <Modal title={t('resolveConflict')} description={[project.name, project.path, file.path].join(' · ')}
     closeLabel={t('close')} onDismiss={close}>
     <div className="conflict-editor">

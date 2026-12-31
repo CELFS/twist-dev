@@ -2,7 +2,7 @@ import { InlineTip } from './inline-tip';
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { AlertCircle, CloudUpload, GitBranch, GitGraph, RefreshCw } from 'lucide-react';
 import { useLocale } from '@twist/i18n';
-import { IconButton, Modal, Spinner } from '@twist/ui';
+import { IconButton, Spinner } from '@twist/ui';
 import type { Project } from '@twist/types';
 import { BranchPicker } from './branch-picker';
 import { TrackingCounts } from './git-directions';
@@ -30,7 +30,6 @@ export function BranchStatus({ git, drafts, openGit, graph, projects, jump }: {
     if (wasOpen.current && !open && document.hasFocus()) trigger.current?.focus({ preventScroll: true });
     wasOpen.current = open;
   }, [picker, open, dismiss]);
-  const conflict = git.error === 'branchUnsafe';
   const BranchIcon = project.unpublished ? CloudUpload : GitBranch;
   const details = [project.name, branch || commit, project.unpublished ? t('graphUnpublished') : tracking?.upstream].filter(Boolean);
   const title = details.join(' · ');
@@ -67,14 +66,5 @@ export function BranchStatus({ git, drafts, openGit, graph, projects, jump }: {
       disabled={!ready || open || !graph} onClick={graph}>
       <GitGraph size={14} aria-hidden /><span>{t('commitGraph')}</span>
     </IconButton>
-    {git.error && <IconButton label={t(git.error)} onClick={openGit}><AlertCircle size={14} className="error" /></IconButton>}
-    {conflict && <Modal title={t('switchBlocked')} description={t('branchUnsafe')} closeLabel={t('close')}
-      onDismiss={git.clearError}>
-      <p className="mb-3 break-all text-sm">{project.path} · {branch}</p>
-      <div className="flex justify-end gap-2">
-        <button className="action" onClick={git.clearError}>{t('cancel')}</button>
-        <button className="action primary" onClick={() => { git.clearError(); openGit(); }}>{t('reviewChanges')}</button>
-      </div>
-    </Modal>}
   </div>;
 }

@@ -198,8 +198,8 @@ export async function runRemote(request, git, inspect, checkAdditions, publicati
       await publication?.verify();
       await verify(target.binding);
       await git(['branch', '--set-upstream-to=' + tracking, '--', target.head]);
-    } catch {
-      throw new TargetError('trackingFailed');
+    } catch (error) {
+      throw new TargetError('trackingFailed', { cause:error });
     }
     return;
   }
@@ -251,7 +251,7 @@ export async function runRemote(request, git, inspect, checkAdditions, publicati
       '--recurse-submodules=no', '--', name, target.oid + ':' + ref]);
     requireTarget(await advertised(git, name, ref) === target.oid, 'pushUnverified');
   } catch (error) {
-    if (/^!\t/m.test(String(error.stdout))) throw new TargetError('pushRejected');
+    if (/^!\t/m.test(String(error.stdout))) throw new TargetError('pushRejected', { cause:error });
     throw error;
   }
 }

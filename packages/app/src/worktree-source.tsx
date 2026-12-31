@@ -1,6 +1,6 @@
 import { createContext, useLayoutEffect, useRef, useState } from 'react';
 import { FileSymlink } from 'lucide-react';
-import { workspaceRequest } from '@twist/client';
+import { GitRequestError, workspaceRequest } from '@twist/client';
 import { routes } from '@twist/core';
 import { useLocale } from '@twist/i18n';
 import type { FileContent, HistorySelection } from '@twist/types';
@@ -48,7 +48,7 @@ export function WorktreeSource({ link, id, path, history, available, point, line
       if (line && line > file.text.split(/\r\n|\r|\n/).length) throw Error('sourceUnavailable');
       if (!signal.aborted && !latest.current.blocked) latest.current.open(id, path, position);
     } catch (err) {
-      if (!signal.aborted) latest.current.fail((err as Error).message, path, id);
+      if (!signal.aborted && !(err instanceof GitRequestError)) latest.current.fail((err as Error).message, path, id);
     } finally {
       if (link.request.current === controller) link.request.current = null;
       active.current = null;

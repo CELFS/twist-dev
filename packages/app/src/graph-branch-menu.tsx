@@ -1,5 +1,5 @@
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { workspaceRequest } from '@twist/client';
+import { reportGitError, workspaceRequest } from '@twist/client';
 import { routes } from '@twist/core';
 import { useLocale } from '@twist/i18n';
 import type { GraphBranch, GraphPage, LocalBranch, Project } from '@twist/types';
@@ -14,10 +14,10 @@ interface BranchTarget {
   branch: GraphBranch; id: number; projectVersion: string; history: string; revision: string;
 }
 
-export function useGraphBranchMenu({ actions, project, history, data, scope, change, locate, compare, checkout, report }: {
+export function useGraphBranchMenu({ actions, project, history, data, scope, change, locate, compare, checkout }: {
   actions: GraphActionsProps; project: Project; history?: string; data?: GraphPage; scope: string;
   change: (scope: string) => void; locate: (oid: string) => void; compare: (selection: Comparison) => void;
-  checkout: (branch: GraphBranch, items: LocalBranch[]) => void; report: (message: string) => void;
+  checkout: (branch: GraphBranch, items: LocalBranch[]) => void;
 }) {
   const { t } = useLocale();
   const { notify } = useContext(CommandWorkspace)!;
@@ -54,19 +54,19 @@ export function useGraphBranchMenu({ actions, project, history, data, scope, cha
       if (controller.signal.aborted || live.current !== active) return;
       if (!checkoutBranch(items, active.branch)) {
         menu.dismiss();
-        return report('staleGit');
+        return reportGitError(id, 'staleGit');
       }
       setLoaded({ target: active, items });
     }).catch(error => {
       if (controller.signal.aborted || live.current !== active) return;
       menu.dismiss();
-      report(error instanceof Error ? error.message : 'gitFailed');
+      reportGitError(id, error);
     });
     return () => {
       controller.abort();
       setLoaded(undefined);
     };
-  }, [active, ready, report]);
+  }, [active, ready, id]);
 
   function bind(branch: GraphBranch) {
     return history && data ? menu.bind({ branch, id, history, projectVersion, revision: data.revision }) : {};

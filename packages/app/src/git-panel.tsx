@@ -3,7 +3,7 @@ import { Disclosure } from './disclosure';
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { useMutation, useMutationState, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { Check, ChevronDown, CloudUpload, GitGraph, Minus, Plus, RefreshCw, Undo2 } from 'lucide-react';
-import { workspaceRequest } from '@twist/client';
+import { reportGitError, workspaceRequest } from '@twist/client';
 import { routes } from '@twist/core';
 import { useLocale } from '@twist/i18n';
 import type { Change, ChangeSide, GitAction, GitStatus, Project } from '@twist/types';
@@ -93,7 +93,6 @@ export function useGit(project: Project | undefined, visible: boolean, footer = 
   const enabled = !!id && (visible || footer) && project?.state !== 'missing';
   const query = useQuery({ ...gitQuery(client, id!), enabled: false });
   const [outcome, report] = useState<{ id: number; restored: number; total: number; incomplete?: boolean }>();
-  const [errors, setErrors] = useState<Record<number, string>>({});
   function restore(key: string, message: string, owner?: number) {
     if (owner) setOwners(old => ({ ...old, [key]: owner }));
     setDrafts(old => old[key] ? old : { ...old, [key]: message });
@@ -134,7 +133,7 @@ export function useGit(project: Project | undefined, visible: boolean, footer = 
       }
     },
     onSettled: async (_, error, { id }) => {
-      if (error) setErrors(old => ({ ...old, [id]: error.message }));
+      if (error) reportGitError(id, error);
       // A fast mutation may settle before React renders the busy state.
       // Always await a fresh read, even if the panel is hidden or the write failed.
       await client.cancelQueries({ queryKey: gitKey(id) });
@@ -160,7 +159,6 @@ export function useGit(project: Project | undefined, visible: boolean, footer = 
     progress: progressOf(operation) ?? project?.gitProgress,
     refresh: () => {
       if (!enabled || busy || writing()) return;
-      setErrors(old => ({ ...old, [id]: '' }));
       return query.refetch();
     },
     remoteName: draft && remotes[draft],
@@ -169,7 +167,6 @@ export function useGit(project: Project | undefined, visible: boolean, footer = 
     restore,
     stale: query.isError,
     hasDrafts: Object.values(drafts).some(Boolean),
-    error: query.error?.message ?? (id && errors[id]),
     message: draft ? drafts[draft] ?? '' : '',
     edit: (message: string) => {
       if (!draft || !id) return;
@@ -177,16 +174,13 @@ export function useGit(project: Project | undefined, visible: boolean, footer = 
       setDrafts(old => ({ ...old, [draft]: message }));
     },
     outcome: outcome?.id === id ? outcome : undefined,
-    clearError: () => { if (id) setErrors(old => ({ ...old, [id]: '' })); },
     runTracked(direction: Direction) {
       if (!project || !id || !family || project.git?.scoped || project.state === 'missing' || busy || writing()) return;
-      setErrors(old => ({ ...old, [id]: '' }));
       report(undefined);
       mutation.mutate({ id, family, draft: '', tracked: { project, direction } });
     },
     run: (action: GitAction, onSuccess?: (result: { refId?: string; message?: string }) => void) => {
       if (project?.git?.scoped || !enabled || !family || !draft || query.isError || busy || writing()) return;
-      setErrors(old => ({ ...old, [id]: '' }));
       report(undefined);
       mutation.mutate({ id, family, draft, action }, { onSuccess });
     },
@@ -302,7 +296,7 @@ export function GitPanel({ git, resolve, openRoot, selected, open, openFile, edi
   const { t } = useLocale();
   const { setRemote } = git;
   const [request, setConfirm] = useState<{ remote: string; version: string; destination: string; branch: string }>();
-  const { status, run, error, operation } = git;
+  const { status, run, operation } = git;
   const action = operation?.action;
   const [expanded, expand] = useState(false);
   const progress = git.progress;
@@ -347,11 +341,10 @@ export function GitPanel({ git, resolve, openRoot, selected, open, openFile, edi
       {openRoot ? <button type="button" className="action" onClick={openRoot}>{t('openGitRoot')}</button> :
         <p>{t('addGitRoot')}</p>}
     </div>}
-    {error && <p role="alert" className="error">{t(error)}</p>}
     {git.outcome && <p className={git.outcome.incomplete ? 'error' : 'muted'} role="status">
       {t(git.outcome.incomplete ? 'restoreIncomplete' : 'restoreDone', { restored: git.outcome.restored, total: git.outcome.total })}
     </p>}
-    {!status && !error && <Loading label={t('loading')} />}
+    {!status && !git.stale && <Loading label={t('loading')} />}
     {status && <>
       {!scope?.scoped && target && <div className="remote-tools">
         <SelectMenu label={t('remote')} value={target.name} disabled={disabled} onChange={setRemote}
@@ -374,7 +367,7 @@ export function GitPanel({ git, resolve, openRoot, selected, open, openFile, edi
           </>}
       </div>}
       {status.files.some(file => file.conflict) && <p className="error" role="status">{t('gitConflictHint')}</p>}
-      {!scope?.scoped && !error && remoteIssue && <p className="error" role="status">{t(remoteIssue)}</p>}
+      {!scope?.scoped && !git.stale && remoteIssue && <p className="error" role="status">{t(remoteIssue)}</p>}
       {!scope?.scoped && staged.some(file => file.blocked) && <p className="error" role="status">{t('protectedStaged')}</p>}
       {status.rebase && <RebaseControls git={git} drafts={drafts} />}
       {!scope?.scoped && !status.rebase && <form onSubmit={e => {
@@ -388,7 +381,6 @@ export function GitPanel({ git, resolve, openRoot, selected, open, openFile, edi
             onClick={() => expand(!expanded)}><ChevronDown size={15} /></IconButton>
         </div>
         {input.loading && <Loading label={t('loading')} compact />}
-        {history.query.error && <p role="alert" className="error">{t(history.query.error.message)}</p>}
         {progress ?
           <button type="button" className="action primary" disabled aria-busy="true">
             <Spinner size={14} />{t(progressLabels[progress.action])}

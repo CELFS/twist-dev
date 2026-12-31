@@ -9,7 +9,7 @@ import type { HistoryRefs, Project } from '@twist/types';
 import { IconButton, Loading, ResizeHandle, SelectMenu, Spinner, ToggleMenu } from '@twist/ui';
 import { useGit, type Git } from './git-panel';
 import { TrackingCounts } from './git-directions';
-import { ComparisonPicker, HistoryError, HistoryFiles, HistoryList, useCommitHistory, type HistoryView } from './git-history';
+import { ComparisonPicker, HistoryRetry, HistoryFiles, HistoryList, useCommitHistory, type HistoryView } from './git-history';
 
 export interface HistoryTreeMemory {
   view?: { expanded: boolean; height?: number; selected?: number; allProjects: boolean; hidden: number[] };
@@ -183,12 +183,12 @@ function RepositoryRow({ project, memory, hidden, active, select, isolate, visib
       </span>
       {!!pending && <TrackingCounts git={git} drafts={editing} disabled={!visible} />}
     </div>
-    {!expanded && git.error && <HistoryError message={git.error} retry={refresh} />}
+    {!expanded && git.stale && <HistoryRetry retry={refresh} />}
     <Disclosure open={expanded}><div className="history-children" key={status?.history}>
-      {git.error && <HistoryError message={git.error} retry={refresh} />}
-      {!status && !git.error && <Loading compact label={t('loading')} />}
+      {git.stale && <HistoryRetry retry={refresh} />}
+      {!status && !git.stale && <Loading compact label={t('loading')} />}
       {status && <>
-        {refs.error && <HistoryError message={refs.error.message} retry={() => refs.refetch()} />}
+        {refs.error && <HistoryRetry retry={() => refs.refetch()} />}
         {refs.data && !refs.error && <BranchState {...view} refs={refs.data} git={git} project={project} editing={editing}
           ready={history.ready} compare={compare} toggle={() => setCompare(!compare)} />}
         <div className="history-line history-branch muted">

@@ -33,7 +33,7 @@ export function BranchPicker({ project, version, drafts, dirty, dismiss, switchT
   const items = branches.data?.filter(item => !!item.checkout === (scope === 'remote') &&
     [item.name, item.checkout].some(name => name?.toLowerCase().includes(needle)));
   const links = linkedWorktrees(project, projects);
-  const reason = drafts ? 'branchDrafts' : branches.error?.message;
+  const reason = drafts || !!branches.error;
   const target = pending && !reason ? items?.find(item =>
     item.target === pending.target && item.name === pending.name &&
     !item.current && !item.occupied && !item.unavailable && (item.checkout ?? item.name) !== branch) : undefined;
@@ -63,7 +63,7 @@ export function BranchPicker({ project, version, drafts, dirty, dismiss, switchT
         aria-label={t('findBranch')} placeholder={t('findBranch')} value={filter} onChange={event => search(event.target.value)} />
     </div>
     {dirty && !reason && <p className="my-2 text-sm">{t('carryChanges')}</p>}
-    {reason && <p role="status" className="my-2 text-sm">{t(reason)}</p>}
+    {drafts && <p role="status" className="my-2 text-sm">{t('branchDrafts')}</p>}
     {!items ? !branches.error && <Loading label={t('loading')} compact /> :
       <BranchTree key={scope} items={items} current={items.find(item => item.current)?.name ?? branch}
         filtering={!!needle} blocked={!!reason} target={target} choose={choose} links={links}

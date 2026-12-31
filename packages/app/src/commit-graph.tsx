@@ -4,12 +4,12 @@ import { InlineTip } from './inline-tip';
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeftRight, Search, Bookmark, Copy, GitCompare, RefreshCw, Tag, X } from 'lucide-react';
-import { workspaceRequest, watchProject } from '@twist/client';
+import { reportGitError, workspaceRequest, watchProject } from '@twist/client';
 import { routes } from '@twist/core';
 import { useLocale } from '@twist/i18n';
 import type { GraphAnchor as Anchor, GraphEndpoint as Endpoint, GraphBoundary, GraphBranch, GraphEntry, GraphPage, LocalBranch, Project, ProjectView } from '@twist/types';
 import { IconButton, Loading, SelectMenu } from '@twist/ui';
-import { ComparisonPicker, HistoryError, OutgoingIcon, outgoingIds } from './git-history';
+import { ComparisonPicker, HistoryRetry, OutgoingIcon, outgoingIds } from './git-history';
 import { GraphFiles, type GraphFileView } from './graph-files';
 import { GraphComparison, GraphRef, GraphSync, branchSummary, type Comparison } from './graph-branches';
 import { useGraphCheckout } from './graph-checkout';
@@ -260,7 +260,7 @@ export function CommitGraph({ memory, project, history, paused, open, saved, lin
       if (hit) locate({ ...hit.boundary, oid: hit.oid, pair });
       else setError('noMatches');
     } catch (error) {
-      if (!controller.signal.aborted) setError(error instanceof Error ? error.message : 'gitFailed');
+      if (!controller.signal.aborted) reportGitError(id, error);
     } finally {
       if (scan.current === controller) setJumping(false);
     }
@@ -281,14 +281,14 @@ export function CommitGraph({ memory, project, history, paused, open, saved, lin
     locate(first);
   }
   const filter = { scope, branches: data?.branches ?? [], disabled: paused || !history || changed, change };
-  const checkout = useGraphCheckout(actions, setError, changed || !!query.error, data?.revision);
+  const checkout = useGraphCheckout(actions, () => setError(''), changed || !!query.error, data?.revision);
   function switchBranch(branch: GraphBranch, items?: LocalBranch[]) {
     scan.current?.abort();
     setJumping(false);
     void checkout.start(branch, items);
   }
   const branchMenu = useGraphBranchMenu({ actions, project, history, scope, change, locate: jumpTo, compare,
-    data: filter.disabled || query.error ? undefined : data, checkout: switchBranch, report: setError });
+    data: filter.disabled || query.error ? undefined : data, checkout: switchBranch });
   return <section className="commit-graph">
     {checkout.dialog}
     {branchMenu.popup}
@@ -336,7 +336,6 @@ export function CommitGraph({ memory, project, history, paused, open, saved, lin
         if (!seed.page) void query.refetch();
       }}><RefreshCw size={14} /></IconButton>
     </div>
-    {!!actions.git.error && <p role="alert" className="error">{t(actions.git.error)}</p>}
     <GraphTools {...filter} tags={data?.tags ?? []} tree={tree} toggleTree={() => showTree(!tree)}
       compact={compact} toggleCompact={() => condense(!compact)} jump={jumpTo} pending={jumping} />
     {scope[1] === 'a' && <div className="graph-freshness muted">
@@ -368,7 +367,7 @@ export function CommitGraph({ memory, project, history, paused, open, saved, lin
           setError('');
           if (data?.entries.some(row => row.oid === m.oid)) locate({ pair, page: seed.page, lanes: seed.lanes, colors: seed.colors, revision: data.revision, oid: m.oid });
           else if (m.revision === data?.revision) locate({ page: m.page, lanes: m.lanes, colors: m.colors, oid: m.oid, revision: m.revision, pair });
-          else setError('graphMoved');
+          else reportGitError(id, 'graphMoved');
         }}>{m.group} · {m.oid.slice(0, 8)}</button>
         <IconButton label={t('unmarkCommit')} onClick={() => mark(m.oid)}><Bookmark size={13} fill="currentColor" /></IconButton>
       </div>)}
@@ -379,7 +378,7 @@ export function CommitGraph({ memory, project, history, paused, open, saved, lin
         bindMenu={branchMenu.bind} closed={closed} setClosed={setClosed} jump={jumpTo} width={treeWidth} resize={resizeTree} />}
       <div className="graph-body">
         <GraphTable sizes={sizes} resize={resize} revision={data?.revision}>
-          {(graphWidth, fitLabels) => query.error ? <HistoryError message={query.error.message} retry={() => query.refetch()} /> :
+          {(graphWidth, fitLabels) => query.error ? <HistoryRetry retry={() => query.refetch()} /> :
             !data || changed || !history ? <Loading label={t('loading')} /> :
             !data.entries.length ? <p className="empty">{t('noCommits')}</p> :
             <GraphTimeline scope={scope} rowHeight={rowHeight} key={history + ':' + data.revision + ':' + jump} id={id} version={history} data={data}

@@ -1244,7 +1244,7 @@
   "checkDailyChanges": "File actions and sync safeguards",
   "checkDailyChangesNote": "Open the same isolated worktree in desktop and web.",
   "checkDailyChangesSteps": "Stage and unstage from the list and diff. Try discarding a partially staged edit with a draft in the other window. Check missing upstreams, divergence, rejected pushes and conflicts.",
-  "checkDailyChangesExpected": "Both views act on the same files. Discard requires confirmation and preserves drafts and staged content. Errors are visible, conflicts can be inspected and failed actions never retry automatically.",
+  "checkDailyChangesExpected": "Both views act on the same files. Discard requires confirmation and preserves drafts and staged content. Each Git failure opens one dialog with the original diagnostics, sensitive values masked and line breaks preserved. Dismissed errors stay closed. Conflicts can be inspected and failed actions never retry automatically.",
   "newFile": "New file",
   "renameFile": "Rename file",
   "moveFile": "Move file",

@@ -1,7 +1,7 @@
 import { useContext, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ArrowRightLeft, ChevronDown, ChevronUp, FileText, RefreshCw, Rows3, WrapText, X } from 'lucide-react';
 import { routes } from '@twist/core';
-import { workspaceRequest } from '@twist/client';
+import { reportGitError, workspaceRequest } from '@twist/client';
 import { useLocale } from '@twist/i18n';
 import type { Change, ChangeSide, DiffPage, DiffPosition, HistoryMode, HistorySelection } from '@twist/types';
 import { IconButton, Loading } from '@twist/ui';
@@ -78,7 +78,7 @@ export function DiffView({ id, file, side, history, name, close, wrapped, toggle
   const { notify } = useContext(CommandWorkspace)!;
   const output = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
-  const [error, setError] = useState('');
+  const [error, setError] = useState(false);
   const [loading, setLoading] = useState(true);
   const [retry, setRetry] = useState(0);
   const [hasChanges, setHasChanges] = useState(false);
@@ -109,7 +109,8 @@ export function DiffView({ id, file, side, history, name, close, wrapped, toggle
     const target = output.current!;
     const fail = (err: Error) => {
       if (controller.signal.aborted) return;
-      setError(err.message);
+      reportGitError(id, err);
+      setError(true);
       setSearch(undefined);
       controller.abort();
       target.replaceChildren();
@@ -120,7 +121,7 @@ export function DiffView({ id, file, side, history, name, close, wrapped, toggle
     setHasChanges(false);
     navigate({});
     allow(false);
-    setError('');
+    setError(false);
     setOldPath(undefined);
     const request: Record<string, string> = history ? {
       action: 'viewHistoryDiff', history: history.history, target: history.target, logPage: history.logPage,
@@ -176,7 +177,7 @@ export function DiffView({ id, file, side, history, name, close, wrapped, toggle
     </div>
     {file?.conflict && <p className="error px-2 text-sm" role="status">{t('gitConflictHint')}</p>}
     {loading && <Loading label={t('loading')} />}
-    {error && <p className="empty" role="alert">{t(error)}
+    {error && <p className="empty">
       <IconButton label={t('refresh')} onClick={() => setRetry(n => n + 1)}><RefreshCw size={14} /></IconButton></p>}
     <DiffFind search={search} output={output} />
     <div ref={output} tabIndex={-1} data-diff-mode={canSwitch ? mode : undefined} className="git-diff custom-scrollbar" />

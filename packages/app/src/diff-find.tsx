@@ -1,3 +1,4 @@
+import { GitRequestError } from '@twist/client';
 import { useEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronUp, X } from 'lucide-react';
 import { useLocale } from '@twist/i18n';
@@ -64,7 +65,7 @@ export function DiffFind({ search, output }: {
   const [query, setQuery] = useState<string>();
   const [result, setResult] = useState<Awaited<ReturnType<typeof findMatches>>>();
   const [index, setIndex] = useState(0);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState('');
   useEffect(() => {
     function open(event: KeyboardEvent) {
       if (event.defaultPrevented || event.isComposing || event.altKey || event.shiftKey ||
@@ -85,7 +86,7 @@ export function DiffFind({ search, output }: {
   }, [output]);
   useEffect(() => {
     setResult(undefined);
-    setFailed(false);
+    setFailed('');
     setIndex(0);
     if (!query || !search) return;
     const controller = new AbortController();
@@ -95,7 +96,7 @@ export function DiffFind({ search, output }: {
         if (signal.aborted) return;
         setResult(found);
         if (found.count) found.select(0);
-      }).catch(() => { if (!signal.aborted) setFailed(true); });
+      }).catch(error => { if (!signal.aborted) setFailed(error instanceof GitRequestError ? 'git' : 'search'); });
     }, 120);
     return () => {
       controller.abort();
@@ -123,7 +124,7 @@ export function DiffFind({ search, output }: {
         if (event.key === 'Escape') close();
         else move(event.shiftKey ? -1 : 1);
       }} />
-      {query && <span role="status">{failed ? t('searchFailed') : !result ? t('loading') :
+      {query && failed !== 'git' && <span role="status">{failed ? t('searchFailed') : !result ? t('loading') :
         result.count ? (index + 1) + '/' + result.count : t('noMatches')}</span>}
     </label>
     <IconButton label={t('previousMatch')} disabled={!result?.count} onClick={() => move(-1)}><ChevronUp size={14} /></IconButton>

@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { workspaceRequest } from '@twist/client';
+import { reportGitError, workspaceRequest } from '@twist/client';
 import { routes } from '@twist/core';
 import { useLocale } from '@twist/i18n';
 import type { GraphBoundary, GraphEntry, GraphPage } from '@twist/types';
@@ -34,7 +34,7 @@ export function GraphTimeline({ id, version, scope, rowHeight, data, seed, resum
     [{ boundary: start.boundary, entries: data.entries, more: data.more }] : []);
   const scroll = useRef<HTMLDivElement>(null);
   const [viewport, measure] = useState({ top: 0, height: 0 });
-  const [error, fail] = useState('');
+  const [error, fail] = useState(false);
   const [pending, request] = useState<number>();
   const [focused, focus] = useState<number>();
   const lastHeight = useRef(rowHeight);
@@ -152,7 +152,7 @@ export function GraphTimeline({ id, version, scope, rowHeight, data, seed, resum
       setBatches(direction === -1 ? [batch, ...batches].slice(0, windowSize) : [...batches, batch].slice(-windowSize));
     }
     void load().catch(reason => {
-      if (!signal.aborted) { fail(reason.message === 'graphWide' ? 'graphWide' : 'graphMoved'); request(undefined); }
+      if (!signal.aborted) { reportGitError(id, reason); fail(true); request(undefined); }
     });
     return () => controller.abort();
   }, [id, version, revision, batches, paused, direction, !!viewport.height, error]);
@@ -182,7 +182,8 @@ export function GraphTimeline({ id, version, scope, rowHeight, data, seed, resum
     if (begin + target >= 0 && (target < count || last?.more) && !error) request(begin + target);
   }
 
-  if (!layouts || error) return <p className="error" role="alert">{t(error || 'graphWide')}</p>;
+  if (error) return null;
+  if (!layouts) return <p className="error" role="alert">{t('graphWide')}</p>;
   if (!first) return <Loading label={t('loading')} />;
   const from = Math.max(0, Math.floor(viewport.top / rowHeight) - overscan);
   const to = Math.min(count, Math.ceil((viewport.top + viewport.height) / rowHeight) + overscan);

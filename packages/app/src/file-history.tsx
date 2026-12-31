@@ -5,7 +5,7 @@ import { routes } from '@twist/core';
 import { useLocale } from '@twist/i18n';
 import type { FileHistoryPage, HistorySelection } from '@twist/types';
 import { Loading, Modal, Spinner } from '@twist/ui';
-import { HistoryError, useHistoryMenu } from './git-history';
+import { HistoryRetry, useHistoryMenu } from './git-history';
 
 interface FileHistoryProps {
   id: number; path: string; version: string; disabled: boolean; open: (selection: HistorySelection) => void;
@@ -55,7 +55,7 @@ function FileLog({ id, path, version, disabled, open }: FileHistoryProps) {
         {(file.old || path !== file.path) && <span className="muted block truncate">{name}</span>}
       </button>;
     }))}
-    {query.error && <HistoryError message={query.error.message} retry={() => query.isFetchNextPageError ? next() : query.refetch()} />}
+    {query.error && <HistoryRetry retry={() => query.isFetchNextPageError ? next() : query.refetch()} />}
     {query.hasNextPage && !query.error && <button className="action" disabled={disabled || query.isFetching} onClick={next}>
       {query.isFetchingNextPage && <Spinner size={14} />}{t('loadMoreCommits')}
     </button>}

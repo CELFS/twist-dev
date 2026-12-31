@@ -1,6 +1,6 @@
 import { useContext, useLayoutEffect, useRef, useState } from 'react';
 import { Copy, FileDiff, GitGraph, UserRound } from 'lucide-react';
-import { workspaceRequest } from '@twist/client';
+import { reportGitError, workspaceRequest } from '@twist/client';
 import { routes } from '@twist/core';
 import { useLocale } from '@twist/i18n';
 import type { GraphPage, HistoryFile, HistorySelection, LineBlame } from '@twist/types';
@@ -74,7 +74,7 @@ export function LineHint({ project, history, node, signal, commit }: LineBlame &
       if (!file) throw new Error('sourceUnavailable');
       history.open({ ...selection, kind: 'history', project, file: file.id, path, label: oid.slice(0, 8) });
     } catch (error) {
-      if (!signal.aborted) notify((error as Error).message, path, project);
+      if (!signal.aborted) reportGitError(project, error);
     } finally { opening.current = false; }
   }
   if (!commit) return <Tooltip.Root>

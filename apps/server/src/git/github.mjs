@@ -136,6 +136,6 @@ export async function publishGitHub(request, git, network, inspect) {
   } catch (error) {
     if (error instanceof TargetError && error.message === 'trackingFailed') failure = 'githubTrackingFailed';
     if (error instanceof TargetError && error.message === 'alreadyPublished') failure = 'githubBranchTaken';
-    throw new TargetError(failure);
+    throw new TargetError(failure, { cause:error });
   }
 }

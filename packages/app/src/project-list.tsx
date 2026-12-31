@@ -193,11 +193,8 @@ function ProjectService({ project, focusView, edit, disabled, task, hasOutput, s
   </div>;
 }
 
-function ProjectTracking({ project, notify, drafts, disabled }: Pick<RowProps, 'project' | 'notify' | 'drafts' | 'disabled'>) {
+function ProjectTracking({ project, drafts, disabled }: Pick<RowProps, 'project' | 'drafts' | 'disabled'>) {
   const git = useGit(project, false);
-  useEffect(() => {
-    if (git.error) notify(git.error, project.name, project.id);
-  }, [git.error, notify, project.name, project.id]);
   return <TrackingCounts git={git} drafts={drafts(project.id)} disabled={disabled} />;
 }
 
@@ -275,7 +272,7 @@ function ProjectRow({ project: p, focusView, sortable, notify, gitWrites, drafts
               {counts && <ChangeCounts counts={counts} compact />}
             </button>
             {tracking && !!(tracking.ahead || tracking.behind) &&
-              <ProjectTracking project={p} notify={notify} drafts={drafts} disabled={unavailable} />}
+              <ProjectTracking project={p} drafts={drafts} disabled={unavailable} />}
           </div>}
         </div>
       </div>

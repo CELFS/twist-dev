@@ -43,7 +43,6 @@ function GitHubDialog({ project, status, disabled, run, dismiss }: Props & { dis
   return <Modal title={t('publishGitHub')} description={project.path + ' · ' + status.head + ' · ' + status.hash}
     closeLabel={t('close')} onDismiss={dismiss} onOverlayClick={dismiss}>
     {account.isPending && <Loading label={t('loading')} compact />}
-    {account.error && <p role="alert" className="error">{t(account.error.message)}</p>}
     {account.data && <div className="project-form">
       <label>{t('githubRepositoryName')}
         <input autoFocus value={name} spellCheck={false} autoComplete="off" aria-invalid={!valid}

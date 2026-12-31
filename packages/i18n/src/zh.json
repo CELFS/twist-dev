@@ -1244,7 +1244,7 @@
   "checkDailyChanges": "文件操作与同步保护",
   "checkDailyChangesNote": "仅在隔离样本中操作，桌面和网页打开同一工作树。",
   "checkDailyChangesSteps": "从列表和差异页暂存、取消暂存。对部分暂存文件尝试丢弃，另一端保留编辑草稿。检查上游消失、分叉、推送被拒和冲突。",
-  "checkDailyChangesExpected": "两处操作范围一致，丢弃需要确认并保护草稿和暂存内容。失败原因可见，冲突文件可查看，未完成的操作不会自动重试。",
+  "checkDailyChangesExpected": "两处操作范围一致，丢弃需要确认并保护草稿和暂存内容。每次 Git 失败只弹窗一次，保留脱敏后的原始诊断及换行，关闭后不重复显示。冲突文件可查看，未完成的操作不会自动重试。",
   "newFile": "新建文件",
   "renameFile": "重命名文件",
   "moveFile": "移动文件",

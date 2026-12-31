@@ -102,7 +102,7 @@ export function HistoryFileList({ id, history, target, logPage, label, enabled, 
   useLayoutEffect(() => {
     if (tree !== undefined) active.current?.scrollIntoView({ block: 'nearest' });
   }, [tree, selected, query.data]);
-  if (query.error) return <HistoryError message={query.error.message} retry={() => query.refetch()} />;
+  if (query.error) return <HistoryRetry retry={() => query.refetch()} />;
   if (!query.data) return <Loading compact label={t('loading')} />;
   if (!query.data.length) return <p className="history-note">{t('noDiff')}</p>;
   function row(file: HistoryFile) {
@@ -128,10 +128,10 @@ export function HistoryFileList({ id, history, target, logPage, label, enabled, 
   </div>;
 }
 
-export function HistoryError({ message, retry }: { message: string; retry: () => void }) {
+export function HistoryRetry({ retry }: { retry: () => void }) {
   const { t } = useLocale();
-  return <div role="alert" className="error flex items-center justify-between px-2">
-    {t(message)}<IconButton label={t('refresh')} onClick={retry}><RefreshCw size={14} /></IconButton>
+  return <div className="flex justify-end px-2">
+    <IconButton label={t('refresh')} onClick={retry}><RefreshCw size={14} /></IconButton>
   </div>;
 }
 
@@ -192,7 +192,7 @@ export function HistoryList({ history, project, git, refs, editing, ...view }: L
         </div>
       </Fragment>;
     }))}
-    {query.error && <HistoryError message={query.error.message} retry={() => query.isFetchNextPageError ?
+    {query.error && <HistoryRetry retry={() => query.isFetchNextPageError ?
       query.fetchNextPage({ cancelRefetch: false }) : query.refetch()} />}
     {inProgress && <p role="status" className="history-note">{t('operationPending')}</p>}
     {!query.error && query.hasNextPage && <button className="history-line history-more" disabled={!ready || query.isFetching}

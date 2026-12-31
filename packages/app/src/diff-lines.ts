@@ -1,3 +1,4 @@
+import { GitRequestError } from '@twist/client';
 import type { DiffPage } from '@twist/types';
 import { writeClipboard } from './copy-gesture';
 
@@ -109,7 +110,7 @@ export function focusDiffLines(output: HTMLElement, signal: AbortSignal, first: 
     const current = caret;
     void sourceLine(current.row, first, load).then(text => {
       if (!signal.aborted && current === caret) return writeClipboard(text);
-    }).catch(() => { if (!signal.aborted) failed(); });
+    }).catch(error => { if (!signal.aborted && !(error instanceof GitRequestError)) failed(); });
   }, { signal });
   return paint;
 }

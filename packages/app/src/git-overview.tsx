@@ -65,7 +65,6 @@ function GitRow({ p, selected, disabled, drafts, select, openGraph }: Actions & 
       {readable && p.commit && <IconButton label={t('commitGraph') + ' · ' + p.name}
         onClick={() => openGraph(p)}><GitGraph size={15} /></IconButton>}
     </div>
-    {git.error && <p role="alert" className="error">{t(git.error)}</p>}
   </div>;
 }
 

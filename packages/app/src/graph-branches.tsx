@@ -8,7 +8,7 @@ import { useLocale } from '@twist/i18n';
 import type { GraphAnchor, GraphBranch, GraphPair, GraphRange } from '@twist/types';
 import { IconButton, Loading } from '@twist/ui';
 import { GraphFiles, type GraphFileView } from './graph-files';
-import { HistoryError } from './git-history';
+import { HistoryRetry } from './git-history';
 import './graph.css';
 
 type Translate = ReturnType<typeof useLocale>['t'];
@@ -123,7 +123,7 @@ export function GraphComparison({ branch, head, selection, choose, id, history, 
       </div>
       <p className="muted">{pair.sameTree && t('graphSameTree') + ' '}{t('graphReachability')}</p>
       {side && <>
-        {range.error ? <HistoryError message={range.error.message} retry={() => range.refetch()} /> :
+        {range.error ? <HistoryRetry retry={() => range.refetch()} /> :
           !range.data ? <Loading compact label={t('loading')} /> : <>
             <div className="graph-heading">
               {!split && <button className="graph-only truncate" disabled={disabled} aria-pressed={!entry} title={label}

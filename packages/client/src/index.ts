@@ -1,3 +1,5 @@
+import { GitRequestError, reportGitError } from './git-errors.ts';
+export { GitRequestError, reportGitError, useGitError } from './git-errors.ts';
 import { useEffect, useRef, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { routes } from '@twist/core';
@@ -98,14 +100,27 @@ export { watchProject, acknowledgeBranch, guardRestart } from './connection.ts';
 
 export async function workspaceRequest<T>(route: typeof routes.git | typeof routes.files | typeof routes.search, id: number,
   payload: Record<string, string>, signal?: AbortSignal): Promise<T> {
-  const fallback = route === routes.git ? 'gitFailed' : 'fileFailed';
+  function fail(key: string, diagnostic?: string): never {
+    if (route !== routes.git) throw new Error(key);
+    if (!signal?.aborted) reportGitError(id, key, diagnostic);
+    throw new GitRequestError(key);
+  }
   const response = await fetch(route, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'X-Twist-Dev': '1' },
     body: JSON.stringify({ ...payload, id: String(id) }),
     redirect: 'error', signal,
-  }).catch(() => { throw new Error(fallback); });
-  if (response.status === 409) throw new Error((await response.json()).error);
-  if (!response.ok) throw new Error(fallback);
+  }).catch(error => {
+    if (route !== routes.git) throw new Error('fileFailed');
+    return fail(error.name, error.message);
+  });
+  if (response.status === 409) {
+    const { error, diagnostic } = await response.json();
+    fail(error, diagnostic);
+  }
+  if (!response.ok) {
+    if (route !== routes.git) throw new Error('fileFailed');
+    fail('HTTP', 'HTTP ' + response.status);
+  }
   return response.json();
 }

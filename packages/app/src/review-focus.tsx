@@ -231,7 +231,6 @@ function CommitLinks({ project, commits, change, leave }: {
         </div>;
       })}
       {query.isFetching && <Loading compact label={t('loading')} />}
-      {(query.error || git.stale) && <p className="error">{t('staleGit')}</p>}
       {query.hasNextPage && <button className="action" disabled={query.isFetching} onClick={() => void query.fetchNextPage()}>
         {t('loadMoreCommits')}</button>}
     </div>}

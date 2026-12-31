@@ -1,3 +1,4 @@
+import { captureGit } from './diagnostic.ts';
 import { conflictActions, conflictOperation, conflictSelection, operationState } from './conflicts.mjs';
 import { execFile } from 'node:child_process';
 import { createHash, hash } from 'node:crypto';
@@ -66,7 +67,7 @@ export async function git(cwd, args, index, { message, input = message, timeout 
       } finally { stdin.end(); }
     } else if (input !== undefined) stdin.end(input);
   }
-  const [{ stdout }] = await Promise.all([command, feed()]);
+  const [{ stdout }] = await Promise.all([command.catch(captureGit(command.child, args)), feed()]);
   if (message !== undefined) return;
   return new TextDecoder('utf-8', { fatal:true }).decode(stdout);
 }
@@ -693,7 +694,7 @@ async function commitStaged(project, tree, { version, message }) {
     } catch (error) {
       await unlink(lock);
       if (error instanceof ChangeError) throw error;
-      throw new ChangeError('commitFailed');
+      throw new ChangeError('commitFailed', { cause:error });
     }
   } finally {
     release();
@@ -1379,7 +1380,7 @@ async function graphOperation(project, tree, request, signal) {
         check(!source.current && source.oid !== state.oid);
       } else {
         const name = await historyGit(tree, ['check-ref-format', '--branch', request.name], signal)
-          .catch(() => { throw new ChangeError('graphInvalidBranch'); });
+          .catch(error => { throw new ChangeError('graphInvalidBranch', { cause:error }); });
         check(name.trimEnd() === request.name && !branches.some(b => b.local && b.name === request.name), 'graphInvalidBranch');
       }
       return { state, source };
@@ -1395,11 +1396,11 @@ async function graphOperation(project, tree, request, signal) {
       const args = request.checkout === '1' ?
         ['checkout', '--no-track', '--no-overwrite-ignore', '--no-recurse-submodules', '-b', request.name, source.oid, '--'] :
         ['branch', '--no-track', request.name, source.oid];
-      await historyGit(tree, args).catch(() => { throw new ChangeError('graphCreateFailed'); });
+      await historyGit(tree, args).catch(error => { throw new ChangeError('graphCreateFailed', { cause:error }); });
     } else if (request.action === 'mergeBranch') {
       await git(tree.cwd, ['-c', 'submodule.recurse=false', 'merge', '--no-edit', '--no-autostash',
         '--no-overwrite-ignore', request.noFastForward === '1' ? '--no-ff' : '--ff', '--', source.oid],
-        undefined, { localOnly:true, timeout:60000 }).catch(() => { throw new ChangeError('graphMergeFailed'); });
+        undefined, { localOnly:true, timeout:60000 }).catch(error => { throw new ChangeError('graphMergeFailed', { cause:error }); });
     } else {
       // The panel selects all tracked changes. A pathspec cannot name the old side of a staged rename or deletion.
       const args = ['stash', 'push'];
@@ -1407,7 +1408,7 @@ async function graphOperation(project, tree, request, signal) {
       if (request.untracked === '1') args.push('--include-untracked');
       if (request.message.trim()) args.push('-m', request.message);
       await git(tree.cwd, args, undefined, { localOnly:true, timeout:60000 })
-        .catch(() => { throw new ChangeError('graphStashFailed'); });
+        .catch(error => { throw new ChangeError('graphStashFailed', { cause:error }); });
     }
   } finally {
     release();
@@ -1440,14 +1441,14 @@ async function editLocalBranch(project, tree, request, signal) {
     const name = await inspect();
     if (rename) {
       const checked = await historyGit(tree, ['check-ref-format', '--branch', request.name], signal)
-        .catch(() => { throw new ChangeError('graphInvalidBranch'); });
+        .catch(error => { throw new ChangeError('graphInvalidBranch', { cause:error }); });
       check(checked.trimEnd() === request.name, 'graphInvalidBranch');
     }
     check(await inspect() === name);
     check(project.check, 'branchClients');
     project.check();
     const args = rename ? ['branch', '-m', '--', name, request.name] : ['branch', '-d', '--', name];
-    await historyGit(tree, args).catch(() => { throw new ChangeError(rename ? 'graphRenameFailed' : 'graphDeleteFailed'); });
+    await historyGit(tree, args).catch(error => { throw new ChangeError(rename ? 'graphRenameFailed' : 'graphDeleteFailed', { cause:error }); });
     return rename ? { refId:digest('graph-ref', 'refs/heads/' + request.name) } : {};
   } finally { release(); }
 }
@@ -1489,7 +1490,7 @@ async function switchBranch(project, tree, request) {
     project.check();
     const args = target.create ? ['--track', '-b', name, ref] : [name];
     await historyGit(tree, ['checkout', '--no-guess', '--no-overwrite-ignore', '--no-recurse-submodules', ...args, '--'])
-      .catch(() => { throw new ChangeError('branchUnsafe'); });
+      .catch(error => { throw new ChangeError('branchUnsafe', { cause:error }); });
     const result = await status(tree, undefined, undefined, true);
     check(result.head === name && result.oid === oid);
     if (target.create) check(result.upstream === target.name, 'branchTrackingFailed');
@@ -1532,9 +1533,9 @@ async function undoSnapshot(project, tree, request, locked = false, signal) {
   const refs = await local(['for-each-ref', '--format=%(refname)%00%(objectname)%00%(symref)', 'refs/remotes/']);
   const tip = refs.split('\n').find(row => row.startsWith(tracking + '\0') && row.endsWith('\0'))?.split('\0')[1];
   check(objectId.test(tip), 'undoUnknown');
-  const remotes = await undoRemotes(local, head, upstream).catch(() => null);
+  const remotes = await undoRemotes(local, head, upstream).catch(error => { throw new ChangeError('undoUnknown', { cause:error }); });
   check(remotes, 'undoUnknown');
-  await local(['merge-base', '--is-ancestor', tip, parent]).catch(() => check(false, 'undoUnknown'));
+  await local(['merge-base', '--is-ancestor', tip, parent]).catch(error => { throw new ChangeError('undoUnknown', { cause:error }); });
   check(!(await local(['for-each-ref', '--contains=' + oid, '--format=%(refname)', 'refs/remotes/'])), 'undoShared');
   const proof = digest(request.version, project.version, refs, remotes, ...[index.dev, index.ino, index.ctimeNs, index.size].map(String));
   return { branch, parent, message:entry.message, proof, remotes, tracking, tip };
@@ -1544,7 +1545,7 @@ async function verifyPublishedRefs(tree, { remotes, tip }, oid) {
   const tips = new Set();
   for (const { name, merge } of remotes) {
     const raw = await git(tree.cwd, ['ls-remote', '--', name], undefined, { timeout:15000, readRemote:true })
-      .catch(() => check(false, 'undoUnknown'));
+      .catch(error => { throw new ChangeError('undoUnknown', { cause:error }); });
     let tracked = false;
     for (const row of raw.trimEnd().split('\n')) {
       if (!row) continue;
@@ -1563,7 +1564,7 @@ async function verifyPublishedRefs(tree, { remotes, tip }, oid) {
   // prove non-reachability, and the check must never lazily fetch them.
   const input = [oid, ...[...tips].map(id => '^' + id)].join('\n') + '\n';
   const unique = await git(tree.cwd, ['rev-list', '--max-count=1', '--stdin'], undefined, { input, localOnly:true })
-    .catch(() => check(false, 'undoUnknown'));
+    .catch(error => { throw new ChangeError('undoUnknown', { cause:error }); });
   check(unique.trim() === oid, 'undoShared');
 }
 
@@ -1613,8 +1614,8 @@ async function revertCommit(project, tree, { version, oid, page }) {
     try {
       await git(tree.cwd, ['-c', 'submodule.recurse=false', '-c', 'merge.renames=false',
         'revert', '--no-edit', '--no-rerere-autoupdate', oid], undefined, { localOnly:true, timeout:60000 });
-    } catch {
-      throw new ChangeError('revertFailed');
+    } catch (error) {
+      throw new ChangeError('revertFailed', { cause:error });
     }
   } finally {
     release();
@@ -1675,7 +1676,7 @@ async function githubOperation(project, tree, request, signal) {
     await publishGitHub(request, local, network, inspect);
     return {};
   } catch (error) {
-    if (error instanceof TargetError) throw new ChangeError(error.message);
+    if (error instanceof TargetError) throw new ChangeError(error.message, { cause:error });
     throw error;
   } finally {
     if (release) release();
@@ -1708,17 +1709,17 @@ async function remoteOperation(project, tree, request) {
     }, paths => checkRebaseAdditions(tree, paths));
   } catch (error) {
     if (error instanceof ChangeError) throw error;
-    if (error instanceof TargetError) throw new ChangeError(error.message);
-    if (error.message === 'branchClients') throw new ChangeError(error.message);
+    if (error instanceof TargetError) throw new ChangeError(error.message, { cause:error });
+    if (error.message === 'branchClients') throw new ChangeError(error.message, { cause:error });
     if (request.action === 'pullRebase') {
       for (const marker of ['rebase-merge', 'rebase-apply']) {
-        if (await lstat(join(tree.gitDir, marker)).catch(() => null)) throw new ChangeError('rebaseStopped');
+        if (await lstat(join(tree.gitDir, marker)).catch(() => null)) throw new ChangeError('rebaseStopped', { cause:error });
       }
-      throw new ChangeError('rebaseFailed');
+      throw new ChangeError('rebaseFailed', { cause:error });
     }
-    if (request.action === 'pullBranch') throw new ChangeError('pullFailed');
-    if (request.action === 'pushBranch') throw new ChangeError('pushFailed');
-    throw new ChangeError('remoteFailed');
+    if (request.action === 'pullBranch') throw new ChangeError('pullFailed', { cause:error });
+    if (request.action === 'pushBranch') throw new ChangeError('pushFailed', { cause:error });
+    throw new ChangeError('remoteFailed', { cause:error });
   } finally {
     release();
   }
@@ -1949,8 +1950,8 @@ export async function projectChanges(project, request, signal = new AbortControl
     await changeIndex(project, tree, request, signal);
     return {};
   } catch (error) {
-    if (error instanceof ChangeError || error.message === 'branchClients' || ['restoreDrafts', 'binaryFile', 'diskChanged', 'protectedFile', 'branchDrafts'].includes(error.message)) throw new ChangeError(error.message);
+    if (error instanceof ChangeError || error.message === 'branchClients' || ['restoreDrafts', 'binaryFile', 'diskChanged', 'protectedFile', 'branchDrafts'].includes(error.message)) throw new ChangeError(error.message, { cause:error });
     if (error.code === 'EEXIST') throw new ChangeError('indexLocked');
-    throw new ChangeError('gitFailed');
+    throw new ChangeError('gitFailed', { cause:error });
   }
 }
