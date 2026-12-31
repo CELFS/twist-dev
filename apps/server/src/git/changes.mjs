@@ -1279,13 +1279,13 @@ async function verifyRevert(project, tree, version) {
   const state = await status(current, undefined, undefined, true);
   check(state.head !== '(detached)', 'detached');
   check(state.oid !== '(initial)' && historyVersion(current, state) === version);
-  check(!state.files.length, 'revertDirty');
+  check(!state.files.some(file => file.conflict), 'operationPending');
   return state;
 }
 
 async function checkRevertPaths(tree, oid, base = oid + '^') {
   const unsafe = base === oid + '^' ? 'revertUnsafe' : 'branchUnsafe';
-  // Only undo ordinary files that still match the selected commit. Never overwrite ignored files.
+  // Only undo ordinary files. Never overwrite ignored files.
   const raw = await historyGit(tree, ['diff-tree', '--no-commit-id', '--no-renames', '--no-ext-diff',
     '--ignore-submodules=none', '--raw', '-r', '-z', base, oid, '--']);
   if (!raw && base !== oid + '^') return;
@@ -1312,9 +1312,6 @@ async function checkRevertPaths(tree, oid, base = oid + '^') {
   const tracked = await historyGit(tree, ['ls-files', '-v', '-z', '--', ...paths]);
   check(tracked.split('\0').every(record => !record || record.startsWith('H ')), unsafe);
   check(!(await filteredPaths(tree.cwd, paths, undefined, true)).size, restricted);
-  if (unsafe === 'branchUnsafe') return;
-  await historyGit(tree, ['diff', '--quiet', '--no-ext-diff', '--no-textconv', oid, '--', ...paths])
-    .catch(() => { throw new ChangeError(unsafe); });
 }
 
 async function localBranches(project, tree, state, signal) {
@@ -1510,7 +1507,7 @@ async function undoSnapshot(project, tree, request, locked = false, signal) {
   const state = await status(tree, signal, undefined, true);
   const { head, oid, upstream, counts } = state;
   check(head !== '(detached)' && oid === request.oid && historyVersion(tree, state) === request.version);
-  check(!state.files.length, 'undoDirty');
+  check(!state.files.some(file => file.conflict), 'operationPending');
   const local = args => historyGit(tree, args, signal);
   const branch = 'refs/heads/' + head;
   check((await local(['symbolic-ref', '--no-recurse', 'HEAD'])).trimEnd() === branch);
@@ -1527,7 +1524,6 @@ async function undoSnapshot(project, tree, request, locked = false, signal) {
   const index = await indexStat(join(tree.gitDir, 'index'));
   check(index, 'staleIndex');
   check((await local(['ls-files', '-v', '-z'])).split('\0').every(row => !row || row.startsWith('H ')), 'undoDirty');
-  await local(['diff-index', '--cached', '--quiet', '--no-ext-diff', oid, '--']);
   check(upstream && counts, 'undoUnknown');
   check(counts.ahead, 'undoShared');
   check(!counts.behind, 'undoUnknown');

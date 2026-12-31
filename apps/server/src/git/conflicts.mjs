@@ -118,7 +118,7 @@ async function resume(project, tree, request, signal) {
   const operation = await operationState(tree, state);
   check(operation?.pick && state.head === '(detached)' && project.check);
   const { original, todo } = operation;
-  check(!state.files.some(file => file.changes || file.partial || file.blocked), 'rebaseDirty');
+  check(!state.files.some(file => (file.changes && file.xy !== '.?') || file.partial || file.blocked), 'rebaseDirty');
   if (!abort) check(!state.files.some(file => file.conflict), 'operationPending');
   const run = args => local(tree, args, signal);
   const verify = async () => {

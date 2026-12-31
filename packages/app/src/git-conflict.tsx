@@ -91,7 +91,7 @@ export function RebaseControls({ git, drafts }: { git: Git; drafts: boolean }) {
   if (!project || !status?.rebase) return null;
   const { pick, branch } = status.rebase;
   if (!pick) return <p className="muted">{t('rebaseTerminal')}</p>;
-  const dirty = status.files.some(file => file.changes || file.partial || file.blocked);
+  const dirty = status.files.some(file => (file.changes && file.xy !== '.?') || file.partial || file.blocked);
   const disabled = drafts || dirty || git.stale || git.busy || !git.enabled;
   const unresolved = status.files.some(file => file.conflict);
   const ready = request && !disabled && request.version === status.version && request.projectVersion === project.version &&

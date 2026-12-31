@@ -19,7 +19,6 @@ export function trackedAction(project: Project, status: GitStatus, action: Direc
   if (action === 'pullRebase' && !diverged) return 'staleGit';
   if (action !== 'pullRebase' && diverged) return 'diverged';
   if (status.files.some(file => file.conflict)) return 'operationPending';
-  if (action !== 'pushBranch' && status.files.length) return 'pullDirty';
   if (target.missing) return 'missingUpstream';
   if (action === 'pushBranch' && (target.pushBranch !== target.upstream || !tracking.ahead ||
     target.pushCounts?.ahead !== tracking.ahead || target.pushCounts.behind !== tracking.behind)) return 'pushTarget';
@@ -74,11 +73,10 @@ export function TrackingCounts({ git, drafts, disabled, zeros }: {
   const tracking = project?.tracking;
   const diverged = !!(tracking?.ahead && tracking.behind);
   const blocked = !!disabled || git.busy || (git.enabled && git.stale);
-  const dirty = !!(drafts || project?.changeCounts?.staged || project?.changeCounts?.changes);
   const request = diverged && git.enabled && project && status ? trackedAction(project, status, 'pullRebase') : undefined;
   const target = typeof request === 'object' ? request : undefined;
   const rebase = useRebasePrompt(project, tracking?.upstream, target?.version,
-    diverged && !blocked && !dirty && (!git.enabled || !!target),
+    diverged && !blocked && !drafts && (!git.enabled || !!target),
     () => target ? git.run(target) : git.runTracked('pullRebase'));
   if (!project?.branch || project.git?.scoped || !tracking) return null;
   return <span className="git-counts">
@@ -87,7 +85,7 @@ export function TrackingCounts({ git, drafts, disabled, zeros }: {
       const count = pull ? tracking.behind : tracking.ahead;
       if (!count && !zeros) return null;
       const resolved = action === 'pullRebase' ? request : git.enabled && status ? trackedAction(project, status, action) : undefined;
-      const unavailable = blocked || (git.enabled && !resolved) || typeof resolved === 'string' || (pull ? dirty : diverged);
+      const unavailable = blocked || (git.enabled && !resolved) || typeof resolved === 'string' || (pull ? drafts : diverged);
       const label = [t(action), count, project.name, project.branch, tracking.upstream,
         ...(count && typeof resolved === 'string' ? [t(resolved)] : [])].join(' · ');
       const arrowOnly = zeros === 'arrow' && !count;

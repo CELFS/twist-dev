@@ -173,7 +173,7 @@ export function OperationPanel({ git, checkoutNewBranch, saveCheckout, projects,
     else if (allowed && target?.version) action = {
       action: rebase ? 'pullRebase' : publish ? 'publishBranch' : panel, version: target.version, remote: target.name,
     };
-    else issue = pull && drafts ? 'branchDrafts' : pull && status.files.length ? 'pullDirty' :
+    else issue = pull && drafts ? 'branchDrafts' : pull && status.files.some(file => file.conflict) ? 'operationPending' :
       controls.remoteIssue || (target?.version ? 'graphNoSync' : 'staleGit');
     const branch = pull ? target?.upstream && target.name + '/' + target.upstream :
       publish ? target.name + '/' + status.head : destination;

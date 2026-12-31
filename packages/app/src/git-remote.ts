@@ -23,8 +23,8 @@ export function useGitRemote(git: Git, drafts: boolean, remoteName = git.remoteN
   const comparable = tracking && upstream?.counts && upstreamName === tracking.upstream &&
     tracking.ahead === upstream.counts.ahead && tracking.behind === upstream.counts.behind;
   const fetched = target?.fetchedAt ? t('remoteFetched', { time: new Date(target.fetchedAt).toLocaleString(i18n.language) }) : t('graphFetchUnknown');
-  const canPull = !stale && !drafts && !status.files.length && !!pull?.behind && !pull.ahead;
-  const canRebase = !stale && !drafts && !status.files.length && pullDiverged && !!target?.version &&
+  const canPull = !stale && !drafts && !conflict && !!pull?.behind && !pull.ahead;
+  const canRebase = !stale && !drafts && !conflict && pullDiverged && !!target?.version &&
     target === upstream && !target.missing;
   const canPush = !stale && !conflict && !!destination && !!push?.ahead && !push.behind;
   const canPublish = !stale && !conflict && !!target?.publish && !!target.version;
@@ -35,12 +35,12 @@ export function useGitRemote(git: Git, drafts: boolean, remoteName = git.remoteN
     canPull ? 'pullBranch' : canPush ? 'pushBranch' : undefined;
   const pullLabel = [t(pullDiverged ? 'pullRebase' : 'pullBranch'), upstreamName || t('noUpstream'),
     upstream && upstream !== target ? t('selectRemoteFor', { remote: upstream.name }) :
-      drafts ? t('branchDrafts') : !!status?.files.length && t('pullDirty')]
+      drafts ? t('branchDrafts') : conflict && t('operationPending')]
     .filter(Boolean).join(' · ');
   const pushLabel = [t('pushBranch'), pushName && pushTarget?.pushCounts ?
     t('pushComparison', { destination: pushName, ...pushTarget.pushCounts }) : [pushName, t('pushTarget')].filter(Boolean).join(' · '),
     pushTarget && pushTarget !== target && t('selectRemoteFor', { remote: pushTarget.name })].filter(Boolean).join(' · ');
-  const rebaseIssue = drafts ? 'branchDrafts' : status?.files.length ? 'pullDirty' : 'rebaseAvailable';
+  const rebaseIssue = drafts ? 'branchDrafts' : conflict ? 'operationPending' : 'rebaseAvailable';
   const remoteIssue = target?.missing ? 'missingUpstream' : upstream && !upstream.counts ? 'noUpstream' :
     pullDiverged ? rebaseIssue :
     diverged ? 'diverged' : target && !status?.remote?.unpublished && !pushTarget?.pushCounts ? 'pushTarget' : undefined;

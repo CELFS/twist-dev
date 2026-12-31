@@ -153,9 +153,8 @@ export function HistoryList({ history, project, git, refs, editing, ...view }: L
   if (!status) return null;
   const inProgress = query.data?.pages.at(-1)?.pending;
   const reason = status.head === '(detached)' ? 'detached' :
-    editing || status.files.length ? 'revertDirty' : inProgress ? 'operationPending' :
+    editing ? 'branchDrafts' : inProgress || status.files.some(file => file.conflict) ? 'operationPending' :
     !ready || query.isError ? 'staleGit' : undefined;
-  const undoError = editing ? 'branchDrafts' : status.files.length ? 'undoDirty' : reason;
   const canRevert = target && !reason && target.entry.singleParent &&
     query.data?.pages[target.page]?.entries.some(entry => entry.oid === target.entry.oid);
   return <>
@@ -172,7 +171,7 @@ export function HistoryList({ history, project, git, refs, editing, ...view }: L
         <div className="history-row">
           <CommitLine entry={entry} labels={labels} time={date.format(entry.time)} outgoing={outgoing?.has(entry.oid)}
             action={<>
-              {!index && !pos && entry.singleParent && <IconButton label={t(undoError ?? 'undoCommit')} disabled={!!undoError}
+              {!index && !pos && entry.singleParent && <IconButton label={t(reason ?? 'undoCommit')} disabled={!!reason}
                 loading={pending?.action === 'undoCommit'}
                 onClick={() => run({ action: 'undoCommit', oid: entry.oid, version: status.history, projectVersion: project.version })}>
                 <Undo2 size={14} aria-hidden />

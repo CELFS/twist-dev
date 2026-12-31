@@ -154,7 +154,6 @@ export async function runRemote(request, git, inspect, checkAdditions, publicati
     const current = await inspect();
     requireTarget(current.tree.key === tree.key && current.state.head === state.head && current.state.oid === state.oid &&
       current.state.index === state.index);
-    if (pull) requireTarget(!current.state.files.length, 'pullDirty');
     return { ...target, head:state.head, oid:state.oid };
   }
   const target = await verify();
