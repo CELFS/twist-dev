@@ -1,4 +1,5 @@
 import { focusDiffLines } from './diff-lines.ts';
+import { inlineChanges, paintChanges } from './diff-inline.js';
 
 const overscan = 12;
 const maxHeight = 16000000;
@@ -55,7 +56,7 @@ export async function showDiff(output, signal, load, position, fail, wrapButton,
   let wrappedPosition;
   let selectedTop, previous, next;
   let highlight, revealMatch;
-  let paint;
+  let paint, changes;
   if (output.dataset.diffMode) {
     void import('./diff-syntax.js').then(({ diffSyntax }) => {
       if (!signal.aborted) return diffSyntax(path, first, pages, signal, render => {
@@ -134,6 +135,7 @@ export async function showDiff(output, signal, load, position, fail, wrapButton,
       const result = await readPage(page, controller.signal);
       if (controller.signal.aborted) return;
       pages.set(page, result);
+      changes = undefined;
       start = -1;
       schedule();
     } catch (error) {
@@ -175,7 +177,10 @@ export async function showDiff(output, signal, load, position, fail, wrapButton,
         pending.delete(page);
       }
     }
-    for (const page of pages.keys()) if (page < low - 2 || page > high + 2) pages.delete(page);
+    for (const page of pages.keys()) if (page < low - 2 || page > high + 2) {
+      pages.delete(page);
+      changes = undefined;
+    }
     for (let page = low; page <= high && pending.size < 2; page++) {
       if (!pages.has(page) && !pending.has(page)) fetchPage(page);
     }
@@ -200,6 +205,10 @@ export async function showDiff(output, signal, load, position, fail, wrapButton,
           paint = undefined;
           console.error(error);
         }
+      }
+      if (output.dataset.diffMode && (data[0] === 'added' || data[0] === 'removed')) {
+        changes ??= inlineChanges(pages, first);
+        paintChanges(span, changes(i));
       }
       fragment.append(span);
     }

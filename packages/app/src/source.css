@@ -269,6 +269,8 @@ button.line-blame:is(:hover, :focus-visible) { opacity: 1; color: var(--accent);
 .git-diff span::selection { background: light-dark(#add6ff, #264f78); color: var(--ink); }
 .git-diff .added { color: light-dark(#11623e, #93e2b5); background: light-dark(#e2f6e7, #192d25); }
 .git-diff .removed { color: light-dark(#9c2a29, #ffada4); background: light-dark(#ffe7e7, #362126); }
+.git-diff .added .diff-change { background: light-dark(#a9e7bd, #23583e); }
+.git-diff .removed .diff-change { background: light-dark(#ffbdbd, #71313d); }
 .git-diff .hunk { color: light-dark(#185898, #86bdff); background: light-dark(#e2f0ff, #142338); }
 .git-diff [aria-current="true"] { box-shadow: inset 3px 0 var(--accent), inset 0 0 0 1px var(--accent); }
 .editor-bar.diff-bar { flex-wrap: wrap; gap: 5px; }
