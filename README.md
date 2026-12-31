@@ -37,7 +37,7 @@ On **Windows x64**, use the unsigned installer ending in `-win-x64.exe`. You can
 
 ### Desktop updates
 
-The desktop app checks GitHub Releases on startup and every six hours. Choose **About Twist Dev → Check for updates** to check manually. A newer stable release with a matching download appears in the lower-left status bar. Select **New version** to see the details. Closing the card or choosing **Later** keeps the badge in place.
+The desktop app checks GitHub Releases on startup and every six hours. On macOS, choose **Twist Dev → Check for Updates…** to check manually. On Windows, click the toolbar logo and choose **Check for updates** in About. A newer stable release with a matching download appears in the lower-left status bar. Select **New version** to see the details. Closing the card or choosing **Later** keeps the badge in place.
 
 On macOS, **Update now** downloads the ZIP only when the app can verify its release manifest with the built-in project key. Twist Dev checks the file size, SHA-256 digest, app signature, identifier, architecture and version. Save your work and finish running tasks before choosing **Restart and install**. Installation requires a writable, extracted copy of the app. Local build archives stay untouched.
 

@@ -23,6 +23,7 @@ export function setupAbout(window: BrowserWindow, command: (action: 'restart' | 
   let installing = false;
   let quitting = false;
   let checkUpdates: (() => Promise<UpdateStatus | undefined>) | undefined;
+  let updateItem: MenuItem | undefined;
   contents.on('did-start-loading', () => { guard = 'busy'; });
   contents.ipc.on('restart-state', (event, locale, state) => {
     if (event.senderFrame !== contents.mainFrame || event.senderFrame.url !== serviceOrigin + '/') return;
@@ -125,11 +126,17 @@ export function setupAbout(window: BrowserWindow, command: (action: 'restart' | 
   }
 
   async function aboutChoice(options: Electron.MessageBoxOptions) {
-    const check = checkUpdates;
+    const mac = process.platform === 'darwin';
+    const check = mac ? undefined : checkUpdates;
     const buttons = [t('close'), t('restartApp')];
     if (check) buttons.push(t('checkForUpdates'));
-    const { response } = await dialog.showMessageBox(window, { ...options, buttons, defaultId: 0, cancelId: 0 });
-    if (response !== 2 || !check) return response === 1;
+    // Electron highlights an NSAlert button when defaultId and cancelId match. Keep Esc on Close.
+    const { response } = await dialog.showMessageBox(window, { ...options, buttons, defaultId: mac ? -1 : 0, cancelId: 0 });
+    if (response === 2 && check) await showUpdateResult(check);
+    return response === 1;
+  }
+
+  async function showUpdateResult(check: () => Promise<UpdateStatus | undefined>) {
     let detail: string;
     try {
       const status = await check();
@@ -146,7 +153,18 @@ export function setupAbout(window: BrowserWindow, command: (action: 'restart' | 
     }
     if (!window.isDestroyed())
       await dialog.showMessageBox(window, { message: t('checkForUpdates'), detail, buttons: [t('close')] });
-    return false;
+  }
+
+  async function checkFromMenu() {
+    if (!updateItem || !checkUpdates || active || installing || quitting || window.isDestroyed()) return;
+    active = true;
+    updateItem.enabled = false;
+    try {
+      await showUpdateResult(checkUpdates);
+    } finally {
+      active = false;
+      updateItem.enabled = !!checkUpdates;
+    }
   }
 
   async function restartWorkbench(showAbout: boolean) {
@@ -217,13 +235,22 @@ export function setupAbout(window: BrowserWindow, command: (action: 'restart' | 
     const quitItem = new MenuItem({ label: (native?.quitCompletely ?? 'quitCompletely') + '…', click: () => void quitCompletely() });
     original.visible = false;
     group.insert(0, new MenuItem({ label: original.label, click: showAbout }));
-    group.insert(1, restartItem);
+    if (process.platform === 'darwin') {
+      updateItem = new MenuItem({
+        label: (native?.checkForUpdatesMenu ?? 'checkForUpdatesMenu') + '…', enabled: false, click: () => void checkFromMenu(),
+      });
+      group.insert(1, updateItem);
+    }
+    group.insert(updateItem ? 2 : 1, restartItem);
     const quit = group.items.findIndex(item => item.role === 'quit');
     if (quit >= 0) group.insert(quit, quitItem);
     Menu.setApplicationMenu(menu);
   }
   return {
-    setUpdateCheck(check: typeof checkUpdates) { checkUpdates = check; },
+    setUpdateCheck(check: typeof checkUpdates) {
+      checkUpdates = check;
+      if (updateItem) updateItem.enabled = !!check;
+    },
     prepareInstall: () => prepareStop('update'),
     begin() {
       if (active || installing || quitting || guard !== 'clear') return false;

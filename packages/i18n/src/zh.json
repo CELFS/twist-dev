@@ -2146,7 +2146,7 @@
   "checkUpdateCardExpected": "介绍只出现一次，与下载无关。无图时只显示底栏标记，有图时显示完整卡片。收起后入口保留，只有立即更新才开始下载。",
   "checkStableRelease": "正式版检查与校验",
   "checkStableReleaseNote": "准备同版本、新版本、不同架构、无签名和签名不匹配的发布包。",
-  "checkStableReleaseSteps": "分别启动桌面端、从关于检查、断网再检查。核对 Windows 和网页端。更改更新包、签名说明或缓存后尝试安装。",
+  "checkStableReleaseSteps": "启动桌面端，在 macOS 应用菜单或 Windows「关于」窗口手动检查更新，断网后再检查。核对网页端。更改更新包、签名说明或缓存后尝试安装。",
   "checkStableReleaseExpected": "同版和不兼容的包不提醒。手动检查有明确结果。未通过验签的版本只提示，不显示远程说明。Windows 仅检查，网页端无更新入口。坏包不能安装。",
   "checkStableRestart": "更新安装与重启保护",
   "checkStableRestartNote": "使用可写目录中的独立 Mac 安装，并准备只读目录、链接和本地构建归档。",
@@ -2294,5 +2294,10 @@
   "checkProjectResources": "观察多项目后台资源占用",
   "checkProjectResourcesNote": "在同一台设备上用相同的项目和变更对比升级前后。",
   "checkProjectResourcesSteps": "在项目和工作树之间反复切换，再停留在项目列表，观察多个刷新周期内本地服务的 CPU、内存和 Git 子进程。修改文件并等待刷新。",
-  "checkProjectResourcesExpected": "变更文件较多时，后台统计的 CPU 和内存开销降低。Git 子进程执行完毕后退出，切换项目后各项目的计数仍会更新。"
+  "checkProjectResourcesExpected": "变更文件较多时，后台统计的 CPU 和内存开销降低。Git 子进程执行完毕后退出，切换项目后各项目的计数仍会更新。",
+  "checkForUpdatesMenu": "检查更新",
+  "checkAboutMenu": "关于窗口与检查更新菜单",
+  "checkAboutMenuNote": "在 macOS 上分别使用中英文菜单，准备当前版本、新版本和离线环境。",
+  "checkAboutMenuSteps": "从应用菜单和顶栏标志反复打开「关于」，分别试用回车、Tab 和 Esc。选择「检查更新…」，检查期间再次打开菜单，再核对各次检查结果。",
+  "checkAboutMenuExpected": "「检查更新…」位于「关于 Twist Dev」与「重启 Twist Dev」之间，手动检查期间不可重复操作。未发现新版本、有可用更新和检查失败均有提示。「关于」保留构建信息、重启和关闭，不再显示检查更新。打开时无预选操作，回车不会重启，Tab 焦点可见，Esc 关闭窗口。"
 }

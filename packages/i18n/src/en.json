@@ -2146,7 +2146,7 @@
   "checkUpdateCardExpected": "The introduction appears once and never starts a download. Updates without artwork show only a status bar badge. Artwork opens the full card. Dismissing it keeps the badge. Only Update now starts a download.",
   "checkStableRelease": "Stable release checks and verification",
   "checkStableReleaseNote": "Prepare matching, newer and incompatible releases, including missing and mismatched signatures.",
-  "checkStableReleaseSteps": "Check on desktop startup, from About and offline. Compare Windows and the web. Try modified packages, signed notes and cached files.",
+  "checkStableReleaseSteps": "Check on desktop startup, then manually from the macOS app menu or About on Windows. Repeat offline. Compare the web client. Try modified packages, signed notes and cached files.",
   "checkStableReleaseExpected": "Matching versions and incompatible builds stay hidden. Manual checks report the result. Unverified updates show no remote notes or actions. Windows only checks for updates. The web has no update controls. Corrupt packages cannot be installed.",
   "checkStableRestart": "Update installation and restart safeguards",
   "checkStableRestartNote": "Use an extracted Mac app in a writable folder. Prepare a read-only folder, a link and a local build archive.",
@@ -2294,5 +2294,10 @@
   "checkProjectResources": "Monitor background activity across projects",
   "checkProjectResourcesNote": "Use the same machine, projects and changes before and after the update.",
   "checkProjectResourcesSteps": "Switch between projects and worktrees repeatedly. Leave the project list open and monitor the local service’s CPU, memory and Git processes for several refresh cycles. Edit a file and wait for a refresh.",
-  "checkProjectResourcesExpected": "Background counts use less CPU and memory when many files have changed. Git processes exit when finished and counts continue to update for each project after switching."
+  "checkProjectResourcesExpected": "Background counts use less CPU and memory when many files have changed. Git processes exit when finished and counts continue to update for each project after switching.",
+  "checkForUpdatesMenu": "Check for Updates",
+  "checkAboutMenu": "About and the Check for Updates menu item",
+  "checkAboutMenuNote": "Use both English and Chinese menus on macOS. Try a current version, an available update and an offline connection.",
+  "checkAboutMenuSteps": "Reopen About from the app menu and the toolbar logo. Try Return, Tab and Escape separately. Choose Check for Updates…, reopen the menu during the check and compare each result.",
+  "checkAboutMenuExpected": "Check for Updates… appears between About Twist Dev and Restart Twist Dev and is disabled during a manual check. The result says whether an update is available or the check failed. About keeps the build details, Restart and Close without a second update command. No action is preselected. Return does not restart the app, Tab shows focus and Escape closes About."
 }
