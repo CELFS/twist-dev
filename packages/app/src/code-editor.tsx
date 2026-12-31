@@ -138,7 +138,7 @@ export default function CodeEditor({ project, tabs, openDefinition, models, metr
         renderCharacters: false, showRegionSectionHeaders: false, showMarkSectionHeaders: false },
       lineNumbers: 'on', lineNumbersMinChars: 3, renderLineHighlight: 'all',
       folding: true, foldingStrategy: 'auto', showFoldingControls: 'always',
-      scrollBeyondLastLine: false, fontSize: 13, padding: { top: 10 }, links: false,
+      scrollBeyondLastLine: !comparing, fontSize: 13, padding: { top: 10 }, links: false,
     };
     const diff = comparing ? editor.createDiffEditor(host.current!, {
       ...options, originalEditable: false, renderSideBySide: true,
