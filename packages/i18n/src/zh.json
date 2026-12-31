@@ -2325,5 +2325,11 @@
   "checkGraphFastForward": "合并时的快进说明",
   "checkGraphFastForwardNote": "分别准备可以快进和已有分叉的分支。",
   "checkGraphFastForwardSteps": "在窄窗口打开合并弹窗，悬停、聚焦并点击勾选项旁的感叹号。分别勾选和取消勾选，合并后核对提交图。",
-  "checkGraphFastForwardExpected": "提示立即出现且不被裁切。点击图标不会改变选项或执行合并。默认不勾选，能快进时仅勾选才创建合并提交，分叉时两种选择都会在合并成功后创建合并提交。"
+  "checkGraphFastForwardExpected": "提示立即出现且不被裁切。点击图标不会改变选项或执行合并。默认不勾选，能快进时仅勾选才创建合并提交，分叉时两种选择都会在合并成功后创建合并提交。",
+  "showPathTree": "将路径显示为目录树",
+  "showPathText": "将路径显示为文本",
+  "checkChangePathView": "切换变更文件的路径视图",
+  "checkChangePathViewNote": "在两个窗口打开不同项目，准备已暂存和未暂存的文件，包括长路径、根目录文件和重命名文件。",
+  "checkChangePathViewSteps": "在窄侧栏快速划过文件名，再停留并移到浮层右上角切换视图。用 Tab 聚焦文件和切换按钮，用空格切换。检查另一窗口和重启后的显示。",
+  "checkChangePathViewExpected": "快速划过不残留提示，停留约 250 毫秒后显示路径，键盘聚焦时立即显示。首次显示文本，切换后各项目和窗口共用并记住视图。目录树逐级显示到文件，两种视图都保留重命名前后的路径。切换不打开文件、不改变暂存状态或列表布局。"
 }

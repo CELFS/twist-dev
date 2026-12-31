@@ -7,6 +7,7 @@ import type { Change, ChangeSide, GitAction, HistoryFile } from '@twist/types';
 import { IconButton } from '@twist/ui';
 import { useContextMenu, useLocations } from './context-menu';
 import { ChangeIcon } from './change-icon';
+import { ChangePathTip } from './change-path-tip';
 
 export function ChangeViewButton({ tree, setTree }: { tree: boolean; setTree: (tree: boolean) => void }) {
   const { t } = useLocale();
@@ -179,14 +180,14 @@ export function ChangeFiles({ project, resolve, files, all, jump, readOnly, tree
     const other = counterpart(all, file, side);
     const hint = other ? t(stage ? 'viewStagedSide' : 'viewWorkingSide') : t('partialIndex');
     return <div className="change-row change-file" key={id}>
-      <InlineTip label={file.old ? file.old + ' → ' + path : path}>
+      <ChangePathTip path={path} old={file.old}>
       <button className="file-entry" {...menu.bind(id)} ref={selected === path ? target : undefined}
         disabled={file.blocked} aria-pressed={selected === path} onClick={() => open(path)}>
         <ChangeIcon name={name} />
         <span className="truncate">{file.old ? file.old + ' → ' + path : name}</span>
         {file.blocked && <small className="muted">{t('readOnly')}</small>}
         {!tree && path !== name && <small className="truncate muted">{path.slice(0, -name.length - 1)}</small>}
-      </button></InlineTip>
+      </button></ChangePathTip>
       {resolve && file.conflict && !readOnly && !file.blocked &&
           <IconButton label={t('resolveConflict') + ' · ' + path} disabled={disabled} onClick={() => resolve(file)}>
             <GitMerge size={15} />

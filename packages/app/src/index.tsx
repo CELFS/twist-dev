@@ -4,6 +4,7 @@ import { defaultLayout } from '@twist/core';
 import { useLocale } from '@twist/i18n';
 import type { ClientKind, Layout } from '@twist/types';
 import { TooltipProvider } from '@twist/ui';
+import { ChangePathView } from './change-path-tip';
 import { ServicePanel } from './service-panel';
 import { Workbench } from './workbench';
 import { useWorkspacePreferences } from './workspace-preferences';
@@ -28,14 +29,16 @@ function Workspace({ client }: { client: ClientKind }) {
 
   return (
     <TooltipProvider delayDuration={0}>
-      <Workbench client={client} reviewForeground={reviewForeground} ticket={ticket} state={connected ? state : undefined}
-        layout={pendingLayouts.reduce<Layout>((next, patch) => ({ ...next, ...patch }), layout)}
-        saveCheckout={checkoutNewBranch => update.mutate({ checkoutNewBranch })}
-        save={saveLayout} settings={settings}
-        status={showOutput => <>
-          {update.isError && <span className="error truncate" role="alert">{t('saveFailed')}</span>}
-          <ServicePanel client={client} state={connected ? state : undefined} status={t(connection)} showOutput={showOutput} />
-        </>} />
+      <ChangePathView value={{ tree: !!state?.preferences.changePathTree, save: changePathTree => update.mutate({ changePathTree }) }}>
+        <Workbench client={client} reviewForeground={reviewForeground} ticket={ticket} state={connected ? state : undefined}
+          layout={pendingLayouts.reduce<Layout>((next, patch) => ({ ...next, ...patch }), layout)}
+          saveCheckout={checkoutNewBranch => update.mutate({ checkoutNewBranch })}
+          save={saveLayout} settings={settings}
+          status={showOutput => <>
+            {update.isError && <span className="error truncate" role="alert">{t('saveFailed')}</span>}
+            <ServicePanel client={client} state={connected ? state : undefined} status={t(connection)} showOutput={showOutput} />
+          </>} />
+      </ChangePathView>
     </TooltipProvider>
   );
 }

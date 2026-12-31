@@ -290,6 +290,7 @@ export async function createService(database: string, dev: boolean, clientsChang
           clock: { enum: clockModes },
           resetConfirmations: { const: true },
           checkoutNewBranch: { type: 'boolean' },
+          changePathTree: { type: 'boolean' },
           autoSave: { type: 'boolean' },
           restoreTerminals: { type: 'boolean' },
           theme: { enum: themes },

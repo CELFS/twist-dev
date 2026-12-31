@@ -134,6 +134,24 @@
 .remote-tools .icon-button[aria-disabled="true"] { cursor: default; opacity: .5; background: transparent; color: var(--muted); }
 .remote-tools .git-counts:empty { display: none; }
 .tip.git-tip { max-width: min(420px, var(--radix-tooltip-content-available-width)); overflow-wrap: anywhere; }
+.tip.change-path-tip { position: relative; align-items: start; padding: 6px 7px 6px 11px; }
+/* Bridge the tooltip offset and border without hovering actions on the next row. */
+.change-path-tip::before { content: ''; position: absolute; inset-inline: -1px; height: 7px; }
+.change-path-tip[data-side="bottom"]::before { bottom: 100%; }
+.change-path-tip[data-side="top"]::before { top: 100%; }
+.change-path-body {
+  display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; overflow: auto; padding-block: 2px;
+  max-height: calc(var(--radix-tooltip-content-available-height) - 14px);
+}
+/* Let both views size the panel so switching keeps the button under the pointer. */
+.change-path-body > [aria-hidden="true"] { visibility: hidden; height: 0; overflow: hidden; }
+.change-path-tip .icon-button { flex: none; width: 22px; height: 22px; }
+.change-path-tree > div { position: relative; display: flex; align-items: start; gap: 5px; padding-block: 1px; }
+.change-path-tree > div + div::before {
+  content: ''; position: absolute; left: -8px; top: -3px; height: 13px; width: 6px;
+  border-left: 1px solid var(--line); border-bottom: 1px solid var(--line);
+}
+.change-path-tree svg { flex: none; margin-top: 2px; }
 .source-panel form { display: grid; gap: 6px; margin: 8px 0 10px; }
 .commit-field { position: relative; min-width: 0; }
 .commit-field textarea {

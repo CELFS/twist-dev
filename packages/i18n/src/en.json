@@ -2325,5 +2325,11 @@
   "checkGraphFastForward": "Fast-forward help when merging",
   "checkGraphFastForwardNote": "Prepare one branch that can fast-forward and another that has diverged.",
   "checkGraphFastForwardSteps": "Open Merge in a narrow window. Hover over, focus and click the exclamation mark beside the checkbox. Merge with the option checked and unchecked, then inspect the graph.",
-  "checkGraphFastForwardExpected": "The tip appears immediately without clipping. Clicking the icon neither toggles the option nor starts a merge. The box starts unchecked. A fast-forward adds a merge commit only when checked. Diverged branches produce a merge commit on success either way."
+  "checkGraphFastForwardExpected": "The tip appears immediately without clipping. Clicking the icon neither toggles the option nor starts a merge. The box starts unchecked. A fast-forward adds a merge commit only when checked. Diverged branches produce a merge commit on success either way.",
+  "showPathTree": "Show path as a tree",
+  "showPathText": "Show path as text",
+  "checkChangePathView": "Switch path views for changed files",
+  "checkChangePathViewNote": "Open different projects in two windows. Include staged and unstaged files, long paths, a file at the repository root and a renamed file.",
+  "checkChangePathViewSteps": "Move quickly over filenames in a narrow sidebar, then pause and move to the top right of the panel to switch views. Tab to a file and then to the switch. Press Space to switch views. Check the other window and restart the app.",
+  "checkChangePathViewExpected": "Passing over files leaves no panel behind. Paths appear after about 250 ms of hovering or immediately on keyboard focus. The first view shows text. All projects and windows share and remember the selection. The tree shows each folder down to the file. Both views show both paths after a rename. Switching keeps the file selection, staging and list layout unchanged."
 }
