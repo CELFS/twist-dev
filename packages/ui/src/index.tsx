@@ -3,6 +3,7 @@ import './styles.css';
 
 export { ActionMenu, IconButton, Loading, MenuSearch, Modal, SelectMenu, Spinner, ToggleMenu, TooltipProvider } from './controls';
 export { Pane } from './pane';
+export { HelpTip } from './help-tip';
 export * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 export * as Tooltip from '@radix-ui/react-tooltip';
 export { ResizeHandle } from './resize-handle';

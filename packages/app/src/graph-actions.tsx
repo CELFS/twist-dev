@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Archive, ArrowDownCircle, ArrowUpCircle, CirclePlus, Cloud, CloudDownload, CloudUpload, GitBranch, GitMerge } from 'lucide-react';
 import { useLocale } from '@twist/i18n';
 import type { GitAction, GitStatus, GraphBranch, Project } from '@twist/types';
-import { IconButton, Modal, SelectMenu } from '@twist/ui';
+import { HelpTip, IconButton, Modal, SelectMenu } from '@twist/ui';
 import { BranchNameField } from './branch-name-field';
 import { BranchStartMenu } from './branch-start-menu';
 import { BranchPicker } from './branch-picker';
@@ -139,7 +139,10 @@ export function OperationPanel({ git, checkoutNewBranch, saveCheckout, projects,
         switchAfter(e.target.checked);
         saveCheckout(e.target.checked);
       }} />{t('graphCheckout')}</label> :
-        <label><input type="checkbox" checked={noFastForward} onChange={e => forceCommit(e.target.checked)} />{t('graphMergeCommit')}</label>}
+        <div className="graph-action-field">
+          <label><input type="checkbox" checked={noFastForward} onChange={e => forceCommit(e.target.checked)} />{t('graphMergeCommit')}</label>
+          <HelpTip label={t('graphFastForwardHint')} />
+        </div>}
     </>;
   } else if (panel === 'graphStash') {
     const files = status.files.filter(file => file.xy !== '.?' || untracked);

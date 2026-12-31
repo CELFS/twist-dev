@@ -977,7 +977,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
               autoSave={!!state?.preferences.autoSave} composing={fileComposing} setComposing={setFileComposing}
               jump={jump} trackText={scripts.tracking || leftVisible && tab === 'search'} draft={active.draft} position={active.position} editing={active.editing}
               id={active.project} path={active.path} connected={!!current && current.state !== 'missing'}
-              paused={!!pending || managing || replacing || affected(active.project) || git.progress?.action === 'switchBranch' || git.progress?.action === 'undoCommit'} report={report} {...viewer} close={() => close(active)} />}
+              paused={!!pending || managing || replacing || affected(active.project) || git.progress?.action === 'switchBranch' || git.progress?.action === 'renameBranch' || git.progress?.action === 'undoCommit'} report={report} {...viewer} close={() => close(active)} />}
             {diff && selected && <Suspense fallback={<Loading label={t('loading')} />}>
               <DiffView version={!git.busy && !git.stale ? history : undefined} actions={{ run: git.run, restore: restore.confirmRestore, editingPaths,
                 disabled: git.stale || git.busy || !git.enabled, pending: git.operation?.action }}
@@ -1041,7 +1041,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
             reorder={disabled ? undefined : ids => save({ rightOrder: ids as Layout['rightOrder'] })} tabs={[
             { id: 'details', label: t('details'), icon: Info, content: <ProjectDetails project={current} mutation={projectAction}
               key={graphKey} open={open} opened={lists.strip.map(item => item.path)} notify={notices.notify}
-              blocked={fileTabs.saving || !!check || git.progress?.action === 'switchBranch' || git.progress?.action === 'undoCommit'}
+              blocked={fileTabs.saving || !!check || git.progress?.action === 'switchBranch' || git.progress?.action === 'renameBranch' || git.progress?.action === 'undoCommit'}
               client={client} homepage={current && state && projectHomepage(current, projects, state.review)} /> },
             { id: 'review', label: t('review'), icon: ClipboardCheck, content: <ReviewDraft.Provider value={reportReview}>
               <ReviewSource value={{ ...sourceLink, blocked: sourceLink.blocked || replacing || fileComposing }}>{review.panel}</ReviewSource>

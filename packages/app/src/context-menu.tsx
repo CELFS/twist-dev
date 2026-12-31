@@ -1,7 +1,7 @@
 import { createContext, useContext, useLayoutEffect, useState } from 'react';
 import {
   ArrowUp, ArrowDown, CircleAlert, FoldVertical, Clipboard, ClipboardPaste, Copy, CopyX, Eraser, FileDiff, FilePlus2, Files, FileSymlink, Folder, FolderInput, FolderSearch,
-  FolderTree, GitBranch, GitCompare, GitGraph, GitMerge, History, Link, ListFilter, Pencil, Pin, PinOff, Scan, Search, Settings, Terminal, TextCursorInput, X,
+  FolderTree, GitBranch, GitCompare, GitGraph, GitMerge, History, Link, ListFilter, Pencil, Pin, PinOff, Scan, Search, Settings, Terminal, TextCursorInput, Trash2, X,
 } from 'lucide-react';
 import { workspaceRequest } from '@twist/client';
 import { commandHint, contextCommands, routes, type CommandContext } from '@twist/core';
@@ -15,6 +15,7 @@ const icons = {
   copyFullHash: Copy, copyShortHash: Copy, copySubject: TextCursorInput, copyCommitLine: Clipboard,
   graphLocateTip: Scan, graphFilterBranch: ListFilter, graphCompareCurrent: GitCompare, graphCompareUpstream: GitCompare,
   switchBranch: GitBranch, jumpWorktree: FileSymlink, graphCreateFrom: GitBranch, graphMergeIntoCurrent: GitMerge, copyBranchName: Copy,
+  renameBranch: Pencil, deleteBranch: Trash2,
   newFile: FilePlus2, renameFile: Pencil, moveFile: FolderInput, copyFile: Copy, pinFile: Pin, unpinFile: PinOff,
   locateFile: FolderTree, closeOtherFiles: CopyX, reopenFile: History, closeUnpinnedFiles: CopyX,
   files: Files, git: GitBranch, projectTerminal: Terminal, commitGraph: GitGraph, projectSettings: Settings,

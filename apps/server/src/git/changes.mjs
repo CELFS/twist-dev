@@ -705,6 +705,8 @@ changeActions.add('stageDirectory');
 changeActions.add('unstageDirectory');
 changeActions.add('viewBranches');
 changeActions.add('switchBranch');
+changeActions.add('renameBranch');
+changeActions.add('deleteBranch');
 changeActions.add('createBranch');
 changeActions.add('mergeBranch');
 changeActions.add('stashChanges');
@@ -1416,6 +1418,44 @@ async function graphOperation(project, tree, request, signal) {
   }
 }
 
+async function editLocalBranch(project, tree, request, signal) {
+  const release = lockRepository(tree);
+  const rename = request.action === 'renameBranch';
+  try {
+    async function inspect() {
+      const current = await worktree(project, signal);
+      check(current.key === tree.key && request.projectVersion === project.version);
+      await checkOperation(current, revertMarkers);
+      const state = await status(current, signal, undefined, true);
+      check(state.head !== '(detached)' && objectId.test(state.oid) && historyVersion(current, state) === request.version);
+      check(!state.files.some(file => file.conflict), 'operationPending');
+      const branches = await localBranches(project, current, state, signal);
+      const target = branches.find(item => item.checkout === undefined && item.target === request.target);
+      check(target && (rename || !target.current));
+      check(!target.occupied, 'branchOccupied');
+      if (target.current) {
+        // A forced checkout can put the current branch in more than one worktree.
+        const trees = await historyGit(current, ['worktree', 'list', '--porcelain', '-z'], signal);
+        check(trees.split('\0').filter(line => line === 'branch refs/heads/' + target.name).length === 1, 'branchOccupied');
+      }
+      if (rename) check(!branches.some(item => item.checkout === undefined && item.name === request.name), 'graphBranchExists');
+      return target.name;
+    }
+    const name = await inspect();
+    if (rename) {
+      const checked = await historyGit(tree, ['check-ref-format', '--branch', request.name], signal)
+        .catch(() => { throw new ChangeError('graphInvalidBranch'); });
+      check(checked.trimEnd() === request.name, 'graphInvalidBranch');
+    }
+    check(await inspect() === name);
+    check(project.check, 'branchClients');
+    project.check();
+    const args = rename ? ['branch', '-m', '--', name, request.name] : ['branch', '-d', '--', name];
+    await historyGit(tree, args).catch(() => { throw new ChangeError(rename ? 'graphRenameFailed' : 'graphDeleteFailed'); });
+    return rename ? { refId:digest('graph-ref', 'refs/heads/' + request.name) } : {};
+  } finally { release(); }
+}
+
 async function switchBranch(project, tree, request) {
   const release = lockRepository(tree);
   try {
@@ -1753,19 +1793,23 @@ export async function projectChanges(project, request, signal = new AbortControl
         keys.push('target');
         check(/^[0-9a-f]{64}$/.test(request.target), 'invalidRequest');
         if (action === 'createBranch') {
-          keys.push('checkout', 'name');
-          check(/^[01]$/.test(request.checkout) && typeof request.name === 'string' && !!request.name &&
-            !/^-|^(HEAD|@)$|[\0\r\n]/.test(request.name), 'graphInvalidBranch');
+          keys.push('checkout');
+          check(/^[01]$/.test(request.checkout), 'graphInvalidBranch');
         } else {
           keys.push('noFastForward');
           check(/^[01]$/.test(request.noFastForward), 'invalidRequest');
         }
       }
     }
-    if (action === 'switchBranch' || action === 'viewBranches') {
+    if (action === 'createBranch' || action === 'renameBranch') {
+      keys.push('name');
+      check(typeof request.name === 'string' && !!request.name &&
+        !/^-|^(HEAD|@)$|[\0\r\n]/.test(request.name), 'graphInvalidBranch');
+    }
+    if (action === 'switchBranch' || action === 'viewBranches' || action === 'renameBranch' || action === 'deleteBranch') {
       keys.push('version', 'projectVersion');
       check(request.projectVersion === project.version && /^[a-f0-9]{64}$/.test(request.version));
-      if (action === 'switchBranch') {
+      if (action !== 'viewBranches') {
         keys.push('target');
         check(/^[a-f0-9]{64}$/.test(request.target), 'invalidRequest');
       }
@@ -1872,6 +1916,7 @@ export async function projectChanges(project, request, signal = new AbortControl
       await graphOperation(project, tree, request, signal);
       return {};
     }
+    if (action === 'renameBranch' || action === 'deleteBranch') return await editLocalBranch(project, tree, request, signal);
     if (action === 'switchBranch') {
       await switchBranch(project, tree, request);
       return {};

@@ -134,8 +134,8 @@ export function workspaceRoutes(app: FastifyInstance, registry: () => ReturnType
       }
       try {
         return await registry().access(id, git && write ? 'git' : write, async project => {
-          if (git && ['continueRebase', 'abortRebase', 'switchBranch', 'createBranch', 'mergeBranch', 'stashChanges', 'pullBranch', 'pullRebase', 'undoCommit', 'revertCommit'].includes(action)) {
-            if (action === 'switchBranch' && project.version !== data.projectVersion) throw new ProjectError('outdated');
+          if (git && ['continueRebase', 'abortRebase', 'switchBranch', 'renameBranch', 'deleteBranch', 'createBranch', 'mergeBranch', 'stashChanges', 'pullBranch', 'pullRebase', 'undoCommit', 'revertCommit'].includes(action)) {
+            if ((action === 'switchBranch' || action === 'renameBranch' || action === 'deleteBranch') && project.version !== data.projectVersion) throw new ProjectError('outdated');
             return branches.run(id, check => projectChanges({ ...project, check }, { ...data, id: raw }, controller.signal));
           }
           if (git && (action === 'saveConflict' || action === 'stageConflict' || action === 'restoreFile' || action === 'restoreGroup')) {
@@ -172,7 +172,7 @@ export function workspaceRoutes(app: FastifyInstance, registry: () => ReturnType
           }
           return result;
         }, git && (action === 'commitStaged' || action === 'undoCommit' || action === 'switchBranch' || action === 'publishGitHub' ||
-          action === 'createBranch' || action === 'mergeBranch' || action === 'stashChanges') ? { action } : remote);
+          action === 'renameBranch' || action === 'deleteBranch' || action === 'createBranch' || action === 'mergeBranch' || action === 'stashChanges') ? { action } : remote);
       } catch (error) {
         if (!git && action === 'locate' && ['ENOENT', 'ENOTDIR'].includes((error as NodeJS.ErrnoException).code ?? '')) {
           return { directory: null };
@@ -189,7 +189,7 @@ export function workspaceRoutes(app: FastifyInstance, registry: () => ReturnType
           const owner = rows.find(p => p.id === id);
           const family = owner?.parent ?? id;
           const shared = git && ['continueRebase', 'abortRebase', 'fetchRemote', 'pullBranch', 'pullRebase', 'pushBranch', 'publishBranch', 'publishGitHub', 'commitStaged', 'undoCommit', 'revertCommit', 'switchBranch',
-            'createBranch', 'mergeBranch', 'stashChanges'].includes(action);
+            'renameBranch', 'deleteBranch', 'createBranch', 'mergeBranch', 'stashChanges'].includes(action);
           for (const p of rows) {
             if (p.id !== id && !(shared && (p.parent ?? p.id) === family) &&
                 !(owner?.git && owner.git.root === p.git?.root)) continue;

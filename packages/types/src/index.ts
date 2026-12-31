@@ -216,7 +216,7 @@ export interface Project {
   changeCounts?: { staged: number; changes: number; total: number; conflicts: number; missing: boolean; history?: string };
   fetchedAt?: number;
   gitBusy?: boolean;
-  gitProgress?: { action: 'commitStaged' | 'undoCommit' | 'switchBranch' | 'createBranch' | 'mergeBranch' | 'stashChanges' | 'publishGitHub' } | { action: Extract<GitAction, { remote: string }>['action']; remote: string };
+  gitProgress?: { action: 'commitStaged' | 'undoCommit' | 'switchBranch' | 'renameBranch' | 'deleteBranch' | 'createBranch' | 'mergeBranch' | 'stashChanges' | 'publishGitHub' } | { action: Extract<GitAction, { remote: string }>['action']; remote: string };
   tracking?: { upstream: string; ahead: number; behind: number };
   unpublished?: boolean;
   needsInstall: boolean;
@@ -407,7 +407,8 @@ export type GitAction =
   | { action: 'createBranch'; name: string; checkout: string; target: string; version: string; projectVersion: string }
   | { action: 'mergeBranch'; target: string; noFastForward: string; version: string; projectVersion: string }
   | { action: 'stashChanges'; message: string; untracked: string; keepIndex: string; version: string; projectVersion: string }
-  | { action: 'switchBranch'; target: string; version: string; projectVersion: string }
+  | { action: 'renameBranch'; name: string; target: string; version: string; projectVersion: string }
+  | { action: 'switchBranch' | 'deleteBranch'; target: string; version: string; projectVersion: string }
   | { action: 'restoreFile'; file: string; side: 'changes'; version: string; projectVersion: string; trashCount?: string }
   | { action: 'restoreGroup'; side: 'changes'; version: string; projectVersion: string; trashCount?: string }
   | { action: 'stageFile' | 'unstageFile'; file: string; side: ChangeSide; version: string }

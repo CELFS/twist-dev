@@ -34,7 +34,7 @@ const writes = ['git-write'];
 
 export const progressLabels = {
   createBranch: 'graphCreating', mergeBranch: 'graphMerging', stashChanges: 'graphStashing',
-  switchBranch: 'switchingBranch', undoCommit: 'undoingCommit',
+  renameBranch: 'graphRenaming', deleteBranch: 'graphDeleting', switchBranch: 'switchingBranch', undoCommit: 'undoingCommit',
   commitStaged: 'committing', pushBranch: 'pushing', pullBranch: 'pulling', pullRebase: 'rebasing',
   fetchRemote: 'fetchingRemote', publishBranch: 'publishing', publishGitHub: 'publishing',
 };
@@ -42,7 +42,8 @@ export const progressLabels = {
 function progressOf(write?: Write): Project['gitProgress'] {
   const action = write?.action;
   if (action?.action === 'publishGitHub') return { action: action.action };
-  if (action?.action === 'createBranch' || action?.action === 'mergeBranch' || action?.action === 'stashChanges')
+  if (action?.action === 'renameBranch' || action?.action === 'deleteBranch' ||
+    action?.action === 'createBranch' || action?.action === 'mergeBranch' || action?.action === 'stashChanges')
     return { action: action.action };
   if (action?.action === 'commitStaged' || action?.action === 'switchBranch' || action?.action === 'undoCommit') return { action: action.action };
   if (action && 'remote' in action) return { action: action.action, remote: action.remote };
@@ -116,7 +117,7 @@ export function useGit(project: Project | undefined, visible: boolean, footer = 
         });
         return workspaceRequest<{ message: string }>(routes.git, id, { ...action, proof, verifyRemotes: '1' });
       }
-      return workspaceRequest<{ message?: string; restored?: number; total?: number; incomplete?: boolean }>(routes.git, id, action);
+      return workspaceRequest<{ message?: string; refId?: string; restored?: number; total?: number; incomplete?: boolean }>(routes.git, id, action);
     },
     onSuccess: (result, { action, draft, id }) => {
       if ('restored' in result && result.restored && result.total) {
@@ -124,6 +125,9 @@ export function useGit(project: Project | undefined, visible: boolean, footer = 
       }
       if (action?.action === 'undoCommit' && result?.message) {
         (restoreMessage ?? restore)(draft, result.message, id);
+      }
+      if (action?.action === 'renameBranch' || action?.action === 'deleteBranch') {
+        for (const key of ['graph', 'branches', 'historyRefs']) void client.invalidateQueries({ queryKey: [key, id] });
       }
       if (action?.action === 'commitStaged') {
         setDrafts(old => old[draft] === action.message ? { ...old, [draft]: '' } : old);
@@ -180,7 +184,7 @@ export function useGit(project: Project | undefined, visible: boolean, footer = 
       report(undefined);
       mutation.mutate({ id, family, draft: '', tracked: { project, direction } });
     },
-    run: (action: GitAction, onSuccess?: () => void) => {
+    run: (action: GitAction, onSuccess?: (result: { refId?: string; message?: string }) => void) => {
       if (project?.git?.scoped || !enabled || !family || !draft || query.isError || busy || writing()) return;
       setErrors(old => ({ ...old, [id]: '' }));
       report(undefined);
@@ -379,7 +383,7 @@ export function GitPanel({ git, resolve, openRoot, selected, open, openFile, edi
       }}>
         <div className="commit-field">
           <textarea className="custom-scrollbar" aria-label={t('commitMessage')} placeholder={t('commitMessage')}
-            readOnly={progress?.action === 'switchBranch' || progress?.action === 'undoCommit'} rows={1} {...input.props} />
+            readOnly={progress?.action === 'switchBranch' || progress?.action === 'renameBranch' || progress?.action === 'undoCommit'} rows={1} {...input.props} />
           <IconButton label={t(expanded ? 'collapseCommit' : 'expandCommit')} aria-expanded={expanded}
             onClick={() => expand(!expanded)}><ChevronDown size={15} /></IconButton>
         </div>

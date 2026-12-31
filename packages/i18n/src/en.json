@@ -2309,5 +2309,21 @@
   "checkGraphBranchMenu": "Commit graph branch menu",
   "checkGraphBranchMenuNote": "Use branches with different tips, a differently named tracking branch, a remote-only branch and an open worktree.",
   "checkGraphBranchMenuSteps": "In a narrow tree, select a commit and right-click a different branch. Copy its name and hashes, locate its tip, filter and compare. Open the menu by keyboard and press Escape. Check switching and worktree navigation. Cancel tracking, branch creation and merge, then move the source branch before confirming.",
-  "checkGraphBranchMenuExpected": "Opening the menu preserves the selection. Hover shows no tooltip. Copy, navigation, filtering and comparison use the clicked branch. Switching uses the actual tracking branch and asks before creating one. Occupied branches allow navigation to a matching worktree only, without switching. Create and Merge show the correct source and destination. Cancelled or stale operations make no changes."
+  "checkGraphBranchMenuExpected": "Opening the menu preserves the selection. Hover shows no tooltip. Copy, navigation, filtering and comparison use the clicked branch. Switching uses the actual tracking branch and asks before creating one. Occupied branches allow navigation to a matching worktree only, without switching. Create and Merge show the correct source and destination. Cancelled or stale operations make no changes.",
+  "renameBranch": "Rename local branch",
+  "deleteBranch": "Delete local branch",
+  "deleteBranchHint": "Only the local branch below will be deleted. The remote branch stays intact. Git checks whether the branch has been merged into its upstream, or into the current branch if no upstream is set.",
+  "graphRenaming": "Renaming branch…",
+  "graphDeleting": "Deleting local branch…",
+  "graphRenameFailed": "Git could not rename the local branch. Check the name and worktree status.",
+  "graphDeleteFailed": "Git refused to delete the local branch. Check whether it has been merged or is in use by a worktree.",
+  "graphFastForwardHint": "If the current branch has no new commits of its own, Git can move it straight to the incoming branch’s latest commit. This is a fast-forward. Check this box to add a merge commit instead, so the merge stands out in history. If both branches have new commits, merging creates a merge commit either way.",
+  "checkLocalBranchEdits": "Rename and delete local branches",
+  "checkLocalBranchEditsNote": "Use a disposable repository with merged and unmerged branches, a matching remote branch and a branch checked out in another worktree.",
+  "checkLocalBranchEditsSteps": "Select a commit and right-click another local branch. Cancel first, then try a duplicate and an invalid name. Filter by the branch, rename it and delete it. Check the current, occupied and unmerged branches. Leave a draft in another window or move the target before confirming.",
+  "checkLocalBranchEditsExpected": "Only the confirmed local branch changes. Renaming preserves tracking and updates the filter. Deleting clears that branch filter. The current branch can only be renamed. Neither action is available on occupied branches. Git blocks unsafe deletions. Cancellation, drafts, duplicate or invalid names and stale targets leave branches and drafts intact.",
+  "checkGraphFastForward": "Fast-forward help when merging",
+  "checkGraphFastForwardNote": "Prepare one branch that can fast-forward and another that has diverged.",
+  "checkGraphFastForwardSteps": "Open Merge in a narrow window. Hover over, focus and click the exclamation mark beside the checkbox. Merge with the option checked and unchecked, then inspect the graph.",
+  "checkGraphFastForwardExpected": "The tip appears immediately without clipping. Clicking the icon neither toggles the option nor starts a merge. The box starts unchecked. A fast-forward adds a merge commit only when checked. Diverged branches produce a merge commit on success either way."
 }
