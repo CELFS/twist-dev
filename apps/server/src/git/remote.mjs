@@ -211,7 +211,7 @@ export async function runRemote(request, git, inspect, checkAdditions, publicati
     if (rebase) requireTarget(target.counts.ahead && target.counts.behind && !target.missing, 'pullChanged');
     const advertisedTip = await advertised(git, name, ref);
     requireTarget(advertisedTip, 'missingUpstream');
-    requireTarget(advertisedTip === target.tip, 'remoteMoved');
+    if (rebase) requireTarget(advertisedTip === target.tip, 'remoteMoved');
     await fetch(target.upstream);
     const tip = (await git(['rev-parse', '--verify', 'refs/remotes/' + name + '/' + target.upstream])).trim();
     requireTarget(advertisedTip === tip && await advertised(git, name, ref) === tip, 'pullChanged');
@@ -231,7 +231,9 @@ export async function runRemote(request, git, inspect, checkAdditions, publicati
     }
     if (tip === target.oid || await ancestor(git, tip, target.oid)) return;
     requireTarget(await ancestor(git, target.oid, tip), 'diverged');
-    await verify();
+    const current = await verify(target.binding);
+    requireTarget(current.tip === tip, 'pullChanged');
+    if (target.pushBranch !== target.upstream) requireTarget(current.pushTip === target.pushTip);
     // 固定已核对的提交，禁止自动暂存、合并提交及覆盖忽略文件。
     await git(['-c', 'branch.' + target.head + '.mergeOptions=--ff-only', '-c', 'submodule.recurse=false',
       'merge', '--ff-only', '--no-autostash', '--no-overwrite-ignore', '--no-edit', '--', tip]);
