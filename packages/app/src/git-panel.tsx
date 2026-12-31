@@ -3,7 +3,7 @@ import { Disclosure } from './disclosure';
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { useMutation, useMutationState, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { Check, ChevronDown, CloudUpload, GitGraph, Minus, Plus, RefreshCw, Undo2 } from 'lucide-react';
-import { reportGitError, workspaceRequest } from '@twist/client';
+import { reportGitError, runGitWrite, workspaceRequest } from '@twist/client';
 import { routes } from '@twist/core';
 import { useLocale } from '@twist/i18n';
 import type { Change, ChangeSide, GitAction, GitStatus, Project } from '@twist/types';
@@ -100,23 +100,30 @@ export function useGit(project: Project | undefined, visible: boolean, footer = 
   const mutation = useMutation({
     mutationKey: writes, networkMode: 'always', retry: false, gcTime: 0,
     mutationFn: async ({ id, action, tracked }: Write) => {
-      await client.cancelQueries({ queryKey: gitKey(id) });
-      // Collapsed repositories and project rows only read the target on an explicit click.
-      if (tracked) {
-        const fresh = await workspaceRequest<GitStatus>(routes.git, id, { action: 'viewChanges' });
-        const request = trackedAction(tracked.project, fresh, tracked.direction);
-        if (typeof request === 'string') throw new Error(request);
-        action = request;
-      }
-      if (!action) throw new Error('staleGit');
-      if (action.action === 'undoCommit') {
-        const { oid, version, projectVersion } = action;
-        const { proof } = await workspaceRequest<{ proof: string }>(routes.git, id, {
-          action: 'viewUndo', oid, version, projectVersion,
-        });
-        return workspaceRequest<{ message: string }>(routes.git, id, { ...action, proof, verifyRemotes: '1' });
-      }
-      return workspaceRequest<{ message?: string; refId?: string; restored?: number; total?: number; incomplete?: boolean }>(routes.git, id, action);
+      const name = tracked?.direction ?? action?.action;
+      const title = name && Object.hasOwn(progressLabels, name) ? progressLabels[name as keyof typeof progressLabels] :
+        name === 'continueRebase' || name === 'abortRebase' || name === 'revertCommit' ? name : undefined;
+      const target = tracked?.project.tracking?.upstream ?? (action && 'remote' in action ? action.remote :
+        action?.action === 'publishGitHub' ? action.login + '/' + action.name : project?.branch);
+      return runGitWrite(id, title, target, async send => {
+        await client.cancelQueries({ queryKey: gitKey(id) });
+        // Collapsed repositories and project rows only read the target on an explicit click.
+        if (tracked) {
+          const fresh = await send<GitStatus>({ action: 'viewChanges' });
+          const request = trackedAction(tracked.project, fresh, tracked.direction);
+          if (typeof request === 'string') throw new Error(request);
+          action = request;
+        }
+        if (!action) throw new Error('staleGit');
+        if (action.action === 'undoCommit') {
+          const { oid, version, projectVersion } = action;
+          const { proof } = await send<{ proof: string }>({
+            action: 'viewUndo', oid, version, projectVersion,
+          });
+          return send<{ message: string }>({ ...action, proof, verifyRemotes: '1' });
+        }
+        return send<{ message?: string; refId?: string; restored?: number; total?: number; incomplete?: boolean }>(action);
+      });
     },
     onSuccess: (result, { action, draft, id }) => {
       if ('restored' in result && result.restored && result.total) {

@@ -1,3 +1,4 @@
+import { gitOperation, operationCommand } from './operation.ts';
 import { captureGit } from './diagnostic.ts';
 import { conflictActions, conflictOperation, conflictSelection, operationState } from './conflicts.mjs';
 import { execFile } from 'node:child_process';
@@ -56,7 +57,9 @@ export async function git(cwd, args, index, { message, input = message, timeout 
     env.GIT_ALLOW_PROTOCOL = '';
     env.GIT_NO_REPLACE_OBJECTS = '1';
   }
-  const command = run('git', argv, { cwd, env, timeout, signal, maxBuffer:2 * 1024 * 1024, encoding:'buffer' });
+  const operation = gitOperation.getStore();
+  const command = operation ? operationCommand('git', argv, { cwd, env, timeout }) :
+    run('git', argv, { cwd, env, timeout, signal, maxBuffer:2 * 1024 * 1024, encoding:'buffer' });
   const stdin = command.child.stdin;
   if (input !== undefined) stdin.on('error', () => {});
   // Stream large index and worktree snapshots to blame with backpressure.
@@ -67,7 +70,7 @@ export async function git(cwd, args, index, { message, input = message, timeout 
       } finally { stdin.end(); }
     } else if (input !== undefined) stdin.end(input);
   }
-  const [{ stdout }] = await Promise.all([command.catch(captureGit(command.child, args)), feed()]);
+  const [{ stdout }] = await Promise.all([command.catch(captureGit(command.child, args, operation?.output)), feed()]);
   if (message !== undefined) return;
   return new TextDecoder('utf-8', { fatal:true }).decode(stdout);
 }

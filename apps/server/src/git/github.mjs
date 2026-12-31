@@ -1,3 +1,4 @@
+import { gitOperation, operationCommand } from './operation.ts';
 import { execFile } from 'node:child_process';
 import { hash } from 'node:crypto';
 import { promisify } from 'node:util';
@@ -27,8 +28,13 @@ export function githubEnvironment(env) {
 }
 
 async function gh(args, signal) {
+  const env = githubEnvironment({ ...process.env });
+  if (gitOperation.getStore()) {
+    const { stdout } = await operationCommand('gh', args, { env, timeout:30000 });
+    return stdout.toString().trim();
+  }
   const { stdout } = await run('gh', args, {
-    env:githubEnvironment({ ...process.env }), signal, timeout:30000, windowsHide:true, maxBuffer:65536,
+    env, signal, timeout:30000, windowsHide:true, maxBuffer:65536,
   });
   return stdout.trim();
 }

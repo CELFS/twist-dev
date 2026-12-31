@@ -24,6 +24,10 @@ function registry(api: Binding) {
   }
   return {
     active,
+    bind(pid: number) {
+      const job = api.bindJob(pid);
+      return () => api.stopJob(job);
+    },
     register(info: TerminalSession, child: { pid?: number; kill(): void }) {
       if (!child.pid) return;
       try { jobs.set(info, api.bindJob(child.pid)); }

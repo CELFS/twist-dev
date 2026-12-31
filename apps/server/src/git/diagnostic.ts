@@ -12,7 +12,7 @@ export function redactGit(text: string) {
     .replace(/\b(?:gh[oprsu]_|github_pat_|glpat-|xox[baprs]-|sk-)[\w-]+/g, '***');
 }
 
-export function gitOutput(child: ChildProcess, args: string[], write: (line: string, stdout: boolean) => void) {
+function gitOutput(child: ChildProcess, args: string[], write: (line: string, stdout: boolean) => void) {
   let i = 0;
   while (args[i] === '-c') i += 2;
   const action = args[i];
@@ -30,13 +30,14 @@ export function gitOutput(child: ChildProcess, args: string[], write: (line: str
     }
     const stream = stdout ? child.stdout : child.stderr;
     stream?.on('data', chunk => {
-      pending += decoder.write(chunk);
+      const next = decoder.write(chunk);
       let start = 0;
-      for (const match of pending.matchAll(/[\r\n]/g)) {
-        line(pending.slice(start, match.index + 1));
+      for (const match of next.matchAll(/[\r\n]/g)) {
+        line(pending + next.slice(start, match.index + 1));
+        pending = '';
         start = match.index + 1;
       }
-      pending = pending.slice(start);
+      pending += next.slice(start);
     });
     stream?.on('end', () => {
       pending += decoder.end();
@@ -50,25 +51,28 @@ export function gitOutput(child: ChildProcess, args: string[], write: (line: str
 
 const failures = new WeakMap<Error, string>();
 
-export function captureGit(child: ChildProcess, args: string[]) {
+export function captureGit(child: ChildProcess, args: string[], output?: (text: string) => void) {
   const lines: string[] = [];
+  let streamed = false;
   const action = gitOutput(child, args, (line, stdout) => {
+    output?.(line);
     if (line.endsWith('\r') && /\d+%/.test(line)) return;
     if (stdout && (action === 'push' ? /^(?:To |Done\s*$|[ *+=-]\t)/ : /^(?:Auto-merging |Updating |Fast-forward\s*$)/).test(line)) return;
-    lines.push(line);
+    if (!output) lines.push(line);
+    else if (line.trim()) streamed = true;
   });
   return (error: Error & { code?: string | number; signal?: string; syscall?: string }) => {
     const text = lines.join('');
     const facts = [error.syscall, error.code != null && 'code=' + error.code, error.signal && 'signal=' + error.signal];
-    failures.set(error, text.trim() ? text : facts.filter(Boolean).join(' '));
+    failures.set(error, streamed ? '' : text.trim() ? text : facts.filter(Boolean).join(' '));
     throw error;
   };
 }
 
 export function gitDiagnostic(error: unknown) {
   while (error instanceof Error) {
-    const text = failures.get(error);
-    if (text) return text;
+    const failure = failures.get(error);
+    if (failure !== undefined) return failure;
     error = error.cause;
   }
 }

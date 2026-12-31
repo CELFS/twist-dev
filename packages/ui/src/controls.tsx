@@ -39,8 +39,9 @@ export function IconButton({ label, hint, children, loading, tipClassName, ...pr
   );
 }
 
-export function Modal({ trigger, title, description, closeLabel, children, onDismiss, onOverlayClick }: {
+export function Modal({ trigger, title, description, closeLabel, closeDisabled, children, onDismiss, onOverlayClick }: {
   trigger?: ReactElement;
+  closeDisabled?: boolean;
   onDismiss?: () => void;
   onOverlayClick?: () => void;
   title: string;
@@ -51,7 +52,7 @@ export function Modal({ trigger, title, description, closeLabel, children, onDis
   // Controlled dialogs mount without a Dialog.Trigger. Capture focus before children can autoFocus.
   const [opener] = useState(() => trigger ? null : globalThis.document?.activeElement);
   return (
-    <Dialog.Root open={onDismiss ? true : undefined} onOpenChange={open => { if (!open) onDismiss?.(); }}>
+    <Dialog.Root open={onDismiss ? true : undefined} onOpenChange={open => { if (!open && !closeDisabled) onDismiss?.(); }}>
       {trigger && <Dialog.Trigger asChild>{trigger}</Dialog.Trigger>}
       <Dialog.Portal>
         <Dialog.Overlay className="dialog-overlay" onClick={onOverlayClick && (event => {
@@ -67,7 +68,7 @@ export function Modal({ trigger, title, description, closeLabel, children, onDis
           }}>
           <div className="flex items-center justify-between">
             <Dialog.Title className="text-base font-semibold">{title}</Dialog.Title>
-            <Dialog.Close type="button" className="icon-button shrink-0" aria-label={closeLabel}>
+            <Dialog.Close type="button" disabled={closeDisabled} className="icon-button shrink-0" aria-label={closeLabel}>
               <X size={17} aria-hidden />
             </Dialog.Close>
           </div>

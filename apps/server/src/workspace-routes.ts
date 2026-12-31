@@ -1,3 +1,4 @@
+import { gitStreams } from './git/operation.ts';
 import { gitDiagnostic } from './git/diagnostic.ts';
 import { constants } from 'node:buffer';
 import { lstatSync, watch, type FSWatcher } from 'node:fs';
@@ -29,6 +30,7 @@ const actions = {
 export function workspaceRoutes(app: FastifyInstance, registry: () => ReturnType<typeof createProjects>, notify: (id: number) => void,
   branches: ReturnType<typeof branchGuard>) {
   const previews = htmlPreviews();
+  const streams = gitStreams();
   const lint = projectLint();
   const reads = new Set<AbortController>();
   function abortReads() {
@@ -96,6 +98,10 @@ export function workspaceRoutes(app: FastifyInstance, registry: () => ReturnType
       const id = Number(raw);
       const { action } = data;
       if (!Number.isSafeInteger(id) || String(id) !== raw || id < 1 || !action) return reply.code(400).send();
+      if (git && action === 'cancelGit') {
+        if (!data.token || !streams.cancel(id, data.token)) return reply.code(409).send();
+        return reply.code(204).send();
+      }
       if (route === routes.search) {
         const { query, recent, options } = data;
         if ((options !== undefined && options.length > 4 * 1024 * 1024) ||
@@ -133,17 +139,22 @@ export function workspaceRoutes(app: FastifyInstance, registry: () => ReturnType
         reads.add(controller);
         reply.raw.once('close', () => controller.abort());
       }
+      const stream = git && write && request.headers.accept === 'application/x-ndjson' ?
+        streams.open(id, controller) : undefined;
+      if (stream) reply.header('Cache-Control', 'no-store').type('application/x-ndjson').send(stream.body);
       try {
-        return await registry().access(id, git && write ? 'git' : write, async project => {
+        const changes = (...args: Parameters<typeof projectChanges>) =>
+          stream ? stream.run(() => projectChanges(...args)) : projectChanges(...args);
+        const result = await registry().access(id, git && write ? 'git' : write, async project => {
           if (git && ['continueRebase', 'abortRebase', 'switchBranch', 'renameBranch', 'deleteBranch', 'createBranch', 'mergeBranch', 'stashChanges', 'pullBranch', 'pullRebase', 'undoCommit', 'revertCommit'].includes(action)) {
             if ((action === 'switchBranch' || action === 'renameBranch' || action === 'deleteBranch') && project.version !== data.projectVersion) throw new ProjectError('outdated');
-            return branches.run(id, check => projectChanges({ ...project, check }, { ...data, id: raw }, controller.signal));
+            return branches.run(id, check => changes({ ...project, check }, { ...data, id: raw }, controller.signal));
           }
           if (git && (action === 'saveConflict' || action === 'stageConflict' || action === 'restoreFile' || action === 'restoreGroup')) {
-            return projectChanges({ ...project, guardRestore: (paths, work) => branches.run(id, work, paths) },
+            return changes({ ...project, guardRestore: (paths, work) => branches.run(id, work, paths) },
               { ...data, id: raw }, controller.signal);
           }
-          if (git) return projectChanges(project, { ...data, id: raw }, controller.signal, repo => {
+          if (git) return changes(project, { ...data, id: raw }, controller.signal, repo => {
             observe(id, project.path, process.platform === 'darwin' || process.platform === 'win32');
             observe(id, repo.gitDir);
             if (repo.common !== repo.gitDir) observe(id, repo.common);
@@ -174,6 +185,9 @@ export function workspaceRoutes(app: FastifyInstance, registry: () => ReturnType
           return result;
         }, git && (action === 'commitStaged' || action === 'undoCommit' || action === 'switchBranch' || action === 'publishGitHub' ||
           action === 'renameBranch' || action === 'deleteBranch' || action === 'createBranch' || action === 'mergeBranch' || action === 'stashChanges') ? { action } : remote);
+        if (!stream) return result;
+        stream.finish({ result });
+        return reply;
       } catch (error) {
         if (!git && action === 'locate' && ['ENOENT', 'ENOTDIR'].includes((error as NodeJS.ErrnoException).code ?? '')) {
           return { directory: null };
@@ -182,6 +196,10 @@ export function workspaceRoutes(app: FastifyInstance, registry: () => ReturnType
           return reply.code(409).send({ error: 'fileMissing' });
         }
         const code = error instanceof ProjectError || error instanceof ChangeError ? error.message : git ? 'gitFailed' : 'fileFailed';
+        if (stream) {
+          stream.finish({ error: code, diagnostic: gitDiagnostic(error), cancelled: controller.signal.aborted });
+          return reply;
+        }
         const diagnostic = git && gitDiagnostic(error);
         if (diagnostic) return reply.header('Cache-Control', 'no-store').code(409).send({ error: code, diagnostic });
         return reply.code(409).send({ error: code });

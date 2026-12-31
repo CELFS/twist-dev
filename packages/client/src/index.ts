@@ -1,4 +1,4 @@
-import { GitRequestError, reportGitError } from './git-errors.ts';
+import { GitRequestError, reportGitError, startGitProgress } from './git-errors.ts';
 export { GitRequestError, reportGitError, useGitError } from './git-errors.ts';
 import { useEffect, useRef, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
@@ -98,16 +98,35 @@ export function useWorkspace(client: ClientKind) {
 export { consoleAction, connectStream, type StreamWrite } from './console.ts';
 export { watchProject, acknowledgeBranch, guardRestart } from './connection.ts';
 
+type GitProgress = ReturnType<typeof startGitProgress>;
+type GitRequest = <T>(payload: Record<string, string>) => Promise<T>;
+
+export async function runGitWrite<T>(id: number, title: string | undefined, target: string | undefined,
+  work: (request: GitRequest) => Promise<T>) {
+  const progress = title ? startGitProgress(id, title, target) : undefined;
+  try {
+    return await work(payload => workspaceRequest(routes.git, id, payload, undefined, progress));
+  } catch (error) {
+    if (!progress || error instanceof GitRequestError) throw error;
+    const key = (error as Error).message;
+    progress.fail(key);
+    throw new GitRequestError(key);
+  }
+}
+
 export async function workspaceRequest<T>(route: typeof routes.git | typeof routes.files | typeof routes.search, id: number,
-  payload: Record<string, string>, signal?: AbortSignal): Promise<T> {
+  payload: Record<string, string>, signal?: AbortSignal, progress?: GitProgress): Promise<T> {
+  const stream = !!progress && !payload.action?.startsWith('view');
+  if (progress) signal = progress.prepare(stream);
   function fail(key: string, diagnostic?: string): never {
     if (route !== routes.git) throw new Error(key);
-    if (!signal?.aborted) reportGitError(id, key, diagnostic);
+    if (progress) progress.fail(key, diagnostic);
+    else if (!signal?.aborted) reportGitError(id, key, diagnostic);
     throw new GitRequestError(key);
   }
   const response = await fetch(route, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'X-Twist-Dev': '1' },
+    headers: { 'Content-Type': 'application/json', 'X-Twist-Dev': '1', ...(stream && { Accept: 'application/x-ndjson' }) },
     body: JSON.stringify({ ...payload, id: String(id) }),
     redirect: 'error', signal,
   }).catch(error => {
@@ -122,5 +141,6 @@ export async function workspaceRequest<T>(route: typeof routes.git | typeof rout
     if (route !== routes.git) throw new Error('fileFailed');
     fail('HTTP', 'HTTP ' + response.status);
   }
+  if (stream) return progress.receive<T>(response);
   return response.json();
 }

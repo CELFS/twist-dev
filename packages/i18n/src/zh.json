@@ -350,8 +350,8 @@
   "editorSelection": "第 {{line}} 行，第 {{column}} 列 · 已选 {{count}} 个字符",
   "checkGitProgress": "Git 操作进度",
   "checkGitProgressNote": "主按钮与分支使用同一操作状态。",
-  "checkGitProgressSteps": "获取远程信息，切换查看项目和工作树。",
-  "checkGitProgressExpected": "仅操作目标显示正在获取，成功或失败后均停止转圈。",
+  "checkGitProgressSteps": "在两个窗口打开项目和工作树。获取远程信息，从主按钮和项目行分别推送，在钩子输出期间滚动、复制并取消，再检查远端拒绝和成功路径。",
+  "checkGitProgressExpected": "只有发起操作的窗口显示目标、进度和实时输出，凭据被遮蔽。运行中只能取消，结束后可关闭，失败原文留在同一弹窗。取消不影响其他项目，状态按实际结果刷新。后台读取不显示进度弹窗。",
   "checkEditorStats": "编辑器状态",
   "checkEditorStatsNote": "底栏跟随当前文件。",
   "checkEditorStatsSteps": "跨行选中中文和表情，取消选择后关闭文件。",
@@ -2327,5 +2327,8 @@
   "checkChangePathView": "切换变更文件的路径视图",
   "checkChangePathViewNote": "在两个窗口打开不同项目，准备已暂存和未暂存的文件，包括长路径、根目录文件和重命名文件。",
   "checkChangePathViewSteps": "在窄侧栏快速划过文件名，再停留并移到浮层右上角切换视图。用 Tab 聚焦文件和切换按钮，用空格切换。检查另一窗口和重启后的显示。",
-  "checkChangePathViewExpected": "快速划过不残留提示，停留约 250 毫秒后显示路径，键盘聚焦时立即显示。首次显示文本，切换后各项目和窗口共用并记住视图。目录树逐级显示到文件，两种视图都保留重命名前后的路径。切换不打开文件、不改变暂存状态或列表布局。"
+  "checkChangePathViewExpected": "快速划过不残留提示，停留约 250 毫秒后显示路径，键盘聚焦时立即显示。首次显示文本，切换后各项目和窗口共用并记住视图。目录树逐级显示到文件，两种视图都保留重命名前后的路径。切换不打开文件、不改变暂存状态或列表布局。",
+  "gitCompleted": "Git 操作已完成",
+  "gitActionFailed": "Git 操作失败",
+  "gitCancelled": "Git 操作已取消"
 }

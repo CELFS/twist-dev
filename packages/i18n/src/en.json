@@ -350,8 +350,8 @@
   "editorSelection": "Ln {{line}}, Col {{column}} · {{count}} selected",
   "checkGitProgress": "Git action indicators",
   "checkGitProgressNote": "The primary button and branch use the same operation.",
-  "checkGitProgressSteps": "Fetch remote information, then switch between the project and a worktree.",
-  "checkGitProgressExpected": "Only the active project shows the fetch indicator. It clears on success or failure.",
+  "checkGitProgressSteps": "Open a project and worktree in two windows. Fetch and push from the main button and a project row. Scroll, copy and cancel during hook output, then check a rejected push and a successful push.",
+  "checkGitProgressExpected": "Only the initiating window shows the target, progress and live output with credentials masked. Cancel while running and close after completion. Original errors stay in the same dialog. Cancellation leaves other projects alone and status refreshes from the actual result. Background reads open no progress dialog.",
   "checkEditorStats": "Editor status",
   "checkEditorStatsNote": "The footer follows the current file.",
   "checkEditorStatsSteps": "Select text across lines containing Chinese and emoji, clear the selection and close the file.",
@@ -2327,5 +2327,8 @@
   "checkChangePathView": "Switch path views for changed files",
   "checkChangePathViewNote": "Open different projects in two windows. Include staged and unstaged files, long paths, a file at the repository root and a renamed file.",
   "checkChangePathViewSteps": "Move quickly over filenames in a narrow sidebar, then pause and move to the top right of the panel to switch views. Tab to a file and then to the switch. Press Space to switch views. Check the other window and restart the app.",
-  "checkChangePathViewExpected": "Passing over files leaves no panel behind. Paths appear after about 250 ms of hovering or immediately on keyboard focus. The first view shows text. All projects and windows share and remember the selection. The tree shows each folder down to the file. Both views show both paths after a rename. Switching keeps the file selection, staging and list layout unchanged."
+  "checkChangePathViewExpected": "Passing over files leaves no panel behind. Paths appear after about 250 ms of hovering or immediately on keyboard focus. The first view shows text. All projects and windows share and remember the selection. The tree shows each folder down to the file. Both views show both paths after a rename. Switching keeps the file selection, staging and list layout unchanged.",
+  "gitCompleted": "Git operation completed",
+  "gitActionFailed": "Git operation failed",
+  "gitCancelled": "Git operation cancelled"
 }
