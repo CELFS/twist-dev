@@ -329,6 +329,7 @@ const included = [
   ['0.1.82', 'checkGraphBranchMenu', 'git'],
   ['0.1.82', 'checkLocalBranchEdits', 'git'],
   ['0.1.82', 'checkGraphFastForward', 'git'],
+  ['0.1.82', 'checkGraphSubjectCopy', 'git'],
   ['0.1.82', 'checkChangePathView', 'git'],
   ['0.1.82', 'checkTerminalEraseInput', 'terminal'],
 ] as const;

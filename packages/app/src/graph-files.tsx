@@ -1,10 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Maximize2 } from 'lucide-react';
 import { useLocale } from '@twist/i18n';
-import type { HistorySelection } from '@twist/types';
+import type { GraphEntry, HistorySelection } from '@twist/types';
 import { Modal, ResizeHandle } from '@twist/ui';
 import { ChangeViewButton } from './change-files';
 import { HistoryFileList, useHistoryFiles, type HistoryFileProps } from './git-history';
+import { OutputCopy } from './output-copy';
 
 export interface GraphFileState {
   selection: HistorySelection;
@@ -19,7 +20,9 @@ export interface GraphFileView {
   link: HistoryFileProps['link'];
 }
 
-export function GraphFiles({ title, saved, open, ...props }: GraphFileView & Omit<HistoryFileProps, 'open'> & { title: string }) {
+export function GraphFiles({ title, saved, open, ...props }: GraphFileView & Omit<HistoryFileProps, 'open'> & {
+  title: string | Pick<GraphEntry, 'oid' | 'subject' | 'author'>;
+}) {
   const { t } = useLocale();
   const query = useHistoryFiles(props);
   const panel = useRef<HTMLDivElement>(null);
@@ -50,6 +53,12 @@ export function GraphFiles({ title, saved, open, ...props }: GraphFileView & Omi
   }, [max]);
 
   const count = query.data && t('changedFiles', { count: query.data.length });
+  const heading = typeof title === 'string' ? title : <span className="graph-file-title">
+    <span className="no-scrollbar" title={[title.oid.slice(0, 8), title.subject, title.author].join(' · ')}>
+      {title.oid.slice(0, 8)} · <span className="graph-subject" onDragStart={event => event.preventDefault()}>{title.subject}</span> · {title.author}
+    </span>
+    {title.subject && <OutputCopy label="copySubject" read={() => title.subject} />}
+  </span>;
   const toggle = <ChangeViewButton tree={tree} setTree={next => {
     if (next && selected) setClosed(new Set([...closed].filter(path => !selected.path.startsWith(path + '/'))));
     setTree(next);
@@ -65,13 +74,13 @@ export function GraphFiles({ title, saved, open, ...props }: GraphFileView & Omi
     <ResizeHandle label={t('resize', { panel: t('files') })} target="graph-files" axis="y" reverse
       value={value} min={min} max={max} disabled={max === min} onPreview={setPreview} onCommit={resize} />
     <div className="source-tools">
-      <span className="truncate flex-1" title={title}>{title}</span>
+      {typeof heading === 'string' ? <span className="truncate flex-1" title={heading}>{heading}</span> : heading}
       {toggle}
       {count && <button type="button" className="icon-button" aria-label={count} aria-haspopup="dialog"
         aria-expanded={expanded} onClick={() => expand(true)}>
         <Maximize2 size={15} aria-hidden />
       </button>}
-      {count && expanded && <Modal title={count} description={title} closeLabel={t('close')} onDismiss={() => expand(false)}>
+      {count && expanded && <Modal title={count} description={heading} closeLabel={t('close')} onDismiss={() => expand(false)}>
         <div className="graph-file-dialog">
           <div className="source-tools justify-end">{toggle}</div>
           {list}

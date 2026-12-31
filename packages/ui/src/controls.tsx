@@ -45,7 +45,7 @@ export function Modal({ trigger, title, description, closeLabel, closeDisabled, 
   onDismiss?: () => void;
   onOverlayClick?: () => void;
   title: string;
-  description: string;
+  description: ReactNode;
   closeLabel: string;
   children: ReactNode;
 }) {

@@ -4,7 +4,9 @@ import { useLocale } from '@twist/i18n';
 import { IconButton } from '@twist/ui';
 import { writeClipboard } from './copy-gesture';
 
-export function OutputCopy({ read, label = 'copyOutput' }: { read: () => string | undefined; label?: string }) {
+export function OutputCopy({ read, label = 'copyOutput', insideTip }: {
+  read: () => string | undefined; label?: string; insideTip?: boolean;
+}) {
   const { t } = useLocale();
   const [result, setResult] = useState('');
   useEffect(() => {
@@ -13,10 +15,17 @@ export function OutputCopy({ read, label = 'copyOutput' }: { read: () => string 
     return () => window.clearTimeout(timer);
   }, [result]);
   const Icon = !result ? Copy : result === 'copyFailed' ? CircleAlert : Check;
-  return <IconButton label={t(result || label)} onMouseDown={event => event.preventDefault()} onClick={async () => {
+  async function copy() {
     const text = read();
     if (!text) return;
     try { await writeClipboard(text); setResult('reviewCopied'); }
     catch { setResult('copyFailed'); }
-  }}><Icon size={15} /></IconButton>;
+  }
+  const name = t(result || label);
+  const props = { onMouseDown: (event: React.MouseEvent) => event.preventDefault(), onClick: copy };
+  // Opening another Radix tooltip would dismiss the one containing this button.
+  if (insideTip) return <button type="button" className="icon-button" aria-label={name} title={name} {...props}>
+    <Icon size={15} aria-hidden />
+  </button>;
+  return <IconButton label={name} {...props}><Icon size={15} /></IconButton>;
 }

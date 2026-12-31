@@ -31,6 +31,15 @@
 .graph-line > .icon-button, .graph-pills { position: relative; z-index: 1; }
 .graph-line > svg { max-width: calc(100% - 6px); margin-left: 3px; }
 .graph-node > span.flex-1 { min-width: 0; }
+.graph-subject { -webkit-user-select: text; user-select: text; cursor: text; }
+.tip.graph-commit-tip { position: relative; align-items: start; padding: 6px 7px 6px 11px; }
+.graph-commit-tip::before { content: ''; position: absolute; inset-inline: -1px; height: 7px; }
+.graph-commit-tip[data-side="bottom"]::before { bottom: 100%; }
+.graph-commit-tip[data-side="top"]::before { top: 100%; }
+.graph-commit-tip > .custom-scrollbar {
+  min-width: 0; overflow: auto; max-height: calc(var(--radix-tooltip-content-available-height) - 14px);
+}
+.graph-commit-tip .icon-button, .graph-file-title .icon-button { flex: none; width: 22px; height: 22px; }
 .graph-ref { flex: none; width: max-content; color: var(--accent); max-width: 142px; overflow: hidden; }
 .graph-ref svg { flex: none; }
 .graph-freshness { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 8px; padding-inline: 6px; font-size: 11px; }
@@ -53,6 +62,16 @@
 .graph-files, .graph-file-dialog { display: flex; flex-direction: column; min-height: 0; }
 .graph-files { position: relative; flex: none; border-top: 1px solid var(--line); padding: 4px 6px; }
 .graph-files > .resize-handle { --handle-size: 9px; top: -5px; }
+.graph-file-title { display: flex; align-items: center; min-width: 0; min-height: 22px; flex: 1; position: relative; }
+.graph-file-title > .no-scrollbar {
+  min-width: 0; overflow-x: auto; scrollbar-width: none; white-space: pre; text-overflow: ellipsis;
+}
+.graph-file-title > .no-scrollbar::-webkit-scrollbar { display: none; }
+.graph-file-title .icon-button { position: absolute; inset-inline-end: 0; }
+.graph-file-title:not(:hover, :focus-within) .icon-button { opacity: 0; pointer-events: none; }
+.graph-file-title:is(:hover, :focus-within):has(.icon-button) > .no-scrollbar {
+  max-width: calc(100% - 24px); text-overflow: clip;
+}
 :is(.graph-files, .graph-file-dialog) .icon-button { flex: none; width: 22px; height: 22px; }
 .graph-file-list { flex: 1; min-height: 0; overflow: auto; }
 .graph-file-list .history-file[data-active="true"] { background: var(--selected); }

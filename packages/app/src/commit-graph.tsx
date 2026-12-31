@@ -11,6 +11,7 @@ import type { GraphAnchor as Anchor, GraphEndpoint as Endpoint, GraphBoundary, G
 import { IconButton, Loading, SelectMenu } from '@twist/ui';
 import { ComparisonPicker, HistoryRetry, OutgoingIcon, outgoingIds } from './git-history';
 import { GraphFiles, type GraphFileView } from './graph-files';
+import { GraphCommitTip } from './graph-commit-tip';
 import { GraphComparison, GraphRef, GraphSync, branchSummary, type Comparison } from './graph-branches';
 import { useGraphCheckout } from './graph-checkout';
 import { useGraphBranchMenu } from './graph-branch-menu';
@@ -162,7 +163,7 @@ export function CommitGraph({ memory, project, history, paused, open, saved, lin
   } : undefined;
   const details = pair ? comparison : current ? {
     target: current.target, logPage: 'g' + page + suffix, label: current.subject,
-    title: [current.oid.slice(0, 8), current.subject, current.author].join(' · '),
+    title: current,
   } : undefined;
   function branchTrack(page: number) {
     const resumed = anchor.viewport?.page ?? anchor.page;
@@ -418,13 +419,14 @@ export function CommitGraph({ memory, project, history, paused, open, saved, lin
                           <InlineTip key={key} label={label.name}><span className="graph-ref"><Tag size={12} /><span className="truncate">{label.name}</span></span></InlineTip>;
                       })}
                     </div>}
-                    <InlineTip label={[entry.subject, entry.labels.map(item => item.name).join(' · '),
+                    <GraphCommitTip subject={entry.subject} metadata={[entry.labels.map(item => item.name).join(' · '),
                       entry.author + ' · ' + dates.full.format(time), entry.oid].filter(Boolean).join('\n')}>
-                    <button type="button" className="graph-node" disabled={paused}
-                      onKeyDown={step}
-                      onClick={() => select(boundary, entry.oid === oid ? undefined : entry)}>
-                      <span className="truncate flex-1">{entry.subject || entry.oid.slice(0, 8)}</span>
-                    </button></InlineTip>
+                      <button type="button" className="graph-node" disabled={paused}
+                        onKeyDown={step}
+                        onClick={() => select(boundary, entry.oid === oid ? undefined : entry)}>
+                        <span className="truncate flex-1">{entry.subject || entry.oid.slice(0, 8)}</span>
+                      </button>
+                    </GraphCommitTip>
                   </div>
                   <code className="muted truncate" title={entry.oid}>{entry.oid.slice(0, 8)}</code>
                   <span className="muted truncate" title={entry.author}>{entry.author}</span>
