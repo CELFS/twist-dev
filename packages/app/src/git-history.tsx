@@ -2,8 +2,7 @@ import { Disclosure } from './disclosure';
 import { Fragment, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { ArrowUp, ChevronDown, CircleUserRound, Cloud, GitBranch, GitCommitHorizontal, GitCompare, MoreHorizontal, RefreshCw, Undo2 } from 'lucide-react';
-import { workspaceRequest } from '@twist/client';
-import { routes } from '@twist/core';
+import { readGit, refreshGit } from '@twist/client';
 import { useLocale } from '@twist/i18n';
 import type { HistoryEntry, HistoryFile, HistoryPage, HistoryRefs, HistorySelection, Project } from '@twist/types';
 import { IconButton, Loading, Modal, SelectMenu, Spinner, Tooltip } from '@twist/ui';
@@ -18,13 +17,13 @@ export function useCommitHistory(id: number | undefined, version: string | undef
   const query = useInfiniteQuery({
     queryKey: ['history', id, version], initialPageParam: 0,
     enabled: ready && expanded, retry: false, gcTime: 0, staleTime: Infinity, networkMode: 'always',
-    queryFn: ({ pageParam, signal }) => workspaceRequest<HistoryPage>(routes.git, id!, {
+    queryFn: ({ pageParam, signal }) => readGit<HistoryPage>(id!, {
       action: 'viewHistory', page: String(pageParam), version: version!,
     }, signal),
     getNextPageParam: (page, pages) => page.more ? pages.length : undefined,
   });
   const entries = useMemo(() => query.data?.pages.flatMap(page => page.entries) ?? [], [query.data]);
-  return { ready, version, query, entries };
+  return { ready, version, query, entries, id };
 }
 
 export type History = ReturnType<typeof useCommitHistory>;
@@ -69,7 +68,7 @@ export function useHistoryFiles({ id, history, target, logPage, enabled }: Omit<
   return useQuery({
     queryKey: ['historyFiles', id, history, target, logPage], enabled,
     retry: false, gcTime: 0, networkMode: 'always', staleTime: Infinity,
-    queryFn: ({ signal }) => workspaceRequest<HistoryFile[]>(routes.git, id,
+    queryFn: ({ signal }) => readGit<HistoryFile[]>(id,
       { action: 'viewHistoryFiles', history, target, logPage }, signal),
   });
 }
@@ -102,7 +101,7 @@ export function HistoryFileList({ id, history, target, logPage, label, enabled, 
   useLayoutEffect(() => {
     if (tree !== undefined) active.current?.scrollIntoView({ block: 'nearest' });
   }, [tree, selected, query.data]);
-  if (query.error) return <HistoryRetry retry={() => query.refetch()} />;
+  if (query.error) return <HistoryRetry retry={() => refreshGit(id, query.refetch())} />;
   if (!query.data) return <Loading compact label={t('loading')} />;
   if (!query.data.length) return <p className="history-note">{t('noDiff')}</p>;
   function row(file: HistoryFile) {
@@ -192,11 +191,11 @@ export function HistoryList({ history, project, git, refs, editing, ...view }: L
         </div>
       </Fragment>;
     }))}
-    {query.error && <HistoryRetry retry={() => query.isFetchNextPageError ?
-      query.fetchNextPage({ cancelRefetch: false }) : query.refetch()} />}
+    {query.error && <HistoryRetry retry={() => refreshGit(project.id, query.isFetchNextPageError ?
+      query.fetchNextPage({ cancelRefetch: false }) : query.refetch())} />}
     {inProgress && <p role="status" className="history-note">{t('operationPending')}</p>}
     {!query.error && query.hasNextPage && <button className="history-line history-more" disabled={!ready || query.isFetching}
-      aria-busy={query.isFetching} onClick={() => query.fetchNextPage({ cancelRefetch: false })}>
+      aria-busy={query.isFetching} onClick={() => refreshGit(project.id, query.fetchNextPage({ cancelRefetch: false }))}>
       {query.isFetchingNextPage && <Spinner size={14} />}{t('loadMoreCommits')}
     </button>}
     {target && <Modal title={t('revertTarget', { hash: target.entry.oid.slice(0, 7) })}

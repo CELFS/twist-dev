@@ -1,6 +1,5 @@
 import { useContext, useLayoutEffect, useRef, useState } from 'react';
-import { routes } from '@twist/core';
-import { workspaceRequest } from '@twist/client';
+import { readGit } from '@twist/client';
 import type { Change, HistorySelection, LineBlame } from '@twist/types';
 import { CommandWorkspace } from './context-menu';
 import type { DiffCursor } from './diff-lines';
@@ -57,7 +56,7 @@ export function DiffHint({ output, project, cursor, file, version, review }: {
       try {
         const point = await cursor.read();
         if (signal.aborted) return;
-        const result = await workspaceRequest<LineBlame>(routes.git, project, {
+        const result = await readGit<LineBlame>(project, {
           ...cursor.request, ...point, history: version, ...(path ? { path, old: old ?? '' } : {}),
         }, signal);
         if (signal.aborted) return;

@@ -2,8 +2,7 @@ import { Disclosure } from './disclosure';
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronDown, Cloud, CloudUpload, Database, Filter, FolderGit2, GitCompare, Minus, RefreshCw } from 'lucide-react';
-import { watchProject, workspaceRequest } from '@twist/client';
-import { routes } from '@twist/core';
+import { watchProject, readGit, refreshGit } from '@twist/client';
 import { useLocale } from '@twist/i18n';
 import type { HistoryRefs, Project } from '@twist/types';
 import { IconButton, Loading, ResizeHandle, SelectMenu, Spinner, ToggleMenu } from '@twist/ui';
@@ -143,7 +142,7 @@ function RepositoryRow({ project, memory, hidden, active, select, isolate, visib
   const refs = useQuery({
     queryKey: ['historyRefs', project.id, status?.history, status?.remote, project.tracking, project.fetchedAt],
     enabled: history.ready, retry: false, gcTime: 0, networkMode: 'always',
-    queryFn: ({ signal }) => workspaceRequest<HistoryRefs>(routes.git, project.id,
+    queryFn: ({ signal }) => readGit<HistoryRefs>(project.id,
       { action: 'viewHistoryRefs', history: status!.history }, signal),
   });
   const { refetch } = refs;
@@ -156,7 +155,7 @@ function RepositoryRow({ project, memory, hidden, active, select, isolate, visib
     if (!live) return;
     setRefreshing(true);
     try {
-      await Promise.all([git.refresh(), history.ready && history.query.refetch(), history.ready && refs.refetch()]);
+      await (history.ready ? git.refresh(history.query.refetch(), refs.refetch()) : git.refresh());
     } finally { setRefreshing(false); }
   }
   if (hidden) return null;
@@ -188,7 +187,7 @@ function RepositoryRow({ project, memory, hidden, active, select, isolate, visib
       {git.stale && <HistoryRetry retry={refresh} />}
       {!status && !git.stale && <Loading compact label={t('loading')} />}
       {status && <>
-        {refs.error && <HistoryRetry retry={() => refs.refetch()} />}
+        {refs.error && <HistoryRetry retry={() => refreshGit(project.id, refs.refetch())} />}
         {refs.data && !refs.error && <BranchState {...view} refs={refs.data} git={git} project={project} editing={editing}
           ready={history.ready} compare={compare} toggle={() => setCompare(!compare)} />}
         <div className="history-line history-branch muted">

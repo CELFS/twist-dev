@@ -1,5 +1,5 @@
 import { GitRequestError, reportGitError, startGitProgress } from './git-errors.ts';
-export { GitRequestError, reportGitError, useGitError } from './git-errors.ts';
+export { GitRequestError, reportGitError, useGitError, useGitOperations } from './git-errors.ts';
 import { useEffect, useRef, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { routes } from '@twist/core';
@@ -114,15 +114,31 @@ export async function runGitWrite<T>(id: number, title: string | undefined, targ
   }
 }
 
+// Live queries also run on focus, project events and after writes. Only an explicit
+// refresh should promote their inline error to a dialog.
+const shownReadErrors = new WeakSet<Error>();
+export async function refreshGit(id: number, ...reads: Promise<{ error: Error | null }>[]) {
+  const failure = (await Promise.all(reads)).find(result => result.error)?.error;
+  if (!failure || shownReadErrors.has(failure)) return;
+  shownReadErrors.add(failure);
+  if (failure instanceof GitRequestError) reportGitError(id, failure.message, failure.diagnostic);
+  else reportGitError(id, failure);
+}
+
+export function readGit<T>(id: number, payload: Record<string, string>, signal: AbortSignal) {
+  return workspaceRequest<T>(routes.git, id, payload, signal, 'background');
+}
+
 export async function workspaceRequest<T>(route: typeof routes.git | typeof routes.files | typeof routes.search, id: number,
-  payload: Record<string, string>, signal?: AbortSignal, progress?: GitProgress): Promise<T> {
+  payload: Record<string, string>, signal?: AbortSignal, feedback?: GitProgress | 'background'): Promise<T> {
+  const progress = feedback === 'background' ? undefined : feedback;
   const stream = !!progress && !payload.action?.startsWith('view');
   if (progress) signal = progress.prepare(stream);
   function fail(key: string, diagnostic?: string): never {
     if (route !== routes.git) throw new Error(key);
     if (progress) progress.fail(key, diagnostic);
-    else if (!signal?.aborted) reportGitError(id, key, diagnostic);
-    throw new GitRequestError(key);
+    else if (!signal?.aborted && feedback !== 'background') reportGitError(id, key, diagnostic);
+    throw new GitRequestError(key, diagnostic);
   }
   const response = await fetch(route, {
     method: 'POST',

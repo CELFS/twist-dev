@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState, type ChangeEvent, type KeyboardEvent } from 'react';
 import type { History } from './git-history';
+import { refreshGit } from '@twist/client';
 
 // A textarea exposes character offsets, but a soft wrap is also a line boundary.
 function atEdge(input: HTMLTextAreaElement, older: boolean) {
@@ -34,7 +35,7 @@ function atEdge(input: HTMLTextAreaElement, older: boolean) {
 interface Cursor { version: string; draft: string; index: number; requested: number }
 
 export function useCommitMessage(history: History, draft: string, edit: (value: string) => void) {
-  const { query, version, entries, ready } = history;
+  const { id, query, version, entries, ready } = history;
   const input = useRef<HTMLTextAreaElement>(null);
   const [composing, setComposing] = useState(false);
   const [cursor, setCursor] = useState<Cursor>();
@@ -55,14 +56,14 @@ export function useCommitMessage(history: History, draft: string, edit: (value: 
     if (current.requested >= entries.length) {
       if (query.isFetching || query.isPending) return;
       if (query.hasNextPage) {
-        void query.fetchNextPage({ cancelRefetch: false });
+        void refreshGit(id!, query.fetchNextPage({ cancelRefetch: false }));
         return;
       }
     }
     const next = Math.min(current.requested, entries.length - 1);
     if (next !== index) caret.current = next > index ? 'start' : 'end';
     setCursor({ ...current, index: next, requested: next });
-  }, [cursor, current, loading, ready, query, entries, index]);
+  }, [cursor, current, loading, ready, query, entries, index, id]);
 
   useLayoutEffect(() => {
     if (!caret.current || !input.current || loading) return;
@@ -80,8 +81,8 @@ export function useCommitMessage(history: History, draft: string, edit: (value: 
       (!older && (current?.requested ?? -1) < 0) || !atEdge(field, older)) return;
     event.preventDefault();
     if (!query.isFetching && (!query.data || query.isFetchNextPageError)) {
-      if (query.isFetchNextPageError) void query.fetchNextPage({ cancelRefetch: false });
-      else void query.refetch({ cancelRefetch: false });
+      void refreshGit(id!, query.isFetchNextPageError ? query.fetchNextPage({ cancelRefetch: false }) :
+        query.refetch({ cancelRefetch: false }));
     }
     setCursor(previous => {
       const active = previous?.version === version && previous.draft === draft ? previous : undefined;

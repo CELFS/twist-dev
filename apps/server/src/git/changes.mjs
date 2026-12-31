@@ -44,7 +44,7 @@ function gitCommand(args, index) {
   ] };
 }
 
-export async function git(cwd, args, index, { message, input = message, timeout = 5000, signal, localOnly, readRemote, github } = {}) {
+export async function git(cwd, args, index, { message, input = message, timeout = 5000, signal, localOnly, readRemote, github, watchCommit } = {}) {
   const { env, argv } = gitCommand(args, index);
   if (github) {
     githubEnvironment(env);
@@ -58,7 +58,7 @@ export async function git(cwd, args, index, { message, input = message, timeout 
     env.GIT_NO_REPLACE_OBJECTS = '1';
   }
   const operation = gitOperation.getStore();
-  const command = operation ? operationCommand('git', argv, { cwd, env, timeout }) :
+  const command = operation ? operationCommand('git', argv, { cwd, env, timeout, watchCommit }) :
     run('git', argv, { cwd, env, timeout, signal, maxBuffer:2 * 1024 * 1024, encoding:'buffer' });
   const stdin = command.child.stdin;
   if (input !== undefined) stdin.on('error', () => {});
@@ -692,7 +692,7 @@ async function commitStaged(project, tree, { version, message }) {
       await copyFile(index, lock);
       // 在持有原索引锁时复核，提交及 hooks 使用同一个索引副本。
       await verifyCommit(project, tree, version);
-      await git(tree.cwd, ['commit', '--quiet', '--file=-'], lock, { message, timeout:60000 });
+      await git(tree.cwd, ['commit', '--quiet', '--file=-'], lock, { message, timeout:60000, watchCommit:true });
       await rename(lock, index);
     } catch (error) {
       await unlink(lock);

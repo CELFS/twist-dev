@@ -1,7 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { editor } from 'monaco-editor/editor';
-import { workspaceRequest } from '@twist/client';
-import { routes } from '@twist/core';
+import { readGit } from '@twist/client';
 import type { LineBlame } from '@twist/types';
 import { LineHint, type LineActions } from './line-hint';
 
@@ -42,7 +41,7 @@ export function useLineBlame(instance: React.RefObject<editor.ICodeEditor | null
         // Monaco has an extra empty line after a final newline. Git has no line there.
         if (signal.aborted || (line === model.getLineCount() && !model.getLineLength(line))) return;
         try {
-          const result = await workspaceRequest<LineBlame>(routes.git, project, {
+          const result = await readGit<LineBlame>(project, {
             action: 'viewLineBlame', path, version, old, line: String(line), text: model.getValue(),
           }, signal);
           if (!signal.aborted && model.getVersionId() === revision && view.getPosition()?.lineNumber === line) {

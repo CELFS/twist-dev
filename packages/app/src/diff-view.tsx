@@ -1,7 +1,8 @@
 import { useContext, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ArrowRightLeft, ChevronDown, ChevronUp, FileText, RefreshCw, Rows3, WrapText, X } from 'lucide-react';
 import { routes } from '@twist/core';
-import { reportGitError, workspaceRequest } from '@twist/client';
+import { readGit, reportGitError, workspaceRequest } from '@twist/client';
+import { GitReadError } from './git-read-error';
 import { useLocale } from '@twist/i18n';
 import type { Change, ChangeSide, DiffPage, DiffPosition, HistoryMode, HistorySelection } from '@twist/types';
 import { IconButton, Loading } from '@twist/ui';
@@ -78,7 +79,8 @@ export function DiffView({ id, file, side, history, name, close, wrapped, toggle
   const { notify } = useContext(CommandWorkspace)!;
   const output = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<Error | true>();
+  const manualRefresh = useRef(false);
   const [loading, setLoading] = useState(true);
   const [retry, setRetry] = useState(0);
   const [hasChanges, setHasChanges] = useState(false);
@@ -106,11 +108,13 @@ export function DiffView({ id, file, side, history, name, close, wrapped, toggle
       position.current = positions.current[mode] ?? { mode };
     }
     const controller = new AbortController();
+    let manual = manualRefresh.current;
+    manualRefresh.current = false;
     const target = output.current!;
     const fail = (err: Error) => {
       if (controller.signal.aborted) return;
-      reportGitError(id, err);
-      setError(true);
+      if (manual) reportGitError(id, err);
+      setError(manual || err);
       setSearch(undefined);
       controller.abort();
       target.replaceChildren();
@@ -121,23 +125,25 @@ export function DiffView({ id, file, side, history, name, close, wrapped, toggle
     setHasChanges(false);
     navigate({});
     allow(false);
-    setError(false);
+    setError(undefined);
     setOldPath(undefined);
     const request: Record<string, string> = history ? {
       action: 'viewHistoryDiff', history: history.history, target: history.target, logPage: history.logPage,
     } : { action: 'viewDiff', side, stamp };
     if (canSwitch) request.mode = mode;
-    void showDiff(target, controller.signal, (page, version, signal) => workspaceRequest<DiffPage>(
-      routes.git, id, { ...request, file: fileId, page: String(page), version }, signal,
-    ).then(result => {
+    void showDiff(target, controller.signal, async (page, version, signal, interactive) => {
+      const payload = { ...request, file: fileId, page: String(page), version };
+      const result = manual || interactive ? await workspaceRequest<DiffPage>(routes.git, id, payload, signal) :
+        await readGit<DiffPage>(id, payload, signal);
       if (!page && !signal.aborted) {
+        manual = false;
         // Keep the toolbar height stable even when neither arrow has a target at the current row.
         setHasChanges(result.changes.length > 0);
         allow(result.sourcePath === path);
         setOldPath(result.oldPath);
       }
       return result;
-    }), position.current, fail, button.current!, { emptyFile, noDiff, noNewline }, navigate, setSearch, path,
+    }, position.current, fail, button.current!, { emptyFile, noDiff, noNewline }, navigate, setSearch, path,
       () => notify('copyFailed', '', id), read => select(read ? { read, request: { ...request, file: fileId } } : undefined))
       .then(() => { if (!controller.signal.aborted) setLoading(false); }, fail);
     return () => {
@@ -177,8 +183,12 @@ export function DiffView({ id, file, side, history, name, close, wrapped, toggle
     </div>
     {file?.conflict && <p className="error px-2 text-sm" role="status">{t('gitConflictHint')}</p>}
     {loading && <Loading label={t('loading')} />}
-    {error && <p className="empty">
-      <IconButton label={t('refresh')} onClick={() => setRetry(n => n + 1)}><RefreshCw size={14} /></IconButton></p>}
+    {error && <div className="empty">
+      {error !== true && <GitReadError error={error} />}
+      <IconButton label={t('refresh')} onClick={() => { manualRefresh.current = true; setRetry(n => n + 1); }}>
+        <RefreshCw size={14} />
+      </IconButton>
+    </div>}
     <DiffFind search={search} output={output} />
     <div ref={output} tabIndex={-1} data-diff-mode={canSwitch ? mode : undefined} className="git-diff custom-scrollbar" />
   </div>;

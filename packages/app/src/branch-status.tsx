@@ -43,6 +43,9 @@ export function BranchStatus({ git, drafts, openGit, graph, projects, jump }: {
     </InlineTip>
   </div>;
   return <div className="branch-status">
+    {git.readError && <InlineTip label={t(git.readError)}>
+      <AlertCircle size={14} className="error" role="img" aria-label={t(git.readError)} />
+    </InlineTip>}
     <InlineTip label={details.join('\n')}>
     <button ref={trigger} type="button" className="status-action min-w-0" disabled={!ready}
       aria-label={t('switchBranch') + ' · ' + title} aria-haspopup="dialog" aria-expanded={open}

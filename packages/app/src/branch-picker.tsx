@@ -1,7 +1,7 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { workspaceRequest } from '@twist/client';
-import { routes } from '@twist/core';
+import { readGit } from '@twist/client';
+import { GitReadError } from './git-read-error';
 import { useLocale } from '@twist/i18n';
 import type { LocalBranch, Project } from '@twist/types';
 import { Choice, Loading, Modal } from '@twist/ui';
@@ -26,7 +26,7 @@ export function BranchPicker({ project, version, drafts, dirty, dismiss, switchT
   const { id, version: projectVersion, branch, commit } = project;
   const branches = useQuery({
     queryKey: ['branches', id, projectVersion, version], retry: false, gcTime: 0,
-    queryFn: ({ signal }) => workspaceRequest<LocalBranch[]>(routes.git, id,
+    queryFn: ({ signal }) => readGit<LocalBranch[]>(id,
       { action: 'viewBranches', version, projectVersion }, signal),
   });
   const needle = filter.trim().toLowerCase();
@@ -64,6 +64,7 @@ export function BranchPicker({ project, version, drafts, dirty, dismiss, switchT
     </div>
     {dirty && !reason && <p className="my-2 text-sm">{t('carryChanges')}</p>}
     {drafts && <p role="status" className="my-2 text-sm">{t('branchDrafts')}</p>}
+    {branches.error && <GitReadError error={branches.error} />}
     {!items ? !branches.error && <Loading label={t('loading')} compact /> :
       <BranchTree key={scope} items={items} current={items.find(item => item.current)?.name ?? branch}
         filtering={!!needle} blocked={!!reason} target={target} choose={choose} links={links}

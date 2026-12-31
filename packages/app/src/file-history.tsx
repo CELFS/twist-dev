@@ -1,7 +1,6 @@
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { History } from 'lucide-react';
-import { workspaceRequest } from '@twist/client';
-import { routes } from '@twist/core';
+import { readGit, refreshGit } from '@twist/client';
 import { useLocale } from '@twist/i18n';
 import type { FileHistoryPage, HistorySelection } from '@twist/types';
 import { Loading, Modal, Spinner } from '@twist/ui';
@@ -28,14 +27,14 @@ function FileLog({ id, path, version, disabled, open }: FileHistoryProps) {
   const query = useInfiniteQuery({
     queryKey: ['fileHistory', id, version, path], initialPageParam: { path, before: '' },
     enabled: !disabled, retry: false, gcTime: 0, staleTime: Infinity, networkMode: 'always',
-    queryFn: ({ signal, pageParam }) => workspaceRequest<FileHistoryPage>(routes.git, id,
+    queryFn: ({ signal, pageParam }) => readGit<FileHistoryPage>(id,
       { action: 'viewFileHistory', version, ...pageParam }, signal),
     getNextPageParam: page => {
       const last = page.entries.at(-1);
       return page.more && last ? { path: last.file.old ?? last.file.path, before: last.oid } : undefined;
     },
   });
-  const next = () => query.fetchNextPage({ cancelRefetch: false });
+  const next = () => refreshGit(id, query.fetchNextPage({ cancelRefetch: false }));
   return <div className="file-history custom-scrollbar">
     {menu.popup}
     {query.isPending && <Loading compact label={t('loading')} />}
@@ -55,7 +54,7 @@ function FileLog({ id, path, version, disabled, open }: FileHistoryProps) {
         {(file.old || path !== file.path) && <span className="muted block truncate">{name}</span>}
       </button>;
     }))}
-    {query.error && <HistoryRetry retry={() => query.isFetchNextPageError ? next() : query.refetch()} />}
+    {query.error && <HistoryRetry retry={() => query.isFetchNextPageError ? next() : refreshGit(id, query.refetch())} />}
     {query.hasNextPage && !query.error && <button className="action" disabled={disabled || query.isFetching} onClick={next}>
       {query.isFetchingNextPage && <Spinner size={14} />}{t('loadMoreCommits')}
     </button>}

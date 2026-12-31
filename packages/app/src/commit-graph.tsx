@@ -4,8 +4,7 @@ import { InlineTip } from './inline-tip';
 import { useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowLeftRight, Search, Bookmark, Copy, GitCompare, RefreshCw, Tag, X } from 'lucide-react';
-import { reportGitError, workspaceRequest, watchProject } from '@twist/client';
-import { routes } from '@twist/core';
+import { reportGitError, readGit, refreshGit, watchProject } from '@twist/client';
 import { useLocale } from '@twist/i18n';
 import type { GraphAnchor as Anchor, GraphEndpoint as Endpoint, GraphBoundary, GraphBranch, GraphEntry, GraphPage, LocalBranch, Project, ProjectView } from '@twist/types';
 import { IconButton, Loading, SelectMenu } from '@twist/ui';
@@ -116,7 +115,7 @@ export function CommitGraph({ memory, project, history, paused, open, saved, lin
     placeholderData: (previous, prior) => prior?.queryKey[1] === id && prior.queryKey[2] === history &&
       prior.queryKey[5] === scope ? previous : undefined,
     enabled: !!history && !paused, retry: false, gcTime: 0, networkMode: 'always',
-    queryFn: ({ signal }) => workspaceRequest<GraphPage>(routes.git, id,
+    queryFn: ({ signal }) => readGit<GraphPage>(id,
       { action: 'viewGraph', version: history!, scope, page: String(seed.page) }, signal),
   });
   const data = query.isPlaceholderData ? undefined : query.data;
@@ -334,7 +333,7 @@ export function CommitGraph({ memory, project, history, paused, open, saved, lin
       <IconButton label={t('refresh')} disabled={paused || !history} loading={query.isFetching} onClick={() => {
         setError('');
         locate(first);
-        if (!seed.page) void query.refetch();
+        if (!seed.page) void refreshGit(id, query.refetch());
       }}><RefreshCw size={14} /></IconButton>
     </div>
     <GraphTools {...filter} tags={data?.tags ?? []} tree={tree} toggleTree={() => showTree(!tree)}
@@ -379,7 +378,7 @@ export function CommitGraph({ memory, project, history, paused, open, saved, lin
         bindMenu={branchMenu.bind} closed={closed} setClosed={setClosed} jump={jumpTo} width={treeWidth} resize={resizeTree} />}
       <div className="graph-body">
         <GraphTable sizes={sizes} resize={resize} revision={data?.revision}>
-          {(graphWidth, fitLabels) => query.error ? <HistoryRetry retry={() => query.refetch()} /> :
+          {(graphWidth, fitLabels) => query.error ? <HistoryRetry retry={() => refreshGit(id, query.refetch())} /> :
             !data || changed || !history ? <Loading label={t('loading')} /> :
             !data.entries.length ? <p className="empty">{t('noCommits')}</p> :
             <GraphTimeline scope={scope} rowHeight={rowHeight} key={history + ':' + data.revision + ':' + jump} id={id} version={history} data={data}

@@ -2,11 +2,13 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { PassThrough } from 'node:stream';
+import { createInterface } from 'node:readline';
 import { windowsJobs } from '../windows-jobs.ts';
 
 interface Operation {
   signal: AbortSignal;
   output: (text: string) => void;
+  validating: () => void;
 }
 
 export const gitOperation = new AsyncLocalStorage<Operation>();
@@ -40,7 +42,7 @@ export function gitStreams() {
       return {
         body,
         run<T>(work: () => Promise<T>) {
-          return gitOperation.run({ signal: controller.signal, output(text) {
+          return gitOperation.run({ signal: controller.signal, validating: () => send({ validating: true }), output(text) {
             if (body.destroyed || body.writableEnded) return;
             buffer += text;
             scheduled ??= setImmediate(flush);
@@ -58,14 +60,41 @@ export function gitStreams() {
   };
 }
 
+// Trace2 uses a separate descriptor. Never copy trace records (including argv) into the log.
+function watchCommit(child: ReturnType<typeof spawn>, validating: () => void) {
+  const pipe = child.stdio[3];
+  if (!pipe || !('readable' in pipe)) return;
+  const events = createInterface({ input: pipe });
+  let root: string | undefined;
+  let announced = false;
+  events.on('line', line => {
+    if (announced) return;
+    let event;
+    try { event = JSON.parse(line); } catch { return; }
+    if (event?.event === 'version' && typeof event.sid === 'string') root ??= event.sid;
+    if (root && event?.sid === root && event.event === 'child_start' && event.child_class === 'hook' &&
+        (event.hook_name === 'pre-commit' || event.hook_name === 'commit-msg')) {
+      announced = true;
+      validating();
+    }
+  });
+  // A hook may leave a descendant holding an inherited descriptor.
+  events.on('error', () => events.close());
+  child.once('exit', () => pipe.destroy());
+}
+
 // A manual operation can run several checks, a hook and a final verification.
 // Stop only the active children of this request, and wait for their pipes to close.
 export function operationCommand(tool: string, argv: string[], options: {
-  cwd?: string; env: NodeJS.ProcessEnv; timeout: number;
+  cwd?: string; env: NodeJS.ProcessEnv; timeout: number; watchCommit?: boolean;
 }) {
   const operation = gitOperation.getStore()!;
   operation.signal.throwIfAborted();
-  const child = spawn(tool, argv, { cwd: options.cwd, env: options.env, detached: !windowsJobs, windowsHide: true });
+  const settings = { cwd: options.cwd, env: options.env, detached: !windowsJobs, windowsHide: true };
+  const child = options.watchCommit ? spawn(tool, argv, {
+    ...settings, env: { ...options.env, GIT_TRACE2_EVENT: '3' }, stdio: ['pipe', 'pipe', 'pipe', 'pipe'],
+  }) : spawn(tool, argv, settings);
+  if (options.watchCommit) watchCommit(child, operation.validating);
   const stdout: Buffer[] = [];
   child.stdout.on('data', chunk => stdout.push(chunk));
   const stderr: Buffer[] = [];

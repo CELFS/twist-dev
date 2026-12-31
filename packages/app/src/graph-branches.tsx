@@ -2,8 +2,7 @@ import { InlineTip } from './inline-tip';
 import { useLayoutEffect, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ChevronLeft, ChevronRight, Cloud, CloudUpload, GitBranch } from 'lucide-react';
-import { workspaceRequest } from '@twist/client';
-import { routes } from '@twist/core';
+import { readGit, refreshGit } from '@twist/client';
 import { useLocale } from '@twist/i18n';
 import type { GraphAnchor, GraphBranch, GraphPair, GraphRange } from '@twist/types';
 import { IconButton, Loading } from '@twist/ui';
@@ -98,7 +97,7 @@ export function GraphComparison({ branch, head, selection, choose, id, history, 
   const range = useQuery({
     queryKey: ['graphRange', id, history, target, rangePage], enabled: !!side && !disabled,
     retry: false, gcTime: 0, staleTime: Infinity, networkMode: 'always',
-    queryFn: ({ signal }) => workspaceRequest<GraphRange>(routes.git, id,
+    queryFn: ({ signal }) => readGit<GraphRange>(id,
       { action: 'viewGraph', version: history, page: String(rangePage), target }, signal),
   });
   const entry = side && !range.error && range.data?.entries.find(item => item.target === commit);
@@ -123,7 +122,7 @@ export function GraphComparison({ branch, head, selection, choose, id, history, 
       </div>
       <p className="muted">{pair.sameTree && t('graphSameTree') + ' '}{t('graphReachability')}</p>
       {side && <>
-        {range.error ? <HistoryRetry retry={() => range.refetch()} /> :
+        {range.error ? <HistoryRetry retry={() => refreshGit(id, range.refetch())} /> :
           !range.data ? <Loading compact label={t('loading')} /> : <>
             <div className="graph-heading">
               {!split && <button className="graph-only truncate" disabled={disabled} aria-pressed={!entry} title={label}

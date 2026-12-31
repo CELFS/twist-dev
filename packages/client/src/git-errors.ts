@@ -1,7 +1,9 @@
 import { useSyncExternalStore } from 'react';
 import { routes } from '@twist/core';
 
-export class GitRequestError extends Error {}
+export class GitRequestError extends Error {
+  constructor(key: string, readonly diagnostic?: string) { super(key); }
+}
 
 interface Notice {
   id: number;
@@ -14,8 +16,11 @@ interface Notice {
   cancel?: () => void;
   cancelling?: boolean;
   cancelled?: boolean;
+  validating?: boolean;
 }
 const pending: Notice[] = [];
+interface Running { id: number; title: string; target?: string; open: () => void }
+let running: Running[] = [];
 const listeners = new Set<() => void>();
 
 function subscribe(listener: () => void) {
@@ -38,10 +43,14 @@ export function reportGitError(id: number, error: unknown, diagnostic?: string) 
 export function useGitError() {
   const notice = useSyncExternalStore(subscribe, () => pending[0]);
   return { notice, dismiss() {
-    if (!notice || notice.cancel || pending[0] !== notice) return;
+    if (!notice || pending[0] !== notice) return;
     pending.shift();
     publish();
   } };
+}
+
+export function useGitOperations() {
+  return useSyncExternalStore(subscribe, () => running);
 }
 
 export function startGitProgress(id: number, title: string, target?: string) {
@@ -49,13 +58,30 @@ export function startGitProgress(id: number, title: string, target?: string) {
   let token: string | undefined;
   let sending = false;
   let notice: Notice = { id, title, target, cancel };
-  pending.push(notice);
+  const entry = { id, title, target, open() {
+    if (!notice.cancel || pending.includes(notice)) return;
+    pending.push(notice);
+    publish();
+  } };
+  running = [...running, entry];
   publish();
 
   function update(patch: Partial<Notice>) {
     const index = pending.indexOf(notice);
+    notice = { ...notice, ...patch };
     if (index < 0) return;
-    pending[index] = notice = { ...notice, ...patch };
+    pending[index] = notice;
+    publish();
+  }
+
+  function finish(failure?: Partial<Notice>) {
+    running = running.filter(item => item !== entry);
+    const index = pending.indexOf(notice);
+    notice = { ...notice, ...failure, cancel: undefined };
+    if (failure) {
+      if (index >= 0) pending[index] = notice;
+      else if (!failure.cancelled) pending.push(notice);
+    } else if (index >= 0) pending.splice(index, 1);
     publish();
   }
 
@@ -99,7 +125,7 @@ export function startGitProgress(id: number, title: string, target?: string) {
       return write ? undefined : preparation.signal;
     },
     fail(key: string, diagnostic?: string, cancelled = false) {
-      update({ key, diagnostic, cancel: undefined, cancelled: cancelled || preparation.signal.aborted });
+      finish({ key, diagnostic, cancelled: cancelled || preparation.signal.aborted });
     },
     async receive<T>(response: Response): Promise<T> {
       const reader = response.body!.pipeThrough(new TextDecoderStream()).getReader();
@@ -115,12 +141,15 @@ export function startGitProgress(id: number, title: string, target?: string) {
             if (event.token) {
               token = event.token;
               if (notice.cancelling) void stop(event.token);
+            } else if (event.validating && !notice.validating) {
+              update({ validating: true });
+              entry.open();
             } else if (event.output) append(event.output);
             else if (event.error) {
               this.fail(event.error, event.diagnostic, event.cancelled);
               throw new GitRequestError(event.error);
             } else if ('result' in event) {
-              update({ cancel: undefined, diagnostic: undefined });
+              finish();
               return event.result;
             }
           }

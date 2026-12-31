@@ -68,17 +68,17 @@ export async function showDiff(output, signal, load, position, fail, wrapButton,
   }
   const content = data => data[0] === 'empty' ? labels.emptyFile :
     data[0] === 'no-newline' ? labels.noNewline : data[1];
-  async function readPage(page, abort) {
-    const result = await load(page, version, abort);
+  async function readPage(page, abort, interactive) {
+    const result = await load(page, version, abort, interactive);
     if (result.version !== version || result.total !== total || result.page !== page) throw Error('staleGit');
     return result;
   }
   const paintCaret = output.dataset.diffMode ? focusDiffLines(output, signal, first,
-    async page => pages.get(page) ?? readPage(page, signal), copyFailed, selectLine) : undefined;
+    async page => pages.get(page) ?? readPage(page, signal, true), copyFailed, selectLine) : undefined;
   ready({
     async *scan(abort) {
       for (let page = 0; page * pageSize < total; page++) {
-        const result = pages.get(page) ?? await readPage(page, abort);
+        const result = pages.get(page) ?? await readPage(page, abort, true);
         if (signal.aborted || abort.aborted) return;
         for (const row of result.rows) {
           const continuation = ['added', 'removed', 'context'].includes(row[0]) && row.length === 2 && output.dataset.diffMode;

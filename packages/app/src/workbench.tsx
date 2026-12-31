@@ -1,4 +1,5 @@
 import { GitErrorDialog } from './git-error-dialog';
+import { GitOperationStatus } from './git-operation-status';
 import { StatusClock } from './status-clock';
 import { InlineTip } from './inline-tip';
 import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -963,7 +964,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
               center close={records.close} back={records.back} bottom={() => save({ bottomOpen: !layout.bottomOpen })} />}
             {(source?.kind === 'diff' || graphActive) && !git.status && !git.stale && <Loading label={t('loading')} />}
             {(source?.kind === 'diff' || graphActive) && !git.status && git.stale && <p>
-              <button type="button" className="action" onClick={git.refresh}>{t('refresh')}</button>
+              <button type="button" className="action" onClick={() => git.refresh()}>{t('refresh')}</button>
             </p>}
             {graphActive && graph && current && git.status && <Suspense fallback={<Loading label={t('loading')} />}>
               <CommitGraph key={graphKey + handoff + ':' + (graphTarget?.visit ?? 0)} project={current} target={graphTarget?.project === current.id ? graphTarget : undefined}
@@ -1072,6 +1073,7 @@ export function Workbench({ state: original, layout: shared, client, reviewForeg
         {client === 'desktop' && <UpdateButton drafts={restartDrafts}
           offline={disabled} busy={saving || !!pending || !!check || output.busy} transferring={transferring} />}
         <div className="status-left">
+          <GitOperationStatus projects={registered} />
           {git.project && <BranchStatus key={git.project.id} git={git} drafts={blocked(git.project.id)}
             projects={projects} jump={search.disabled || replacing ? undefined : id => select(id, undefined, 'resume')}
             openGit={() => select(git.project!.id, 'git')} graph={fileTabs.saving || check ? undefined : showGraph} />}

@@ -3,8 +3,7 @@ import { Disclosure } from './disclosure';
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { useMutation, useMutationState, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { Check, ChevronDown, CloudUpload, GitGraph, Minus, Plus, RefreshCw, Undo2 } from 'lucide-react';
-import { reportGitError, runGitWrite, workspaceRequest } from '@twist/client';
-import { routes } from '@twist/core';
+import { reportGitError, runGitWrite, readGit, refreshGit } from '@twist/client';
 import { useLocale } from '@twist/i18n';
 import type { Change, ChangeSide, GitAction, GitStatus, Project } from '@twist/types';
 import { IconButton, Loading, Modal, SelectMenu, Spinner } from '@twist/ui';
@@ -69,7 +68,7 @@ function gitQuery(client: QueryClient, id: number) {
       const previous = client.getQueryData<GitStatus>(queryKey);
       const request: Record<string, string> = { action: 'viewChanges' };
       if (previous && previous.remote !== null) request.version = previous.revision ?? previous.version;
-      const result = await workspaceRequest<GitStatus>(routes.git, id, request, signal);
+      const result = await readGit<GitStatus>(id, request, signal);
       return previous && request.version === result.version ? previous : result;
     },
   };
@@ -164,15 +163,16 @@ export function useGit(project: Project | undefined, visible: boolean, footer = 
   return {
     project, enabled, status, busy, operation, tree, setTree,
     progress: progressOf(operation) ?? project?.gitProgress,
-    refresh: () => {
+    refresh: (...related: Promise<{ error: Error | null }>[]) => {
       if (!enabled || busy || writing()) return;
-      return query.refetch();
+      return refreshGit(id, query.refetch(), ...related);
     },
     remoteName: draft && remotes[draft],
     setRemote(name: string) { if (draft) choose(old => ({ ...old, [draft]: name })); },
     draftFor: (project: number) => Object.keys(drafts).some(key => owners[key] === project && drafts[key]),
     restore,
     stale: query.isError,
+    readError: query.error?.message,
     hasDrafts: Object.values(drafts).some(Boolean),
     message: draft ? drafts[draft] ?? '' : '',
     edit: (message: string) => {
@@ -348,6 +348,7 @@ export function GitPanel({ git, resolve, openRoot, selected, open, openFile, edi
       {openRoot ? <button type="button" className="action" onClick={openRoot}>{t('openGitRoot')}</button> :
         <p>{t('addGitRoot')}</p>}
     </div>}
+    {git.readError && <p className="error break-words" role="status">{t(git.readError)}</p>}
     {git.outcome && <p className={git.outcome.incomplete ? 'error' : 'muted'} role="status">
       {t(git.outcome.incomplete ? 'restoreIncomplete' : 'restoreDone', { restored: git.outcome.restored, total: git.outcome.total })}
     </p>}

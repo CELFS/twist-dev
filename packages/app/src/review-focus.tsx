@@ -1,5 +1,6 @@
 import { lazy, Suspense, useLayoutEffect, useRef, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
+import { refreshGit } from '@twist/client';
 import { ChevronDown, ExternalLink } from 'lucide-react';
 import { useLocale } from '@twist/i18n';
 import { Loading, Modal } from '@twist/ui';
@@ -216,6 +217,8 @@ function CommitLinks({ project, commits, change, leave }: {
   return <details onToggle={e => expand(e.currentTarget.open)}>
     <summary>{t('reviewCommits')} · {commits.length}</summary>
     {expanded && <div className="review-links custom-scrollbar">
+      {git.readError && <p className="error" role="status">{t(git.readError)}</p>}
+      {query.error && <p className="error" role="status">{t(query.error.message)}</p>}
       {commits.filter(hash => !entries.some(e => e.oid === hash)).map(hash => <label key={hash}>
         <input type="checkbox" checked onChange={() => change(commits.filter(c => c !== hash))} />{hash}
       </label>)}
@@ -231,7 +234,7 @@ function CommitLinks({ project, commits, change, leave }: {
         </div>;
       })}
       {query.isFetching && <Loading compact label={t('loading')} />}
-      {query.hasNextPage && <button className="action" disabled={query.isFetching} onClick={() => void query.fetchNextPage()}>
+      {query.hasNextPage && <button className="action" disabled={query.isFetching} onClick={() => void refreshGit(project.id, query.fetchNextPage())}>
         {t('loadMoreCommits')}</button>}
     </div>}
     {selected && <Modal title={selected.path} description={selected.label} closeLabel={t('close')} onDismiss={() => open(undefined)}>

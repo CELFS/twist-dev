@@ -12,7 +12,7 @@ export function GitErrorDialog({ projects, review }: { projects: Project[]; revi
   const log = notice?.log ?? '';
   useLayoutEffect(() => {
     const node = output.current;
-    if (!node) return;
+    if (!node) { follow.current = true; return; }
     // Append to the existing text node so a selection survives new lines.
     const text = node.firstChild as Text | null;
     if (text && log.startsWith(text.data)) text.appendData(log.slice(text.length));
@@ -23,16 +23,15 @@ export function GitErrorDialog({ projects, review }: { projects: Project[]; revi
   const project = projects.find(item => item.id === notice.id);
   const blocked = project && notice.key === 'branchUnsafe';
   const { title, target, cancel, percent, cancelling, cancelled, diagnostic, key } = notice;
-  const heading = cancel && title ? title : blocked ? 'switchBlocked' : !title ? 'git' :
-    cancelled ? 'gitCancelled' : key ? 'gitActionFailed' : 'gitCompleted';
+  const heading = cancel && title ? (notice.validating ? 'gitValidating' : title) : blocked ? 'switchBlocked' :
+    !title ? 'git' : cancelled ? 'gitCancelled' : 'gitActionFailed';
   const message = diagnostic ?? (key && !cancelled ? t(key) : undefined);
   function close() {
-    if (cancel) return;
     follow.current = true;
     dismiss();
   }
   return <Modal title={t(heading)} description={[project?.name, target].filter(Boolean).join(' · ')}
-    closeLabel={t('close')} closeDisabled={!!cancel} onDismiss={close}>
+    closeLabel={t('close')} onDismiss={close}>
     {cancel && <progress className="mb-3 block h-1.5 w-full accent-[var(--accent)]"
       aria-label={t(heading)} max={100} value={percent} />}
     {title && (!!cancel || !!log) && <pre ref={output} tabIndex={0} className="custom-scrollbar mb-3 h-[35vh] select-text overflow-auto whitespace-pre-wrap break-words rounded bg-[var(--surface)] p-3 font-mono text-xs"

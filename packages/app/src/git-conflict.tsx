@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { workspaceRequest } from '@twist/client';
-import { routes } from '@twist/core';
+import { readGit } from '@twist/client';
+import { GitReadError } from './git-read-error';
 import { useLocale } from '@twist/i18n';
 import type { Change, ConflictContent, GitStatus, Project } from '@twist/types';
 import { Loading, Modal } from '@twist/ui';
@@ -24,7 +24,7 @@ export function ConflictEditor({ target, git, update, blocked, locked }: {
   const request = { projectVersion: project.version, version: status.version, file: file.id };
   const { data, error } = useQuery({
     queryKey: ['conflict', project.id, request], retry: false, gcTime: 0, staleTime: Infinity, networkMode: 'always',
-    queryFn: ({ signal }) => workspaceRequest<ConflictContent>(routes.git, project.id, { action: 'viewConflict', ...request }, signal),
+    queryFn: ({ signal }) => readGit<ConflictContent>(project.id, { action: 'viewConflict', ...request }, signal),
   });
   const stale = git.stale || !git.enabled || git.project?.id !== project.id || git.project.version !== project.version ||
     git.status?.version !== status.version;
@@ -43,6 +43,7 @@ export function ConflictEditor({ target, git, update, blocked, locked }: {
     closeLabel={t('close')} onDismiss={close}>
     <div className="conflict-editor">
       {issue && <p className="error" role="alert">{t(issue)}</p>}
+      {error && <GitReadError error={error} />}
       {!data && !error && <Loading label={t('loading')} />}
       {data && <>
         <div className="conflict-sides">

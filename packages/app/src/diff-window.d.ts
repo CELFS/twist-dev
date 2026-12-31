@@ -6,7 +6,7 @@ export interface DiffSearch {
 }
 export function showDiff(
   output: HTMLElement, signal: AbortSignal,
-  load: (page: number, version: string, signal: AbortSignal) => Promise<DiffPage>,
+  load: (page: number, version: string, signal: AbortSignal, interactive?: boolean) => Promise<DiffPage>,
   position: object, fail: (error: Error) => void, wrapButton: HTMLElement,
   labels: { emptyFile: string; noDiff: string; noNewline: string },
   navigate: (actions: DiffNavigation) => void,
