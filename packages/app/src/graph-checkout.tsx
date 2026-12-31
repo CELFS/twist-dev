@@ -8,10 +8,15 @@ import { Modal } from '@twist/ui';
 import { graphActionsReady, type GraphActionsProps } from './graph-actions';
 
 interface TrackingRequest {
-  branch: LocalBranch; version: string; projectVersion: string;
+  branch: LocalBranch; version: string; projectVersion: string; revision?: string;
 }
 
-export function useGraphCheckout({ git, drafts }: GraphActionsProps, report: (message: string) => void, invalid: boolean) {
+export function checkoutBranch(items: LocalBranch[], ref: GraphBranch) {
+  // A tracking branch can have a different name and tip from the clicked remote ref.
+  return items.find(item => item.name === ref.name && (item.checkout === undefined) === ref.local && item.refOid === ref.oid);
+}
+
+export function useGraphCheckout({ git, drafts }: GraphActionsProps, report: (message: string) => void, invalid: boolean, revision?: string) {
   const { t } = useLocale();
   const [pending, confirm] = useState<TrackingRequest>();
   const request = useRef<AbortController>(undefined);
@@ -27,18 +32,17 @@ export function useGraphCheckout({ git, drafts }: GraphActionsProps, report: (me
     git.run({ action: 'switchBranch', target: branch.target, version, projectVersion });
   }
 
-  async function start(ref: GraphBranch) {
+  async function start(ref: GraphBranch, loaded?: LocalBranch[]) {
     request.current?.abort();
     if (ref.current || !ready || !id || !version || !projectVersion) return;
     if (drafts) return report('branchDrafts');
     report('');
     const controller = request.current = new AbortController();
     try {
-      const items = await workspaceRequest<LocalBranch[]>(routes.git, id,
+      const items = loaded ?? await workspaceRequest<LocalBranch[]>(routes.git, id,
         { action: 'viewBranches', version, projectVersion }, controller.signal);
       if (controller.signal.aborted) return;
-      // A tracking branch can have a different name and tip from the clicked remote ref.
-      const branch = items.find(item => item.name === ref.name && (item.checkout === undefined) === ref.local && item.refOid === ref.oid);
+      const branch = checkoutBranch(items, ref);
       if (!branch) return report('staleGit');
       if (branch.current) return;
       if (branch.unavailable) {
@@ -46,7 +50,7 @@ export function useGraphCheckout({ git, drafts }: GraphActionsProps, report: (me
         return report(conflict ? 'graphTrackingConflict' : 'branchAmbiguous');
       }
       if (branch.occupied) return report('branchOccupied');
-      const action = { branch, version, projectVersion };
+      const action = { branch, version, projectVersion, revision: loaded && revision };
       if (branch.create) confirm(action);
       else submit(action);
     } catch (error) {
@@ -55,7 +59,8 @@ export function useGraphCheckout({ git, drafts }: GraphActionsProps, report: (me
   }
 
   const close = () => confirm(undefined);
-  const stale = !ready || pending?.version !== version || pending?.projectVersion !== projectVersion;
+  const stale = !ready || pending?.version !== version || pending?.projectVersion !== projectVersion ||
+    (pending?.revision !== undefined && pending.revision !== revision);
   const dialog = pending && project && status && <Modal title={t('graphTrackBranch')}
     description={project.name + ' · ' + status.head + ' · ' + status.hash}
     closeLabel={t('close')} onDismiss={close} onOverlayClick={close}>

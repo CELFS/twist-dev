@@ -2299,5 +2299,15 @@
   "checkAboutMenu": "关于窗口与检查更新菜单",
   "checkAboutMenuNote": "在 macOS 上分别使用中英文菜单，准备当前版本、新版本和离线环境。",
   "checkAboutMenuSteps": "从应用菜单和顶栏标志反复打开「关于」，分别试用回车、Tab 和 Esc。选择「检查更新…」，检查期间再次打开菜单，再核对各次检查结果。",
-  "checkAboutMenuExpected": "「检查更新…」位于「关于 Twist Dev」与「重启 Twist Dev」之间，手动检查期间不可重复操作。未发现新版本、有可用更新和检查失败均有提示。「关于」保留构建信息、重启和关闭，不再显示检查更新。打开时无预选操作，回车不会重启，Tab 焦点可见，Esc 关闭窗口。"
+  "checkAboutMenuExpected": "「检查更新…」位于「关于 Twist Dev」与「重启 Twist Dev」之间，手动检查期间不可重复操作。未发现新版本、有可用更新和检查失败均有提示。「关于」保留构建信息、重启和关闭，不再显示检查更新。打开时无预选操作，回车不会重启，Tab 焦点可见，Esc 关闭窗口。",
+  "graphLocateTip": "定位到最新提交",
+  "graphFilterBranch": "仅显示此分支的历史",
+  "graphCompareCurrent": "与当前分支比较",
+  "graphCompareUpstream": "与上游分支比较",
+  "graphCreateFrom": "从此分支新建分支…",
+  "graphMergeIntoCurrent": "合入当前分支…",
+  "checkGraphBranchMenu": "提交图分支右键菜单",
+  "checkGraphBranchMenuNote": "准备指向不同提交的分支、异名跟踪分支、仅远端存在的分支和已打开的工作树。",
+  "checkGraphBranchMenuSteps": "在窄栏中选中一条提交，右键其他分支，复制名称和哈希，定位、筛选并比较。用键盘打开菜单并按 Esc。核对切换和工作树跳转，取消创建跟踪分支、新建和合并，再移动来源分支后尝试确认。",
+  "checkGraphBranchMenuExpected": "打开菜单不改变选中项，悬停不弹出提示。复制、定位、筛选和比较均对应右键分支。已有跟踪分支按实际名称切换，新建跟踪分支须确认。被占用的分支不能切换，只能跳转到匹配的工作树。新建和合并显示正确的来源和目标，取消或目标失效时不执行。"
 }

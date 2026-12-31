@@ -67,13 +67,21 @@ export function GraphActions(props: Props) {
   </div>;
 }
 
-function OperationPanel({ git, checkoutNewBranch, saveCheckout, projects, jump, project, status, drafts, branches, panel, ready, show }: Props & {
+export function branchOperationIssue(create: boolean, drafts: boolean, status: GitStatus, selected?: GraphBranch, current?: GraphBranch) {
+  if (drafts) return 'branchDrafts';
+  if (!create && status.files.length) return 'graphMergeDirty';
+  if (!create && selected && (selected.oid === current?.oid || selected.relation?.behind === 0)) return 'graphAlreadyMerged';
+  return '';
+}
+
+export function OperationPanel({ git, checkoutNewBranch, saveCheckout, projects, jump, project, status, drafts, branches, panel, ready, show, initialSource }: Props & {
   project: Project; status: GitStatus; panel: Panel; ready: boolean; show: (panel?: Panel) => void;
+  initialSource?: string;
 }) {
   const { t } = useLocale();
   const [initial] = useState({ history: status.history, version: status.version, projectVersion: project.version });
   const [name, rename] = useState('');
-  const [source, choose] = useState<string>();
+  const [source, choose] = useState(initialSource);
   const [folder, setFolder] = useState<string>();
   const [checkout, switchAfter] = useState(checkoutNewBranch);
   const [noFastForward, forceCommit] = useState(false);
@@ -110,10 +118,8 @@ function OperationPanel({ git, checkoutNewBranch, saveCheckout, projects, jump, 
     const selected = create && source === undefined ? current : candidates.find(b => b.target === source);
     const options = create ? [] : candidates.map(item => ({ value: item.target, label: item.name,
       leading: item.local ? <GitBranch size={14} /> : <Cloud size={14} />, trailing: <code>{item.oid.slice(0, 8)}</code> }));
-    if (drafts) issue = 'branchDrafts';
-    else if (!create && status.files.length) issue = 'graphMergeDirty';
-    else if (!create && selected && (selected.oid === current?.oid || selected.relation?.behind === 0)) issue = 'graphAlreadyMerged';
-    else if (!duplicate && selected && (!create || name.trim())) action = create ?
+    issue = branchOperationIssue(create, drafts, status, selected, current);
+    if (!issue && !duplicate && selected && (!create || name.trim())) action = create ?
       { action: 'createBranch', version, projectVersion, name: branchName, target: selected.target, checkout: String(Number(checkout)) } :
       { action: 'mergeBranch', version, projectVersion, target: selected.target, noFastForward: String(Number(noFastForward)) };
     if (create) label = t('graphCreate');
@@ -126,6 +132,9 @@ function OperationPanel({ git, checkoutNewBranch, saveCheckout, projects, jump, 
             search={{ label: t('findBranch'), empty: t('noMatches') }} options={options} onChange={choose} />}
         {selected && <code className="muted">{selected.oid.slice(0, 8)}</code>}
       </div>
+      {initialSource && selected && (!create || name.trim()) && <div className="graph-action-field">
+        <bdi>{selected.name}</bdi><span>→</span><bdi>{create ? branchName : status.head}</bdi>
+      </div>}
       {create ? <label><input type="checkbox" checked={checkout} onChange={e => {
         switchAfter(e.target.checked);
         saveCheckout(e.target.checked);
@@ -187,7 +196,7 @@ function OperationPanel({ git, checkoutNewBranch, saveCheckout, projects, jump, 
       {body}
       {(stale || issue) && <p role="status" className="muted">{t(stale ? 'staleGit' : issue)}</p>}
       <div className="flex flex-wrap justify-end gap-2">
-        {panel === 'branch' && <button type="button" className="action mr-auto" disabled={stale}
+        {panel === 'branch' && !initialSource && <button type="button" className="action mr-auto" disabled={stale}
           onClick={() => show('switchBranch')}>{t('switchBranch')}</button>}
         <button type="button" className="action" onClick={close}>{t('cancel')}</button>
         <button type="button" className="action primary" disabled={stale || !action}

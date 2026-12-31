@@ -7,6 +7,12 @@ import type { LocalBranch, Project } from '@twist/types';
 import { Choice, Loading, Modal } from '@twist/ui';
 import { BranchTree } from './branch-tree';
 
+export function linkedWorktrees(project: Project, projects: Project[]) {
+  const { id } = project;
+  return new Map(projects.filter(item => item.id !== id && item.state !== 'missing' &&
+    (item.parent ?? item.id) === (project.parent ?? id)).map(item => [item.branch, item]));
+}
+
 export function BranchPicker({ project, version, drafts, dirty, dismiss, switchTo, projects, jump }: {
   projects: Project[]; jump?: (id: number) => void;
   project: Project; version: string; drafts: boolean; dirty: boolean;
@@ -26,8 +32,7 @@ export function BranchPicker({ project, version, drafts, dirty, dismiss, switchT
   const needle = filter.trim().toLowerCase();
   const items = branches.data?.filter(item => !!item.checkout === (scope === 'remote') &&
     [item.name, item.checkout].some(name => name?.toLowerCase().includes(needle)));
-  const links = new Map(projects.filter(item => item.id !== id && item.state !== 'missing' &&
-    (item.parent ?? item.id) === (project.parent ?? id)).map(item => [item.branch, item]));
+  const links = linkedWorktrees(project, projects);
   const reason = drafts ? 'branchDrafts' : branches.error?.message;
   const target = pending && !reason ? items?.find(item =>
     item.target === pending.target && item.name === pending.name &&

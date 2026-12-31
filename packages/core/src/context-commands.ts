@@ -8,6 +8,8 @@ export const contextCommands = {
   search: ['contextOpenFile', ...locations],
   changes: ['contextOpenDiff', 'contextOpenFile', ...locations],
   commit: ['copyFullHash', 'copyShortHash', 'copySubject', 'copyCommitLine'],
+  graphBranch: ['graphLocateTip', 'graphFilterBranch', 'graphCompareCurrent', 'graphCompareUpstream',
+    'switchBranch', 'jumpWorktree', 'graphCreateFrom', 'graphMergeIntoCurrent', 'copyBranchName', 'copyFullHash', 'copyShortHash'],
   history: ['contextOpenDiff', ...locations],
   editor: [...editing, ...locations, 'save', 'editorCommands', 'editorLastEdit'],
   text: editing,

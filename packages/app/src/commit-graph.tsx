@@ -7,12 +7,13 @@ import { ArrowLeftRight, Search, Bookmark, Copy, GitCompare, RefreshCw, Tag, X }
 import { workspaceRequest, watchProject } from '@twist/client';
 import { routes } from '@twist/core';
 import { useLocale } from '@twist/i18n';
-import type { GraphAnchor as Anchor, GraphEndpoint as Endpoint, GraphBoundary, GraphBranch, GraphEntry, GraphPage, Project, ProjectView } from '@twist/types';
+import type { GraphAnchor as Anchor, GraphEndpoint as Endpoint, GraphBoundary, GraphBranch, GraphEntry, GraphPage, LocalBranch, Project, ProjectView } from '@twist/types';
 import { IconButton, Loading, SelectMenu } from '@twist/ui';
 import { ComparisonPicker, HistoryError, OutgoingIcon, outgoingIds } from './git-history';
 import { GraphFiles, type GraphFileView } from './graph-files';
 import { GraphComparison, GraphRef, GraphSync, branchSummary, type Comparison } from './graph-branches';
 import { useGraphCheckout } from './graph-checkout';
+import { useGraphBranchMenu } from './graph-branch-menu';
 import { GraphActions, type GraphActionsProps } from './graph-actions';
 import { BranchTree, GraphTable, GraphTools } from './graph-browser';
 import { GraphSearch, findCommit } from './graph-search';
@@ -280,9 +281,18 @@ export function CommitGraph({ memory, project, history, paused, open, saved, lin
     locate(first);
   }
   const filter = { scope, branches: data?.branches ?? [], disabled: paused || !history || changed, change };
-  const checkout = useGraphCheckout(actions, setError, changed || !!query.error);
+  const checkout = useGraphCheckout(actions, setError, changed || !!query.error, data?.revision);
+  function switchBranch(branch: GraphBranch, items?: LocalBranch[]) {
+    scan.current?.abort();
+    setJumping(false);
+    void checkout.start(branch, items);
+  }
+  const branchMenu = useGraphBranchMenu({ actions, project, history, scope, change, locate: jumpTo, compare,
+    data: filter.disabled || query.error ? undefined : data, checkout: switchBranch, report: setError });
   return <section className="commit-graph">
     {checkout.dialog}
+    {branchMenu.popup}
+    {branchMenu.dialog}
     {menu.popup(({ oid, subject }) => ({
       copyFullHash: () => copyText(oid, notify, id),
       copyShortHash: () => copyText(oid.slice(0, 8), notify, id),
@@ -365,11 +375,8 @@ export function CommitGraph({ memory, project, history, paused, open, saved, lin
     </div>}
     {error && <p role="alert" className="error">{t(error)}</p>}
     <div className="graph-browser">
-      {tree && <BranchTree {...filter} branches={query.data?.branches ?? []} checkout={branch => {
-        scan.current?.abort();
-        setJumping(false);
-        void checkout.start(branch);
-      }} closed={closed} setClosed={setClosed} jump={jumpTo} width={treeWidth} resize={resizeTree} />}
+      {tree && <BranchTree {...filter} branches={query.data?.branches ?? []} checkout={switchBranch}
+        bindMenu={branchMenu.bind} closed={closed} setClosed={setClosed} jump={jumpTo} width={treeWidth} resize={resizeTree} />}
       <div className="graph-body">
         <GraphTable sizes={sizes} resize={resize} revision={data?.revision}>
           {(graphWidth, fitLabels) => query.error ? <HistoryError message={query.error.message} retry={() => query.refetch()} /> :

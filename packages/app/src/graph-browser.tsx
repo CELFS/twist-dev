@@ -27,8 +27,9 @@ export function branchTree(branches: GraphBranch[]) {
   return root;
 }
 
-export function BranchTree({ scope, branches, disabled, change, jump, checkout, width, resize, closed, setClosed }: Filter & {
+export function BranchTree({ scope, branches, disabled, change, jump, checkout, bindMenu, width, resize, closed, setClosed }: Filter & {
   closed: Set<string>; setClosed: React.Dispatch<React.SetStateAction<Set<string>>>;
+  bindMenu: (branch: GraphBranch) => Pick<React.ButtonHTMLAttributes<HTMLButtonElement>, 'onContextMenu' | 'onKeyDown'>;
   checkout: (branch: GraphBranch) => void;
   jump: (oid: string) => void; width?: number; resize: (width: number) => void;
 }) {
@@ -92,7 +93,7 @@ export function BranchTree({ scope, branches, disabled, change, jump, checkout, 
         <ChevronRight size={12} /><Icon size={13} aria-hidden /><span className="truncate">{name}</span>
       </summary>
       {[...group.folders].map(([part, child]) => folder(child, path + '/' + part, part, Folder))}
-      {group.refs.map(branch => <button key={branch.refId} type="button" disabled={disabled} aria-label={hint(branch)}
+      {group.refs.map(branch => <button key={branch.refId} type="button" disabled={disabled} aria-label={hint(branch)} {...bindMenu(branch)}
         aria-current={branch.current} data-current={branch.current} onClick={event => {
           if (event.detail <= 1) jump(branch.oid);
         }} onDoubleClick={() => { if (!branch.current) checkout(branch); }}>

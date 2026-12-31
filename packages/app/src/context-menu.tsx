@@ -1,7 +1,7 @@
 import { createContext, useContext, useLayoutEffect, useState } from 'react';
 import {
   ArrowUp, ArrowDown, CircleAlert, FoldVertical, Clipboard, ClipboardPaste, Copy, CopyX, Eraser, FileDiff, FilePlus2, Files, FileSymlink, Folder, FolderInput, FolderSearch,
-  FolderTree, GitBranch, GitGraph, History, Link, Pencil, Pin, PinOff, Scan, Search, Settings, Terminal, TextCursorInput, X,
+  FolderTree, GitBranch, GitCompare, GitGraph, GitMerge, History, Link, ListFilter, Pencil, Pin, PinOff, Scan, Search, Settings, Terminal, TextCursorInput, X,
 } from 'lucide-react';
 import { workspaceRequest } from '@twist/client';
 import { commandHint, contextCommands, routes, type CommandContext } from '@twist/core';
@@ -13,6 +13,8 @@ import type { Notify } from './project-notices';
 
 const icons = {
   copyFullHash: Copy, copyShortHash: Copy, copySubject: TextCursorInput, copyCommitLine: Clipboard,
+  graphLocateTip: Scan, graphFilterBranch: ListFilter, graphCompareCurrent: GitCompare, graphCompareUpstream: GitCompare,
+  switchBranch: GitBranch, jumpWorktree: FileSymlink, graphCreateFrom: GitBranch, graphMergeIntoCurrent: GitMerge, copyBranchName: Copy,
   newFile: FilePlus2, renameFile: Pencil, moveFile: FolderInput, copyFile: Copy, pinFile: Pin, unpinFile: PinOff,
   locateFile: FolderTree, closeOtherFiles: CopyX, reopenFile: History, closeUnpinnedFiles: CopyX,
   files: Files, git: GitBranch, projectTerminal: Terminal, commitGraph: GitGraph, projectSettings: Settings,
@@ -28,7 +30,7 @@ type MenuContext = Exclude<CommandContext, 'editor' | 'text'>;
 type Actions = Partial<Record<(typeof contextCommands)[MenuContext][number], (() => void) | false>>;
 const clipboardCommands = new Set<keyof Actions>([
   'copyCommandOutput', 'copyEntryName', 'copyRelativePath', 'copyAbsolutePath', 'copyName', 'contextCopy',
-  'copyFullHash', 'copyShortHash', 'copySubject', 'copyCommitLine',
+  'copyFullHash', 'copyShortHash', 'copySubject', 'copyCommitLine', 'copyBranchName',
 ]);
 type Anchor = { target: HTMLElement; left: number; top: number };
 export function menuKey(event: React.KeyboardEvent) {
@@ -63,7 +65,7 @@ export function useContextMenu<T>(context: MenuContext) {
       onKeyDown: (event: React.KeyboardEvent) => { if (menuKey(event) && event.currentTarget.contains(event.target as Node)) invoke(event, value); },
     };
   }
-  function popup(build: (value: T) => Actions) {
+  function popup(build: (value: T) => Actions, labels?: Partial<Record<keyof Actions, string>>) {
     if (!menu) return null;
     const actions = build(menu.value);
     const mac = navigator.platform.startsWith('Mac');
@@ -71,7 +73,7 @@ export function useContextMenu<T>(context: MenuContext) {
       const run = actions[id];
       if (run === undefined) return [];
       const Icon = icons[id];
-      return [{ label: t(id), icon: <Icon size={14} />, hint: commandHint(context, id, mac),
+      return [{ label: labels?.[id] ?? t(id), icon: <Icon size={14} />, hint: commandHint(context, id, mac),
         immediate: clipboardCommands.has(id), disabled: !run, run: () => { if (run) run(); } }];
     });
     if (!items.length) return null;
@@ -79,7 +81,7 @@ export function useContextMenu<T>(context: MenuContext) {
       trigger={<span aria-hidden style={{ position: 'fixed', left: menu.left, top: menu.top, pointerEvents: 'none' }} />}
       items={items} />;
   }
-  return { bind, invoke, popup, dismiss: () => show(undefined) };
+  return { bind, invoke, popup, value: menu?.value, dismiss: () => show(undefined) };
 }
 
 export const CommandWorkspace = createContext<{

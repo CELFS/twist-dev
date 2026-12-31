@@ -2299,5 +2299,15 @@
   "checkAboutMenu": "About and the Check for Updates menu item",
   "checkAboutMenuNote": "Use both English and Chinese menus on macOS. Try a current version, an available update and an offline connection.",
   "checkAboutMenuSteps": "Reopen About from the app menu and the toolbar logo. Try Return, Tab and Escape separately. Choose Check for Updates…, reopen the menu during the check and compare each result.",
-  "checkAboutMenuExpected": "Check for Updates… appears between About Twist Dev and Restart Twist Dev and is disabled during a manual check. The result says whether an update is available or the check failed. About keeps the build details, Restart and Close without a second update command. No action is preselected. Return does not restart the app, Tab shows focus and Escape closes About."
+  "checkAboutMenuExpected": "Check for Updates… appears between About Twist Dev and Restart Twist Dev and is disabled during a manual check. The result says whether an update is available or the check failed. About keeps the build details, Restart and Close without a second update command. No action is preselected. Return does not restart the app, Tab shows focus and Escape closes About.",
+  "graphLocateTip": "Go to branch tip",
+  "graphFilterBranch": "Show only this branch’s history",
+  "graphCompareCurrent": "Compare with current branch",
+  "graphCompareUpstream": "Compare with upstream",
+  "graphCreateFrom": "Create branch from here…",
+  "graphMergeIntoCurrent": "Merge into current branch…",
+  "checkGraphBranchMenu": "Commit graph branch menu",
+  "checkGraphBranchMenuNote": "Use branches with different tips, a differently named tracking branch, a remote-only branch and an open worktree.",
+  "checkGraphBranchMenuSteps": "In a narrow tree, select a commit and right-click a different branch. Copy its name and hashes, locate its tip, filter and compare. Open the menu by keyboard and press Escape. Check switching and worktree navigation. Cancel tracking, branch creation and merge, then move the source branch before confirming.",
+  "checkGraphBranchMenuExpected": "Opening the menu preserves the selection. Hover shows no tooltip. Copy, navigation, filtering and comparison use the clicked branch. Switching uses the actual tracking branch and asks before creating one. Occupied branches allow navigation to a matching worktree only, without switching. Create and Merge show the correct source and destination. Cancelled or stale operations make no changes."
 }
