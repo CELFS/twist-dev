@@ -3,6 +3,7 @@
 ## 0.1.82
 
 - Reduce CPU and memory use when refreshing background Git counts for projects and worktrees with many changed files.
+- Discard pending input at the macOS zsh prompt with the toolbar eraser. Clearing from the context menu keeps the input.
 
 ## 0.1.81
 

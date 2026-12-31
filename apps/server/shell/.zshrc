@@ -49,6 +49,8 @@ _twist_edit_state() {
     state=idle
   elif [[ $CONTEXT == start ]]; then
     state=pending
+  elif [[ $CONTEXT == cont ]]; then
+    state=continuation
   fi
   [[ $state == pending && $_twist_last == pending ]] && return 0
   typeset -g _twist_last=$state
@@ -59,6 +61,19 @@ _twist_finish() {
   print -rn -- $'\e]6971;'"${_twist_marker}:busy"$'\a'
 }
 zmodload zsh/zle
+# A pasted block belongs to one buffer. At a secondary prompt the parser
+# already owns the earlier lines, so cancel that edit inside ZLE as well.
+_twist_erase() {
+  if [[ $CONTEXT == cont ]]; then
+    zle .send-break
+  elif [[ $CONTEXT == start ]]; then
+    BUFFER=''
+    CURSOR=0
+    zle .redisplay
+  fi
+}
+zle -N _twist_erase
+bindkey $'\e[6971~' _twist_erase
 autoload -Uz add-zle-hook-widget
 add-zle-hook-widget line-init _twist_edit_state
 add-zle-hook-widget line-pre-redraw _twist_edit_state

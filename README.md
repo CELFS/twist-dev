@@ -54,7 +54,7 @@ Windows checks for updates only. Install a new version manually from GitHub Rele
 
 [Projects](#projects-and-worktrees) · [Git and files](#git-and-files) · [Services](#running-services) · [Reviews](#reviewing-multiple-projects) · [Notes](#project-notes) · [Terminals](#terminals) · [Local data](#local-data)
 
-This guide covers Twist Dev 0.1.82. The v0.1.75 download predates the line history and compact commit details shown above, the fix that preserves wrapped input when clearing the terminal, and the links that underline on hover in terminal output.
+This guide covers Twist Dev 0.1.82. The v0.1.75 download predates the line history and compact commit details shown above, the updated terminal eraser, and the links that underline on hover in terminal output.
 
 ### Workbench
 
@@ -265,7 +265,7 @@ For automatic Next.js worktrees, review the target and branch before confirming 
 Choose **Standalone terminal** or the terminal button on a project or worktree. Check the starting directory before launching a shell. Standalone sessions start in your home folder unless you choose a different default in terminal settings. A changed default applies to new sessions only.
 
 - Select a terminal tab to join its live session from the browser or desktop. Both windows can type into the same shell. The shared screen fits the smaller viewport. Use **+** to create another session and choose its starting directory.
-- The eraser and **Clear terminal view** remove earlier output and scrollback from this window. At the macOS zsh prompt, even a command that wraps across several lines keeps its prompt, text and cursor position. Other live windows keep their output. Cleared output stays out of the next restored session.
+- The eraser and **Clear terminal view** remove earlier output and scrollback from this window. At the macOS zsh prompt, the toolbar eraser also discards the entire pending command, including pasted or wrapped lines. The cursor returns to an empty prompt in the current directory. Use **Clear terminal view** in the context menu to keep your input and cursor position. Other live windows keep their output. Cleared output stays out of the next restored session.
 - Hover over an HTTP or HTTPS URL or a matching workspace path to underline it. Hold Command on macOS or Ctrl on Windows to see a hand pointer, then click to open the link. A file path such as `src/index.ts:12:4` opens at the specified line and column. A folder expands in the file tree. A plain click leaves the link closed.
 - A single exact match opens directly. If several projects match or a report uses an unknown project prefix, choose a project and path or cancel. For an unknown prefix, Twist Dev checks the entire remaining path in each workspace project. Even a single suggestion requires confirmation.
 - Drag a file or folder from the file tree into a shell to insert its quoted path at the cursor. Desktop also accepts files and folders from Finder or File Explorer. Press Enter yourself when ready.

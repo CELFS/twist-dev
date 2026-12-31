@@ -173,12 +173,12 @@ export default function TerminalView({ positions, session, exited, floating, sel
       setStatus(value);
     });
     controls.current.set(session, {
-      clear() {
+      clear(include) {
         if (!ready || disposed || terminal.buffer.active.type !== 'normal') return;
         showHistory(undefined);
         commands.clear();
         clearViewport(terminal);
-        if (!hasExited() && !ended) send?.(['clear']);
+        if (!hasExited() && !ended) send?.(include ? ['clear', include] : ['clear']);
       },
       focus() { if (!disposed && !isFloating()) terminal.focus(); },
       search() { showHistory(undefined); saved.query ??= ''; setQuery(saved.query); search.current?.select(); },

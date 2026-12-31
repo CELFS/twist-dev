@@ -112,6 +112,15 @@ function createSession(info: TerminalSession, changed: () => void, remove: (fina
     const buffer = screen.buffer.normal;
     return screen.registerMarker(row - buffer.baseY - buffer.cursorY);
   }
+  function clearFrom(viewer: string | undefined, start?: number) {
+    cleared.get(viewer)?.dispose();
+    boundary = mark(start);
+    if (boundary) {
+      cleared.set(viewer, boundary);
+      boundary.onDispose(() => cleared.delete(viewer));
+    }
+    return boundary;
+  }
   function visibleScreen(start?: number) {
     // Serialize from the marker, including when it is inside the visible rows.
     // Unlike a range, a scrollback offset also restores the live cursor.
@@ -172,6 +181,10 @@ function createSession(info: TerminalSession, changed: () => void, remove: (fina
   let revision = 0;
   let editing = false;
   let lineOpen = false;
+  let continuation = false;
+  let submitting = false;
+  let pasteTail: string | undefined;
+  let cancelled: { viewer?: string; owner: string | Send; start?: typeof boundary } | undefined;
   let running: { start: typeof prompt; output: typeof prompt; tail?: number } | undefined;
   const changes: { marker: ReturnType<typeof directories.add>; path: string }[] = [];
   // A builtin can run without a child process. Never infer an interactive shell is idle from ps alone.
@@ -195,6 +208,12 @@ function createSession(info: TerminalSession, changed: () => void, remove: (fina
         return true;
       }
       if (state === 'start' || /^end:\d+$/.test(state)) {
+        // Cancelling a parsed continuation starts a new primary prompt.
+        if (cancelled && !cancelled.start) {
+          if (state === 'start') cancelled = undefined;
+          else cancelled.start = clearFrom(cancelled.viewer, directories.cursor());
+        }
+        continuation = false;
         const buffer = screen.buffer.active;
         if (buffer.type === 'normal' && buffer.cursorX === 0) {
           if (state === 'start') {
@@ -228,8 +247,11 @@ function createSession(info: TerminalSession, changed: () => void, remove: (fina
         }
         return true;
       }
-      if (state !== 'idle' && state !== 'pending' && state !== 'busy') return false;
+      if (state !== 'idle' && state !== 'pending' && state !== 'busy' && state !== 'continuation') return false;
+      continuation = state === 'continuation';
       if (state === 'busy') {
+        submitting = false;
+        pasteTail = undefined;
         if (drawnPrompt && !drawnPrompt.isDisposed) {
           prompt?.dispose();
           prompt = mark(drawnPrompt.line);
@@ -237,7 +259,7 @@ function createSession(info: TerminalSession, changed: () => void, remove: (fina
         drawnPrompt?.dispose();
         drawnPrompt = undefined;
       }
-      if (!lineOpen && state !== 'busy') {
+      if (!lineOpen && state !== 'busy' && !continuation) {
         prompt?.dispose();
         prompt = mark();
       }
@@ -301,6 +323,14 @@ function createSession(info: TerminalSession, changed: () => void, remove: (fina
         .map(({ start, output, end, failed, tail }) => [start.line - cursor, output.line - cursor, end.line - cursor, failed, tail]) : undefined,
         directories: changes.length ? changes.splice(0).map(({ marker, path }) =>
         [Math.max(0, marker?.line ?? 0) - directories.cursor(), path]) : undefined });
+      if (cancelled?.start) {
+        for (const [send, view] of viewers) {
+          if (view.ready && view.owner === cancelled.owner) {
+            send({ type: 'output', text: '\x1b[H\x1b[2J\x1b[3J' + visibleScreen(cancelled.start.line) });
+          }
+        }
+        cancelled = undefined;
+      }
       if (!service) tail = (tail + text.slice(-erase.length)).slice(-erase.length);
       if (resizePending) queueResize();
       if (!exited && paused && buffered < 64 * 1024) { shell.resume(); paused = false; }
@@ -402,15 +432,17 @@ function createSession(info: TerminalSession, changed: () => void, remove: (fina
           commands: commands.snapshot(start) });
       });
       return {
-        clearHistory() {
+        clearHistory(includeInput = false) {
           if (!view.ready || detached || exited || screen.buffer.active.type !== 'normal') return;
-          cleared.get(viewer)?.dispose();
+          const eraseInput = includeInput && !windows && !service && !ending && !submitting && pasteTail === undefined &&
+            !cancelled && (lineOpen && !editing || continuation);
+          if (eraseInput) {
+            if (continuation) cancelled = { viewer, owner: view.owner };
+            shell.write('\x1b[6971~');
+          }
           // ZLE may draw a pending command over several hard line breaks.
           const start = clearPromptLine();
-          boundary = mark(start);
-          if (boundary) {
-            cleared.set(viewer, boundary);
-            boundary.onDispose(() => cleared.delete(viewer));
+          if (clearFrom(viewer, start) && !eraseInput) {
             // Local wrap flags cannot reach across ZLE line breaks or above the viewport.
             // Redraw only this viewer's cells in stream order, without writing to the shell.
             if (start !== undefined && start < Math.max(screen.buffer.normal.baseY, lineStart())) {
@@ -425,6 +457,15 @@ function createSession(info: TerminalSession, changed: () => void, remove: (fina
             // Do not let an earlier queued prompt overtake subsequent input.
             if (buffered) screen.write('', () => { editing = false; });
             if (windows && /[\r\n]/.test(text)) lineOpen = false;
+            // Enter may already be on its way to a builtin or foreground job
+            // before line-finish arrives. A bracketed paste can span frames.
+            if (!windows && !service && (lineOpen || continuation)) {
+              if (text.startsWith('\x1b[200~')) pasteTail = '';
+              if (pasteTail !== undefined) {
+                pasteTail = (pasteTail + text).slice(-6);
+                if (pasteTail === '\x1b[201~') pasteTail = undefined;
+              } else if (/[\r\n]/.test(text)) submitting = true;
+            }
             shell.write(text);
           }
         },

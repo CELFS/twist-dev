@@ -269,7 +269,7 @@ export function useConsole(state: WorkspaceSnapshot | undefined, current: Projec
           <Search size={15} />
         </IconButton>}
         {active && <OutputCopy key={active.id} read={() => controls.current.get(active.id)?.text()} />}
-        {active && <IconButton label={t('clearScreen')} onClick={() => controls.current.get(active.id)?.clear()}>
+        {active && <IconButton label={t('clearScreen')} onClick={() => controls.current.get(active.id)?.clear('input')}>
           <Eraser size={15} />
         </IconButton>}
         {!listed && active && (!active.install || active.exit) && <IconButton label={t(active.exit ? 'clearTerminal' : 'removeTerminal') + ' #' + active.number}

@@ -330,6 +330,7 @@ const included = [
   ['0.1.82', 'checkLocalBranchEdits', 'git'],
   ['0.1.82', 'checkGraphFastForward', 'git'],
   ['0.1.82', 'checkChangePathView', 'git'],
+  ['0.1.82', 'checkTerminalEraseInput', 'terminal'],
 ] as const;
 
 export function archiveStore(db: DatabaseSync) {

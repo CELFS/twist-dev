@@ -231,7 +231,9 @@ export function consoleRoutes(app: FastifyInstance, storage: () => ReturnType<ty
         const [type, a, b] = frame;
         if (type === 'input' && draining()) return;
         if (type === 'input' && frame.length === 2 && typeof a === 'string') terminal.input(a);
-        else if (type === 'clear' && frame.length === 1 && 'clearHistory' in terminal) terminal.clearHistory();
+        else if (type === 'clear' && (frame.length === 1 || frame.length === 2 && a === 'input') && 'clearHistory' in terminal) {
+          terminal.clearHistory(a === 'input' && !draining());
+        }
         else if (type === 'resize' && frame.length === 3 && Number.isInteger(a) && a >= 2 && a <= 600 &&
           Number.isInteger(b) && b >= 1 && b <= 300) terminal.fit(a, b);
         else if (type === 'ack' && frame.length === 2 && Number.isInteger(a) && a > 0 && a <= outstanding) outstanding -= a;

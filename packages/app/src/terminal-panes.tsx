@@ -6,7 +6,7 @@ import type { Project, TerminalLayout, TerminalSession, TerminalPosition } from 
 import { IconButton, Loading, ResizeHandle } from '@twist/ui';
 
 const TerminalView = lazy(() => import('./terminal-view'));
-export type TerminalControls = Map<string, { focus(): void; clear(): void; search(): void; text(): string }>;
+export type TerminalControls = Map<string, { focus(): void; clear(include?: 'input'): void; search(): void; text(): string }>;
 
 export function TerminalPanes({ positions, sessions, projects, panes, selected, floating, layout, resize, controls,
   activate, splitTerminal, detach, remove, arrange, groups, separate, stacked: direction, start, busy, focusRequest }: {

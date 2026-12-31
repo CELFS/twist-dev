@@ -13,7 +13,7 @@ export async function consoleAction(data: ConsoleAction, signal?: AbortSignal): 
   return response.json();
 }
 
-export type StreamWrite = (data: ['clear'] | ['input', string] | ['resize', number, number] | ['ack', number]) => void;
+export type StreamWrite = (data: ['clear', 'input'?] | ['input', string] | ['resize', number, number] | ['ack', number]) => void;
 
 export function connectStream(target: StreamTarget, receive: (frame: ConsoleFrame, send: StreamWrite) => void,
   status: (value: 'connecting' | 'connected' | 'disconnected' | 'consoleFailed') => void) {
